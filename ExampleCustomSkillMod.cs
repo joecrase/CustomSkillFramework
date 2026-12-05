@@ -206,13 +206,13 @@ namespace ExampleCustomSkillMod
 
             // Optional: Configure global fallback defaults across all custom guild skills
             var globalTrainingDefaults = new Dictionary<string, object>
-{
-{ "PriceMultiplier", 1.0f },
-{ "HoursPassed", 3.0f },
-{ "FatigueCost", 10 },
-{ "MinTally", 10 },
-{ "MaxTally", 20 }
-};
+            {
+                { "PriceMultiplier", 1.0f },
+                { "HoursPassed", 3.0f },
+                { "FatigueCost", 10 },
+                { "MinTally", 10 },
+                { "MaxTally", 20 }
+            };
             ModManager.Instance.SendModMessage(FrameworkModTitle, "SetTrainingConfig", globalTrainingDefaults);
         }
         // =====================================================================
@@ -222,17 +222,17 @@ namespace ExampleCustomSkillMod
         {
             // Award Beast Lore uses whenever the player kills or pacifies an animal-group enemy
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterTrigger", new Dictionary<string, object>
-{
-{ "SkillId", BeastLoreSkillId },
-{ "EventKey", "OnEnemyKilled:Animal" },
-{ "FlatAmount", 2 }
-});
+            {
+                { "SkillId", BeastLoreSkillId },
+                { "EventKey", "OnEnemyKilled:Animal" },
+                { "FlatAmount", 2 }
+                });
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterTrigger", new Dictionary<string, object>
-{
-{ "SkillId", BeastLoreSkillId },
-{ "EventKey", "OnEnemyPacified:Animal" },
-{ "FlatAmount", 4 }
-});
+            {
+                { "SkillId", BeastLoreSkillId },
+                { "EventKey", "OnEnemyPacified:Animal" },
+                { "FlatAmount", 4 }
+            });
         }
         /// 
         /// Emit a custom event key whenever your mod's custom gameplay action happens.
@@ -292,12 +292,12 @@ namespace ExampleCustomSkillMod
         public static void ApplyForagingPotionBuff(int bonusAmount, uint durationWorldSeconds)
         {
             var buffPayload = new Dictionary<string, object>
-{
-{ "SkillId", ForagingSkillId },
-{ "SourceId", "ExampleMod.ForagingPotion" },
-{ "Amount", bonusAmount },
-{ "DurationSeconds", durationWorldSeconds }
-};
+            {
+                { "SkillId", ForagingSkillId },
+                { "SourceId", "ExampleMod.ForagingPotion" },
+                { "Amount", bonusAmount },
+                { "DurationSeconds", durationWorldSeconds }
+            };
             ModManager.Instance.SendModMessage(FrameworkModTitle, "ModifySkill", buffPayload);
         }
         public static void ClearForagingPotionBuff()
@@ -318,28 +318,28 @@ namespace ExampleCustomSkillMod
         public static void AttemptHarvestRareHerb(int difficulty)
         {
             var checkPayload = new Dictionary<string, object>
-{
-{ "SkillId", ForagingSkillId },
-{ "Difficulty", difficulty },
-{ "TallyOnSuccess", (short)4 },
-{ "TallyOnFail", (short)1 },
-{ "IncludeStats", true }
-};
-            ModManager.Instance.SendModMessage(
-            FrameworkModTitle,
-            "RollSkillCheck",
-            checkPayload,
-            (message, data) =>
             {
-                if (data is Dictionary<string, object> result)
+                { "SkillId", ForagingSkillId },
+                { "Difficulty", difficulty },
+                { "TallyOnSuccess", (short)4 },
+                { "TallyOnFail", (short)1 },
+                { "IncludeStats", true }
+            };
+            ModManager.Instance.SendModMessage(
+                FrameworkModTitle,
+                "RollSkillCheck",
+                checkPayload,
+                (message, data) =>
                 {
-                    bool success = (bool)result["Success"];
-                    int roll = (int)result["Roll"];
-                    int chance = (int)result["Chance"];
-                    short effectiveSkill = (short)result["EffectiveSkill"];
-                    Debug.Log($"[ExampleCustomSkillMod] Harvest check: roll={roll} vs {chance}% (Live={effectiveSkill}%) -> {success}");
+                    if (data is Dictionary<string, object> result)
+                    {
+                        bool success = (bool)result["Success"];
+                        int roll = (int)result["Roll"];
+                        int chance = (int)result["Chance"];
+                        short effectiveSkill = (short)result["EffectiveSkill"];
+                        Debug.Log($"[ExampleCustomSkillMod] Harvest check: roll={roll} vs {chance}% (Live={effectiveSkill}%) -> {success}");
+                    }
                 }
-            }
             );
         }
         // =====================================================================
@@ -353,11 +353,11 @@ namespace ExampleCustomSkillMod
             if (item == null)
                 return;
             ModManager.Instance.SendModMessage(FrameworkModTitle, "EnchantItem", new Dictionary<string, object>
-{
-{ "Item", item },
-{ "SkillId", ForagingSkillId },
-{ "Amount", fortifyAmount }
-});
+            {
+                { "Item", item },
+                { "SkillId", ForagingSkillId },
+                { "Amount", fortifyAmount }
+            });
             ModManager.Instance.SendModMessage(FrameworkModTitle, "GetItemEnchantments", item, (msg, data) =>
             {
                 if (data is List<Dictionary<string, object>> enchantments)
@@ -376,8 +376,8 @@ namespace ExampleCustomSkillMod
                 "CreateCustomSkillMagicItem",
                 new Dictionary<string, object>
                 {
-{ "SkillId", ForagingSkillId },
-{ "Amount", 15 }
+                    { "SkillId", ForagingSkillId },
+                    { "Amount", 15 }
                 },
                 (msg, data) =>
                 {
@@ -413,32 +413,32 @@ namespace ExampleCustomSkillMod
             //   "CustomRollFormula"  (Func<PlayerEntity, EnemyEntity, short, bool>)
             //   "OnPacifiedCallback" (Action<EnemyEntity, string>)
             var pacifyRule = new Dictionary<string, object>
-{
-{ "RuleId", "ExampleMod.BeastPacify" },
-{ "SkillId", BeastLoreSkillId },
-{ "EnemyGroups", new string[] { "Animal" } },
-{ "TallyOnSuccess", (short)3 },
-{ "TallyOnFail", (short)1 },
-{ "ShowHudMessage", true },
-{
-"CanPacifyPredicate", (Func<PlayerEntity, EnemyEntity, bool>)((player, enemy) =>
-{
-// Example condition: require at least 35 live Beast Lore before attempting auto-pacify
-short liveSkill = 0;
-ModManager.Instance.SendModMessage(FrameworkModTitle, "GetLiveSkillLevel", BeastLoreSkillId, (m, d) =>
-{
-if (d is short s) liveSkill = s;
-});
-return liveSkill >= 35;
-})
-},
-{
-"OnPacifiedCallback", (Action<EnemyEntity, string>)((enemy, skillId) =>
-{
-Debug.Log($"[ExampleCustomSkillMod] Auto-pacified '{enemy.Name}' using '{skillId}'.");
-})
-}
-};
+            {
+                { "RuleId", "ExampleMod.BeastPacify" },
+                { "SkillId", BeastLoreSkillId },
+                { "EnemyGroups", new string[] { "Animal" } },
+                { "TallyOnSuccess", (short)3 },
+                { "TallyOnFail", (short)1 },
+                { "ShowHudMessage", true },
+                {
+                    "CanPacifyPredicate", (Func<PlayerEntity, EnemyEntity, bool>)((player, enemy) =>
+                    {
+                    // Example condition: require at least 35 live Beast Lore before attempting auto-pacify
+                        short liveSkill = 0;
+                        ModManager.Instance.SendModMessage(FrameworkModTitle, "GetLiveSkillLevel", BeastLoreSkillId, (m, d) =>
+                        {
+                            if (d is short s) liveSkill = s;
+                        });
+                    return liveSkill >= 35;
+                    })
+                },
+                {
+                    "OnPacifiedCallback", (Action<EnemyEntity, string>)((enemy, skillId) =>
+                    {
+                        Debug.Log($"[ExampleCustomSkillMod] Auto-pacified '{enemy.Name}' using '{skillId}'.");
+                    })
+                }
+            };
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterAutoPacify", pacifyRule);
         }
         public static void UnregisterBeastPacifyRule()
