@@ -18,10 +18,10 @@ An extensible, zero-dependency skill framework for **Daggerfall Unity** allowing
 
 * **Features** Please check out the main nexus mods page for a write up on features and bridges https://www.nexusmods.com/daggerfallunity/mods/1517 
 * **https://github.com/joecrase/CustomSkillFramework/wiki/Registering-Skills-Guide** — Full `RegisterSkill` payload schema, starting tier values, advancement multipliers, loot eligibility, and guild configuration.
-* **[`EventKeysReference.md`](EventKeysReference.md)** — Complete catalog of all **137 built-in gameplay event keys** and the XP calculation formula.
-* **[`CustomEventsGuide.md`](CustomEventsGuide.md)** — How to emit your own custom event keys via `FireEvent` and dynamically bind triggers at runtime.
-* **[`CONSOLE_COMMANDS.md`](CONSOLE_COMMANDS.md)** — Full reference for all `csf_*` developer and testing console commands.
-* **[`REGRESSION_TESTS.md`](REGRESSION_TESTS.md)** — Pre-release smoke and regression verification checklist.
+* **https://github.com/joecrase/CustomSkillFramework/wiki/Event-Keys-Reference** — Complete catalog of all **137 built-in gameplay event keys** and the XP calculation formula.
+* **https://github.com/joecrase/CustomSkillFramework/wiki/Custom-Events-Guide** — How to emit your own custom event keys via `FireEvent` and dynamically bind triggers at runtime.
+* **https://github.com/joecrase/CustomSkillFramework/wiki/Console-Command** — Full reference for all `csf_*` developer and testing console commands.
+* **https://github.com/joecrase/CustomSkillFramework/wiki/Regression-Testing-Script** — Pre-release smoke and regression verification checklist.
 * **[`ExampleCustomSkillMod.cs`](ExampleCustomSkillMod.cs)** — Complete zero-dependency C# integration template.
 
 ---
