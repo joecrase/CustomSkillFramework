@@ -11,20 +11,22 @@ using DaggerfallWorkshop.Game.Utility.ModSupport;
 namespace ExampleCustomSkillMod
 {
     /// <summary>
-    /// Comprehensive, zero-dependency reference template demonstrating every feature of CustomSkillFramework (v1.1).
+    /// Comprehensive, zero-dependency reference template demonstrating every feature of CustomSkillFramework (v1.2).
     ///
     /// Notice this mod requires NO compile-time .dll reference to CustomSkillFramework—all communication
     /// happens through Daggerfall Unity's built-in ModManager.Instance.SendModMessage(...) API.
     ///
     /// Covered Features:
-    ///   1. RegisterSkill (inline Triggers, mixed Guilds with AvailableForTraining vs. CountsForRank, AllowLootEnchantments)
-    ///   2. RegisterTrigger & FireEvent (built-in event keys + custom mod event keys)
-    ///   3. RegisterGuildSkill & SetTrainingConfig (standalone guild bindings, training-only vs. rank-only, per-guild overrides)
-    ///   4. TallySkill, GetSkillLevel, GetLiveSkillLevel, GetSkillTier
-    ///   5. ModifySkill & RemoveSkillModifier (timed & permanent fortify/drain modifiers)
-    ///   6. RollSkillCheck (vanilla-parity D100 checks with stat/Luck/fatigue bonuses and auto-XP)
-    ///   7. EnchantItem, GetItemEnchantments, CreateCustomSkillMagicItem, RollCustomSkillLoot
-    ///   8. RegisterAutoPacify & UnregisterAutoPacify (rule-based passive pacification with predicates & callbacks)
+    ///   1. RegisterSkill (inline Triggers, mixed Guilds, AllowLootEnchantments, Skill Books, Hidden/Locked skills)
+    ///   2. Hidden / Locked Skills (StartHidden, UnlockEventKey, UnlockEventKeys, UnlockConditionGroups, UnlockSkill, IsSkillUnlocked)
+    ///   3. RegisterTrigger, UnregisterTrigger, RegisterVanillaTrigger, UnregisterVanillaTrigger & FireEvent
+    ///   4. RegisterGuildSkill & SetTrainingConfig (standalone guild bindings, training-only vs. rank-only, per-guild overrides)
+    ///   5. TallySkill, GetSkillLevel, GetLiveSkillLevel, GetSkillTier & Character Creation Bonuses
+    ///   6. ModifySkill & RemoveSkillModifier (timed & permanent fortify/drain modifiers)
+    ///   7. RollSkillCheck (vanilla-parity D100 checks with stat/Luck/fatigue bonuses and auto-XP)
+    ///   8. EnchantItem, GetItemEnchantments, CreateCustomSkillMagicItem & RollCustomSkillLoot
+    ///   9. RegisterSkillBook & CreateCustomSkillBook (Ralzar's Skill Books optional integration)
+    ///  10. RegisterAutoPacify & UnregisterAutoPacify (rule-based passive pacification with predicates & callbacks)
     /// </summary>
     public class ExampleCustomSkillMod : MonoBehaviour
     {
@@ -33,6 +35,7 @@ namespace ExampleCustomSkillMod
         // Always namespace your SkillIds (e.g., "YourModName.SkillName") to guarantee global uniqueness
         public const string ForagingSkillId = "ExampleMod.Foraging";
         public const string BeastLoreSkillId = "ExampleMod.BeastLore";
+        public const string NecromancySkillId = "ExampleMod.Necromancy";
 
         private static Mod mod;
 
@@ -45,14 +48,15 @@ namespace ExampleCustomSkillMod
             DontDestroyOnLoad(go);
             go.AddComponent<ExampleCustomSkillMod>();
 
-            // 1. Register custom skills (including inline triggers and guild bindings)
+            // 1. Register custom skills (standard, loot-excluded, and hidden/unlockable)
             RegisterForagingSkill();
             RegisterBeastLoreSkill();
+            RegisterHiddenNecromancySkill();
 
             // 2. Attach additional standalone guild bindings & global training defaults
             ConfigureGuildBindingsAndTraining();
 
-            // 3. Attach additional standalone event triggers
+            // 3. Attach standalone custom & vanilla event triggers
             RegisterStandaloneTriggers();
 
             // 4. Register declarative auto-pacify rules
@@ -62,7 +66,7 @@ namespace ExampleCustomSkillMod
         }
 
         // =====================================================================
-        // 1. REGISTERING SKILLS (INLINE TRIGGERS, GUILDS & LOOT OPT-IN/OUT)
+        // 1. REGISTERING SKILLS (INLINE TRIGGERS, GUILDS, BOOKS & LOOT)
         // =====================================================================
 
         private static void RegisterForagingSkill()
@@ -89,7 +93,13 @@ namespace ExampleCustomSkillMod
                 // Allow "[Item] of Foraging" magic items to spawn in random loot & enemy corpses (default: true)
                 { "AllowLootEnchantments", true },
 
-                // Inline Event Triggers (see EventKeysReference.md for all 137 built-in keys)
+                // Optional Ralzar's Skill Books integration (AllowSkillBook defaults to true)
+                { "AllowSkillBook", true },
+                { "BasicBookTitle", "Herbalist's Field Primer" },
+                { "AdvancedBookTitle", "Compendium of Rare Flora" },
+                { "IsMagicSkill", false },
+
+                // Inline Event Triggers (see EventKeysReference.md for all 180+ built-in keys)
                 {
                     "Triggers", new List<Dictionary<string, object>>
                     {
@@ -100,11 +110,11 @@ namespace ExampleCustomSkillMod
                             { "FlatAmount", 3 },
                             { "Multiplier", 1.0f }
                         },
-                        // Awards 2 flat uses per hour spent traveling in the wilderness
+                        // Awards 1 flat use per active in-game minute spent traveling in the wilderness
                         new Dictionary<string, object>
                         {
-                            { "EventKey", "OnWildernessTravelHour" },
-                            { "FlatAmount", 2 },
+                            { "EventKey", "OnWildernessTravelMinute" },
+                            { "FlatAmount", 1 },
                             { "Multiplier", 0.0f }
                         },
                         // Custom event key emitted by this mod via FireEvent("ExampleMod.RareHerbFound", qty)
@@ -182,7 +192,95 @@ namespace ExampleCustomSkillMod
         }
 
         // =====================================================================
-        // 2. STANDALONE GUILD BINDINGS & GLOBAL TRAINING CONFIGURATION
+        // 2. HIDDEN / LOCKED SKILLS & EVENT-DRIVEN UNLOCK CONDITIONS
+        // =====================================================================
+
+        private static void RegisterHiddenNecromancySkill()
+        {
+            var necromancyPayload = new Dictionary<string, object>
+            {
+                { "SkillId", NecromancySkillId },
+                { "DisplayName", "Necromancy" },
+                { "Description", "Forbidden arts of binding souls and commanding the dead." },
+                { "GoverningStat", DFCareer.Stats.Intelligence },
+                { "AdvancementMultiplier", 1.3f },
+                { "IsMagicSkill", true },
+
+                // Hidden / Locked configuration:
+                // Hidden from Character Creation, Character Sheet, Item Maker, Loot, and Books until unlocked.
+                { "StartHidden", true },
+
+                // UnlockConditionGroups: outer list = OR options; inner list = AND steps required together.
+                // Here, Necromancy unlocks EITHER when:
+                //   Option A: Player visits a witches' coven AND summons a Daedra, OR
+                //   Option B: Player casts a spell at midnight (single-step group)
+                {
+                    "UnlockConditionGroups", new List<List<string>>
+                    {
+                        new List<string> { "OnWitchesCovenVisited", "OnDaedraSummoned" },
+                        new List<string> { "ExampleMod.ForbiddenTomeRead" }
+                    }
+                },
+                // You can also use shorthand UnlockEventKey = "EventA + EventB" or UnlockEventKeys (List<string>)
+                { "UnlockMessage", "Forbidden knowledge awakens within you: %s unlocked!" },
+
+                // Optional visibility & rejection behavior while still locked:
+                { "ShowInGuildTrainingWhileHidden", true },
+                { "LockedGuildTrainingMessage", "You haven't even learned the basics of %s to begin serious training." },
+                { "AllowLootWhileHidden", false },
+                { "AllowBookWhileHidden", false },
+
+                {
+                    "Guilds", new List<Dictionary<string, object>>
+                    {
+                        new Dictionary<string, object>
+                        {
+                            { "GuildName", "Mages Guild" },
+                            { "AvailableForTraining", true },
+                            { "CountsForRank", true }
+                        }
+                    }
+                },
+                {
+                    "Triggers", new List<Dictionary<string, object>>
+                    {
+                        new Dictionary<string, object>
+                        {
+                            { "EventKey", "OnEnemyKilled:Undead" },
+                            { "FlatAmount", 2 }
+                        }
+                    }
+                }
+            };
+
+            ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterSkill", necromancyPayload);
+        }
+
+        /// <summary>
+        /// Programmatically checks lock status or unlocks a hidden skill immediately.
+        /// </summary>
+        public static void ForceUnlockNecromancy(bool showNotification = true)
+        {
+            ModManager.Instance.SendModMessage(FrameworkModTitle, "IsSkillUnlocked", NecromancySkillId, (msg, data) =>
+            {
+                bool alreadyUnlocked = data is bool b && b;
+                if (!alreadyUnlocked)
+                {
+                    ModManager.Instance.SendModMessage(
+                        FrameworkModTitle,
+                        "UnlockSkill",
+                        new Dictionary<string, object>
+                        {
+                            { "SkillId", NecromancySkillId },
+                            { "ShowNotification", showNotification }
+                        }
+                    );
+                }
+            });
+        }
+
+        // =====================================================================
+        // 3. STANDALONE GUILD BINDINGS & GLOBAL TRAINING CONFIGURATION
         // =====================================================================
 
         private static void ConfigureGuildBindingsAndTraining()
@@ -215,54 +313,102 @@ namespace ExampleCustomSkillMod
             };
             ModManager.Instance.SendModMessage(FrameworkModTitle, "SetTrainingConfig", globalTrainingDefaults);
         }
+
         // =====================================================================
-        // 3. STANDALONE EVENT TRIGGERS & CUSTOM EVENTS
+        // 4. STANDALONE EVENT TRIGGERS (CUSTOM & VANILLA) & CUSTOM EVENTS
         // =====================================================================
+
         private static void RegisterStandaloneTriggers()
         {
-            // Award Beast Lore uses whenever the player kills or pacifies an animal-group enemy
+            // Award Beast Lore uses whenever the player kills or pacifies an Animals-group enemy
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterTrigger", new Dictionary<string, object>
             {
                 { "SkillId", BeastLoreSkillId },
-                { "EventKey", "OnEnemyKilled:Animal" },
+                { "EventKey", "OnEnemyKilled:Animals" },
                 { "FlatAmount", 2 }
-                });
+            });
+
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterTrigger", new Dictionary<string, object>
             {
                 { "SkillId", BeastLoreSkillId },
-                { "EventKey", "OnEnemyPacified:Animal" },
+                { "EventKey", "OnEnemyPacified:Animals" },
                 { "FlatAmount", 4 }
             });
+
+            // You can also bind built-in or custom events to VANILLA Daggerfall skills!
+            ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterVanillaTrigger", new Dictionary<string, object>
+            {
+                { "VanillaSkill", DFCareer.Skills.Medical },
+                { "EventKey", "OnWildernessIngredientCollected" },
+                { "FlatAmount", 1 }
+            });
         }
-        /// 
+
+        public static void UnregisterExampleTriggers()
+        {
+            // Unbind a single trigger from a custom skill
+            ModManager.Instance.SendModMessage(
+                FrameworkModTitle,
+                "UnregisterTrigger",
+                new object[] { BeastLoreSkillId, "OnEnemyKilled:Animals" }
+            );
+
+            // Or unbind a trigger from a vanilla skill
+            ModManager.Instance.SendModMessage(
+                FrameworkModTitle,
+                "UnregisterVanillaTrigger",
+                new object[] { DFCareer.Skills.Medical, "OnWildernessIngredientCollected" }
+            );
+        }
+
+        /// <summary>
         /// Emit a custom event key whenever your mod's custom gameplay action happens.
         /// Any skill subscribed to "ExampleMod.RareHerbFound" receives FlatAmount + Round(quantityFound * Multiplier) uses.
-        /// 
+        /// </summary>
         public static void NotifyRareHerbFound(short quantityFound = 1)
         {
             ModManager.Instance.SendModMessage(
-            FrameworkModTitle,
-            "FireEvent",
-            new object[] { "ExampleMod.RareHerbFound", quantityFound }
+                FrameworkModTitle,
+                "FireEvent",
+                new object[] { "ExampleMod.RareHerbFound", quantityFound }
             );
         }
+
         // =====================================================================
-        // 4. DIRECT TALLYING & QUERIES (LEVEL, LIVE LEVEL, TIER)
+        // 5. DIRECT TALLYING, QUERIES & CHARACTER CREATION BONUSES
         // =====================================================================
-        /// 
-        /// Directly adds raw skill uses without needing an event trigger.
-        /// 
+
+        /// <summary>
+        /// Directly adds raw skill uses without needing an event trigger (ignored while skill is locked).
+        /// </summary>
         public static void AwardDirectForagingUses(short uses)
         {
             ModManager.Instance.SendModMessage(
-            FrameworkModTitle,
-            "TallySkill",
-            new object[] { ForagingSkillId, uses }
+                FrameworkModTitle,
+                "TallySkill",
+                new object[] { ForagingSkillId, uses }
             );
         }
-        /// 
+
+        /// <summary>
+        /// Applies a starting level delta during or right after character creation (e.g., for race/background mods).
+        /// </summary>
+        public static void ApplyRacialForagingBonus(short bonusDelta = 5)
+        {
+            ModManager.Instance.SendModMessage(
+                FrameworkModTitle,
+                "ApplyCreationSkillBonus",
+                new Dictionary<string, object>
+                {
+                    { "SkillId", ForagingSkillId },
+                    { "Amount", bonusDelta }
+                }
+            );
+        }
+
+        /// <summary>
         /// Queries permanent base level, live modified level, and character creation tier.
-        /// 
+        /// </summary>
         public static void QueryForagingStats()
         {
             ModManager.Instance.SendModMessage(FrameworkModTitle, "GetSkillLevel", ForagingSkillId, (msg, data) =>
@@ -270,11 +416,13 @@ namespace ExampleCustomSkillMod
                 short baseLevel = data is short s ? s : (short)0;
                 Debug.Log($"[ExampleCustomSkillMod] Foraging Base Level: {baseLevel}%");
             });
+
             ModManager.Instance.SendModMessage(FrameworkModTitle, "GetLiveSkillLevel", ForagingSkillId, (msg, data) =>
             {
                 short liveLevel = data is short s ? s : (short)0;
                 Debug.Log($"[ExampleCustomSkillMod] Foraging Live Level (with buffs/debuffs): {liveLevel}%");
             });
+
             ModManager.Instance.SendModMessage(FrameworkModTitle, "GetSkillTier", ForagingSkillId, (msg, data) =>
             {
                 // 0 = Miscellaneous, 1 = Minor, 2 = Major, 3 = Primary
@@ -282,13 +430,15 @@ namespace ExampleCustomSkillMod
                 Debug.Log($"[ExampleCustomSkillMod] Foraging Tier: {tier}");
             });
         }
+
         // =====================================================================
-        // 5. LIVE FORTIFY / DRAIN MODIFIERS (TIMED & PERMANENT)
+        // 6. LIVE FORTIFY / DRAIN MODIFIERS (TIMED & PERMANENT)
         // =====================================================================
-        /// 
+
+        /// <summary>
         /// Applies a named fortify (+) or drain (-) modifier.
         /// Passing DurationSeconds = 0 makes the modifier persistent until RemoveSkillModifier is called.
-        /// 
+        /// </summary>
         public static void ApplyForagingPotionBuff(int bonusAmount, uint durationWorldSeconds)
         {
             var buffPayload = new Dictionary<string, object>
@@ -300,21 +450,24 @@ namespace ExampleCustomSkillMod
             };
             ModManager.Instance.SendModMessage(FrameworkModTitle, "ModifySkill", buffPayload);
         }
+
         public static void ClearForagingPotionBuff()
         {
             ModManager.Instance.SendModMessage(
-            FrameworkModTitle,
-            "RemoveSkillModifier",
-            new object[] { ForagingSkillId, "ExampleMod.ForagingPotion" }
+                FrameworkModTitle,
+                "RemoveSkillModifier",
+                new object[] { ForagingSkillId, "ExampleMod.ForagingPotion" }
             );
         }
+
         // =====================================================================
-        // 6. VANILLA-PARITY D100 SKILL CHECKS
+        // 7. VANILLA-PARITY D100 SKILL CHECKS
         // =====================================================================
-        /// 
+
+        /// <summary>
         /// Executes a D100 skill check factoring in live skill, difficulty, governing stat, Luck, and fatigue,
         /// and automatically awards TallyOnSuccess or TallyOnFail uses.
-        /// 
+        /// </summary>
         public static void AttemptHarvestRareHerb(int difficulty)
         {
             var checkPayload = new Dictionary<string, object>
@@ -325,6 +478,7 @@ namespace ExampleCustomSkillMod
                 { "TallyOnFail", (short)1 },
                 { "IncludeStats", true }
             };
+
             ModManager.Instance.SendModMessage(
                 FrameworkModTitle,
                 "RollSkillCheck",
@@ -342,73 +496,105 @@ namespace ExampleCustomSkillMod
                 }
             );
         }
+
         // =====================================================================
-        // 7. MAGIC ITEM ENCHANTING & RANDOM LOOT GENERATION
+        // 8. MAGIC ITEM ENCHANTING, RANDOM LOOT & SKILL BOOKS
         // =====================================================================
-        /// 
+
+        /// <summary>
         /// Attaches "Enhances skill Foraging" (+Amount) to an existing item and queries its custom enchantments.
-        /// 
+        /// </summary>
         public static void EnchantAndInspectItem(DaggerfallUnityItem item, int fortifyAmount = 15)
         {
             if (item == null)
                 return;
+
             ModManager.Instance.SendModMessage(FrameworkModTitle, "EnchantItem", new Dictionary<string, object>
             {
                 { "Item", item },
                 { "SkillId", ForagingSkillId },
                 { "Amount", fortifyAmount }
             });
+
             ModManager.Instance.SendModMessage(FrameworkModTitle, "GetItemEnchantments", item, (msg, data) =>
             {
                 if (data is List<Dictionary<string, object>> enchantments)
                     Debug.Log($"[ExampleCustomSkillMod] Item '{item.LongName}' has {enchantments.Count} custom skill enchantment(s).");
             });
         }
-        /// 
+
+        /// <summary>
         /// Generates a standalone magic item ("Amulet of Foraging", etc.) and rolls custom magic items into a loot pile.
-        /// 
+        /// </summary>
         public static void GrantMagicItemAndRollLoot(PlayerEntity player, ItemCollection lootCollection)
         {
             if (player != null)
             {
                 ModManager.Instance.SendModMessage(
-                FrameworkModTitle,
-                "CreateCustomSkillMagicItem",
-                new Dictionary<string, object>
-                {
-                    { "SkillId", ForagingSkillId },
-                    { "Amount", 15 }
-                },
-                (msg, data) =>
-                {
-                    if (data is DaggerfallUnityItem magicItem)
-                        player.Items.AddItem(magicItem);
-                }
+                    FrameworkModTitle,
+                    "CreateCustomSkillMagicItem",
+                    new Dictionary<string, object>
+                    {
+                        { "SkillId", ForagingSkillId },
+                        { "Amount", 15 }
+                    },
+                    (msg, data) =>
+                    {
+                        if (data is DaggerfallUnityItem magicItem)
+                            player.Items.AddItem(magicItem);
+                    }
                 );
             }
+
             if (lootCollection != null)
             {
                 // Converts regular magic items in lootCollection at vanilla probability parity
                 ModManager.Instance.SendModMessage(FrameworkModTitle, "RollCustomSkillLoot", lootCollection);
             }
         }
+
+        /// <summary>
+        /// Creates a Basic or Advanced Custom Skill Book when Ralzar's Skill Books mod is active.
+        /// </summary>
+        public static void GrantCustomSkillBook(PlayerEntity player, bool isAdvanced = false)
+        {
+            if (player == null)
+                return;
+
+            ModManager.Instance.SendModMessage(
+                FrameworkModTitle,
+                "CreateCustomSkillBook",
+                new Dictionary<string, object>
+                {
+                    { "SkillId", ForagingSkillId },
+                    { "IsAdvanced", isAdvanced }
+                },
+                (msg, data) =>
+                {
+                    if (data is DaggerfallUnityItem bookItem)
+                        player.Items.AddItem(bookItem);
+                }
+            );
+        }
+
         // =====================================================================
-        // 8. DECLARATIVE AUTO-PACIFY RULES
+        // 9. DECLARATIVE AUTO-PACIFY RULES
         // =====================================================================
+
         private static void RegisterAutoPacifyRules()
         {
             // Valid RegisterAutoPacify dictionary keys:
             //   "RuleId"             (string)
-            //   "SkillId"            (string — custom skill ID) or "VanillaSkill" (DFCareer.Skills / string)
+            //   "SkillId"            (string — custom skill ID) or "VanillaSkill" (DFCareer.Skills / string / int)
             //   "EnemyGroups"        (IEnumerable<DFCareer.EnemyGroups | string | int>)
-            //   "MobileTypes"        (IEnumerable)
-            //   "CareerIndices"      (IEnumerable)
+            //   "MobileTypes"        (IEnumerable<int>)
+            //   "CareerIndices"      (IEnumerable<int>)
             //   "EntityTypes"        (IEnumerable<EntityTypes | string | int>)
-            //   "ExcludeMobileIds"   (IEnumerable)
+            //   "ExcludeMobileIds"   (IEnumerable<int>)
             //   "TallyOnSuccess"     (short, default: 3)
-            //   "TallyOnFail"        (short, default: 1)
+            //   "TallyOnFail"        (short, default: 1; 0 for Etiquette/Streetwise)
             //   "ShowHudMessage"     (bool, default: true)
-            //   "EnabledPredicate"   (Func)
+            //   "EnabledPredicate"   (Func<bool>)
             //   "CanPacifyPredicate" (Func<PlayerEntity, EnemyEntity, bool>)
             //   "CustomRollFormula"  (Func<PlayerEntity, EnemyEntity, short, bool>)
             //   "OnPacifiedCallback" (Action<EnemyEntity, string>)
@@ -416,20 +602,20 @@ namespace ExampleCustomSkillMod
             {
                 { "RuleId", "ExampleMod.BeastPacify" },
                 { "SkillId", BeastLoreSkillId },
-                { "EnemyGroups", new string[] { "Animal" } },
+                { "EnemyGroups", new string[] { "Animals" } },
                 { "TallyOnSuccess", (short)3 },
                 { "TallyOnFail", (short)1 },
                 { "ShowHudMessage", true },
                 {
                     "CanPacifyPredicate", (Func<PlayerEntity, EnemyEntity, bool>)((player, enemy) =>
                     {
-                    // Example condition: require at least 35 live Beast Lore before attempting auto-pacify
+                        // Example condition: require at least 35 live Beast Lore before attempting auto-pacify
                         short liveSkill = 0;
                         ModManager.Instance.SendModMessage(FrameworkModTitle, "GetLiveSkillLevel", BeastLoreSkillId, (m, d) =>
                         {
                             if (d is short s) liveSkill = s;
                         });
-                    return liveSkill >= 35;
+                        return liveSkill >= 35;
                     })
                 },
                 {
@@ -439,8 +625,10 @@ namespace ExampleCustomSkillMod
                     })
                 }
             };
+
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterAutoPacify", pacifyRule);
         }
+
         public static void UnregisterBeastPacifyRule()
         {
             ModManager.Instance.SendModMessage(FrameworkModTitle, "UnregisterAutoPacify", "ExampleMod.BeastPacify");
