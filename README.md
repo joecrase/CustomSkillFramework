@@ -2,25 +2,26 @@
 
 An extensible, zero-dependency skill framework for **Daggerfall Unity** allowing modders to register custom skills with full vanilla integration:
 
-* **Custom Class Creation:** Selectable as `Primary`, `Major`, or `Minor` skills during character creation (with automatic Miscellaneous restoration for placeholder slots).
-* **Character Sheet UI:** Renders custom skills in exact Daggerfall Unity column formatting (`Name`, `Level%`, `Governing Stat`) with green/red fortified and drained highlighting.
+* **Custom Class Creation:** Unlocked custom skills are selectable as `Primary`, `Major`, or `Minor` skills during character creation (with automatic Miscellaneous restoration for placeholder slots and support for starting skill bonuses via `ApplyCreationSkillBonus`).
+* **Hidden / Locked Skills & Event Unlocks:** Register secret or unlockable skills (`StartHidden = true`) that remain hidden until unlocked by single events (`UnlockEventKey`), OR lists (`UnlockEventKeys`), multi-step AND condition groups (`UnlockConditionGroups` / `"EventA + EventB"`), or direct `UnlockSkill` messages.
+* **Character Sheet UI:** Renders unlocked custom skills in exact Daggerfall Unity column formatting (`Name`, `Level%`, `Governing Stat`) with green/red fortified and drained highlighting.
 * **Vanilla-Parity Advancement & Character Leveling:** Evaluates skill uses every 6 in-game hours (and upon resting), displays localized HUD improvement alerts, and contributes `Primary`/`Major`/`Minor` skill-ups toward player character level-ups (respecting Penwick Papers' `SkillPerLevel` when active).
-* **Declarative Event Triggers (137 Built-In Keys):** Automatically award skill uses on non-vanilla gameplay events (wilderness exploration, riding, sailing, swimming, climbing, levitating, crouching, potion brewing, spellcrafting, item enchanting, enemy types & pacification, reading, banking, quests, crimes, weather, seasons) as well as all 35 vanilla skills and custom mod event keys.
-* **Guild Training, Joining & Rank Advancement:** Bind custom skills to guilds, knightly orders, or temples for alphabetized NPC training, guild admission, and rank promotions.
-* **Magic Item Enchantments, Item Maker & Random Loot:** Custom skills appear alphabetically in the Item Maker's **Enhance Skill** picker, sync live modifiers when equipped/unequipped, display under **Item powers:** in Info mode, and roll into tabled magic loot and enemy corpses at exact vanilla probability parity (`"[Item] of [Custom Skill]"`).
-* **Skill Books Compatibility:** Automatically generates save-safe Basic and Advanced skill books for registered custom skills when Ralzar's **Skill Books** mod is active, spawns them proportionally on Bookseller shelves and humanoid corpses, and allows `IsMagicSkill` custom skills to gain bonus XP from vanilla *Tomes/Tablets of Arcane Knowledge*.
-* **Declarative Auto-Pacify Engine:** Register rule-based passive pacification checks (by mobile type, career index, enemy group, entity type, max range, or custom predicate) driven by custom or vanilla skills.
+* **Declarative Event Triggers (180+ Built-In Keys + Composite Events):** Automatically award skill uses to custom skills **or vanilla Daggerfall skills** on non-vanilla gameplay events (wilderness exploration, riding, sailing, swimming, climbing, levitating, crouching, potion brewing, spellcrafting, item enchanting, enemy types & pacification, granular quest tasks, reading, banking, crimes, weather, seasons, plus 29 auto-evaluated contextual composite events) and custom mod event keys.
+* **Guild Training, Joining & Rank Advancement:** Bind custom skills to guilds, knightly orders, or temples for alphabetized NPC training, guild admission, and rank promotions (including optional locked guild training messages).
+* **Magic Item Enchantments, Item Maker & Random Loot:** Unlocked custom skills appear alphabetically in the Item Maker's **Enhance Skill** picker, sync live modifiers when equipped/unequipped, display under **Item powers:** in Info mode, and roll into tabled magic loot and enemy corpses at exact vanilla probability parity (`"[Item] of [Custom Skill]"`).
+* **Skill Books Compatibility:** Automatically generates save-safe Basic and Advanced skill books for eligible custom skills when Ralzar's **Skill Books** mod is active, spawns them proportionally on Bookseller shelves and enemy corpses, and allows `IsMagicSkill` custom skills to gain bonus XP from vanilla *Tomes/Tablets of Arcane Knowledge*.
+* **Declarative Auto-Pacify Engine:** Register rule-based passive pacification checks (by mobile type, career index, enemy group, entity type, excluded IDs, or custom predicate) driven by custom or vanilla skills.
 * **Built-In Third-Party Mod Compatibility:** Seamless integration with **Viewable Skill Progress (VSP)**, **The Penwick Papers** (`GoverningAttributes` & `SkillPerLevel`), **Training Service Overhaul (TSO)**, **RoleplayRealism (R&R) Refined Training**, and **Skill Books**.
-* **Save/Load Persistence:** Automatically serializes custom skill tiers, levels, accumulated uses, custom item enchantments, and custom skill books per save slot.
+* **Save/Load Persistence:** Automatically serializes custom skill tiers, levels, accumulated uses, unlock states and partial condition progress, custom item enchantments, and custom skill books per save slot.
 
 ---
 
 ## Documentation & SDK Guides
 
 * **[`FEATURES.md`](FEATURES.md)** — Complete architecture and feature breakdown across all subsystems and compatibility bridges.
-* **[`RegisteringSkillsGuide.md`](RegisteringSkillsGuide.md)** — Full `RegisterSkill` payload schema, starting tier values, advancement multipliers, loot eligibility, Skill Books configuration, and guild setup.
-* **[`EventKeysReference.md`](EventKeysReference.md)** — Complete catalog of all **137 built-in gameplay event keys** and the XP calculation formula.
-* **[`CustomEventsGuide.md`](CustomEventsGuide.md)** — How to emit your own custom event keys via `FireEvent` and dynamically bind triggers at runtime.
+* **[`RegisteringSkillsGuide.md`](RegisteringSkillsGuide.md)** — Full `RegisterSkill` payload schema, hidden/unlockable skill configuration, starting tier values, advancement multipliers, loot eligibility, Skill Books configuration, and guild setup.
+* **[`EventKeysReference.md`](EventKeysReference.md)** — Complete catalog of all **180+ built-in gameplay event keys** (including all 29 composite contextual events) and the XP calculation formula.
+* **[`CustomEventsGuide.md`](CustomEventsGuide.md)** — How to emit your own custom event keys via `FireEvent`, hook vanilla skills with `RegisterVanillaTrigger`, unlock hidden skills, and dynamically unbind triggers at runtime.
 * **[`CONSOLE_COMMANDS.md`](CONSOLE_COMMANDS.md)** — Full reference for all `csf_*` developer and testing console commands.
 * **[`REGRESSION_TESTS.md`](REGRESSION_TESTS.md)** — Pre-release smoke and regression verification checklist.
 * **[`ExampleCustomSkillMod.cs`](ExampleCustomSkillMod.cs)** — Complete zero-dependency C# integration template.
@@ -52,7 +53,7 @@ var skillPayload = new Dictionary<string, object>
         "Triggers", new List<Dictionary<string, object>>
         {
             new Dictionary<string, object> { { "EventKey", "OnIngredientCollected" }, { "FlatAmount", 3 }, { "Multiplier", 1.0f } },
-            new Dictionary<string, object> { { "EventKey", "OnWildernessTravelHour" }, { "FlatAmount", 2 } }
+            new Dictionary<string, object> { { "EventKey", "OnWildernessTravelMinute" }, { "FlatAmount", 1 } }
         }
     },
     {
@@ -71,12 +72,20 @@ Target mod title: **`"CustomSkillFramework"`**
 
 | Message | Payload Type | Callback Data | Description |
 | :--- | :--- | :--- | :--- |
-| **`RegisterSkill`** | `Dictionary<string, object>` | `bool` (success) | Registers a custom skill definition (plus optional inline `Triggers`, `Guilds`, and Skill Book settings). |
-| **`RegisterSkillBook`** | `Dictionary<string, object>` (`SkillId`, `AllowSkillBook`, `BasicBookTitle`, `AdvancedBookTitle`, `IsMagicSkill`) | `bool` (success) | Configures or overrides Skill Books settings on an already-registered custom skill. |
+| **`RegisterSkill`** | `Dictionary<string, object>` | `bool` (success) | Registers a custom skill definition (plus optional inline `Triggers`, `Guilds`, `StartHidden` unlock rules, and Skill Book settings). |
+| **`UnlockSkill`** | `string` (`skillId`) or `Dictionary<string, object>` (`SkillId`, `ShowNotification`) | `bool` (newly unlocked) | Unlocks a hidden/locked custom skill immediately and optionally displays its unlock HUD message. |
+| **`IsSkillUnlocked`** | `string` (`skillId`) | `bool` (unlocked) | Queries whether a custom skill is currently unlocked (`true` if not `StartHidden` or already unlocked). |
+| **`ApplyCreationSkillBonus`** | `Dictionary<string, object>` (`SkillId`, `Amount`) or `object[] { string skillId, short amount }` | `bool` (success) | Applies a starting skill level delta (`+/-`) during or after character creation (for race/background mods). |
+| **`RegisterSkillBook`** | `Dictionary<string, object>` (`SkillId`, `AllowSkillBook`, `BasicBookTitle`, `AdvancedBookTitle`, `IsMagicSkill`, `AllowBookWhileHidden`) | `bool` (success) | Configures or overrides Skill Books settings on an already-registered custom skill. |
 | **`CreateCustomSkillBook`** | `string` (`skillId`) or `Dictionary<string, object>` (`SkillId`, `IsAdvanced`) | `DaggerfallUnityItem` | Creates a Basic or Advanced custom skill book item (`null` with warning if Skill Books is inactive). |
-| **`RegisterTrigger`** | `Dictionary<string, object>` | `bool` (success) | Binds or updates an `EventKey` to award `FlatAmount + Round(incomingAmount * Multiplier)` uses. |
-| **`FireEvent`** | `string` or `object[] { string eventKey, short amount }` | — | Fires a custom event key to all subscribed skills. |
-| **`TallySkill`** | `object[] { string skillId, short amount }` | — | Directly adds `amount` uses to `skillId`. |
+| **`RegisterTrigger`** | `Dictionary<string, object>` | `bool` (success) | Binds or updates an `EventKey` on a custom skill to award `FlatAmount + Round(incomingAmount * Multiplier)` uses. |
+| **`UnregisterTrigger`** | `Dictionary<string, object>` (`SkillId`, `EventKey`) or `object[] { string skillId, string eventKey }` | `bool` (removed) | Removes a specific `EventKey` trigger from a custom skill. |
+| **`UnregisterAllTriggersForSkill`** | `string` (`skillId`) | `int` (count removed) | Removes all event triggers bound to `skillId`. |
+| **`RegisterVanillaTrigger`** | `Dictionary<string, object>` (`VanillaSkill`, `EventKey`, `FlatAmount`, `Multiplier`) | `bool` (success) | Binds an `EventKey` to award uses to a vanilla Daggerfall skill (`DFCareer.Skills`). |
+| **`UnregisterVanillaTrigger`** | `Dictionary<string, object>` (`VanillaSkill`, `EventKey`) or `object[] { DFCareer.Skills/string, string eventKey }` | `bool` (removed) | Removes a specific `EventKey` trigger from a vanilla Daggerfall skill. |
+| **`UnregisterAllTriggersForVanillaSkill`** | `DFCareer.Skills`, `string`, or `int` | `int` (count removed) | Removes all event triggers bound to a vanilla Daggerfall skill. |
+| **`FireEvent`** | `string` or `object[] { string eventKey, short amount }` | — | Fires a custom event key to all subscribed custom skills, vanilla skills, and hidden skill unlock listeners. |
+| **`TallySkill`** | `object[] { string skillId, short amount }` | — | Directly adds `amount` uses to `skillId` (suppressed while locked). |
 | **`GetSkillLevel`** | `string` (`skillId`) | `short` (`1–100`) | Returns the skill's permanent base level. |
 | **`GetLiveSkillLevel`** | `string` (`skillId`) | `short` (`1–100`) | Returns the skill's live level including active fortify/drain modifiers. |
 | **`GetSkillTier`** | `string` (`skillId`) | `int` (`0=Misc, 1=Minor, 2=Major, 3=Primary`) | Returns the player's tier for `skillId`. |
@@ -89,7 +98,7 @@ Target mod title: **`"CustomSkillFramework"`**
 | **`GetItemEnchantments`** | `DaggerfallUnityItem` | `List<Dictionary<string, object>>` | Returns active custom skill enchantments on an item (`SkillId`, `DisplayName`, `Amount`). |
 | **`CreateCustomSkillMagicItem`** | `string` (`skillId`) or `Dictionary<string, object>` (`SkillId`, `Amount`) | `DaggerfallUnityItem` | Generates a random magic item enchanted with `Fortify [Custom Skill]`. |
 | **`RollCustomSkillLoot`** | `ItemCollection` or `Dictionary<string, object>` (`Items`, `ConversionChance`) | `int` (items converted) | Converts regular magic items in a loot collection into custom-skill magic items at vanilla parity odds. |
-| **`RegisterAutoPacify`** | `Dictionary<string, object>` or `AutoPacifyRule` | `bool` (success) | Registers a passive enemy pacification rule (by mobile type, career index, enemy group, entity type, range, or custom check). |
+| **`RegisterAutoPacify`** | `Dictionary<string, object>` or `AutoPacifyRule` | `bool` (success) | Registers a passive enemy pacification rule (by mobile type, career index, enemy group, entity type, excluded IDs, or custom check). |
 | **`UnregisterAutoPacify`** | `string` (`ruleId`) | `bool` (removed) | Removes a previously registered auto-pacify rule. |
 
 ---
@@ -112,14 +121,20 @@ See **[`CONSOLE_COMMANDS.md`](CONSOLE_COMMANDS.md)** for complete syntax and exa
 
 * `csf_help [optionalFilter]` — Lists all `CustomSkillFramework` console commands and usage descriptions.
 * `csf_debug [on|off]` — Toggles verbose `[TRACE]` diagnostic logging (including all fired event keys and skill XP awards) in `Player.log` and the Unity Console.
-* `csf_status` — Lists all registered custom skills, tiers, base/live levels, and accumulated uses.
+* `csf_status` — Lists all registered custom skills, lock status, tiers, base/live levels, and accumulated uses.
 * `csf_debug_ui` — Opens the live Skill & Character Level Advancement Inspector overlay.
 * `csf_test_register [skillId] [displayName]` — Registers a test skill (defaults to `TestMod.Foraging` / `Foraging`).
+* `csf_test_hidden [skillId] [displayName] [optionalUnlockEventKey] [optionalShowInGuild]` — Registers a hidden/locked test skill with unlock event conditions.
 * `csf_tally [skillIdOrName] [amount]` — Adds uses to a custom skill.
 * `csf_set_skill [displayName] [1-100]` (alias: `setcustomskill`) — Sets a custom skill's base level.
 * `csf_raise_skills [optionalDisplayName]` (alias: `raiseskill`) — Runs 6-hour advancement evaluation or immediately levels up a skill.
 * `csf_buff [displayName] [amount] [durationSeconds] [sourceId]` — Applies or clears a fortify or drain modifier.
 * `csf_roll [displayName] [difficulty]` — Executes a test `RollSkillCheck`.
+* `csf_test_trigger [skillId] [eventKey] [flatAmount]` — Binds an event trigger to a custom skill.
+* `csf_unbind_trigger [skillIdOrName] [eventKey]` — Removes a specific event trigger from a custom skill.
+* `csf_unbind_all_triggers [skillIdOrName]` — Removes all event triggers from a custom skill.
+* `csf_test_vanilla_trigger [vanillaSkill] [eventKey] [flatAmount]` — Binds an event trigger to a vanilla Daggerfall skill.
+* `csf_unbind_vanilla_trigger [vanillaSkill] [eventKey]` — Removes an event trigger from a vanilla Daggerfall skill.
 * `csf_test_guild [displayName] [guildName]` — Binds a custom skill to a guild for training and rank advancement.
 * `csf_test_guild_promo [reputation] [guildName]` — Sets guild reputation and rewinds the 28-day cooldown to test guild joining/promotion.
 * `csf_enchant [displayName] [amount]` — Enchants an equipped item (or creates an enchanted Amulet) with `Enhances skill [Skill]`.
