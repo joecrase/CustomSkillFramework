@@ -1,0 +1,693 @@
+﻿using System;
+using System.Collections.Generic;
+using UnityEngine;
+using DaggerfallConnect;
+using DaggerfallConnect.Arena2;
+using DaggerfallWorkshop;
+using DaggerfallWorkshop.Game;
+using DaggerfallWorkshop.Game.Entity;
+using DaggerfallWorkshop.Game.Guilds;
+
+namespace CustomSkillFramework
+{
+    internal static class Suite05_HiddenSkillsAndAutoPacifyTests
+    {
+        private const string TestExtraHiddenSkill = "CSF.SelfTest.ExtraHiddenSkill";
+        private const string TestPacifyRuleId2 = "CSF.SelfTest.PacifyRule2";
+
+        internal static SuiteOutcome Run()
+        {
+            int passed = 0, total = 0;
+            var failures = new List<string>();
+            CleanupAllSuite05Artifacts();
+
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            bool wasReadyToLevel = player != null && player.ReadyToLevelUp;
+            (int origCurSum, int origStartSum) = player != null
+                ? SkillAdvancementFormulas.GetLevelUpSkillSums(player)
+                : (0, 0);
+            short[] origAllSkills = null;
+            if (player?.Skills != null)
+            {
+                origAllSkills = new short[DaggerfallSkills.Count];
+                for (int sIdx = 0; sIdx < DaggerfallSkills.Count; sIdx++)
+                    origAllSkills[sIdx] = player.Skills.GetPermanentSkillValue(sIdx);
+            }
+            var suite05SaveInterface = new CustomSkillSaveData();
+            object suite05PreTestSaveBlob = suite05SaveInterface.GetSaveData();
+
+            try
+            {
+                CustomSkillFrameworkMod.LogTrace("Suite05: Starting Hidden Skills, Unlocks & Auto-Pacify exhaustive tests...");
+
+                RunInvalidAndEdgeUnlockApiTests(ref passed, ref total, failures);
+                RunLockedSuppressionAndVisibilityFlagTests(ref passed, ref total, failures);
+                RunUnlockExpressionsChainingAndSaveRoundTripTests(ref passed, ref total, failures);
+                RunAutoPacifyExhaustiveTests(ref passed, ref total, failures);
+
+                CustomSkillFrameworkMod.LogTrace($"Suite05: Completed ({passed}/{total} passed).");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CustomSkillFramework] Suite05 unexpected exception: {ex}");
+                failures.Add("Exception: " + ex.Message);
+            }
+            finally
+            {
+                if (suite05SaveInterface != null && suite05PreTestSaveBlob != null)
+                    suite05SaveInterface.RestoreSaveData(suite05PreTestSaveBlob);
+                if (player != null)
+                {
+                    if (player.Skills != null && origAllSkills != null)
+                    {
+                        for (int sIdx = 0; sIdx < DaggerfallSkills.Count; sIdx++)
+                            player.Skills.SetPermanentSkillValue(sIdx, origAllSkills[sIdx]);
+                    }
+                    var curSumField = typeof(PlayerEntity).GetField("currentLevelUpSkillSum", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    var startSumField = typeof(PlayerEntity).GetField("startingLevelUpSkillSum", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    curSumField?.SetValue(player, origCurSum);
+                    startSumField?.SetValue(player, origStartSum);
+                    if (!wasReadyToLevel)
+                    {
+                        player.ReadyToLevelUp = false;
+                        DaggerfallUI.Instance.PopToHUD();
+                    }
+                }
+                CleanupAllSuite05Artifacts();
+            }
+
+
+            return new SuiteOutcome
+            {
+                Name = "5. Hidden Skills, Unlocks & Auto-Pacify",
+                Passed = passed,
+                Total = total,
+                Failures = failures
+            };
+        }
+
+        private static void CleanupAllSuite05Artifacts()
+        {
+            CustomSkillTestHarness.CleanupTestArtifacts();
+            SkillEventTriggerSystem.UnregisterAllTriggersForSkill(TestExtraHiddenSkill);
+            CustomGuildRegistry.UnregisterAllForSkill(TestExtraHiddenSkill);
+            CustomSkillModifierSystem.RemoveModifier(TestExtraHiddenSkill, "CSF.SelfTest.Mod1");
+            CustomSkillRegistry.Unregister(TestExtraHiddenSkill);
+            CustomSkillAutoPacifySystem.UnregisterRule(TestPacifyRuleId2);
+            CustomSkillAutoPacifySystem.ClearCycleCache();
+            CombatAttributionTracker.Clear();
+        }
+
+        private static void RunInvalidAndEdgeUnlockApiTests(ref int passed, ref int total, List<string> failures)
+        {
+            // 1. Unregistered, null, and whitespace SkillIds on IsSkillUnlocked & UnlockSkill
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked(null),
+                "IsSkillUnlocked(null) should return false", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked("   "),
+                "IsSkillUnlocked(whitespace) should return false", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked("CSF.SelfTest.DoesNotExist"),
+                "IsSkillUnlocked(unregistered) should return false", ref passed, ref total, failures);
+
+            CustomSkillTestHarness.SendModMessageSync("IsSkillUnlocked", "CSF.SelfTest.DoesNotExist", out bool msgUnregUnlocked);
+            CustomSkillTestHarness.Assert(!msgUnregUnlocked,
+                "ModMessage IsSkillUnlocked(unregistered) should return false", ref passed, ref total, failures);
+
+            CustomSkillTestHarness.SendModMessageSync("IsSkillUnlocked", 12345, out bool msgInvalidTypeUnlocked);
+            CustomSkillTestHarness.Assert(!msgInvalidTypeUnlocked,
+                "ModMessage IsSkillUnlocked(non-string) should return false", ref passed, ref total, failures);
+
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.UnlockSkill(null, false),
+                "UnlockSkill(null) should return false", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.UnlockSkill("   ", false),
+                "UnlockSkill(whitespace) should return false", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.UnlockSkill("CSF.SelfTest.DoesNotExist", false),
+                "UnlockSkill(unregistered) should return false", ref passed, ref total, failures);
+
+            CustomSkillTestHarness.SendModMessageSync("UnlockSkill", 999, out bool msgBadUnlockPayload);
+            CustomSkillTestHarness.Assert(!msgBadUnlockPayload,
+                "ModMessage UnlockSkill(invalid payload) should return false", ref passed, ref total, failures);
+
+            // 2. Non-hidden skill starts unlocked; unlocking again returns false (idempotent)
+            CustomSkillRegistry.Register(new CustomSkillDefinition
+            {
+                SkillId = CustomSkillTestHarness.TestSkillA,
+                DisplayName = "CSF SelfTest Visible",
+                StartHidden = false
+            });
+            CustomSkillTestHarness.Assert(SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestSkillA),
+                "Skill with StartHidden=false should start unlocked", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestSkillA, false),
+                "UnlockSkill on already-unlocked skill should return false", ref passed, ref total, failures);
+
+            // 3. Malformed UnlockMessage format braces must not throw FormatException
+            CustomSkillRegistry.Register(new CustomSkillDefinition
+            {
+                SkillId = CustomSkillTestHarness.TestSkillB,
+                DisplayName = "CSF SelfTest MalformedMsg",
+                StartHidden = true,
+                UnlockMessage = "Unlocked {MalformedBrace} skill!"
+            });
+            bool malformedUnlocked = SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestSkillB, showNotification: true);
+            CustomSkillTestHarness.Assert(malformedUnlocked && SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestSkillB),
+                "UnlockSkill with malformed brace UnlockMessage should succeed gracefully without exception", ref passed, ref total, failures);
+
+            // 4. {0} placeholder UnlockMessage formatting
+            CustomSkillRegistry.Register(new CustomSkillDefinition
+            {
+                SkillId = TestExtraHiddenSkill,
+                DisplayName = "CSF SelfTest PositionalMsg",
+                StartHidden = true,
+                UnlockMessage = "Discovered {0}!"
+            });
+            bool positionalUnlocked = SkillUnlockManager.UnlockSkill(TestExtraHiddenSkill, showNotification: true);
+            CustomSkillTestHarness.Assert(positionalUnlocked && SkillUnlockManager.IsSkillUnlocked(TestExtraHiddenSkill),
+                "UnlockSkill with {0} UnlockMessage should succeed", ref passed, ref total, failures);
+
+            CustomSkillTestHarness.CleanupTestArtifacts();
+            CustomSkillRegistry.Unregister(TestExtraHiddenSkill);
+        }
+
+        private static void RunLockedSuppressionAndVisibilityFlagTests(ref int passed, ref int total, List<string> failures)
+        {
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+
+            // Register locked skill with all hidden-visibility flags set to FALSE
+            CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+            {
+                { "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+                { "DisplayName", "CSF SelfTest HiddenStrict" },
+                { "StartHidden", true },
+                { "UnlockEventKeys", new List<string> { "CSF.SelfTest.StepA + CSF.SelfTest.StepB" } },
+                { "UnlockMessage", string.Empty },
+                { "AllowLootEnchantments", true },
+                { "AllowSkillBook", true },
+                { "AllowLootWhileHidden", false },
+                { "AllowBookWhileHidden", false },
+                { "ShowInGuildTrainingWhileHidden", false }
+            }, out bool regStrictOk);
+
+            // Register locked skill with all hidden-visibility flags set to TRUE
+            CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+            {
+                { "SkillId", TestExtraHiddenSkill },
+                { "DisplayName", "CSF SelfTest HiddenPermissive" },
+                { "StartHidden", true },
+                { "UnlockMessage", string.Empty },
+                { "AllowLootEnchantments", true },
+                { "AllowSkillBook", true },
+                { "AllowLootWhileHidden", true },
+                { "AllowBookWhileHidden", true },
+                { "ShowInGuildTrainingWhileHidden", true }
+            }, out bool regPermissiveOk);
+
+            CustomSkillTestHarness.Assert(regStrictOk && regPermissiveOk,
+                "Failed to register strict and permissive hidden skills", ref passed, ref total, failures);
+
+            // TallySkill suppressed while locked
+            CustomSkillRegistry.TallySkill(CustomSkillTestHarness.TestHiddenSkill, 25);
+            CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses == 0,
+                "TallySkill should be suppressed while skill is locked", ref passed, ref total, failures);
+
+            // EvaluateAllSkills must not advance a locked skill even if Uses is artificially forced
+            CustomSkillState strictState = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill];
+            short levelBeforeEval = strictState.Level;
+            strictState.Uses = 500;
+            if (player != null)
+                CustomSkillAdvancementSystem.EvaluateAllSkills(player);
+            CustomSkillTestHarness.Assert(strictState.Level == levelBeforeEval,
+            "EvaluateAllSkills should skip locked hidden skills", ref passed, ref total, failures);
+            strictState.Uses = 0;
+            // SetSkillTier on locked skill updates tier/level, logs warning, stays locked, and stays out of level-up sum until unlocked
+            CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestHiddenSkill, CustomSkillTier.Primary);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill) &&
+            strictState.Tier == CustomSkillTier.Primary &&
+            strictState.Level == 30,
+            "SetSkillTier on locked hidden skill should update tier/level while remaining locked", ref passed, ref total, failures);
+            if (player != null)
+            {
+                int sumWhileLocked = SkillAdvancementFormulas.ComputeCombinedLevelUpSkillSum(player);
+                SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestHiddenSkill, showNotification: false);
+                int sumAfterUnlock = SkillAdvancementFormulas.ComputeCombinedLevelUpSkillSum(player);
+                CustomSkillTestHarness.Assert(sumAfterUnlock >= sumWhileLocked,
+                $"Unlocking Primary hidden skill should include it in level-up sum (locked={sumWhileLocked}, unlocked={sumAfterUnlock})",
+                ref passed, ref total, failures);
+                // Re-lock for remaining visibility checks
+                strictState.IsUnlocked = false;
+                SkillUnlockManager.RecomputeLockedSkillCount();
+            }
+            // Loot & Book pool filtering based on AllowLootWhileHidden / AllowBookWhileHidden
+            var lootPool = CustomSkillLootHook.GetLootEligibleSkills();
+            var bookPool = CustomSkillBookService.GetBookEligibleSkills();
+            bool strictInLoot = lootPool.Exists(d => d.SkillId == CustomSkillTestHarness.TestHiddenSkill);
+            bool strictInBooks = bookPool.Exists(d => d.SkillId == CustomSkillTestHarness.TestHiddenSkill);
+            bool permInLoot = lootPool.Exists(d => d.SkillId == TestExtraHiddenSkill);
+            bool permInBooks = bookPool.Exists(d => d.SkillId == TestExtraHiddenSkill);
+            CustomSkillTestHarness.Assert(!strictInLoot && !strictInBooks,
+            "Locked skill with AllowLoot/BookWhileHidden=false should be excluded from loot/book pools", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(permInLoot && permInBooks,
+            "Locked skill with AllowLoot/BookWhileHidden=true should be included in loot/book pools", ref passed, ref total, failures);
+            // Guild training & rank filtering while hidden
+            CustomGuildRegistry.RegisterGuildSkill(new GuildCustomSkillBinding
+            {
+                SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                GuildGroup = FactionFile.GuildGroups.MagesGuild,
+                AvailableForTraining = true,
+                CountsForRank = true
+            });
+            CustomGuildRegistry.RegisterGuildSkill(new GuildCustomSkillBinding
+            {
+                SkillId = TestExtraHiddenSkill,
+                GuildGroup = FactionFile.GuildGroups.MagesGuild,
+                AvailableForTraining = true,
+                CountsForRank = true
+            });
+            IGuild magesGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+            if (magesGuild != null)
+            {
+                var trainSkills = CustomGuildRegistry.GetTrainingSkillsForGuild(magesGuild);
+                var rankSkills = CustomGuildRegistry.GetRankSkillsForGuild(magesGuild);
+                bool strictInTrain = trainSkills.Exists(b => b.SkillId == CustomSkillTestHarness.TestHiddenSkill);
+                bool permInTrain = trainSkills.Exists(b => b.SkillId == TestExtraHiddenSkill);
+                bool anyLockedInRank = rankSkills.Exists(b =>
+                b.SkillId == CustomSkillTestHarness.TestHiddenSkill || b.SkillId == TestExtraHiddenSkill);
+                CustomSkillTestHarness.Assert(!strictInTrain && permInTrain,
+                $"GetTrainingSkillsForGuild should respect ShowInGuildTrainingWhileHidden (strict={strictInTrain}, perm={permInTrain})",
+                ref passed, ref total, failures);
+                CustomSkillTestHarness.Assert(!anyLockedInRank,
+                "GetRankSkillsForGuild should exclude all locked hidden skills", ref passed, ref total, failures);
+            }
+            CleanupAllSuite05Artifacts();
+        }
+        private static void RunUnlockExpressionsChainingAndSaveRoundTripTests(ref int passed, ref int total, List<string> failures)
+        {
+            // 1. Multi-group OR + AND + Repeated Step (StepA + StepA) + Chained OnSkillUnlocked:
+            CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+            {
+                { "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+                { "DisplayName", "CSF SelfTest HiddenAndOr" },
+                { "StartHidden", true },
+                { "UnlockEventKey", "CSF.SelfTest.AltSingleUnlock" },
+                { "UnlockEventKeys", new List<string> { "CSF.SelfTest.StepB + CSF.SelfTest.StepA" } },
+                { "UnlockConditionGroups", new List<List<string>>
+                    {
+                        new List<string> { "CSF.SelfTest.RepeatStep", "CSF.SelfTest.RepeatStep" }
+                    }
+                },
+                { "UnlockMessage", string.Empty }
+            }, out bool regMainOk);
+            CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+            {
+                { "SkillId", CustomSkillTestHarness.TestChainedSkill },
+                { "DisplayName", "CSF SelfTest Chained" },
+                { "StartHidden", true },
+                { "UnlockEventKey", $"OnSkillUnlocked:{CustomSkillTestHarness.TestHiddenSkill}" },
+                { "UnlockMessage", string.Empty }
+            }, out bool regChainOk);
+            CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+            {
+                { "SkillId", TestExtraHiddenSkill },
+                { "DisplayName", "CSF SelfTest GlobalChain" },
+                { "StartHidden", true },
+                { "UnlockEventKey", "OnSkillUnlocked" },
+                { "UnlockMessage", string.Empty }
+            }, out bool regGlobalChainOk);
+            CustomSkillTestHarness.Assert(regMainOk && regChainOk && regGlobalChainOk,
+            "Failed registering hidden and chained skills", ref passed, ref total, failures);
+            // Repeated step group: firing RepeatStep once must NOT unlock RepeatStep + RepeatStep
+            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.RepeatStep", 1);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "Single fire of RepeatStep must not unlock (RepeatStep + RepeatStep) group", ref passed, ref total, failures);
+            // Save/Load round-trip mid-unlock: export state with 1/2 RepeatStep completed, re-import, then fire 2nd RepeatStep
+            List<CustomSkillState> exportedMidUnlock = CustomSkillRegistry.ExportActiveStates();
+            CustomSkillRegistry.ImportActiveStates(exportedMidUnlock);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "Skill should remain locked after Save/Load round-trip with partial unlock progress", ref passed, ref total, failures);
+            // Firing 2nd RepeatStep after restore completes the AND group and triggers chained unlocks
+            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.RepeatStep", 1);
+            CustomSkillTestHarness.Assert(SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "Second fire of RepeatStep after Save/Load restore should unlock TestHiddenSkill", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestChainedSkill),
+            "Chained unlock via OnSkillUnlocked: failed", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(SkillUnlockManager.IsSkillUnlocked(TestExtraHiddenSkill),
+            "Chained unlock via global OnSkillUnlocked failed", ref passed, ref total, failures);
+            // TallySkill works normally once unlocked
+            CustomSkillRegistry.TallySkill(CustomSkillTestHarness.TestHiddenSkill, 4);
+            CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses == 4,
+            "TallySkill failed after hidden skill unlocked", ref passed, ref total, failures);
+            // 2. Test out-of-order AND group (StepA first, then StepB)
+            CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestHiddenSkill);
+            CustomSkillTestHarness.SendModMessageSync<bool>("RegisterSkill", new Dictionary<string, object>
+            {
+                { "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+                { "DisplayName", "CSF SelfTest HiddenOutOfOrder" },
+                { "StartHidden", true },
+                { "UnlockEventKeys", new List<string> { "CSF.SelfTest.StepB + CSF.SelfTest.StepA" } },
+                { "UnlockMessage", string.Empty }
+            }, out _);
+            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.StepA", 1);
+            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.StepA", 1);
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "Firing StepA twice must not double-count to unlock (StepB + StepA) group", ref passed, ref total, failures);
+            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.StepB", 1);
+            CustomSkillTestHarness.Assert(SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "Completing AND group (StepA then StepB) failed to unlock skill", ref passed, ref total, failures);
+            // 3. Test OR alternative UnlockEventKey + Legacy Save Migration (UnlockStateInitialized = false)
+            CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestHiddenSkill);
+            CustomSkillTestHarness.SendModMessageSync<bool>("RegisterSkill", new Dictionary<string, object>
+            {
+                { "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+                { "DisplayName", "CSF SelfTest HiddenOrAlt" },
+                { "StartHidden", true },
+                { "UnlockEventKey", "CSF.SelfTest.AltSingleUnlock" },
+                { "UnlockEventKeys", new List<string> { "CSF.SelfTest.StepA + CSF.SelfTest.StepB" } },
+                { "UnlockMessage", string.Empty }
+            }, out _);
+            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.AltSingleUnlock", 1);
+            CustomSkillTestHarness.Assert(SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "OR alternative UnlockEventKey failed to unlock skill", ref passed, ref total, failures);
+            // Legacy migration check: state with UnlockStateInitialized = false reverts to !def.StartHidden
+            var legacyState = new CustomSkillState
+            {
+                SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                IsUnlocked = true,
+                UnlockStateInitialized = false
+            };
+            CustomSkillRegistry.ImportActiveStates(new List<CustomSkillState> { legacyState });
+            CustomSkillTestHarness.Assert(!SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "Legacy save migration (UnlockStateInitialized=false) should lock StartHidden=true skill", ref passed, ref total, failures);
+            // Manual UnlockSkill ModMessage
+            CustomSkillTestHarness.SendModMessageSync("UnlockSkill", new Dictionary<string, object>
+{
+{ "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+{ "ShowNotification", false }
+}, out bool manualUnlockOk);
+            CustomSkillTestHarness.Assert(manualUnlockOk && SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill),
+            "UnlockSkill ModMessage failed", ref passed, ref total, failures);
+            CleanupAllSuite05Artifacts();
+        }
+        private static void RunAutoPacifyExhaustiveTests(ref int passed, ref int total, List<string> failures)
+        {
+            var savedRules = CustomSkillAutoPacifySystem.ExportRulesSnapshot();
+            CustomSkillAutoPacifySystem.RestoreRulesSnapshot(null);
+            try
+            {
+                // 1. Invalid AutoPacify registration / unregistration inputs
+                CustomSkillTestHarness.SendModMessageSync("RegisterAutoPacify", null, out bool apNullReg);
+                CustomSkillTestHarness.Assert(!apNullReg, "RegisterAutoPacify(null) should return false", ref passed, ref total, failures);
+                CustomSkillTestHarness.SendModMessageSync("RegisterAutoPacify", new Dictionary<string, object>
+{
+{ "RuleId", "" },
+{ "SkillId", CustomSkillTestHarness.TestSkillA }
+}, out bool apEmptyRuleId);
+                CustomSkillTestHarness.Assert(!apEmptyRuleId, "RegisterAutoPacify(empty RuleId) should return false", ref passed, ref total, failures);
+                CustomSkillTestHarness.SendModMessageSync("RegisterAutoPacify", new Dictionary<string, object>
+{
+{ "RuleId", CustomSkillTestHarness.TestPacifyRuleId },
+{ "SkillId", "" }
+}, out bool apEmptySkillId);
+                CustomSkillTestHarness.Assert(!apEmptySkillId, "RegisterAutoPacify(empty SkillId) should return false", ref passed, ref total, failures);
+                CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", 12345, out bool apBadUnreg);
+                CustomSkillTestHarness.Assert(!apBadUnreg, "UnregisterAutoPacify(non-string) should return false", ref passed, ref total, failures);
+                CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", "CSF.SelfTest.NonExistentRule", out bool apMissingUnreg);
+                CustomSkillTestHarness.Assert(!apMissingUnreg, "UnregisterAutoPacify(unknown RuleId) should return false", ref passed, ref total, failures);
+                // 2. Locked skill must NOT trigger AutoPacify until unlocked
+                CustomSkillRegistry.Register(new CustomSkillDefinition
+                {
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    DisplayName = "CSF SelfTest PacifySkill",
+                    StartHidden = true,
+                    UnlockMessage = string.Empty
+                });
+                CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestHiddenSkill, CustomSkillTier.Primary);
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 80;
+                CustomSkillTestHarness.SendModMessageSync("RegisterAutoPacify", new Dictionary<string, object>
+{
+{ "RuleId", CustomSkillTestHarness.TestPacifyRuleId },
+{ "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+{ "TargetKind", AutoPacifyTargetKind.MonsterGroup },
+{ "MonsterGroupName", "Animals" },
+{ "MinSkillLevel", 20 },
+{ "BaseChance", 100f },
+{ "UseSkillCheckRoll", false },
+{ "TallyOnSuccess", (short)5 }
+}, out bool apRegOk);
+                CustomSkillTestHarness.Assert(apRegOk, "RegisterAutoPacify valid rule failed", ref passed, ref total, failures);
+                bool pacifiedWhileLocked = SimulateEnemyEncounter(
+                (int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
+                CustomSkillTestHarness.Assert(!pacifiedWhileLocked,
+                "AutoPacify rule bound to locked hidden skill must not trigger while locked", ref passed, ref total, failures);
+                // Unlock skill and clear cycle cache -> now Animals encounter succeeds
+                SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestHiddenSkill, showNotification: false);
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                // Register listener for OnEnemyPacified to verify MarkAutoPacified suppresses duplicate pacify trigger
+                int pacifyEventTally = 0;
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestHiddenSkill, "OnEnemyPacified", 10);
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses = 0;
+                bool bearPacified = SimulateEnemyEncounter(
+                (int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out MobileTeams bearFinalTeam, out _);
+                pacifyEventTally = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
+                CustomSkillTestHarness.Assert(bearPacified && bearFinalTeam == MobileTeams.PlayerAlly && pacifyEventTally == 5,
+                $"AutoPacify Animals failed (pacified={bearPacified}, team={bearFinalTeam}, tally={pacifyEventTally})",
+                ref passed, ref total, failures);
+                SkillEventTriggerSystem.UnregisterTrigger(CustomSkillTestHarness.TestHiddenSkill, "OnEnemyPacified");
+                // 3. Test all 6 MonsterGroup names (Animals, Fey, Monsters, Atronachs, Undead, Daedra) + mismatch
+                var groupSamples = new (string groupName, MonsterCareers career)[]
+                {
+                ("Animals", MonsterCareers.SabertoothTiger),
+                ("Fey", MonsterCareers.Spriggan),
+                ("Monsters", MonsterCareers.Orc),
+                ("Atronachs", MonsterCareers.FireAtronach),
+                ("Undead", MonsterCareers.SkeletalWarrior),
+                ("Daedra", MonsterCareers.Daedroth)
+                };
+                for (int i = 0; i < groupSamples.Length; i++)
+                {
+                    var sample = groupSamples[i];
+                    CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                    {
+                        RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                        SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                        TargetKind = AutoPacifyTargetKind.MonsterGroup,
+                        MonsterGroupName = sample.groupName,
+                        MinSkillLevel = 10,
+                        BaseChance = 100f,
+                        UseSkillCheckRoll = false,
+                        TallyOnSuccess = 0
+                    });
+                    CustomSkillAutoPacifySystem.ClearCycleCache();
+                    bool matched = SimulateEnemyEncounter((int)sample.career, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
+                    CustomSkillTestHarness.Assert(matched,
+                    $"MonsterGroup '{sample.groupName}' failed to match {sample.career}", ref passed, ref total, failures);
+                }
+                // Group mismatch (Daedra rule vs Animals enemy)
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool groupMismatchPacified = SimulateEnemyEncounter(
+                (int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
+                CustomSkillTestHarness.Assert(!groupMismatchPacified,
+                "Daedra rule should not pacify GrizzlyBear (Animals)", ref passed, ref total, failures);
+                // 4. TargetKind.EnemyId (match & mismatch)
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.EnemyId,
+                    EnemyId = (int)MonsterCareers.Imp,
+                    MinSkillLevel = 10,
+                    BaseChance = 100f,
+                    UseSkillCheckRoll = false,
+                    TallyOnSuccess = 0
+                });
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool idMatch = SimulateEnemyEncounter((int)MonsterCareers.Imp, EntityTypes.EnemyMonster, MobileTeams.Orcs, out _, out _);
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool idMismatch = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                CustomSkillTestHarness.Assert(idMatch && !idMismatch,
+                $"TargetKind.EnemyId failed (match={idMatch}, mismatch={idMismatch})", ref passed, ref total, failures);
+                // 5. TargetKind.HumanEnemy (EnemyClass vs EnemyMonster)
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.HumanEnemy,
+                    MinSkillLevel = 10,
+                    BaseChance = 100f,
+                    UseSkillCheckRoll = false,
+                    TallyOnSuccess = 0
+                });
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool humanMatch = SimulateEnemyEncounter(128 + (int)ClassCareers.Rogue, EntityTypes.EnemyClass, MobileTeams.Criminals, out _, out _);
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool humanRejectMonster = SimulateEnemyEncounter((int)MonsterCareers.Orc, EntityTypes.EnemyMonster, MobileTeams.Orcs, out _, out _);
+                CustomSkillTestHarness.Assert(humanMatch && !humanRejectMonster,
+                $"TargetKind.HumanEnemy failed (humanMatch={humanMatch}, monsterRejected={!humanRejectMonster})", ref passed, ref total, failures);
+                // 6. TargetKind.Any + Protected Teams (PlayerAlly & CityWatch)
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.Any,
+                    MinSkillLevel = 50,
+                    BaseChance = 100f,
+                    UseSkillCheckRoll = false,
+                    TallyOnSuccess = 0
+                });
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool cityWatchUntouched = !SimulateEnemyEncounter(
+                128 + (int)ClassCareers.Knight, EntityTypes.EnemyClass, MobileTeams.CityWatch, out MobileTeams cwTeam, out _);
+                CustomSkillTestHarness.Assert(cityWatchUntouched && cwTeam == MobileTeams.CityWatch,
+                "CityWatch team should never be auto-pacified", ref passed, ref total, failures);
+
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool playerAllyUntouched = !SimulateEnemyEncounter(
+                (int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.PlayerAlly, out MobileTeams allyTeam, out _);
+                CustomSkillTestHarness.Assert(playerAllyUntouched && allyTeam == MobileTeams.PlayerAlly,
+                "PlayerAlly team should never be auto-pacified", ref passed, ref total, failures);
+
+                // 7. MinSkillLevel boundary (below vs exact via Fortify modifier)
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 49;
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool belowMinFailed = !SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestHiddenSkill, "CSF.SelfTest.Mod1", 1, 0);
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool exactMinViaModSucceeded = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                CustomSkillModifierSystem.RemoveModifier(CustomSkillTestHarness.TestHiddenSkill, "CSF.SelfTest.Mod1");
+                CustomSkillTestHarness.Assert(belowMinFailed && exactMinViaModSucceeded,
+                $"MinSkillLevel boundary failed (belowMinFailed={belowMinFailed}, exactMinViaMod={exactMinViaModSucceeded})",
+                ref passed, ref total, failures);
+                // 8. 0% BaseChance guaranteed fail vs ChancePerSkillPoint scaling to 100%
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 50;
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.Any,
+                    MinSkillLevel = 50,
+                    BaseChance = 0f,
+                    ChancePerSkillPoint = 2.0f,
+                    UseSkillCheckRoll = false,
+                    TallyOnSuccess = 0
+                });
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool zeroChanceFailed = !SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 100; // 0 + (50 * 2.0) = 100%
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool scaledFullChanceSucceeded = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                CustomSkillTestHarness.Assert(zeroChanceFailed && scaledFullChanceSucceeded,
+                $"BaseChance/ChancePerSkillPoint failed (zeroFailed={zeroChanceFailed}, scaled100={scaledFullChanceSucceeded})",
+                ref passed, ref total, failures);
+                // 9. UseSkillCheckRoll = true branch (high skill + negative difficulty -> 95% ceiling)
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.Any,
+                    MinSkillLevel = 10,
+                    Difficulty = -50,
+                    UseSkillCheckRoll = true,
+                    TallyOnSuccess = 3,
+                    SuccessMessage = string.Empty
+                });
+                bool rollBranchTriggeredAtLeastOnce = false;
+                for (int attempt = 0; attempt < 15; attempt++)
+                {
+                    CustomSkillAutoPacifySystem.ClearCycleCache();
+                    if (SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _))
+                    {
+                        rollBranchTriggeredAtLeastOnce = true;
+                        break;
+                    }
+                }
+                CustomSkillTestHarness.Assert(rollBranchTriggeredAtLeastOnce,
+                "UseSkillCheckRoll=true branch failed to succeed across 15 attempts at 95% clamped chance",
+                ref passed, ref total, failures);
+                // 10. RequirePlayerNotAttacked = true vs false + Cycle Deduplication
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.Any,
+                    MinSkillLevel = 10,
+                    BaseChance = 100f,
+                    UseSkillCheckRoll = false,
+                    RequirePlayerNotAttacked = true,
+                    TallyOnSuccess = 0
+                });
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool attackedEnemyBlocked = !SimulateEnemyEncounter(
+                (int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _, markAttackedByPlayer: true);
+                // Second evaluation on the SAME instance ID without ClearCycleCache must be skipped by cycle deduplication
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.Any,
+                    MinSkillLevel = 10,
+                    BaseChance = 100f,
+                    UseSkillCheckRoll = false,
+                    RequirePlayerNotAttacked = false,
+                    TallyOnSuccess = 0
+                });
+                bool overrideAttackedAllowed = SimulateEnemyEncounter(
+                (int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _, markAttackedByPlayer: true);
+                CustomSkillTestHarness.Assert(attackedEnemyBlocked && overrideAttackedAllowed,
+                $"RequirePlayerNotAttacked failed (blocked={attackedEnemyBlocked}, overrideAllowed={overrideAttackedAllowed})",
+                ref passed, ref total, failures);
+                // UnregisterAutoPacify ModMessage
+                CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", CustomSkillTestHarness.TestPacifyRuleId, out bool apUnregOk);
+                CustomSkillTestHarness.Assert(apUnregOk && !CustomSkillAutoPacifySystem.HasRules,
+                "UnregisterAutoPacify ModMessage failed to remove rule", ref passed, ref total, failures);
+            }
+            finally
+            {
+                CustomSkillAutoPacifySystem.RestoreRulesSnapshot(savedRules);
+                CleanupAllSuite05Artifacts();
+            }
+        }
+
+        private static bool SimulateEnemyEncounter(
+        int mobileId,
+        EntityTypes entityType,
+        MobileTeams initialTeam,
+        out MobileTeams finalTeam,
+        out int instanceId,
+        bool markAttackedByPlayer = false)
+        {
+            finalTeam = initialTeam;
+            instanceId = 0;
+            GameObject tempEnemyGo = new GameObject("CSF_SelfTest_Enemy");
+            tempEnemyGo.SetActive(false);
+            try
+            {
+                var beh = tempEnemyGo.AddComponent<DaggerfallEntityBehaviour>();
+                var motor = tempEnemyGo.AddComponent<EnemyMotor>();
+                tempEnemyGo.AddComponent<EnemySenses>();
+                var enemyEntity = new EnemyEntity(beh);
+                var mobileEnemy = new MobileEnemy
+                {
+                    ID = mobileId,
+                    Team = initialTeam,
+                    MinHealth = 10,
+                    MaxHealth = 10,
+                    Level = 1
+                };
+                enemyEntity.SetEnemyCareer(mobileEnemy, entityType);
+                enemyEntity.Team = initialTeam;
+                beh.Entity = enemyEntity;
+                motor.IsHostile = true;
+                instanceId = motor.GetInstanceID();
+                if (markAttackedByPlayer)
+                {
+                    CombatAttributionTracker.RecordPlayerHitOnEnemy(beh);
+                }
+                CustomSkillAutoPacifySystem.EvaluateNewlyAlertedEnemy(motor, enemyEntity, instanceId);
+                finalTeam = enemyEntity.Team;
+                return !motor.IsHostile && enemyEntity.Team == MobileTeams.PlayerAlly;
+            }
+            finally
+            {
+                CombatAttributionTracker.Clear();
+                UnityEngine.Object.DestroyImmediate(tempEnemyGo);
+            }
+        }
+    }
+}

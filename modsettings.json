@@ -1,0 +1,53 @@
+{
+    "Version": null,
+    "Sections": [
+        {
+            "Name": "General",
+            "Description": "General framework logging and testing options.",
+            "IsAdvanced": false,
+            "Keys": [
+                {
+                    "Value": false,
+                    "Name": "VerboseLogging",
+                    "Description": "Enable detailed [TRACE] diagnostic logging in Player.log and the Unity Console.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
+                },
+                {
+                    "Value": false,
+                    "Name": "RegisterDefaultTestSkills",
+                    "Description": "Automatically register built-in test skills (Foraging & Astrology) at startup.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
+                }
+            ],
+            "$version": "v1"
+        },
+        {
+            "Name": "ViewableSkillProgressCompat",
+            "Description": "Fine-tune progress bar alignment for the two-column Miscellaneous Skills popup when Viewable Skill Progress is active.",
+            "IsAdvanced": false,
+            "Keys": [
+                {
+                    "Min": -50,
+                    "Max": 50,
+                    "Value": 0,
+                    "Name": "MiscBarOffsetX",
+                    "Description": "Horizontal position offset (in classic pixels) applied only to progress bars in the Miscellaneous Skills popup.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.SliderIntKey"
+                },
+                {
+                    "Min": -50,
+                    "Max": 50,
+                    "Value": 0,
+                    "Name": "MiscBarOffsetY",
+                    "Description": "Vertical position offset (in classic pixels) applied only to progress bars in the Miscellaneous Skills popup.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.SliderIntKey"
+                }
+            ],
+            "$version": "v1"
+        }
+    ]
+}

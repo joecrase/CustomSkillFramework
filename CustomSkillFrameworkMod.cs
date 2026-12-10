@@ -1,0 +1,108 @@
+﻿using System;
+using UnityEngine;
+using DaggerfallWorkshop.Game;
+using DaggerfallWorkshop.Game.Utility.ModSupport;
+using DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings;
+
+namespace CustomSkillFramework
+{
+    public class CustomSkillFrameworkMod : MonoBehaviour
+    {
+        public const string ModTitle = "CustomSkillFramework";
+
+        private static Mod mod;
+        private static GameObject modHostObject;
+
+        public static Mod ModInstance => mod;
+        public static bool VerboseLogging { get; set; } = false;
+        public static bool RegisterDefaultTestSkills { get; private set; } = false;
+
+        public static void LogTrace(string message)
+        {
+            if (VerboseLogging)
+                Debug.Log($"[CustomSkillFramework][TRACE] {message}");
+        }
+
+        private void Start()
+        {
+            // Re-register after all mods' Start() methods so CustomCharacterSheetWindow
+            // wraps both vanilla CharacterSheet and ViewableSkillProgress (VSP).
+            CustomCharacterSheetWindow.ForceRegisterWindow();
+        }
+
+        [Invoke(StateManager.StateTypes.Start, 0)]
+        public static void Init(InitParams initParams)
+        {
+            mod = initParams.Mod;
+            modHostObject = new GameObject("CustomSkillFrameworkHost");
+            DontDestroyOnLoad(modHostObject);
+
+            modHostObject.AddComponent<CustomSkillFrameworkMod>();
+            mod.SaveDataInterface = new CustomSkillSaveData();
+            mod.MessageReceiver = CustomSkillMessageHandler.OnModMessage;
+
+            LoadModSettings();
+            mod.LoadSettingsCallback = OnLoadSettings;
+
+            // 1. Initialize centralized window router first so all UI hooks can subscribe cleanly
+            WindowRouter.Initialize();
+
+            // 2. Initialize core progression, debug, and trigger subsystems
+            CustomSkillAdvancementSystem.Initialize(modHostObject);
+            CustomSkillDebugOverlay.Initialize(modHostObject);
+            SkillEventTriggerSystem.Initialize(modHostObject);
+            CustomSkillAutoPacifySystem.Initialize();
+
+            // 3. Initialize UI, guild, magic, and item hooks
+            CustomClassCreationHook.Initialize();
+            CustomCharacterSheetWindow.Initialize();
+            CustomGuildProgressionHook.Initialize();
+            CustomGuildTrainingHook.Initialize();
+            CustomSkillEnchantmentSyncBehaviour.Initialize(modHostObject);
+            CustomSkillItemMakerHook.Initialize();
+            CustomSkillItemTooltipHook.Initialize();
+            CustomSkillLootHook.Initialize();
+
+            // 4. Initialize optional third-party mod compatibility integrations
+            CustomSkillPenwickCompat.DetectPenwickPapers();
+            CustomGuildRrCompat.DetectRoleplayRealism();
+            CustomCharacterSheetVspCompat.Initialize(modHostObject);
+            CustomSkillBookService.Initialize();
+
+            // 5. Register console commands (and optional built-in test skills)
+            CustomSkillConsoleCommands.RegisterCommands();
+            if (RegisterDefaultTestSkills)
+            {
+                CustomSkillConsoleCommands.RegisterDefaultTestSkill();
+            }
+
+            mod.IsReady = true;
+            Debug.Log("[CustomSkillFramework] Initialized successfully.");
+        }
+
+        private static void OnLoadSettings(ModSettings settings, ModSettingsChange change)
+        {
+            LoadModSettings();
+        }
+
+        private static void LoadModSettings()
+        {
+            if (mod == null)
+                return;
+
+            try
+            {
+                ModSettings settings = mod.GetSettings();
+                if (settings != null)
+                {
+                    VerboseLogging = settings.GetBool("General", "VerboseLogging");
+                    RegisterDefaultTestSkills = settings.GetBool("General", "RegisterDefaultTestSkills");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[CustomSkillFramework] Failed to load modsettings.json: " + ex.Message);
+            }
+        }
+    }
+}

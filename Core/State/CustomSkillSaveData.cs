@@ -1,0 +1,70 @@
+﻿using System;
+using System.Collections.Generic;
+using DaggerfallConnect;
+using DaggerfallWorkshop.Game.Utility.ModSupport;
+
+namespace CustomSkillFramework
+{
+    [Serializable]
+    public class CustomSkillSaveDataBlob
+    {
+        public List<CustomSkillState> States = new List<CustomSkillState>();
+        public List<DFCareer.Skills> PlaceholderCareerSkills = new List<DFCareer.Skills>();
+        public List<ItemCustomSkillEnchantment> ItemEnchantments = new List<ItemCustomSkillEnchantment>();
+    }
+
+    public class CustomSkillSaveData : IHasModSaveData
+    {
+        public Type SaveDataType => typeof(CustomSkillSaveDataBlob);
+
+        public object NewSaveData()
+        {
+            CustomSkillFrameworkMod.LogTrace("CustomSkillSaveData.NewSaveData: enter.");
+            CustomSkillRegistry.ImportActiveStates(null);
+            CharacterCreationStaging.SetPlaceholderCareerSkills(null);
+            CustomSkillAdvancementSystem.ResetCycleTracking();
+            CustomSkillModifierSystem.ClearAll();
+            CustomSkillEnchantmentRegistry.ImportAll(null);
+            var blob = new CustomSkillSaveDataBlob();
+            CustomSkillFrameworkMod.LogTrace("CustomSkillSaveData.NewSaveData: exit (clean save blob created).");
+            return blob;
+        }
+
+
+        public object GetSaveData()
+        {
+            CustomSkillFrameworkMod.LogTrace("CustomSkillSaveData.GetSaveData: enter.");
+            var blob = new CustomSkillSaveDataBlob
+            {
+                States = CustomSkillRegistry.ExportActiveStates(),
+                PlaceholderCareerSkills = CharacterCreationStaging.ExportPlaceholderCareerSkills(),
+                ItemEnchantments = CustomSkillEnchantmentRegistry.ExportAll()
+            };
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.GetSaveData: exit (states={blob.States.Count}, placeholders={blob.PlaceholderCareerSkills.Count}, enchantments={blob.ItemEnchantments.Count}).");
+            return blob;
+        }
+
+        public void RestoreSaveData(object saveData)
+        {
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.RestoreSaveData: enter (payloadType='{saveData?.GetType().Name ?? "null"}').");
+            CustomSkillAdvancementSystem.ResetCycleTracking();
+            CustomSkillModifierSystem.ClearAll();
+
+            if (saveData is CustomSkillSaveDataBlob blob)
+            {
+                CustomSkillRegistry.ImportActiveStates(blob.States);
+                CharacterCreationStaging.SetPlaceholderCareerSkills(blob.PlaceholderCareerSkills);
+                CustomSkillEnchantmentRegistry.ImportAll(blob.ItemEnchantments);
+                CustomClassCreationHook.NeutralizeAndRestorePlaceholderSkills();
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.RestoreSaveData: exit (states={blob.States?.Count ?? 0}, placeholders={blob.PlaceholderCareerSkills?.Count ?? 0}, enchantments={blob.ItemEnchantments?.Count ?? 0}).");
+            }
+            else
+            {
+                CustomSkillRegistry.ImportActiveStates(null);
+                CharacterCreationStaging.SetPlaceholderCareerSkills(null);
+                CustomSkillEnchantmentRegistry.ImportAll(null);
+                CustomSkillFrameworkMod.LogTrace("CustomSkillSaveData.RestoreSaveData: early exit (null or non-blob saveData; reset to defaults).");
+            }
+        }
+    }
+}

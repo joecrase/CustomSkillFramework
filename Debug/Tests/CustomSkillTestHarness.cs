@@ -1,0 +1,127 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using DaggerfallConnect;
+using DaggerfallWorkshop.Game.Utility.ModSupport;
+
+namespace CustomSkillFramework
+{
+    internal struct SuiteOutcome
+    {
+        public string Name;
+        public int Passed;
+        public int Total;
+        public List<string> Failures;
+    }
+
+    internal struct NamedSuite
+    {
+        public int Number;
+        public string Key;
+        public Func<SuiteOutcome> Runner;
+    }
+
+    internal static class CustomSkillTestHarness
+    {
+        internal const string TestSkillA = "CSF.SelfTest.SkillA";
+        internal const string TestSkillB = "CSF.SelfTest.SkillB";
+        internal const string TestHiddenSkill = "CSF.SelfTest.HiddenSkill";
+        internal const string TestChainedSkill = "CSF.SelfTest.ChainedSkill";
+        internal const string TestPacifyRuleId = "CSF.SelfTest.PacifyRule";
+
+        internal static void CleanupTestArtifacts()
+        {
+            string[] testIds = new string[] { TestSkillA, TestSkillB, TestHiddenSkill, TestChainedSkill };
+            for (int i = 0; i < testIds.Length; i++)
+            {
+                string id = testIds[i];
+                SkillEventTriggerSystem.UnregisterAllTriggersForSkill(id);
+                CustomGuildRegistry.UnregisterAllForSkill(id);
+                CustomSkillModifierSystem.ClearModifiersForSkill(id);
+                CustomSkillRegistry.Unregister(id);
+            }
+
+
+            CustomSkillAutoPacifySystem.UnregisterRule(TestPacifyRuleId);
+            SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill(DFCareer.Skills.Stealth);
+            CharacterCreationStaging.ClearPendingCreationTiers();
+        }
+
+        internal static bool SendModMessageSync<T>(string message, object payload, out T typedResult)
+        {
+            typedResult = default;
+            bool gotCallback = false;
+            T captured = default;
+
+            ModManager.Instance.SendModMessage(
+                CustomSkillFrameworkMod.ModTitle,
+                message,
+                payload,
+                (msg, data) =>
+                {
+                    gotCallback = true;
+                    if (data is T val)
+                        captured = val;
+                }
+            );
+
+            typedResult = captured;
+            return gotCallback;
+        }
+
+        internal static void Assert(bool condition, string message, ref int passed, ref int total, List<string> failures)
+        {
+            total++;
+            if (condition)
+                passed++;
+            else
+                failures.Add(message);
+        }
+
+        internal static void CheckField(Type type, string fieldName, BindingFlags flags, ref int passed, ref int total, List<string> failures)
+        {
+            total++;
+            if (type != null && type.GetField(fieldName, flags) != null)
+            {
+                passed++;
+            }
+            else
+            {
+                string msg = $"Missing reflection field: {type?.Name ?? "<null>"}.{fieldName}";
+                Debug.LogWarning($"[CustomSkillFramework] {msg}");
+                failures.Add(msg);
+            }
+        }
+
+        internal static void CheckProperty(Type type, string propertyName, BindingFlags flags, ref int passed, ref int total, List<string> failures)
+        {
+            total++;
+            if (type != null && type.GetProperty(propertyName, flags) != null)
+            {
+                passed++;
+            }
+            else
+            {
+                string msg = $"Missing reflection property: {type?.Name ?? "<null>"}.{propertyName}";
+                Debug.LogWarning($"[CustomSkillFramework] {msg}");
+                failures.Add(msg);
+            }
+        }
+
+        internal static void CheckMethod(Type type, string methodName, BindingFlags flags, ref int passed, ref int total, List<string> failures)
+        {
+            total++;
+            if (type != null && type.GetMethod(methodName, flags) != null)
+            {
+                passed++;
+            }
+            else
+            {
+                string msg = $"Missing reflection method: {type?.Name ?? "<null>"}.{methodName}";
+                Debug.LogWarning($"[CustomSkillFramework] {msg}");
+                failures.Add(msg);
+            }
+        }
+    }
+}

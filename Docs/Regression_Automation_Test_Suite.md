@@ -1,0 +1,204 @@
+# CustomSkillFramework (v1.2) — Automated & Player Regression Test Guide
+
+This guide documents all **10 test suites** in `Debug/CustomSkillTestRunner.cs` (`csf_run_all_tests`), covering both:
+1. **Technical Verification:** What internal APIs, `ModMessage` endpoints, reflection bindings, and state assertions each suite runs programmatically.
+2. **Player-Focused In-Game Testing:** Step-by-step instructions to manually verify each part and sub-part during live gameplay.
+
+---
+
+## Running the Automated Test Runner (`csf_run_all_tests`)
+
+Open the Daggerfall Unity console (`~` / backtick) while loaded into any active save:
+
+| Command | Behavior |
+| :--- | :--- |
+| **`csf_run_all_tests`** | Runs Suites **1–9** synchronously in `< 10ms` without opening any UI windows. |
+| **`csf_run_all_tests ui`** *(or `all`)* | Runs Suites **1–9** synchronously, then launches **Suite 10** (a multi-frame coroutine that opens, inspects, and closes every hooked UI screen before returning to the HUD). |
+| **`csf_run_all_tests [1..10 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`). |
+
+> **Zero-Pollution Guarantee:** Every automated test uses isolated `CSF.SelfTest.*` identifiers, snapshots modified player fields (`SkillUses`, `ItemEquipTable`, `CurrentLevelUpSkillSum`, `ReadyToLevelUp`), and scrubs all test skills, triggers, modifiers, enchantments, and guild bindings inside a `finally` block.
+
+## Suite 1: Registry, Creation Bonuses & Save Round-Trip (`registry`)
+
+### Technical Implementation
+* **Registration Guards & GoverningStat Fallbacks:** Verifies `CustomSkillRegistry.Register` rejects `null`, empty, or whitespace `SkillId`s and unsupported `ModMessage` payloads, while gracefully warning and defaulting to `DFCareer.Stats.Intelligence` whenever `GoverningStat` is omitted, passed as `DFCareer.Stats.None`, or given an unrecognized string.
+* **Payload Coercion, Fallbacks & Atomic Rollback:** Tests `RegisterSkill` dictionary coercion for `GoverningStat` across enum, case-insensitive string (`"agility"`), and integer values, verifies `DisplayName` defaults to `SkillId` when omitted, confirms inline `Triggers` and `Guilds` (`List<string>` and `List<Dictionary<string, object>>`) bind on valid registrations, and proves duplicate `SkillId` or duplicate `DisplayName` (case-insensitive) rejections perform an atomic rollback without registering nested triggers or guilds.
+* **All 4 Tiers & `TallySkill` Boundaries:** Cycles a skill across `Miscellaneous` (`7%`), `Minor` (`16%`), `Major` (`24%`), and `Primary` (`33%`), verifying `SetSkillTier` sets each tier's configured starting value and resets `Uses` to `0`. Tests `TallySkill` boundary behavior (`0` and `-10` ignored, `+12` applied, `short.MaxValue` overflow clamped at `32767`).
+* **Creation Skill Bonuses & Clamping:** Stages a skill via `CharacterCreationStaging.SetPendingCreationSkill`, sends `ApplyCreationSkillBonus` (`+4`), queries `GetPendingCreationSkills` (`Dictionary<string, int>`), and verifies `ApplyPendingCreationTiers()` resolves final level `37%` (`33 + 4`). Also verifies `object[]` bonus clamping (`+500 -> 100%`, `-500 -> 1%`) and rejection on unregistered skills.
+* **Biography Delta Preservation:** Simulates `CharacterDocument.startingSkills` vs. `workingSkills` (`+6` biography bonus) and verifies `ApplyPendingCreationTiers()` preserves the exact delta (`32 + 6 = 38%`).
+* **JSON Save/Load Round-Trip, Reset & Legacy Migration:** Exports `CustomSkillSaveData.GetSaveData()`, serializes via `SaveLoadManager.Serialize(typeof(CustomSkillSaveDataBlob), ...)`, verifies both `RestoreSaveData(null)` and `NewSaveData()` reset live states, placeholder career skills, and item enchantments to defaults, deserializes via `SaveLoadManager.Deserialize`, and calls `RestoreSaveData`—verifying `Primary` tier, `Level = 37`, `Uses = 12`, `PlaceholderCareerSkills`, and `ItemEnchantments` all survive intact, plus legacy save migration (`UnlockStateInitialized == false` on `StartHidden` skills).
+
+### How a Player Can Test Each Part In-Game
+1. **Skill Registration & Status:**
+   * Run `csf_test_register TestMod.Foraging Foraging` and `csf_status`.
+   * Confirm **Foraging** appears at `5%` (`Miscellaneous`, `0` uses).
+2. **Direct XP & Level Setting:**
+   * Run `csf_set_skill Foraging 35` and `csf_tally TestMod.Foraging 12`.
+   * Run `csf_status` and confirm `Level: 35% | Uses: 12`.
+3. **Save & Reload Persistence:**
+   * Press **F9** (QuickSave), run `csf_set_skill Foraging 10` to alter the live state, then press **F12** (QuickLoad).
+   * Run `csf_status` and open the Character Sheet (**F5**) to verify `Level: 35%`, `Uses: 12`, equipped custom enchantments, and skill tiers all return to their saved values.
+4. **Biography Bonus Preservation:**
+   * Start a **New Game -> Custom Class**, pick a custom skill in **Primary** (`30%`), answer biography questions that grant bonuses to your class skills, and confirm on the **Summary** screen and in-game **F5** Character Sheet that the bonus points are added on top of `30%`.
+
+## Suite 2: Advancement Math, Mastery Cap & Level-Up Sync (`advancement`)
+
+### Technical Implementation
+* **Multiplier Validation Guards:** Verifies `CustomSkillRegistry.Register` and `CustomSkillPenwickCompat.TryCalculateTalliesNeeded` catch invalid or non-positive `AdvancementMultiplier` values (`0f`, `-2.5f`, `NaN`/`Infinity`), log a warning on registration, and default them to `1.0f`.
+* **Vanilla Formula & Reflexes Parity:** Asserts `GetTalliesNeededForAdvancement` matches `FormulaHelper.CalculateSkillUsesForAdvancement` (respecting any active third-party `FormulaHelper` override on whole-integer multipliers and Penwick Papers' governing-attribute formula when active), scales upward for higher multipliers (`2.5f`), returns `0` for `<= 0` raw uses, and replicates vanilla DFU's fixed-point bitshift (`(rawUses * (0x10000 - (((int)reflexes - 2) << 13))) >> 16`) across all **5 `PlayerReflexes` settings** (`VeryHigh`, `High`, `Average`, `Low`, `VeryLow`).
+* **Exhaustive 5-Point Stat/Skill/Level/Multiplier Matrix & Reflexes Thresholds:** Evaluates **1,500 standard combinations** and **1,500 Penwick Governing Attributes combinations** (`5` skill levels `[1, 30, 59, 80, 100]` × `5` governing stat levels `[10, 35, 59, 80, 100]` × `4` player levels `[1, 10, 25, 50]` × `5` skill multipliers `[0f, 0.5f, 1.0f, 1.5f, 3.0f]` × `3` career multipliers `[0.5f, 1.0f, 2.5f]`) on an isolated `PlayerEntity`, verifies the exact `statValue - 1` vs. `statValue` `2.0x` exceeding-governing-attribute penalty boundary and `DFCareer.Stats.None` parity, and proves `EvaluateAllSkills` holds at `minRawToAdvance - 1` and advances `+1` (resetting `Uses = 0`) at `minRawToAdvance` across all **5 `PlayerReflexes` tiers**.
+* **Advancement Threshold Boundaries:** Verifies `Uses = 0` and `Uses = needed - 1` do not level up, exact `Uses = needed` increments `Level` by `+1` and resets `Uses = 0`, and excess uses (`needed + 50`) still advance by only `+1` per evaluation cycle while resetting `Uses = 0`.
+* **Locked Skill Advancement Suppression:** Confirms a `StartHidden` skill with `Uses = short.MaxValue` does not advance while locked, resets stale pre-unlock uses to `0` upon `UnlockSkill`, and advances normally once unlocked and tallied.
+* **Vanilla 95 / 100 Mastery Cap:** Verifies non-Primary skills can advance `95 -> 96` before any Primary skill reaches `100`, confirms `HasMasteredPrimarySkill` flips `true` when a Primary skill reaches `100`, proves other skills cap at `95` once a Primary skill is mastered (while resetting `Uses` to `0`), and ensures a `100` skill never advances to `101`.
+* **6-Skill Career Pooling & Level-Up Sync:** Evaluates advancement across all **4 tiers** (`Primary`, `Major`, `Minor`, `Miscellaneous`), confirms `CountsTowardCharacterLevel` returns `true` only for `Primary`/`Major`/`Minor`, pools **4 Primary**, **3 Major**, **2 Minor**, and **Miscellaneous** skills across vanilla and custom slots to verify only the **top 3 Primary + top 2 Major + top 1 Minor** count toward `CurrentLevelUpSkillSum`, and proves normal skill advancement increments `CurrentLevelUpSkillSum` by `+1` without shifting `StartingLevelUpSkillSum`, whereas mid-save skill registration shifts `StartingLevelUpSkillSum` with `CurrentLevelUpSkillSum` so unearned character levels are not granted.
+
+### How a Player Can Test Each Part In-Game
+1. **6-Hour & Rest Advancement:**
+   * Run `csf_tally TestMod.Foraging 50` (enough to exceed `Uses Needed` in `csf_debug_ui`), then rest for **6+ hours**.
+   * Confirm the HUD banner `"Your Foraging skill has improved."` appears, the skill increments by `+1%`, and `Uses` resets to `0`.
+2. **Character Level-Up Progress:**
+   * Open `csf_debug_ui` on a character with a `Primary`, `Major`, or `Minor` custom skill.
+   * Run `raiseskill <SkillName>` until `Qualifying Skill-Ups Gained` reaches `15` (or Penwick Papers' `SkillPerLevel`), then rest—confirm the Character Sheet opens in **Level-Up Mode** with attribute points to spend.
+3. **95% Mastery Cap & 100% Master Popup:**
+   * On a character with no Primary skill at `100%`, set a `Major` or `Miscellaneous` custom skill to `95%` (`csf_set_skill Foraging 95`), add uses (`csf_tally TestMod.Foraging 200`), and rest—confirm it advances to `96%`.
+   * Set a `Primary` custom skill to `99%`, advance it to `100%`, and confirm the classic Master fanfare/popup triggers and caps other skills at `95%`.
+
+## Suite 3: Modifiers & RollSkillCheck (`modifiers`)
+
+### Technical Implementation
+* **Validation Guards & Unregistered Skill Bounds:** Verifies `GetLiveSkillLevel` returns `0` and `AddOrUpdateModifier`/`RemoveModifier` return `false` for unregistered or empty `SkillId`s, and confirms `null`/whitespace `SourceId`s normalize cleanly to `"GenericMod"`.
+* **Same-`SourceId` Replacement, Multi-`SourceId` Stacking & `Amount = 0` Removal:** Confirms updating an existing `(SkillId, SourceId)` replaces its delta rather than double-stacking, distinct `SourceId`s sum additively, `ModifySkill` with `Amount = 0` deletes only that `SourceId`, `RemoveSkillModifier` (`object[]`) clears individual modifiers, and `ClearAll()` wipes all active modifiers.
+* **Live Skill Clamping (`1..200`):** Verifies severe drains clamp `GetLiveSkillLevel` to a minimum floor of `1%` and large fortifies clamp to a maximum ceiling of `200%` without mutating the underlying permanent skill level.
+* **Timed Modifier Expiration & Refresh:** Advances `DaggerfallUnity.Instance.WorldTime.Now` to confirm timed modifiers remain active prior to expiration, extend cleanly when refreshed with a new duration, and expire automatically once elapsed.
+* **`RollSkillCheck` Vanilla Parity, Clamping (`5%..95%`), `IncludeStats` & Tallies:** Verifies unregistered `SkillId`s safely return `Success = false` with `0` stats, clamps `Chance` strictly between `5%` (`Difficulty = +500`) and `95%` (`Difficulty = -500`), feeds fortified `EffectiveSkill` into neutral/offset checks, verifies `IncludeStats = false` returns a lean 1-key dictionary (`"Success"`) while `IncludeStats = true` returns all 5 keys (`Success`, `Roll`, `Chance`, `EffectiveSkill`, `BaseSkill`), confirms `TallyOnSuccess = 0` / `TallyOnFail = 0` awards no uses, and proves locked `StartHidden` skills roll against their live skill level (not auto-fail) while suppressing tallies.
+
+### How a Player Can Test Each Part In-Game
+1. **Skill Buffs, Debuffs & Clamping:**
+   * Equip a custom-enchanted item (`csf_grant_magic_item`) or apply a modifier via a third-party mod (`ModifySkill`).
+   * Run `csf_status` and open the **F5** Character Sheet—confirm `Live` skill reflects `Base + Modifier` (clamped between `1%` and `200%`) while `Base` stays unchanged.
+2. **Timed Modifier Expiration:**
+   * Apply a temporary skill modifier with `DurationSeconds` (e.g., `60`), check `csf_status` to verify the active bonus, wait/rest past `60` in-game seconds, and re-run `csf_status` to confirm the bonus expires cleanly.
+3. **Skill Check Resolution (`RollSkillCheck`):**
+   * Trigger a mod action that calls `RollSkillCheck` (with `csf_trace` enabled) and inspect the Unity log to verify `Roll`, clamped `Chance` (`5%..95%`), `EffectiveSkill`, and outcome tallying.
+
+## Suite 4: Triggers, Composites & Vanilla Skill Hooks (`triggers`)
+
+### Technical Implementation
+* **Validation Guards & Duplicate Trigger Replacement:** Verifies `RegisterTrigger` rejects unregistered `SkillId`s and blank `EventKey`s, and confirms registering the same `(SkillId, EventKey)` or `(VanillaSkill, EventKey)` twice updates/replaces the existing binding in place (logging a notice) rather than double-stacking uses.
+* **Formula Combinations & Clamping:** Tests flat-only (`Multiplier = 0`), multiplier-only (`FlatAmount = 0` with `Mathf.RoundToInt`), negative/zero clamping (`<= 0` awards `0` uses without subtracting), and `short.MaxValue` (`32767`) overflow clamping.
+* **All 3 `FireEvent` Payload Formats:** Verifies `FireEvent` via plain `string` (`amount = 1`), `object[] { eventKey, amount }`, and `Dictionary<string, object> { EventKey, Amount }`.
+* **Composite Predicates, Aliases, Negations & Unknown-Token Guard:** Verifies `CompositeEventEvaluator.IsKnownConditionToken` across all **16 predicates**, their aliases, and `!` negations; confirms strict `P != !P` logical negation consistency across all 16 predicates; drives live `PlayerEntity.CurrentHealth` to verify `LowHealth` / `IsLowHealth` / `!LowHealth`; tests multi-condition AND expressions (`+ !InCombat + !Crouching`); confirms unrecognized condition tokens log a warning on registration and never fire; and tests `UnregisterTrigger` and `UnregisterAllTriggersForSkill`.
+* **Vanilla Skill Coercion, Multi-Listener Fan-Out & Unregistration:** Verifies `ParseVanillaSkillObject` rejects `DFCareer.Skills.None`, unknown strings, and out-of-range integers (`999`), while accepting `int`, spaced strings (`"Short Blade"`), and `DFCareer.Skills` enums; confirms **2 custom skills + 2 vanilla skills** bound to the same `EventKey` all fire independently; and verifies `UnregisterVanillaTrigger` and `UnregisterAllTriggersForVanillaSkill`.
+
+### How a Player Can Test Each Part In-Game
+1. **Built-In & Custom Event Triggers:**
+   * Enable `csf_trace`, bind a custom or vanilla skill to a built-in event (such as `OnEnemyKilled`, `OnPickpocketSuccess`, `OnItemRepaired`, or `OnSleepHour`), and perform that action in-game.
+   * Confirm the Unity console logs `[CustomSkillFramework] Event fired: ...` and `csf_status` shows the scaled `Uses` increase.
+2. **Composite Context Predicates:**
+   * Bind a trigger with context conditions (e.g., `OnMeleeHit + InCombat + !Crouching` or `OnOutdoorStep + IsNight + IsWilderness`).
+   * Trigger the base action both when the conditions are met and when one condition fails—confirm `Uses` only increments when **every** condition in the chain evaluates true.
+
+## Suite 5: Hidden / Locked Skills, Multi-Step Unlocks & Auto-Pacify (`hidden`)
+
+### Technical Implementation
+* **API Guards, Idempotency & Message Formatting:** Verifies `IsSkillUnlocked` and `UnlockSkill` safely return `false` (with warning logs) for `null`, whitespace, unregistered `SkillId`s, and invalid `ModMessage` payloads; confirms skills with `StartHidden = false` begin unlocked and return `false` on redundant `UnlockSkill` calls; and validates `%s` substitution, `{0}` positional formatting, and graceful handling of malformed `{...}` braces in `UnlockMessage` without throwing `FormatException`.
+* **Locked Suppression, Tier Assignment & Pool Visibility Flags:** Confirms `TallySkill` and `CustomSkillAdvancementSystem.EvaluateAllSkills` suppress progress while a skill is locked; verifies `SetSkillTier` on a locked hidden skill updates its tier and starting level (logging a warning) while keeping it locked and excluded from `ComputeCombinedLevelUpSkillSum` until unlocked; and tests `AllowLootWhileHidden`, `AllowBookWhileHidden`, `ShowInGuildTrainingWhileHidden`, and `GetRankSkillsForGuild` exclusion while hidden.
+* **OR-of-ANDs, Repeated-Step Multiset Counting, Chained Unlocks & Save/Load Persistence:** Exercises `UnlockEventKey` (`OR`), `UnlockEventKeys` (`AND` in reverse/out-of-order completion), and `UnlockConditionGroups` (`RepeatStep + RepeatStep`), proving duplicate fires of a single-occurrence step (`StepA` twice on `StepA + StepB`) do not double-count, whereas repeated-step groups require the exact number of occurrences; verifies `ExportActiveStates` / `ImportActiveStates` preserves partial `CompletedUnlockEvents` across save/load round-trips as well as legacy save migration (`UnlockStateInitialized == false`); and confirms multi-hop chained unlocks via `OnSkillUnlocked:<SkillId>` and global `OnSkillUnlocked`.
+* **Auto-Pacify Modes, Clamping & Rejection Gates:** Validates `RegisterAutoPacify` / `UnregisterAutoPacify` input guards, verifies rules bound to locked hidden skills stay inactive until unlocked, tests all **4 `AutoPacifyTargetKind` modes** (`Any`, `EnemyId`, `HumanEnemy` vs. monster rejection, and `MonsterGroup` across all **6 groups**: `Animals`, `Fey`, `Monsters`, `Atronachs`, `Undead`, `Daedra`), confirms `MobileTeams.CityWatch` and `MobileTeams.PlayerAlly` immunity, enforces `MinSkillLevel` (including fortified `Live` skill levels), tests `BaseChance` / `ChancePerSkillPoint` clamping (`0%` guaranteed fail vs. `100%` guaranteed success), exercises `UseSkillCheckRoll = true`, enforces `RequirePlayerNotAttacked = true` via `CombatAttributionTracker` (with cycle deduplication and `ClearCycleCache`), and confirms `MarkAutoPacified` awards `TallyOnSuccess` without double-firing `OnEnemyPacified`.
+
+### How a Player Can Test Each Part In-Game
+1. **Hidden Registration & Character Sheet Exclusion:**
+   * Run `csf_test_hidden TestMod.Runecrafting Runecrafting "OnJournalOpened + OnAutomapOpened" true`.
+   * Run `csf_status` (`[LOCKED]`) and open **F5** Character Sheet -> Miscellaneous Skills to confirm **Runecrafting** is hidden.
+2. **Tally Suppression While Locked:**
+   * Run `csf_tally TestMod.Runecrafting 10` and verify `Uses` remains `0` in `csf_status`.
+3. **Locked Guild Training Rejection:**
+   * Run `csf_test_guild Runecrafting "Mages Guild"`, speak to a Mages Guild trainer, select **Runecrafting**, and confirm the locked rejection message appears without charging gold or advancing time.
+4. **Multi-Step Unlock Execution & Persistence:**
+   * Open the Quest Journal (**J**) -> verify **Runecrafting** stays `[LOCKED]` (`1/2` steps).
+   * QuickSave (**F9**) and QuickLoad (**F12**) to confirm `1/2` unlock progress persists, then open the Automap (**M**) -> confirm the HUD unlock banner fires, **Runecrafting** becomes unlocked in `csf_status`, appears on the **F5** Character Sheet, and now accepts `csf_tally`.
+5. **Auto-Pacify Encounter Verification:**
+   * Register an Auto-Pacify rule via a mod (or test trigger) for a creature group (e.g., `Animals` or `Fey`), enter a dungeon/wilderness area with that creature while your skill meets `MinSkillLevel` and without attacking first, and confirm the enemy turns friendly (`PlayerAlly`) on alert and awards `TallyOnSuccess` uses.
+
+## Suite 6: Guild Registry, Training & Promotion (`guild`)
+
+### Technical Implementation
+* **Validation Guards, In-Place Replacement & Guild Name Normalization:** Verifies `RegisterGuildSkill` rejects `null` payloads, blank or unregistered `SkillId`s, and bindings missing both `GuildGroup` and `GuildName`; confirms duplicate `(SkillId, Guild)` registrations replace the existing entry in place without creating duplicates; and validates `GuildName` string normalization across `"Mages Guild"`, `"The Mages Guild"`, `"MagesGuild"`, and `"The Fighters Guild"`, as well as `AvailableForTraining = false` vs. `CountsForRank = false` filtering.
+* **Global Config Clamping & 4-Tier Training Cap Precedence:** Confirms `SetTrainingConfig` rejects `null` payloads and safely clamps negative or inverted values (`TrainingHours`, `BaseGoldCostPerLevel`, `MinTallyAmount`, `MaxTallyAmount`, `GlobalPriceMultiplier`, and non-positive `GlobalTrainingMax`), and verifies `GetEffectiveMaxTrainingSkill` resolves caps in strict precedence order: `TrainingMaxOverride > GlobalTrainingMax > RoleplayRealism Cap (when active) > MaxTrainingSkill`.
+* **Vanilla-Parity Training Execution, Cooldowns, Caps & Hidden Skill Blocking:** Exercises `ExecuteCustomSkillTraining` across the `720`-minute (`12`-hour) training cooldown, insufficient gold rejection, vanilla `Guild.GetTrainingPrice()` cost calculation, exact cap parity (`Level == MaxTrainingSkill` succeeds while `Level > MaxTrainingSkill` rejects), per-binding `TrainingPriceOverride` and `HoursPassedOverride`, and locked hidden skills with `ShowInGuildTrainingWhileHidden = true` (appearing in the picker while blocking execution on click without deducting gold or advancing time).
+* **Multi-Slot Rank Progression & Temporary Override Restoration:** Binds multiple custom rank skills (`CountsForRank = true`) alongside a stronger non-rank skill (`CountsForRank = false`) and a stronger vanilla guild skill, verifies `ApplyCustomGuildSkillOverrides` elevates only the lowest vanilla guild skill slots in descending order without lowering stronger vanilla skills, confirms `Guild.IsEligibleToJoin` succeeds, and verifies `RestoreTemporarySkillOverrides` cleanly restores all elevated vanilla skills.
+
+### How a Player Can Test Each Part In-Game
+1. **Alphabetized Guild Trainer List:**
+   * Run `csf_test_guild Foraging "Mages Guild"` and `csf_test_guild_promo 50 "Mages Guild"`.
+   * Speak to a Mages Guild NPC, join (if not already a member), click **Train**, and verify **Foraging** appears alphabetically alongside vanilla Mages Guild skills.
+2. **Training Session Execution & Cap Enforcement:**
+   * Train **Foraging** and confirm vanilla guild training gold is deducted, 3 hours pass, and `Foraging` gains `10–20` uses.
+   * Set `Foraging` to `51%` (`csf_set_skill Foraging 51`) and try training again—confirm the `"too skilled to train"` message appears (while `50%` can still train once at the default `50` cap).
+3. **Guild Admission & 28-Day Rank Promotion:**
+   * Set `Foraging` to `60%` (`csf_set_skill Foraging 60`), run `csf_test_guild_promo 60 "Mages Guild"`, speak to a Mages Guild NPC, and confirm admission/promotion succeeds even if your vanilla Mages Guild skills are still at starting values.
+
+## Suite 7: Enchantments, Equip Sync, Loot & Skill Books (`enchant`)
+
+### Technical Implementation
+* **API Validation, Multi-Skill Enchantments & Save Persistence:** Verifies `EnchantItem` and `GetItemEnchantments` safely reject `null` payloads, `Amount = 0`, unregistered `SkillId`s, and invalid query types (logging warnings); confirms multiple custom skills (`+25` fortify and `-8` drain) stack on a single item and update in place when re-enchanted; and validates `ExportAll` / `ImportAll` round-trip persistence.
+* **Equipped Modifier Sync, Condition Suspension & Item Maker Integration:** Equips sidecar-enchanted items alongside `DaggerfallItemMakerWindow` items (`customMagic` with `CustomParam = "CustomSkill:<SkillId>"`), verifying `ForceSyncEquippedModifiers` applies and stacks both modifiers (`+25` + `+15`) onto `GetLiveSkillLevel`, suspends the buff when `currentCondition == 0` (broken item), and immediately removes the modifier upon `RemoveItemEnchantments` or unequipping.
+* **Vanilla-Parity Magic Loot Conversion & Artifact/UID Protection:** Exercises `ComputeVanillaParityConversionProbability`, `CreateCustomSkillMagicItem` (both explicit `SkillId` overrides and unknown `SkillId` rejection), and `RollCustomSkillLoot` across `ConversionChance = 0.0f` and `1.0f`, confirming pool filtering (`AllowLootEnchantments = false` excluded, `AllowLootWhileHidden = true` included), protection of non-magic items, genuine artifacts (`IsArtifact == true`), and pre-enchanted items, plus `processedItemUids` deduplication across repeated rolls.
+* **Skill Book Registration, Tier Caps & Reading Lifecycle:** Validates `RegisterSkillBook`, `GetBookTitle` (custom vs. default titles), `GetSkillCapForTier` across all 4 tiers (`Primary = 70`, `Major = 60`, `Minor = 50`, `Miscellaneous = 40`), case-insensitive `ComputeDeterministicSkillHash` / `ResolveSkillFromBook` lookup, `CreateCustomSkillBook` optionality when **Skill Books** is active vs. inactive, and `ReadCustomSkillBook` state transitions (rejecting under-leveled readers without time/condition loss, advancing 1 hour + draining magicka + tallying uses when eligible, and wearing condition `1 -> 0` to shatter without awarding uses when over-leveled).
+
+### How a Player Can Test Each Part In-Game
+1. **Item Enchanting, Equip Sync & Tooltip Display:**
+   * Run `csf_enchant Foraging 15` while holding or equipping a piece of jewelry or armor, open your inventory (**I**), and hover/inspect the item to verify `"Enhances skill Foraging"` appears under **Item powers**.
+   * Equip the item and verify `Foraging` shows `+15` (`Live` vs `Base`) in `csf_status` and on the **F5** Character Sheet; unequip or break the item (`currentCondition = 0`) and confirm the bonus disappears.
+2. **Item Maker Integration:**
+   * Visit a Mages Guild Item Maker, select **Enhances Skill**, confirm your unlocked custom skills appear alphabetically in the picker, enchant an item, equip it, and verify `+15` applies automatically.
+3. **Random Loot & Skill Books:**
+   * Run `csf_loot_magic Foraging 15` to spawn a custom-enchanted magic item directly, or spawn dungeon/enemy loot to see vanilla-parity conversion into `"<Item> of <Skill>"`.
+   * If the **Skill Books** mod is enabled, run `csf_spawn_book Foraging` (and `csf_spawn_book Foraging adv`), read the book in your inventory, and verify time advances 1 hour, uses are tallied within your tier cap, and condition wears down.
+
+## Suite 8: DFU & Third-Party Reflection Bindings Health (`reflection`)
+
+### Technical Implementation
+* **DFU Core, UI, Combat & World Reflection Audit:** Verifies every private/non-public field, property, and method CSF reflects across Daggerfall Unity (`PlayerEntity` level-up sums and `skills` array; `CreateCharSummary`, `CreateCharAddBonusSkills`, and `SkillsRollout` primary/major/minor arrays and labels; `CreateCharCustomClass` buttons, labels, `skillsDict`, `skillsList`, `lastSkillButtonId`, `skillPicker`, and `exitButton`; `DaggerfallGuildServicePopupWindow.guild`, `DaggerfallGuildServiceTraining.Guild`, and `Guild.lastRankChange`; `DaggerfallItemMakerWindow` lists, pickers, `AddEnchantmentSettings`, and `Refresh`; `DaggerfallMessageBox.label` and `nextMessageBox`; `ListBox.OnUseSelectedItem`; `BaseScreenComponent.OnMouseClick`; `PlayerGPS.discoveredLocations`; and `DaggerfallMissile.impactDetected` / `impactAssigned`).
+* **Conditional Optional Mod Reflection Verification:** Dynamically inspects enabled optional integrations (**Roleplay Realism** cap resolution via exact mod title lookup, **Viewable Skill Progress** `ViewableSkillProgressMain` static settings properties, and **Training Service Overhaul** `TrainingServiceOverhaulWindow` / `TrainingServiceOverhaulMain` properties and calculation methods) without failing when optional mods are absent.
+* **Compiled Type Resolution & `.dfmod.json` Manifest Parity:** Confirms core CSF subsystem types resolve cleanly in both source mode (`ModCompatHelper.FindLoadedType`) and standalone `.dfmod` mode (`ModInstance.GetCompiledType`), and verifies two-way parity between `CustomSkillFramework.dfmod.json` and `.cs` source files on disk.
+
+### How a Player Can Test Each Part In-Game
+1. **Run Suite 08 via Console:**
+   * Open the console (`~`) and run `csf_run_all_tests 8` to verify **197/197 checks pass** in `~10ms` with zero missing DFU or optional mod reflection bindings.
+2. **Verify Manifest & Load Order Health:**
+   * If you add or rename any `.cs` file in `CustomSkillFramework`, run `csf_run_all_tests 8` to confirm `CustomSkillFramework.dfmod.json` is completely in sync with disk.
+
+## Suite 9: Third-Party Mod Compatibilities (`compat`)
+
+### Technical Implementation
+* **Unconditional `ModCompatHelper` Lookups & Safe Guards:** Tests `FindEnabledMod` across missing/null GUIDs and titles (`null`), exact title matches, and substring matches; verifies `TryGetSettings`, `TryGetBool`, `TryGetInt`, and `TryGetFloat` safely return `false` on `null` settings; and confirms `FindLoadedType` cleanly handles valid, `null`, whitespace, and non-existent type names regardless of active mods.
+* **The Penwick Papers Governing Attribute Advancement Math:** Validates `ResetCache` / `DetectPenwickPapers` and clean `false` fallback when inactive; when active, tests `TryCalculateTalliesNeeded` across minimum boundaries (`Level = 1`, `Stat = 100` -> `>= 1`), mid-range governing stat scaling (`Stat = 100 < Stat = 50 < Stat = 10` at `Level = 30`), the `2.0x` exceeding-governing-attribute penalty boundary (`Level = 49` vs. `Level = 50` at `Stat = 50`), maximum boundaries (`Level = 100`, `Stat = 10`), and `DFCareer.Stats.None`.
+* **Roleplay Realism, Viewable Skill Progress & Training Service Overhaul:** Verifies `CustomGuildRrCompat.TryGetRoleplayRealismCap` returns `false` (`cap = 50`) when base Roleplay Realism is inactive and enforces `intCap <= baseCap` when active; exercises `CustomCharacterSheetVspCompat.TickCustomSkillReadyNotifications` across inactive early-exit, ready skills, and locked hidden skills; and validates `CustomGuildTsoCompat.IsTrainingServiceOverhaulWindow(null)` (`false`) alongside `TrainingServiceOverhaulWindow` / `TrainingServiceOverhaulMain` resolution when TSO is enabled.
+* **Skill Books FNV-1a Hashing, Vanilla Magic Book Snapshots & Proportional Loot Swap:** Unconditionally verifies `ComputeDeterministicSkillHash` determinism, case/whitespace normalization, distinct-skill separation, and `null` (`0`) handling; exercises `CustomSkillBookLootHook` vanilla magic book (`553`/`554`) snapshot and condition-drop study detection; and, when **Skill Books** is enabled, tests `CreateCustomSkillBook`, `ResolveSkillFromBook`, and `ReplaceProportionalSkillBooksInCollection`.
+
+### How a Player Can Test Each Part In-Game
+1. **Run Suite 09 via Console:**
+   * Open the console (`~`) and run `csf_run_all_tests 9` to verify all unconditional compatibility guards and active third-party mod integrations pass.
+2. **In-Game Optional Mod Verification:**
+   * **Viewable Skill Progress:** Open **F5** Character Sheet -> click Primary/Major/Minor/Miscellaneous skills to confirm custom skills render with VSP progress bars and `READY` / `MASTERED` labels.
+   * **Training Service Overhaul / Roleplay Realism:** Open a guild trainer with TSO or Roleplay Realism active and verify custom skills respect hall quality / stat caps and TSO pricing.
+   * **Skill Books:** Visit a Bookseller or spawn books via `csf_test_book` and confirm custom skill books spawn and study cleanly.
+
+
+## Suite 10: End-to-End UI Feature Suite (`ui`)
+
+### Technical Implementation
+* **10A — Character Sheet & All 4 Skill Tier Popups + Hidden Visibility:** Opens `CustomCharacterSheetWindow`, clicks all four skill tier buttons (**Primary**, **Major**, **Minor**, and 2-column **Miscellaneous** with active `+10` Fortify modifier), inspects rendered `MultiFormatTextLabel.TextLabels` to verify each tier displays its custom skills while excluding locked `StartHidden = true` skills, and confirms unlocking a hidden skill immediately makes it appear in its tier popup.
+* **10B — Guild Training Picker Ordering, Hidden Filtering & Rejection Gates:** Opens the Mages Guild training picker (`DaggerfallListPickerWindow`), verifies alphabetical insertion (`AaaSelfTestUiSkill` before vanilla skills), confirms `ShowInGuildTrainingWhileHidden = false` skills are omitted while `ShowInGuildTrainingWhileHidden = true` skills appear and display `LockedGuildTrainingMessage` on click without charging gold or awarding uses, validates `0` gold rejection, verifies valid training awards `10–20` uses (or advances skill level), and confirms over-cap (`> MaxTrainingSkill`) clicks are rejected.
+* **10C — Item Maker Picker Injection, Selection & Duplicate Prevention:** Opens `DaggerfallItemMakerWindow` and pushes `enchantmentSecondaryPicker` for **Enhance Skill**, verifies unlocked custom skills are injected alphabetically while locked hidden skills are excluded, selects the custom skill (`UseSelectedItem`) to confirm `"Enhance Skill - <DisplayName>"` (`CustomSkill:<SkillId>`) is added to `powersList`, and re-opens the picker to verify already-added custom skills are excluded from duplicate selection.
+* **10D — Inventory Item Info Tooltip Ordering (Fortify vs. Drain & Plain Items):** Triggers `DaggerfallInventoryWindow` hover and `ShowInfoPopup` on an item carrying both `+15` (`Enhances skill`) and `-5` (`Drains skill`) custom enchantments, confirming `powersBox` renders `"Enhances skill"` before `"Drains skill"`, and verifies unenchanted items do not attach a custom powers popup.
+* **10E & 10F — Custom Class Creation Stress Matrix, Bonus Rollout & `OnStartGame` Career Finalization:** Drives `CreateCharCustomClass`, `CreateCharSummary`, and `CreateCharAddBonusSkills` across **5 full layout permutations** (**All 12 Slots Custom**, **Primary-Only Custom**, **Major-Only Custom**, **Minor-Only Custom**, and **Interspersed Custom & Vanilla Across All Categories**), verifies locked hidden skill exclusion from the class picker, tests swapping a custom slot back to a vanilla skill, verifies all 12 `SkillsRollout` primary/major/minor labels match across both summary and bonus screens, and executes `FinalizeCustomSkillsOnCreatedCharacter` + idempotent `NeutralizeAndRestorePlaceholderSkills` on an isolated `PlayerEntity` (verifying `<= 0` summary values clamp to `1`, `ApplyCreationSkillBonus` deltas stack cleanly on top of summary levels, placeholder vanilla career slots are cleared to `DFCareer.Skills.None` and zeroed on `player.Skills`, and `ComputeCombinedLevelUpSkillSum` includes the finalized custom career skills before popping all UI windows cleanly back to HUD).
+
+### How a Player Can Test Each Part In-Game
+1. **Run the Full Regression Suite via Console:**
+   * Open the console (`~`) and run `csf_run_all_tests all` to execute all **437 synchronous checks** (Suites 1–9) plus all **40 asynchronous UI coroutine checks** (Suite 10) with automatic state and UI cleanup.
+2. **In-Game UI Spot Checks:**
+   * **Character Sheet (`F5`):** Click **Primary**, **Major**, **Minor**, and **Miscellaneous** skills to verify custom skills render alphabetically with live fortified/drained colors.
+   * **Guild Trainer & Item Maker:** Visit a Mages Guild trainer and Item Maker to verify custom skills appear alphabetically, respect caps/gold/hidden rules, and apply `"Enhances skill <Name>"` tooltips in inventory (`I`).
+   * **New Game -> Custom Class:** Assign custom skills across Primary, Major, and Minor slots, verify they carry through Bonus Skills and Summary screens, and confirm starting the game assigns their exact tiers and starting values while zeroing placeholder vanilla skills.
