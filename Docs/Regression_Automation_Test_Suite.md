@@ -1,6 +1,6 @@
 # CustomSkillFramework (v1.2) — Automated & Player Regression Test Guide
 
-This guide documents all **10 test suites** in `Debug/CustomSkillTestRunner.cs` (`csf_run_all_tests`), covering both:
+This guide documents all **11 test suites** in `Debug/CustomSkillTestRunner.cs` (`csf_run_all_tests`), covering both:
 1. **Technical Verification:** What internal APIs, `ModMessage` endpoints, reflection bindings, and state assertions each suite runs programmatically.
 2. **Player-Focused In-Game Testing:** Step-by-step instructions to manually verify each part and sub-part during live gameplay.
 
@@ -12,9 +12,10 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 | Command | Behavior |
 | :--- | :--- |
-| **`csf_run_all_tests`** | Runs Suites **1–9** synchronously in `< 10ms` without opening any UI windows. |
-| **`csf_run_all_tests ui`** *(or `all`)* | Runs Suites **1–9** synchronously, then launches **Suite 10** (a multi-frame coroutine that opens, inspects, and closes every hooked UI screen before returning to the HUD). |
-| **`csf_run_all_tests [1..10 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`). |
+| **`csf_run_all_tests`** | Runs all **10 synchronous suites** (`1`–`9` and `11`) in `< 15ms` without opening any UI windows. |
+| **`csf_run_all_tests ui`** *(or `all`)* | Runs all **10 synchronous suites**, then launches **Suite 10** (a multi-frame coroutine that opens, inspects, and closes every hooked UI screen before returning to the HUD). |
+| **`csf_run_all_tests [1..11 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`). |
+
 
 > **Zero-Pollution Guarantee:** Every automated test uses isolated `CSF.SelfTest.*` identifiers, snapshots modified player fields (`SkillUses`, `ItemEquipTable`, `CurrentLevelUpSkillSum`, `ReadyToLevelUp`), and scrubs all test skills, triggers, modifiers, enchantments, and guild bindings inside a `finally` block.
 
@@ -216,9 +217,12 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 * **Enchantment Power Scaling & Enchantability Gates:** Verifies `FormulaHelper.GetItemEnchantmentPower` scales base `enchantmentPoints` via `WeaponEnchantmentMultiplier` and `ArmorEnchantmentMultiplier` when `CanBeEnchanted = true`, and returns `0` when `CanBeEnchanted = false`.
 * **Condition Wear & Repair Cost Multipliers:** Verifies `FormulaHelper.ApplyConditionDamageThroughPhysicalHit` scales durability loss via `ConditionLossMultiplier` (including `0.0f` for indestructible gear) and validates `RepairCostMultiplier` scaling against base repair quotes.
 * **Saving Throws, Elemental Damage Reduction & Poison Duration:** Verifies `SavingThrowModifiers`, `ElementalDamageReduction`, and `PoisonDurationMultiplier` aggregate across equipped defensive pieces and apply cleanly during spell and poison resolution.
+* **Weapon Defensive Isolation & Formula Override Re-Verification:** Equips a hybrid material weapon (`ArmorRating`, `FlatDamageReduction`, `SavingThrowModifiers`, `ElementalDamageReduction`, and `PoisonDurationMultiplier` defined) in `RightHand` and verifies weapons never leak defensive armor/save/poison bonuses onto the player, while confirming `CustomMaterialFormulaHooks.ReverifyOverrides()` preserves all registered `FormulaHelper` overrides.
+* **Enemy-vs-Player `CalculateSuccessfulHit` Non-Recursion:** Enables `CombatToHitHudOverlay` and invokes `FormulaHelper.CalculateSuccessfulHit` with an enemy attacker against the player to guarantee zero re-entrant recursion when the HUD spy is active.
 
 ### How a Player Can Test Each Part In-Game
 1. **Run Suite 11 via Console:**
-   * Open the console (`~`) and run `csf_run_all_tests 11` (or `csf_run_all_tests material`) to execute all **10 automated checks** with automatic material and equipment cleanup.
+   * Open the console (`~`) and run `csf_run_all_tests 11` (or `csf_run_all_tests material`) to execute all **13 automated checks** with automatic material and equipment cleanup.
 2. **In-Game Weapon & Armor Verification:**
-   * Register and apply a custom material via a third-party mod (`RegisterMaterial` / `ApplyMaterial`), inspect the item in your inventory (**I**) to verify its prefixed name, scaled weight/gold value, and material tooltip summary, and equip it to confirm first-person weapon tinting (`VisualMetalType`), armor class updates on the **F5** Character Sheet, and target-specific combat bonuses.
+   * Run `csf_test_material` (or `weapon` / `armor` / `poison`) and `csf_apply_material`, inspect the item in your inventory (**I**) to verify its prefixed name, scaled weight/gold value, and material tooltip summary, equip it to confirm first-person weapon tinting (`VisualMetalType`) and armor class updates on the **F5** Character Sheet, and open `csf_material_ui`, `csf_equipped_ui`, or `csf_hit_hud` to inspect live combat stats.
+
