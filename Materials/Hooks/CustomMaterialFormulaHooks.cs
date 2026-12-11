@@ -30,11 +30,12 @@ namespace CustomSkillFramework
                 InstallOrWrapAll();
         }
 
-        // Backward-compatible forwarding wrapper -> CustomMaterialItemAndMagicHooks.InitializeRepairWindowTracker
+        // Backward-compatible forwarding wrapper -> CustomMaterialItemHooks.InitializeRepairWindowTracker
         public static void InitializeRepairWindowTracker()
         {
-            CustomMaterialItemAndMagicHooks.InitializeRepairWindowTracker();
+            CustomMaterialItemHooks.InitializeRepairWindowTracker();
         }
+
 
         public static void EnsureOverridesInstalled()
         {
@@ -66,19 +67,19 @@ namespace CustomSkillFramework
                 mod, "CalculateSuccessfulHit", CustomMaterialCombatHooks.OnCalculateSuccessfulHit, ref CustomMaterialCombatHooks.prevCalculateSuccessfulHit);
 
             InstallOrChainFormula<Func<DaggerfallUnityItem, int>>(
-                mod, "GetItemEnchantmentPower", CustomMaterialItemAndMagicHooks.OnGetItemEnchantmentPower, ref CustomMaterialItemAndMagicHooks.prevGetItemEnchantmentPower);
+                mod, "GetItemEnchantmentPower", CustomMaterialItemHooks.OnGetItemEnchantmentPower, ref CustomMaterialItemHooks.prevGetItemEnchantmentPower);
 
             InstallOrChainFormula<Func<DaggerfallUnityItem, DaggerfallEntity, int, bool>>(
-                mod, "ApplyConditionDamageThroughPhysicalHit", CustomMaterialItemAndMagicHooks.OnApplyConditionDamageThroughPhysicalHit, ref CustomMaterialItemAndMagicHooks.prevApplyConditionDamage);
+                mod, "ApplyConditionDamageThroughPhysicalHit", CustomMaterialItemHooks.OnApplyConditionDamageThroughPhysicalHit, ref CustomMaterialItemHooks.prevApplyConditionDamage);
 
             InstallOrChainFormula<Func<DFCareer.Elements, DFCareer.EffectFlags, DaggerfallEntity, int, int>>(
-                mod, "SavingThrow", CustomMaterialItemAndMagicHooks.OnSavingThrow, ref CustomMaterialItemAndMagicHooks.prevSavingThrow);
+                mod, "SavingThrow", CustomMaterialMagicHooks.OnSavingThrow, ref CustomMaterialMagicHooks.prevSavingThrow);
 
             InstallOrChainFormula<Func<IEntityEffect, DaggerfallEntity, int>>(
-                mod, "SavingThrowSpellEffect", CustomMaterialItemAndMagicHooks.OnSavingThrowSpellEffect, ref CustomMaterialItemAndMagicHooks.prevSavingThrowSpellEffect);
+                mod, "SavingThrowSpellEffect", CustomMaterialMagicHooks.OnSavingThrowSpellEffect, ref CustomMaterialMagicHooks.prevSavingThrowSpellEffect);
 
             InstallOrChainFormula<Func<int, int, int, int, IGuild, int>>(
-                mod, "CalculateItemRepairCost", CustomMaterialItemAndMagicHooks.OnCalculateItemRepairCost, ref CustomMaterialItemAndMagicHooks.prevCalculateItemRepairCost);
+                mod, "CalculateItemRepairCost", CustomMaterialItemHooks.OnCalculateItemRepairCost, ref CustomMaterialItemHooks.prevCalculateItemRepairCost);
 
             overridesInstalled = true;
             CustomSkillFrameworkMod.LogTrace("CustomMaterialFormulaHooks.InstallOrWrapAll: FormulaHelper overrides installed/verified.");
@@ -202,10 +203,11 @@ namespace CustomSkillFramework
         {
             return CustomMaterialCombatResolver.ComputePoisonDurationMaterialMultiplier(target);
         }
-        // Backward-compatible forwarding wrapper -> CustomMaterialItemAndMagicHooks.GetEffectiveRepairCost
+        // Backward-compatible forwarding wrapper -> CustomMaterialItemHooks.GetEffectiveRepairCost
         public static int GetEffectiveRepairCost(DaggerfallUnityItem item, int shopQuality, IGuild guild = null)
         {
-            return CustomMaterialItemAndMagicHooks.GetEffectiveRepairCost(item, shopQuality, guild);
+            return CustomMaterialItemHooks.GetEffectiveRepairCost(item, shopQuality, guild);
         }
+
     }
 }

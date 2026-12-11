@@ -25,10 +25,19 @@ namespace CustomSkillFramework
         private static readonly Dictionary<ulong, EquippedMaterialRecord> equippedCustomMaterials =
             new Dictionary<ulong, EquippedMaterialRecord>();
 
+        private static readonly Dictionary<ulong, EquippedMaterialRecord> reusableActiveRecords =
+            new Dictionary<ulong, EquippedMaterialRecord>(16);
+
+        private static readonly List<ulong> reusableStaleUids =
+            new List<ulong>(16);
+
         public static void ClearCache()
         {
             equippedCustomMaterials.Clear();
+            reusableActiveRecords.Clear();
+            reusableStaleUids.Clear();
         }
+
 
         public static Dictionary<string, int> GetEquippedCustomMaterials(PlayerEntity player = null)
         {
@@ -60,14 +69,17 @@ namespace CustomSkillFramework
 
         public static void ForceSyncEquippedMaterials(PlayerEntity overridePlayer = null)
         {
+            if (!CustomMaterialRegistry.HasAnyMaterials && equippedCustomMaterials.Count == 0)
+                return;
+
             PlayerEntity player = overridePlayer ?? GameManager.Instance?.PlayerEntity;
             if (player == null || player.ItemEquipTable == null)
                 return;
 
             DaggerfallUnityItem[] equipTable = player.ItemEquipTable.EquipTable;
-            var activeRecords = new Dictionary<ulong, EquippedMaterialRecord>();
+            reusableActiveRecords.Clear();
 
-            if (equipTable != null)
+            if (equipTable != null && CustomMaterialRegistry.HasAnyMaterials)
             {
                 for (int i = 0; i < equipTable.Length; i++)
                 {
@@ -82,13 +94,13 @@ namespace CustomSkillFramework
                     if (!mat.AllowPoison && item.poisonType != Poisons.None)
                         item.poisonType = Poisons.None;
 
-                    if (activeRecords.ContainsKey(item.UID))
+                    if (reusableActiveRecords.ContainsKey(item.UID))
                         continue;
 
                     if (equippedCustomMaterials.TryGetValue(item.UID, out EquippedMaterialRecord existing) &&
                         string.Equals(existing.MaterialId, mat.MaterialId, StringComparison.OrdinalIgnoreCase))
                     {
-                        activeRecords[item.UID] = existing;
+                        reusableActiveRecords[item.UID] = existing;
                         continue;
                     }
 
@@ -101,7 +113,7 @@ namespace CustomSkillFramework
                         Item = item,
                         AppliedArmorDeltas = armorDeltas
                     };
-                    activeRecords[item.UID] = record;
+                    reusableActiveRecords[item.UID] = record;
 
                     if (mat.OnEquipCallback != null)
                     {
@@ -123,11 +135,19 @@ namespace CustomSkillFramework
                 }
             }
 
-            foreach (var oldKvp in equippedCustomMaterials.ToList())
+            if (equippedCustomMaterials.Count > 0)
             {
-                if (!activeRecords.ContainsKey(oldKvp.Key))
+                reusableStaleUids.Clear();
+                foreach (var oldKvp in equippedCustomMaterials)
                 {
-                    EquippedMaterialRecord oldRec = oldKvp.Value;
+                    if (!reusableActiveRecords.ContainsKey(oldKvp.Key))
+                        reusableStaleUids.Add(oldKvp.Key);
+                }
+
+                for (int i = 0; i < reusableStaleUids.Count; i++)
+                {
+                    ulong staleUid = reusableStaleUids[i];
+                    EquippedMaterialRecord oldRec = equippedCustomMaterials[staleUid];
                     RevertCustomArmorRating(player, oldRec.AppliedArmorDeltas);
                     CustomMaterialDefinition oldMat = CustomMaterialRegistry.GetById(oldRec.MaterialId);
                     if (oldMat?.OnUnequipCallback != null)
@@ -151,11 +171,12 @@ namespace CustomSkillFramework
             }
 
             equippedCustomMaterials.Clear();
-            foreach (var kvp in activeRecords)
+            foreach (var kvp in reusableActiveRecords)
                 equippedCustomMaterials[kvp.Key] = kvp.Value;
 
             SyncFirstPersonWeaponVisuals(player);
         }
+
 
         private static void SyncFirstPersonWeaponVisuals(PlayerEntity player)
         {

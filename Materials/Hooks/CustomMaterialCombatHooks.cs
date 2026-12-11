@@ -15,27 +15,31 @@ namespace CustomSkillFramework
     {
         private static bool inCalculateAttackDamage = false;
         private static bool inCalculateSuccessfulHit = false;
-        private static string lastHitCustomMaterialId = null;
-        private static int lastHitTargetInstanceId = 0;
+
+        private static readonly System.Collections.Generic.Dictionary<WeaponStates, string> weaponStateNameCache =
+            new System.Collections.Generic.Dictionary<WeaponStates, string>();
+
+        private static string GetCachedWeaponStateName(WeaponStates state)
+        {
+            if (!weaponStateNameCache.TryGetValue(state, out string name))
+            {
+                name = state.ToString();
+                weaponStateNameCache[state] = name;
+            }
+            return name;
+        }
+
 
         internal static Func<DaggerfallEntity, DaggerfallEntity, bool, int, DaggerfallUnityItem, int> prevCalculateAttackDamage;
         internal static Func<DaggerfallEntity, DaggerfallEntity, int, int, bool> prevCalculateSuccessfulHit;
         internal static string chainedAttackDamageProviderTitle = null;
         internal static string chainedSuccessfulHitProviderTitle = null;
 
-        public static string LastHitCustomMaterialId => lastHitCustomMaterialId;
+        public static string LastHitCustomMaterialId => CustomMaterialHitEffects.LastHitCustomMaterialId;
 
         public static string ConsumeKillingMaterialIdForEnemy(int enemyInstanceId)
-        {
-            if (lastHitTargetInstanceId == enemyInstanceId && !string.IsNullOrEmpty(lastHitCustomMaterialId))
-            {
-                string matId = lastHitCustomMaterialId;
-                lastHitCustomMaterialId = null;
-                lastHitTargetInstanceId = 0;
-                return matId;
-            }
-            return null;
-        }
+            => CustomMaterialHitEffects.ConsumeKillingMaterialIdForEnemy(enemyInstanceId);
+
 
         internal static int OnCalculateAttackDamage(
             DaggerfallEntity attacker,
@@ -152,9 +156,13 @@ namespace CustomSkillFramework
 
         private static bool EntityHasEquippedCustomMaterialArmor(DaggerfallEntity entity)
         {
+            if (!CustomMaterialRegistry.HasAnyMaterials)
+                return false;
+
             DaggerfallUnityItem[] equipTable = entity?.ItemEquipTable?.EquipTable;
             if (equipTable == null)
                 return false;
+
 
             for (int i = 0; i < equipTable.Length; i++)
             {
@@ -239,7 +247,7 @@ namespace CustomSkillFramework
             {
                 FPSWeapon screenWep = GameManager.Instance?.WeaponManager?.ScreenWeapon;
                 if (screenWep != null)
-                    swingDirLabel = screenWep.WeaponState.ToString();
+                    swingDirLabel = GetCachedWeaponStateName(screenWep.WeaponState);
                 var swingMods = FormulaHelper.CalculateSwingModifiers(screenWep);
                 damageModifiers += swingMods.damageMod;
                 swingToHitMod = swingMods.toHitMod;
@@ -361,7 +369,8 @@ namespace CustomSkillFramework
                     if (damage > 0 && defenderHasCustomArmor)
                         damage = Mathf.Max(0, damage - CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(target, attacker, struckBodyPart));
                     if (damage > 0 && weaponMat != null)
-                        HandleCustomMaterialWeaponHitEffects(attacker, target, weaponMat);
+                        CustomMaterialHitEffects.HandleCustomMaterialWeaponHitEffects(attacker, target, weaponMat);
+
                 }
                 if (weaponMat != null && !weaponMat.AllowPoison && weapon.poisonType != Poisons.None)
                     weapon.poisonType = Poisons.None;
@@ -404,7 +413,7 @@ namespace CustomSkillFramework
                 if (!recordForHud && prevCalculateSuccessfulHit != null)
                     return prevCalculateSuccessfulHit(attacker, target, chanceToHitMod, struckBodyPart);
                 FPSWeapon screenWep = GameManager.Instance?.WeaponManager?.ScreenWeapon;
-                string swingDirLabel = (attacker == player && screenWep != null) ? screenWep.WeaponState.ToString() : "None";
+                string swingDirLabel = (attacker == player && screenWep != null) ? GetCachedWeaponStateName(screenWep.WeaponState) : "None";
                 int swingToHitMod = (attacker == player) ? FormulaHelper.CalculateSwingModifiers(screenWep).toHitMod : 0;
                 bool isHit = EvaluateAndRecordHit(
                 attacker, target, chanceToHitMod, struckBodyPart,
@@ -485,81 +494,6 @@ namespace CustomSkillFramework
                 DamageDealt = 0
             };
             return isHit;
-        }
-        private static void HandleCustomMaterialWeaponHitEffects(
-        DaggerfallEntity attacker,
-        DaggerfallEntity target,
-        CustomMaterialDefinition weaponMat)
-        {
-            if (weaponMat.ApplyPoisonOnHit != Poisons.None && weaponMat.PoisonChance > 0)
-            {
-                if (UnityEngine.Random.Range(1, 101) <= weaponMat.PoisonChance)
-                    FormulaHelper.InflictPoison(attacker, target, weaponMat.ApplyPoisonOnHit, weaponMat.BypassPoisonResistance);
-            }
-            if (!string.IsNullOrWhiteSpace(weaponMat.ApplyEffectOnHit) && weaponMat.EffectChance > 0)
-            {
-                if (UnityEngine.Random.Range(1, 101) <= weaponMat.EffectChance)
-                    ApplyOnHitSpellEffect(attacker, target, weaponMat.ApplyEffectOnHit, weaponMat.EffectMagnitude, weaponMat.EffectDuration);
-            }
-            if (attacker == GameManager.Instance?.PlayerEntity)
-            {
-                if (target?.EntityBehaviour != null)
-                {
-                    lastHitCustomMaterialId = weaponMat.MaterialId;
-                    lastHitTargetInstanceId = target.EntityBehaviour.GetInstanceID();
-                }
-                SkillEventTriggerSystem.FireEvent("OnMaterialHit", 1);
-                SkillEventTriggerSystem.FireEvent($"OnMaterialHit:{weaponMat.MaterialId}", 1);
-            }
-        }
-        private static void ApplyOnHitSpellEffect(
-        DaggerfallEntity attacker,
-        DaggerfallEntity target,
-        string effectKey,
-        int magnitude,
-        int duration)
-        {
-            try
-            {
-                EntityEffectBroker broker = GameManager.Instance?.EntityEffectBroker;
-                EntityEffectManager targetMgr = target?.EntityBehaviour?.GetComponent<EntityEffectManager>();
-                if (broker == null || targetMgr == null)
-                    return;
-                IEntityEffect template = broker.GetEffectTemplate(effectKey);
-                if (template == null)
-                    return;
-                var settings = new EffectSettings
-                {
-                    MagnitudeBaseMin = Mathf.Max(1, magnitude),
-                    MagnitudeBaseMax = Mathf.Max(1, magnitude),
-                    MagnitudePlusMin = 0,
-                    MagnitudePlusMax = 0,
-                    MagnitudePerLevel = 1,
-                    DurationBase = Mathf.Max(1, duration),
-                    DurationPlus = 0,
-                    DurationPerLevel = 1,
-                    ChanceBase = 100,
-                    ChancePlus = 0,
-                    ChancePerLevel = 1
-                };
-                var bundleSettings = new EffectBundleSettings
-                {
-                    Version = EntityEffectBroker.CurrentSpellVersion,
-                    BundleType = BundleTypes.Spell,
-                    TargetType = TargetTypes.ByTouch,
-                    ElementType = ElementTypes.Magic,
-                    Effects = new EffectEntry[]
-                {
-new EffectEntry(effectKey, settings)
-                }
-                };
-                var bundle = new EntityEffectBundle(bundleSettings, attacker?.EntityBehaviour);
-                targetMgr.AssignBundle(bundle, AssignBundleFlags.None);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[CustomSkillFramework] ApplyEffectOnHit '{effectKey}' failed: {ex.Message}");
-            }
         }
     }
 }
