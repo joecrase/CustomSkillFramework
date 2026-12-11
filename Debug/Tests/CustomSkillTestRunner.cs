@@ -30,7 +30,8 @@ namespace CustomSkillFramework
                 new NamedSuite { Number = 6, Key = "guild", Runner = Suite06_GuildRegistryAndPromotionTests.Run },
                 new NamedSuite { Number = 7, Key = "enchant", Runner = Suite07_EnchantmentsLootAndBooksTests.Run },
                 new NamedSuite { Number = 8, Key = "reflection", Runner = Suite08_ReflectionBindingsHealthTests.Run },
-                new NamedSuite { Number = 9, Key = "compat", Runner = Suite09_ThirdPartyCompatibilitiesTests.Run }
+                new NamedSuite { Number = 9, Key = "compat", Runner = Suite09_ThirdPartyCompatibilitiesTests.Run },
+                new NamedSuite { Number = 11, Key = "material", Runner = Suite11_MaterialApiTests.Run }
             };
 
             var report = new StringBuilder();
@@ -74,7 +75,7 @@ namespace CustomSkillFramework
 
             if (ranCount == 0 && !runUi)
             {
-                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..10, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat.";
+                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..11, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material.";
             }
 
             if (ranCount > 0)

@@ -202,3 +202,23 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
    * **Character Sheet (`F5`):** Click **Primary**, **Major**, **Minor**, and **Miscellaneous** skills to verify custom skills render alphabetically with live fortified/drained colors.
    * **Guild Trainer & Item Maker:** Visit a Mages Guild trainer and Item Maker to verify custom skills appear alphabetically, respect caps/gold/hidden rules, and apply `"Enhances skill <Name>"` tooltips in inventory (`I`).
    * **New Game -> Custom Class:** Assign custom skills across Primary, Major, and Minor slots, verify they carry through Bonus Skills and Summary screens, and confirm starting the game assigns their exact tiers and starting values while zeroing placeholder vanilla skills.
+
+## Suite 11: Custom Material API, Combat Formulas & Equipment Lifecycle (`material`)
+
+### Technical Implementation
+* **Registration Validation, Deterministic Hashing & Default Derivation:** Verifies `RegisterMaterial` rejects `null` payloads, missing/whitespace `MaterialId`s, and explicit `MaterialValue < 10` (preserving vanilla `0..9` tiers); confirms omitted `MaterialValue`s generate deterministic FNV-1a hashes `>= 1000`; and validates default derivation (`ToHitModifier = DamageModifier * 10` and `ArmorEnchantmentMultiplier = WeaponEnchantmentMultiplier`).
+* **In-Place Updates, Serialization Queries & Unregistration:** Exercises `UpdateMaterial` partial field patching, `GetMaterial` and `GetRegisteredMaterials` dictionary serialization, and `UnregisterMaterial` cleanup.
+* **Idempotent `ApplyMaterial` & Baseline Stat Scaling:** Applies custom materials to `DaggerfallUnityItem` instances twice in succession to verify `shortName` prefixing (`"<DisplayName> <BaseItemName>"`), `ValueMultiplier`, `WeightMultiplier`, `ConditionMultiplier`, `DyeColor`, and `AllowPoison = false` poison stripping apply cleanly without double-prefixing names or compounding multipliers.
+* **Material Tier Penetration & Target Immunity Gates:** Tests `EquivalentTier` blocking against high-tier enemies (`Daedroth` requiring `WeaponMaterialTypes.Daedric`) and confirms `CanHitTargets` (`"Daedra"`), `CanHitTiers` (`WeaponMaterialTypes.Daedric`), and `IgnoreMaterialCheck = true` each unlock damage penetration without allowing unrelated custom materials `>= 10` to bypass vanilla immunity checks.
+* **Offensive Weapon Modifiers & Target-Specific Bonuses:** Validates `DamageModifier`, `ToHitModifier`, `DamageVsTarget`, and `ToHitVsTarget` resolution across enemy groups and specific creature names (`"Daedra"` + `"Daedroth"`).
+* **Armor Rating Sync, Equipped Queries & Equip/Unequip Callbacks:** Equips and unequips custom-material armor on `PlayerEntity`, verifying `ArmorValues` adjusts accurately per body part (lower values = better AC in DFU, restored cleanly on unequip), `GetEquippedCustomMaterials` reports active piece counts, and `OnEquipCallback` / `OnUnequipCallback` fire on state transitions.
+* **Multi-Piece Defensive Stacking & Damage Reduction:** Tests `FlatDamageReduction`, `DamageReductionVsTarget`, and `DefenseToHitVsTarget` across multiple equipped custom-material armor pieces under `"PerPiece"`, `"HighestOnly"`, and `MaxStackBonus` capping.
+* **Enchantment Power Scaling & Enchantability Gates:** Verifies `FormulaHelper.GetItemEnchantmentPower` scales base `enchantmentPoints` via `WeaponEnchantmentMultiplier` and `ArmorEnchantmentMultiplier` when `CanBeEnchanted = true`, and returns `0` when `CanBeEnchanted = false`.
+* **Condition Wear & Repair Cost Multipliers:** Verifies `FormulaHelper.ApplyConditionDamageThroughPhysicalHit` scales durability loss via `ConditionLossMultiplier` (including `0.0f` for indestructible gear) and validates `RepairCostMultiplier` scaling against base repair quotes.
+* **Saving Throws, Elemental Damage Reduction & Poison Duration:** Verifies `SavingThrowModifiers`, `ElementalDamageReduction`, and `PoisonDurationMultiplier` aggregate across equipped defensive pieces and apply cleanly during spell and poison resolution.
+
+### How a Player Can Test Each Part In-Game
+1. **Run Suite 11 via Console:**
+   * Open the console (`~`) and run `csf_run_all_tests 11` (or `csf_run_all_tests material`) to execute all **10 automated checks** with automatic material and equipment cleanup.
+2. **In-Game Weapon & Armor Verification:**
+   * Register and apply a custom material via a third-party mod (`RegisterMaterial` / `ApplyMaterial`), inspect the item in your inventory (**I**) to verify its prefixed name, scaled weight/gold value, and material tooltip summary, and equip it to confirm first-person weapon tinting (`VisualMetalType`), armor class updates on the **F5** Character Sheet, and target-specific combat bonuses.

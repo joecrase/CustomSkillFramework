@@ -291,3 +291,59 @@ Executes the built-in automated regression test runner (`CustomSkillTestRunner`)
   csf_run_all_tests 8
   csf_run_all_tests enchant
   ```
+## 7. Custom Material Testing & Inspection
+
+### `csf_test_material [optionalMaterialId] [optionalDisplayName...] [optional weapon|armor|poison]`
+Registers a pre-configured test custom material via the `RegisterMaterial` `ModMessage` API so you can immediately test material formulas, tinting, tooltips, and equipment stacking in-game.
+* **Presets (`optional weapon|armor|poison` as final argument):**
+  * `weapon` *(default)* — Registers **`TestMod.Daedrabane`** (`"Daedrabane"`): Silver-equivalent tier with `CanHitTargets = ["Daedra"]`, `DamageModifier = +4`, `ToHitModifier = +20%`, `+8` damage and `+15%` to-hit vs. `Daedra`, `WeaponEnchantmentMultiplier = 0.75`, `ValueMultiplier = 2.0x`, `WeightMultiplier = 0.9x`, `ConditionMultiplier = 1.25x`, and red dye/silver visual metal tint.
+  * `armor` — Registers **`TestMod.Wardplate`** (`"Wardplate"`): `ArmorRating = +12`, `FlatDamageReduction = 3`, `+4` damage reduction and `+10%` evasion vs. `Undead`, `+30` Fire save, `+20` Poison save, `10` flat Fire damage reduction, `0.5x` poison duration, `DefenseStackMode = "PerPiece"`, `MaxStackBonus = 15`, `ArmorEnchantmentMultiplier = 1.0`, `ValueMultiplier = 2.5x`, `WeightMultiplier = 0.85x`, `ConditionMultiplier = 1.5x`, and blue dye tint.
+  * `poison` — Registers **`TestMod.Venomsteel`** (`"Venomsteel"`): Elven-equivalent tier with `DamageModifier = +2`, `ToHitModifier = +15%`, `50%` chance to inflict poison on hit, `ValueMultiplier = 1.8x`, `ConditionLossMultiplier = 1.25x`, and green dye/Orcish visual metal tint.
+* **Custom ID & Display Name:**
+  * You can override the preset's `MaterialId` and `DisplayName` by passing `[materialId] [displayName...]` before the optional preset keyword.
+* **Examples:**
+  ```text
+  csf_test_material
+  csf_test_material armor
+  csf_test_material poison
+  csf_test_material MyMod.Starsteel "Star Steel" weapon
+  ```
+
+### `csf_apply_material [materialIdOrName...] [optionalItemType]`
+Applies a registered custom material via the `ApplyMaterial` `ModMessage` API to an equipped item or spawns a new item in your inventory with that material applied.
+* **Arguments:**
+  * `materialIdOrName...` *(optional, defaults to the first registered custom material)* — Registered custom material's `MaterialId`, numeric `MaterialValue`, or `DisplayName` (supports multi-word names with or without quotes).
+  * `optionalItemType` *(optional)* — If specified, spawns a new item of that type in your inventory with the material applied. Supported keywords: `sword` (`longsword`), `dagger`, `axe` (`battleaxe`), `mace`, `bow` (`longbow`), `cuirass` (`armor`), `helm` (`helmet`), `shield` (`kiteshield`), `boots`, `gauntlets` (`gloves`), `greaves` (`legs`), `pauldrons`.
+  * *(Omitted `optionalItemType`)* — Applies the material to your **currently equipped right-hand weapon** (or your **first equipped armor/shield piece** if the material is armor-only), or spawns a fresh Longsword / Cuirass in your inventory if nothing suitable is equipped.
+* **Examples:**
+  ```text
+  csf_apply_material
+  csf_apply_material Daedrabane
+  csf_apply_material Wardplate cuirass
+  csf_apply_material "Star Steel" dagger
+  ```
+
+### `csf_materials`
+Prints a summary of all currently registered custom materials in the console, including each material's `DisplayName`, `MaterialId`, deterministic or explicit `MaterialValue`, `EquivalentTier`, active equipped piece count (`[EQUIPPED xN]`), weapon damage/to-hit modifiers, armor rating/flat damage reduction, and value/weight/enchantment multipliers.
+* **Example:**
+  ```text
+  csf_materials
+  ```
+
+### `csf_remove_material [materialIdOrName...]`
+Unregisters a custom material by `MaterialId`, numeric `MaterialValue`, or `DisplayName` via the `UnregisterMaterial` `ModMessage` API.
+* **Arguments:**
+  * `materialIdOrName...` — Registered custom material's `MaterialId`, `MaterialValue`, or `DisplayName`.
+* **Examples:**
+  ```text
+  csf_remove_material Daedrabane
+  csf_remove_material TestMod.Wardplate
+  ```
+
+### `csf_material_ui`
+Opens the interactive **Debug Inspector** (`CustomSkillDebugOverlay`) directly onto the **Materials** tab.
+* Displays all registered custom materials alongside DFU's vanilla weapon and armor materials (toggleable via `Show Vanilla Materials`), with clickable sortable headers (`Material Name`, `Tier`, `Dmg / Hit`, `Armor / DR`, `Ench (W/A)`, `Val / Wt`), a text filter, equipped piece badges (`[xN]`), and a click-to-inspect detail drawer with one-click **`Spawn Sword`**, **`Spawn Cuirass`**, and **`Apply to Right-Hand`** buttons.
+* **Example:**
+  ```text
+  csf_material_ui
+  ```

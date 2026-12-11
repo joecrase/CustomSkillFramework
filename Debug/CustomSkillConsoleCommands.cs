@@ -200,6 +200,8 @@ namespace CustomSkillFramework
                 "csf_run_all_tests [optional ui]",
                 CustomSkillTestRunner.RunCommand
             );
+
+            CustomMaterialConsoleCommands.RegisterCommands();
         }
 
         private static string TestLootDropCommand(params string[] rawArgs)
@@ -296,8 +298,17 @@ namespace CustomSkillFramework
 ("csf_test_hidden [skillId] [displayName] [unlockKeys] [showInGuild]", "Registers a locked/hidden test custom skill via ModMessage."),
 ("csf_unlock [skillIdOrDisplayName...]", "Unlocks a locked/hidden custom skill via ModMessage."),
 ("csf_test_vanilla_trigger [vanillaSkill] [eventKey] [amount]", "Binds a gameplay event trigger to a vanilla Daggerfall skill."),
-("csf_unbind_vanilla_trigger [vanillaSkill] [eventKey]", "Unbinds a gameplay event trigger from a vanilla Daggerfall skill.")
+("csf_unbind_vanilla_trigger [vanillaSkill] [eventKey]", "Unbinds a gameplay event trigger from a vanilla Daggerfall skill."),
+("csf_test_material [materialId] [displayName...] [weapon|armor|poison]", "Registers a test custom material via ModMessage."),
+("csf_apply_material [materialIdOrName...] [optionalItemType]", "Applies a custom material to equipped gear or spawns a new item."),
+("csf_materials", "Displays all registered custom materials, stats, multipliers, and equipped counts."),
+("csf_remove_material [materialIdOrName...]", "Unregisters a custom material via ModMessage."),
+("csf_material_ui", "Opens the live Debug Inspector directly on the Materials tab."),
+("csf_equipped_ui", "Opens the live Debug Inspector directly on the Equipped Gear tab."),
+("csf_hit_hud", "Toggles the bottom-center live Combat To-Hit & Attack Roll HUD.")
             };
+
+
             var sb = new StringBuilder();
             sb.AppendLine("=== CustomSkillFramework Console Commands ===");
             int count = 0;
@@ -317,7 +328,7 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"Console csf_help listed {count} command(s) (filter='{filter}').");
             return sb.ToString();
         }
-        private static string[] NormalizeArgs(string[] rawArgs)
+        internal static string[] NormalizeArgs(string[] rawArgs)
         {
             if (rawArgs == null || rawArgs.Length == 0)
                 return Array.Empty<string>();
@@ -375,7 +386,7 @@ namespace CustomSkillFramework
             return result.ToArray();
         }
 
-        private static string JoinSlice(string[] parts, int startIndex, int count)
+        internal static string JoinSlice(string[] parts, int startIndex, int count)
         {
             if (parts == null || count <= 0 || startIndex < 0 || startIndex >= parts.Length)
                 return string.Empty;

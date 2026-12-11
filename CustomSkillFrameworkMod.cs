@@ -28,7 +28,13 @@ namespace CustomSkillFramework
             // Re-register after all mods' Start() methods so CustomCharacterSheetWindow
             // wraps both vanilla CharacterSheet and ViewableSkillProgress (VSP).
             CustomCharacterSheetWindow.ForceRegisterWindow();
+
+            // Re-verify custom material FormulaHelper overrides so they wrap any
+            // third-party overrides registered during Start().
+            CustomMaterialFormulaHooks.ReverifyOverrides();
         }
+
+
 
         [Invoke(StateManager.StateTypes.Start, 0)]
         public static void Init(InitParams initParams)
@@ -50,6 +56,7 @@ namespace CustomSkillFramework
             // 2. Initialize core progression, debug, and trigger subsystems
             CustomSkillAdvancementSystem.Initialize(modHostObject);
             CustomSkillDebugOverlay.Initialize(modHostObject);
+            CombatToHitHudOverlay.Initialize(modHostObject);
             SkillEventTriggerSystem.Initialize(modHostObject);
             CustomSkillAutoPacifySystem.Initialize();
 
@@ -62,6 +69,8 @@ namespace CustomSkillFramework
             CustomSkillItemMakerHook.Initialize();
             CustomSkillItemTooltipHook.Initialize();
             CustomSkillLootHook.Initialize();
+            CustomMaterialFormulaHooks.InitializeRepairWindowTracker();
+
 
             // 4. Initialize optional third-party mod compatibility integrations
             CustomSkillPenwickCompat.DetectPenwickPapers();

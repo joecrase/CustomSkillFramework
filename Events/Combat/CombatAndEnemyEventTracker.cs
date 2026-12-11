@@ -282,7 +282,15 @@ namespace CustomSkillFramework
             {
                 SkillEventTriggerSystem.FireEvent($"OnEnemyKilledName:{enemy.Name}", 1);
             }
+
+            string killingMaterialId = CustomMaterialFormulaHooks.ConsumeKillingMaterialIdForEnemy(behaviour.GetInstanceID());
+            if (!string.IsNullOrEmpty(killingMaterialId))
+            {
+                SkillEventTriggerSystem.FireEvent("OnMaterialKill", 1);
+                SkillEventTriggerSystem.FireEvent($"OnMaterialKill:{killingMaterialId}", 1);
+            }
         }
+
 
         private static void HandleMissileComplete()
         {

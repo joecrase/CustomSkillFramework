@@ -54,14 +54,21 @@ namespace CustomSkillFramework
         internal static void InjectCustomEnchantmentsIntoInfoMessageBox(DaggerfallMessageBox msgBox)
         {
             DaggerfallUnityItem matchedItem = lastHoveredInventoryItem;
-            if (matchedItem == null || !CustomSkillEnchantmentRegistry.HasCustomEnchantments(matchedItem))
+            if (matchedItem == null)
                 return;
 
-            List<ItemCustomSkillEnchantment> customEnchants = CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(matchedItem);
-            if (customEnchants.Count == 0)
+            CustomMaterialDefinition customMat = CustomMaterialRegistry.GetMaterialForItem(matchedItem);
+            string materialTooltip = customMat != null ? CustomMaterialRegistry.BuildMaterialTooltipSummary(customMat) : string.Empty;
+            bool hasMaterialTooltip = !string.IsNullOrWhiteSpace(materialTooltip);
+
+            List<ItemCustomSkillEnchantment> customEnchants = CustomSkillEnchantmentRegistry.HasCustomEnchantments(matchedItem)
+                ? CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(matchedItem)
+                : new List<ItemCustomSkillEnchantment>();
+
+            if (customEnchants.Count == 0 && !hasMaterialTooltip)
                 return;
 
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.InjectCustomEnchantmentsIntoInfoMessageBox: enter (item='{matchedItem.LongName}', uid={matchedItem.UID}, enchantCount={customEnchants.Count}).");
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.InjectCustomEnchantmentsIntoInfoMessageBox: enter (item='{matchedItem.LongName}', uid={matchedItem.UID}, enchantCount={customEnchants.Count}, hasMaterialTooltip={hasMaterialTooltip}).");
 
             List<string> positiveLines = new List<string>();
             List<string> negativeLines = new List<string>();
@@ -96,6 +103,9 @@ namespace CustomSkillFramework
             }
 
             List<string> orderedBodyLines = new List<string>();
+            if (hasMaterialTooltip)
+                orderedBodyLines.Add(materialTooltip);
+
             int sideEffectStart = existingPowerLines.Count;
             for (int i = 0; i < existingPowerLines.Count; i++)
             {

@@ -35,7 +35,16 @@ namespace CustomSkillFramework
 
         private static CustomSkillDebugOverlay instance;
 
+        private enum InspectorTab
+        {
+            Skills = 0,
+            Materials = 1,
+            EquippedGear = 2
+        }
+
+
         private bool isVisible = false;
+        private InspectorTab activeTab = InspectorTab.Skills;
         private Vector2 scrollPos = Vector2.zero;
         private string filterText = string.Empty;
         private bool showVanillaSkills = true;
@@ -44,6 +53,29 @@ namespace CustomSkillFramework
         private bool sortAscending = true;
 
         public static bool IsVisible => instance != null && instance.isVisible;
+
+        public static bool OpenMaterialsTab()
+        {
+            if (instance == null)
+                return false;
+
+            instance.activeTab = InspectorTab.Materials;
+            instance.isVisible = true;
+            CustomSkillFrameworkMod.LogTrace("CustomSkillDebugOverlay opened directly to Materials tab.");
+            return true;
+        }
+
+        public static bool OpenEquippedGearTab()
+        {
+            if (instance == null)
+                return false;
+
+            instance.activeTab = InspectorTab.EquippedGear;
+            instance.isVisible = true;
+            CustomSkillFrameworkMod.LogTrace("CustomSkillDebugOverlay opened directly to Equipped Gear tab.");
+            return true;
+        }
+
 
         public static void Initialize(GameObject host)
         {
@@ -80,16 +112,59 @@ namespace CustomSkillFramework
             GUI.Box(windowRect, string.Empty);
             GUILayout.BeginArea(windowRect, GUI.skin.window);
 
-            // Header & Controls
+            // Header & Tab Switcher
             GUILayout.BeginHorizontal();
-            GUILayout.Label("<b>CustomSkillFramework — Live Skill & Advancement Inspector</b>", CreateRichLabelStyle(14));
+            string headerTitle = activeTab == InspectorTab.Skills
+                ? "<b>CustomSkillFramework — Live Skill & Advancement Inspector</b>"
+                : activeTab == InspectorTab.Materials
+                    ? "<b>CustomSkillFramework — Custom & Vanilla Materials Inspector</b>"
+                    : "<b>CustomSkillFramework — Equipped Gear & Combat Modifiers</b>";
+            GUILayout.Label(headerTitle, CreateRichLabelStyle(14));
             GUILayout.FlexibleSpace();
-            showVanillaSkills = GUILayout.Toggle(showVanillaSkills, " Show Vanilla Skills", GUILayout.Width(145f));
+            if (activeTab == InspectorTab.Skills)
+                showVanillaSkills = GUILayout.Toggle(showVanillaSkills, " Show Vanilla Skills", GUILayout.Width(145f));
             if (GUILayout.Button("Close", GUILayout.Width(70f)))
                 isVisible = false;
             GUILayout.EndHorizontal();
 
+            int equippedCount = CustomEquippedGearDebugPanel.CountEquippedGear(player);
+
+            GUILayout.BeginHorizontal();
+            string skillsTabLabel = activeTab == InspectorTab.Skills
+                ? $"<b>[ Skills ({CustomSkillRegistry.Definitions.Count}) ]</b>"
+                : $"Skills ({CustomSkillRegistry.Definitions.Count})";
+            string matsTabLabel = activeTab == InspectorTab.Materials
+                ? $"<b>[ Materials ({CustomMaterialRegistry.DefinitionsById.Count}) ]</b>"
+                : $"Materials ({CustomMaterialRegistry.DefinitionsById.Count})";
+            string gearTabLabel = activeTab == InspectorTab.EquippedGear
+                ? $"<b>[ Equipped Gear ({equippedCount}) ]</b>"
+                : $"Equipped Gear ({equippedCount})";
+
+            GUIStyle tabStyle = new GUIStyle(GUI.skin.button) { richText = true, fontSize = 11 };
+            if (GUILayout.Button(skillsTabLabel, tabStyle, GUILayout.Width(135f), GUILayout.Height(22f)))
+                activeTab = InspectorTab.Skills;
+            if (GUILayout.Button(matsTabLabel, tabStyle, GUILayout.Width(145f), GUILayout.Height(22f)))
+                activeTab = InspectorTab.Materials;
+            if (GUILayout.Button(gearTabLabel, tabStyle, GUILayout.Width(160f), GUILayout.Height(22f)))
+                activeTab = InspectorTab.EquippedGear;
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
             GUILayout.Space(4f);
+
+            if (activeTab == InspectorTab.Materials)
+            {
+                CustomMaterialDebugPanel.DrawTabContent(player);
+                GUILayout.EndArea();
+                return;
+            }
+
+            if (activeTab == InspectorTab.EquippedGear)
+            {
+                CustomEquippedGearDebugPanel.DrawTabContent(player);
+                GUILayout.EndArea();
+                return;
+            }
 
             // Character Level Progress Summary via SkillAdvancementFormulas
             (int currentSum, int startingSum) = SkillAdvancementFormulas.GetLevelUpSkillSums(player);

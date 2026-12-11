@@ -311,8 +311,10 @@ namespace CustomSkillFramework
             {
                 lastEquipSignature = sig;
                 CustomSkillEnchantmentRegistry.ForceSyncEquippedModifiers();
+                CustomMaterialRegistry.ForceSyncEquippedMaterials();
             }
         }
+
         private static int ComputeEquipSignature(DaggerfallUnityItem[] equipTable)
         {
             unchecked
@@ -325,6 +327,7 @@ namespace CustomSkillFramework
                     {
                         hash = hash * 31 + item.UID.GetHashCode();
                         hash = hash * 31 + (item.currentCondition > 0 ? 1 : 0);
+                        hash = hash * 31 + item.NativeMaterialValue;
                     }
                     else
                     {

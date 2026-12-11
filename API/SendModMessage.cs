@@ -13,8 +13,11 @@ namespace CustomSkillFramework
                 "GetLiveSkillLevel",
                 "GetSkillLevel",
                 "GetSkillTier",
-                "IsSkillUnlocked"
+                "IsSkillUnlocked",
+                "GetMaterial",
+                "GetEquippedCustomMaterials"
             };
+
 
         private static readonly Dictionary<string, Action<object, DFModMessageCallback>> handlers =
             BuildHandlerTable();
@@ -26,8 +29,10 @@ namespace CustomSkillFramework
             TriggerApiHandlers.Register(table);
             GuildApiHandlers.Register(table);
             MagicAndItemApiHandlers.Register(table);
+            MaterialApiHandlers.Register(table);
             return table;
         }
+
 
         public static void OnModMessage(string message, object data, DFModMessageCallback callBack)
         {
