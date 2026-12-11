@@ -140,7 +140,7 @@ namespace CustomSkillFramework
                 ? $"<b>[ Equipped Gear ({equippedCount}) ]</b>"
                 : $"Equipped Gear ({equippedCount})";
 
-            GUIStyle tabStyle = new GUIStyle(GUI.skin.button) { richText = true, fontSize = 11 };
+            GUIStyle tabStyle = DebugGuiStyleCache.GetTabButton();
             if (GUILayout.Button(skillsTabLabel, tabStyle, GUILayout.Width(135f), GUILayout.Height(22f)))
                 activeTab = InspectorTab.Skills;
             if (GUILayout.Button(matsTabLabel, tabStyle, GUILayout.Width(145f), GUILayout.Height(22f)))
@@ -315,12 +315,7 @@ namespace CustomSkillFramework
             string indicator = string.Empty;
             if (sortColumn == column)
                 indicator = sortAscending ? " ▲" : " ▼";
-            GUIStyle headerStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 11,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft
-            };
+            GUIStyle headerStyle = DebugGuiStyleCache.GetBoldLeftHeaderButton();
             if (GUILayout.Button(label + indicator, headerStyle, GUILayout.Width(width), GUILayout.Height(22f)))
             {
                 if (sortColumn == column)
@@ -441,24 +436,12 @@ namespace CustomSkillFramework
         }
         private static GUIStyle CreateColoredLabelStyle(int fontSize, Color color)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                richText = false,
-                fontSize = fontSize,
-                wordWrap = false
-            };
-            style.normal.textColor = color;
-            return style;
+            return DebugGuiStyleCache.GetColoredLabel(fontSize, color, wordWrap: false);
         }
+
         private static GUIStyle CreateRichLabelStyle(int fontSize)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                richText = true,
-                fontSize = fontSize,
-                wordWrap = false
-            };
-            return style;
+            return DebugGuiStyleCache.GetRichLabel(fontSize, wordWrap: false);
         }
     }
 }

@@ -9,12 +9,38 @@ namespace CustomSkillFramework
 {
     internal static class CompositeEventEvaluator
     {
+        private struct ParsedCondition
+        {
+            public string LowerToken;
+            public bool Negate;
+        }
+
         private sealed class CompositeTriggerEntry
         {
             public SkillTriggerBinding Binding;
             public string NormalizedKey;
             public string AnchorEvent;
-            public List<string> Conditions = new List<string>();
+            public List<ParsedCondition> Conditions = new List<ParsedCondition>();
+        }
+
+        private static ParsedCondition ParseCondition(string rawCondition)
+        {
+            if (string.IsNullOrWhiteSpace(rawCondition))
+                return new ParsedCondition { LowerToken = string.Empty, Negate = false };
+
+            bool negate = false;
+            string token = rawCondition.Trim();
+            if (token.StartsWith("!", StringComparison.Ordinal))
+            {
+                negate = true;
+                token = token.Substring(1).Trim();
+            }
+
+            return new ParsedCondition
+            {
+                LowerToken = token.ToLowerInvariant(),
+                Negate = negate
+            };
         }
 
         private static readonly Dictionary<string, List<CompositeTriggerEntry>> compositesByAnchorEvent =
@@ -64,7 +90,7 @@ namespace CustomSkillFramework
                 : $"SkillId='{binding.SkillId}'";
 
             string anchor = parts[0];
-            var conditions = new List<string>(parts.Count - 1);
+            var conditions = new List<ParsedCondition>(parts.Count - 1);
             for (int i = 1; i < parts.Count; i++)
             {
                 string cond = parts[i];
@@ -72,7 +98,7 @@ namespace CustomSkillFramework
                 {
                     Debug.LogWarning($"[CustomSkillFramework] Composite trigger '{binding.EventKey}' for {targetLabel} contains unrecognized condition token '{cond}' (will always evaluate false).");
                 }
-                conditions.Add(cond);
+                conditions.Add(ParseCondition(cond));
             }
 
             string normalizedKey = string.Join(" + ", parts);
@@ -261,31 +287,28 @@ namespace CustomSkillFramework
             if (string.IsNullOrWhiteSpace(condition))
                 return true;
 
-            bool negate = false;
-            string token = condition.Trim();
-            if (token.StartsWith("!", StringComparison.Ordinal))
-            {
-                negate = true;
-                token = token.Substring(1).Trim();
-            }
-
-            bool result = EvaluateConditionToken(token);
-            return negate ? !result : result;
+            ParsedCondition parsed = ParseCondition(condition);
+            bool result = EvaluateLowerConditionToken(parsed.LowerToken);
+            return parsed.Negate ? !result : result;
         }
 
-        private static bool AreAllConditionsMet(List<string> conditions)
+        private static bool AreAllConditionsMet(List<ParsedCondition> conditions)
         {
             for (int i = 0; i < conditions.Count; i++)
             {
-                if (!EvaluateSingleCondition(conditions[i]))
+                ParsedCondition parsed = conditions[i];
+                bool result = string.IsNullOrEmpty(parsed.LowerToken) || EvaluateLowerConditionToken(parsed.LowerToken);
+                if (parsed.Negate)
+                    result = !result;
+                if (!result)
                     return false;
             }
             return true;
         }
 
-        private static bool EvaluateConditionToken(string token)
+        private static bool EvaluateLowerConditionToken(string lowerToken)
         {
-            switch (token.ToLowerInvariant())
+            switch (lowerToken)
             {
                 case "ismounted":
                 case "mounted":

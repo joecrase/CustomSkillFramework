@@ -46,6 +46,15 @@ namespace CustomSkillFramework
             new Dictionary<string, AutoPacifyRule>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly HashSet<int> evaluatedThisAlertCycle = new HashSet<int>();
+        private static readonly Dictionary<string, object> reusableSkillCheckRequest =
+            new Dictionary<string, object>(5)
+            {
+                { "SkillId", string.Empty },
+                { "Difficulty", 0 },
+                { "TallyOnSuccess", (short)0 },
+                { "TallyOnFail", (short)0 },
+                { "IncludeStats", false }
+            };
         private static bool isInitialized = false;
 
         public static bool HasRules => rules.Count > 0;
@@ -227,7 +236,8 @@ namespace CustomSkillFramework
             int careerIndex = enemyEntity.CareerIndex;
             bool isHuman = enemyEntity.EntityType == EntityTypes.EnemyClass;
             string groupName = ResolveMonsterGroupName(enemyId);
-
+            DaggerfallEntityBehaviour enemyBehav = enemyEntity.EntityBehaviour ?? motor.GetComponent<DaggerfallEntityBehaviour>();
+            int attributionId = enemyBehav != null ? enemyBehav.GetInstanceID() : enemyInstanceId;
 
             foreach (var kvp in rules)
             {
@@ -248,8 +258,6 @@ namespace CustomSkillFramework
                 if (!DoesRuleMatchTarget(rule, enemyEntity, enemyId, careerIndex, groupName, isHuman))
                     continue;
 
-                DaggerfallEntityBehaviour enemyBehav = motor.GetComponent<DaggerfallEntityBehaviour>();
-                int attributionId = enemyBehav != null ? enemyBehav.GetInstanceID() : enemyInstanceId;
                 if (rule.RequirePlayerNotAttacked &&
                     CombatAttributionTracker.HasPlayerAttackedEnemy(attributionId))
                 {
@@ -280,15 +288,9 @@ namespace CustomSkillFramework
                 }
                 else if (rule.UseSkillCheckRoll && isCustomRule)
                 {
-                    var req = new Dictionary<string, object>
-                    {
-                        { "SkillId", rule.SkillId },
-                        { "Difficulty", rule.Difficulty },
-                        { "TallyOnSuccess", (short)0 },
-                        { "TallyOnFail", (short)0 },
-                        { "IncludeStats", true }
-                    };
-                    var res = CustomSkillCheckHelper.RollSkillCheck(req);
+                    reusableSkillCheckRequest["SkillId"] = rule.SkillId;
+                    reusableSkillCheckRequest["Difficulty"] = rule.Difficulty;
+                    var res = CustomSkillCheckHelper.RollSkillCheck(reusableSkillCheckRequest);
                     pacified = res.TryGetValue("Success", out object sObj) && sObj is bool b && b;
                 }
                 else

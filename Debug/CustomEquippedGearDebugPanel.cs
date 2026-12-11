@@ -231,25 +231,12 @@ namespace CustomSkillFramework
         }
         private static GUIStyle CreateColoredLabelStyle(int fontSize, Color color, bool wrap = false)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                richText = false,
-                fontSize = fontSize,
-                wordWrap = wrap
-            };
-            style.normal.textColor = color;
-            return style;
+            return DebugGuiStyleCache.GetColoredLabel(fontSize, color, wordWrap: wrap);
         }
 
         private static GUIStyle CreateRichLabelStyle(int fontSize)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                richText = true,
-                fontSize = fontSize,
-                wordWrap = false
-            };
-            return style;
+            return DebugGuiStyleCache.GetRichLabel(fontSize, wordWrap: false);
         }
     }
 }

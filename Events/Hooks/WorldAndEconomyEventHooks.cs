@@ -71,9 +71,9 @@ namespace CustomSkillFramework
             WorldTime.OnDusk -= HandleDusk;
             WorldTime.OnMidday -= HandleMidday;
             WorldTime.OnMidnight -= HandleMidnight;
-            WorldTime.OnNewHour += HandleNewHour;
-            WorldTime.OnNewDay += HandleNewDay;
-            CustomSkillFrameworkMod.LogTrace("WorldAndEconomyEventHooks.RegisterAll: exit.");
+            WorldTime.OnNewHour -= HandleNewHour;
+            WorldTime.OnNewDay -= HandleNewDay;
+            CustomSkillFrameworkMod.LogTrace("WorldAndEconomyEventHooks.UnregisterAll: exit.");
         }
 
         private static void HandleNewMagicRound()

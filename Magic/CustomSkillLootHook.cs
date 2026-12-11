@@ -236,7 +236,21 @@ namespace CustomSkillFramework
 
         private static void HandleEnemyDeath(object sender, EventArgs e)
         {
-            if (!(sender is Component comp))
+            if (!(sender is Component comp) || CustomSkillRegistry.Definitions.Count == 0)
+                return;
+
+            bool hasAnyEligible = false;
+            foreach (var kvp in CustomSkillRegistry.Definitions)
+            {
+                CustomSkillDefinition def = kvp.Value;
+                if (def != null && def.AllowLootEnchantments &&
+                    (CustomSkillRegistry.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden))
+                {
+                    hasAnyEligible = true;
+                    break;
+                }
+            }
+            if (!hasAnyEligible)
                 return;
 
             // EnemyDeath spawns a corpse DaggerfallLoot marker near the enemy's position on the same frame

@@ -13,11 +13,30 @@ namespace CustomSkillFramework
 
         private static readonly Dictionary<int, float> lastPlayerHitTimeByEnemyId =
             new Dictionary<int, float>();
+        private static readonly Dictionary<int, EnemySenses> cachedEnemySensesById =
+            new Dictionary<int, EnemySenses>();
         private static readonly List<int> staleAttributionIds = new List<int>();
+        private static int lastAimedRaycastFrame = -1;
 
         public static void Clear()
         {
             lastPlayerHitTimeByEnemyId.Clear();
+            cachedEnemySensesById.Clear();
+            lastAimedRaycastFrame = -1;
+        }
+
+        private static EnemySenses GetCachedEnemySenses(DaggerfallEntityBehaviour enemyBehav)
+        {
+            if (enemyBehav == null)
+                return null;
+
+            int id = enemyBehav.GetInstanceID();
+            if (!cachedEnemySensesById.TryGetValue(id, out EnemySenses senses))
+            {
+                senses = enemyBehav.GetComponent<EnemySenses>();
+                cachedEnemySensesById[id] = senses;
+            }
+            return senses;
         }
 
         public static void RecordPlayerHitOnEnemy(DaggerfallEntityBehaviour enemyBehaviour)
@@ -30,6 +49,11 @@ namespace CustomSkillFramework
 
         public static void RecordAimedEnemyHit()
         {
+            int frame = Time.frameCount;
+            if (frame == lastAimedRaycastFrame)
+                return;
+            lastAimedRaycastFrame = frame;
+
             Camera mainCam = GameManager.Instance?.MainCamera;
             if (mainCam == null)
                 return;
@@ -58,7 +82,7 @@ namespace CustomSkillFramework
                 if (enemyBehav == null)
                     continue;
 
-                EnemySenses senses = enemyBehav.GetComponent<EnemySenses>();
+                EnemySenses senses = GetCachedEnemySenses(enemyBehav);
                 if (senses != null && senses.Target == playerBehav && (senses.DetectedTarget || senses.TargetInSight))
                 {
                     RecordPlayerHitOnEnemy(enemyBehav);
@@ -79,6 +103,7 @@ namespace CustomSkillFramework
                 return false;
 
             int instanceId = behaviour.GetInstanceID();
+            cachedEnemySensesById.Remove(instanceId);
             if (lastPlayerHitTimeByEnemyId.TryGetValue(instanceId, out float hitTime))
             {
                 lastPlayerHitTimeByEnemyId.Remove(instanceId);
@@ -95,19 +120,32 @@ namespace CustomSkillFramework
 
         private static void PruneStaleAttributions()
         {
-            if (lastPlayerHitTimeByEnemyId.Count == 0)
-                return;
-
-            float cutoff = Time.unscaledTime - PlayerKillAttributionWindowSeconds;
-            staleAttributionIds.Clear();
-            foreach (var kvp in lastPlayerHitTimeByEnemyId)
+            if (lastPlayerHitTimeByEnemyId.Count > 0)
             {
-                if (kvp.Value < cutoff)
-                    staleAttributionIds.Add(kvp.Key);
+                float cutoff = Time.unscaledTime - PlayerKillAttributionWindowSeconds;
+                staleAttributionIds.Clear();
+                foreach (var kvp in lastPlayerHitTimeByEnemyId)
+                {
+                    if (kvp.Value < cutoff)
+                        staleAttributionIds.Add(kvp.Key);
+                }
+
+                for (int i = 0; i < staleAttributionIds.Count; i++)
+                    lastPlayerHitTimeByEnemyId.Remove(staleAttributionIds[i]);
             }
 
-            for (int i = 0; i < staleAttributionIds.Count; i++)
-                lastPlayerHitTimeByEnemyId.Remove(staleAttributionIds[i]);
+            if (cachedEnemySensesById.Count > 64)
+            {
+                staleAttributionIds.Clear();
+                foreach (var kvp in cachedEnemySensesById)
+                {
+                    if (kvp.Value == null)
+                        staleAttributionIds.Add(kvp.Key);
+                }
+
+                for (int i = 0; i < staleAttributionIds.Count; i++)
+                    cachedEnemySensesById.Remove(staleAttributionIds[i]);
+            }
         }
         public static bool HasPlayerAttackedEnemy(int enemyInstanceId)
         {

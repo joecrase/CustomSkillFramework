@@ -31,6 +31,13 @@ namespace CustomSkillFramework
         private static bool detectionDone = false;
         private static bool isVspActive = false;
         private static Type vspMainType = null;
+        private static PropertyInfo vspReadyNotificationsProp = null;
+        private static PropertyInfo vspNotificationFreqProp = null;
+        private static PropertyInfo vspAllowHudProp = null;
+        private static PropertyInfo vspAllowSoundProp = null;
+        private static PropertyInfo vspSoundClipProp = null;
+        private static PropertyInfo vspSoundVolProp = null;
+        private static PropertyInfo vspTextTypeProp = null;
 
         private static bool tickerAttached = false;
         private static int fixedUpdateCounter = 0;
@@ -87,6 +94,17 @@ namespace CustomSkillFramework
 
             vspMainType = ModCompatHelper.FindLoadedType("ViewableSkillProgress.ViewableSkillProgressMain");
             isVspActive = vspMainType != null;
+            if (isVspActive)
+            {
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+                vspReadyNotificationsProp = vspMainType.GetProperty("SkillReadyNotifications", flags);
+                vspNotificationFreqProp = vspMainType.GetProperty("NotificationCheckFrequency", flags);
+                vspAllowHudProp = vspMainType.GetProperty("AllowHUDTextNotification", flags);
+                vspAllowSoundProp = vspMainType.GetProperty("AllowSoundNotification", flags);
+                vspSoundClipProp = vspMainType.GetProperty("NotificationSoundClip", flags);
+                vspSoundVolProp = vspMainType.GetProperty("SoundClipVolume", flags);
+                vspTextTypeProp = vspMainType.GetProperty("NotificationTextType", flags);
+            }
 
             CustomSkillFrameworkMod.LogTrace(
                 $"CustomCharacterSheetVspCompat.DetectViewableSkillProgress: exit (Active={isVspActive}, TypeFound={vspMainType != null})."
@@ -532,24 +550,40 @@ namespace CustomSkillFramework
             player.Level
             ));
         }
+        private static T ReadCachedVspProp<T>(PropertyInfo prop, T fallback)
+        {
+            if (prop == null)
+                return fallback;
+            try
+            {
+                object val = prop.GetValue(null, null);
+                if (val is T typed)
+                    return typed;
+            }
+            catch
+            {
+            }
+            return fallback;
+        }
+
         public static void TickCustomSkillReadyNotifications()
         {
-            if (!IsViewableSkillProgressActive || SaveLoadManager.Instance.LoadInProgress || GameManager.IsGamePaused)
+            if (!IsViewableSkillProgressActive || CustomSkillRegistry.Definitions.Count == 0 || SaveLoadManager.Instance.LoadInProgress || GameManager.IsGamePaused)
                 return;
-            if (!GetVspProp("SkillReadyNotifications", false))
+            if (!ReadCachedVspProp(vspReadyNotificationsProp, false))
                 return;
-            int freq = Mathf.Max(1, GetVspProp("NotificationCheckFrequency", 1));
+            int freq = Mathf.Max(1, ReadCachedVspProp(vspNotificationFreqProp, 1));
             if (++fixedUpdateCounter < 50 * freq)
                 return;
             fixedUpdateCounter = 0;
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            if (player == null || CustomSkillRegistry.Definitions.Count == 0)
+            if (player == null)
                 return;
-            bool allowHud = GetVspProp("AllowHUDTextNotification", true);
-            bool allowSound = GetVspProp("AllowSoundNotification", false);
-            int soundIdx = GetVspProp("NotificationSoundClip", 0);
-            float soundVol = GetVspProp("SoundClipVolume", 1f);
-            int textType = GetVspProp("NotificationTextType", 0);
+            bool allowHud = ReadCachedVspProp(vspAllowHudProp, true);
+            bool allowSound = ReadCachedVspProp(vspAllowSoundProp, false);
+            int soundIdx = ReadCachedVspProp(vspSoundClipProp, 0);
+            float soundVol = ReadCachedVspProp(vspSoundVolProp, 1f);
+            int textType = ReadCachedVspProp(vspTextTypeProp, 0);
             bool anyMastered = SkillAdvancementFormulas.HasAnyMasteredSkill(player);
             foreach (var kvp in CustomSkillRegistry.Definitions)
             {

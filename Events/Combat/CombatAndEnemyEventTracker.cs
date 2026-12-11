@@ -253,7 +253,17 @@ namespace CustomSkillFramework
             if (!(sender is Component comp))
                 return;
 
-            DaggerfallEntityBehaviour behaviour = comp.GetComponent<DaggerfallEntityBehaviour>();
+            DaggerfallEntityBehaviour behaviour = null;
+            int objId = comp.gameObject != null ? comp.gameObject.GetInstanceID() : 0;
+            if (objId != 0 && cachedEnemyComponents.TryGetValue(objId, out CachedEnemyComponents cached) && cached.Behaviour != null)
+            {
+                behaviour = cached.Behaviour;
+            }
+            else
+            {
+                behaviour = comp.GetComponent<DaggerfallEntityBehaviour>();
+            }
+
             if (!(behaviour?.Entity is EnemyEntity enemy))
                 return;
 

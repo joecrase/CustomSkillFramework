@@ -48,11 +48,22 @@ namespace CustomSkillFramework
         private static CombatToHitHudOverlay instance;
         private static LastPlayerAttackSnapshot lastAttack;
 
+        private static readonly List<string> cachedFormulaLines = new List<string>(12);
+        private static float nextFormulaRefreshTime = 0f;
+        private static bool lastKnownHasAnyMaterials = false;
+
         private bool isVisible = false;
         private int playerLayerMask = ~0;
+        private EnemyEntity cachedCrosshairEnemy = null;
+        private float cachedCrosshairDistance = 0f;
+        private float nextCrosshairScanTime = 0f;
 
         public static bool IsVisible => instance != null && instance.isVisible;
 
+        public static void InvalidateFormulaCache()
+        {
+            nextFormulaRefreshTime = 0f;
+        }
         public static void Initialize(GameObject hostObject)
         {
             if (instance != null || hostObject == null)
@@ -283,10 +294,28 @@ namespace CustomSkillFramework
 
         private EnemyEntity FindCrosshairEnemy(out float distance)
         {
-            distance = 0f;
+            float now = Time.unscaledTime;
+            if (now < nextCrosshairScanTime)
+            {
+                if (cachedCrosshairEnemy != null && cachedCrosshairEnemy.CurrentHealth > 0)
+                {
+                    distance = cachedCrosshairDistance;
+                    return cachedCrosshairEnemy;
+                }
+                distance = 0f;
+                return null;
+            }
+
+            nextCrosshairScanTime = now + 0.08f;
+            cachedCrosshairEnemy = null;
+            cachedCrosshairDistance = 0f;
+
             Camera cam = Camera.main;
             if (cam == null)
+            {
+                distance = 0f;
                 return null;
+            }
 
             float radius = GameManager.Instance?.WeaponManager != null
                 ? GameManager.Instance.WeaponManager.SphereCastRadius
@@ -298,12 +327,15 @@ namespace CustomSkillFramework
                 DaggerfallEntityBehaviour beh = hit.transform.GetComponent<DaggerfallEntityBehaviour>();
                 if (beh != null && (beh.EntityType == EntityTypes.EnemyMonster || beh.EntityType == EntityTypes.EnemyClass))
                 {
-                    distance = hit.distance;
-                    return beh.Entity as EnemyEntity;
+                    cachedCrosshairEnemy = beh.Entity as EnemyEntity;
+                    cachedCrosshairDistance = hit.distance;
                 }
             }
-            return null;
+
+            distance = cachedCrosshairDistance;
+            return cachedCrosshairEnemy;
         }
+
         private static int ComputeLiveCrosshairHitChance(
         PlayerEntity player,
         EnemyEntity target,
@@ -353,10 +385,11 @@ namespace CustomSkillFramework
             "CalculateAdrenalineRushToHit"
         };
 
-        private static void DrawRightMiddleFormulaPanel()
+        private static void RefreshFormulaPanelCache()
         {
-            var lines = new List<string>(CombatFormulaKeys.Length);
+            cachedFormulaLines.Clear();
             IDictionary dict = formulaOverridesField?.GetValue(null) as IDictionary;
+            FieldInfo cachedProviderField = null;
 
             for (int i = 0; i < CombatFormulaKeys.Length; i++)
             {
@@ -368,15 +401,16 @@ namespace CustomSkillFramework
                     object entry = dict[key];
                     if (entry != null)
                     {
-                        FieldInfo providerField = entry.GetType().GetField("Provider", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                        var provider = providerField?.GetValue(entry) as DaggerfallWorkshop.Game.Utility.ModSupport.Mod;
+                        if (cachedProviderField == null)
+                            cachedProviderField = entry.GetType().GetField("Provider", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                        var provider = cachedProviderField?.GetValue(entry) as DaggerfallWorkshop.Game.Utility.ModSupport.Mod;
                         title = provider != null && !string.IsNullOrEmpty(provider.Title) ? provider.Title : "Unknown";
                     }
                 }
 
                 if (string.IsNullOrEmpty(title))
                 {
-                    lines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>Vanilla (DFU)</color>");
+                    cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>Vanilla (DFU)</color>");
                     continue;
                 }
 
@@ -390,41 +424,47 @@ namespace CustomSkillFramework
 
                     if (key == "CalculateSuccessfulHit" || !CustomMaterialRegistry.HasAnyMaterials)
                     {
-                        lines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>{baseOwner}</color> <color=#88FF88>[HUD spy]</color>");
+                        cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>{baseOwner}</color> <color=#88FF88>[HUD spy]</color>");
                         continue;
                     }
 
-                    lines.Add($"<color=#FFD27F>{key}:</color> {title} -> {baseOwner}");
+                    cachedFormulaLines.Add($"<color=#FFD27F>{key}:</color> {title} -> {baseOwner}");
                     continue;
                 }
 
-                lines.Add($"<color=#FFD27F>{key}:</color> {title}");
+                cachedFormulaLines.Add($"<color=#FFD27F>{key}:</color> {title}");
+            }
+        }
+
+        private static void DrawRightMiddleFormulaPanel()
+        {
+            float now = Time.unscaledTime;
+            bool hasAnyMats = CustomMaterialRegistry.HasAnyMaterials;
+            if (cachedFormulaLines.Count == 0 || now >= nextFormulaRefreshTime || hasAnyMats != lastKnownHasAnyMaterials)
+            {
+                lastKnownHasAnyMaterials = hasAnyMats;
+                nextFormulaRefreshTime = now + 1.0f;
+                RefreshFormulaPanelCache();
             }
 
             float panelWidth = 365f;
-            float panelHeight = Mathf.Min(Screen.height * 0.78f, 44f + lines.Count * 24f);
+            float panelHeight = Mathf.Min(Screen.height * 0.78f, 44f + cachedFormulaLines.Count * 24f);
             float panelX = Screen.width - panelWidth - 10f;
             float panelY = (Screen.height - panelHeight) * 0.5f;
 
             GUI.Box(new Rect(panelX - 6f, panelY - 4f, panelWidth + 12f, panelHeight + 8f), GUIContent.none);
             GUILayout.BeginArea(new Rect(panelX, panelY, panelWidth, panelHeight));
             GUILayout.Label("<b>Active Combat Formulas (All 12)</b>", CreateRichStyle(13));
-            for (int i = 0; i < lines.Count; i++)
+            for (int i = 0; i < cachedFormulaLines.Count; i++)
             {
-                GUILayout.Label(lines[i], CreateRichStyle(12));
+                GUILayout.Label(cachedFormulaLines[i], CreateRichStyle(12));
             }
             GUILayout.EndArea();
         }
 
-
         private static GUIStyle CreateRichStyle(int fontSize)
         {
-            return new GUIStyle(GUI.skin.label)
-            {
-                richText = true,
-                fontSize = fontSize,
-                wordWrap = true
-            };
+            return DebugGuiStyleCache.GetRichLabel(fontSize, wordWrap: true);
         }
     }
 }

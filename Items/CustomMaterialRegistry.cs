@@ -116,10 +116,44 @@ namespace CustomSkillFramework
         private static readonly Dictionary<ulong, EquippedMaterialRecord> equippedCustomMaterials =
             new Dictionary<ulong, EquippedMaterialRecord>();
 
+        private struct DefenseMaterialAccumulator
+        {
+            public CustomMaterialDefinition Material;
+            public int TotalValue;
+            public int MaxPositive;
+            public int MinNegative;
+        }
+
+        private struct PoisonDurationAccumulator
+        {
+            public CustomMaterialDefinition Material;
+            public float Product;
+            public float Extreme;
+        }
+
+        private static readonly Dictionary<int, string> localizedEnemyNameCache =
+            new Dictionary<int, string>();
+
+        private static readonly List<DaggerfallUnityItem> reusableEquippedItems =
+            new List<DaggerfallUnityItem>(16);
+
+        private static readonly HashSet<ulong> reusableSeenUids =
+            new HashSet<ulong>();
+
+        private static readonly List<DaggerfallUnityItem> reusableBodyPartItems =
+            new List<DaggerfallUnityItem>(4);
+
+        private static readonly Dictionary<string, DefenseMaterialAccumulator> reusableDefenseAccumulators =
+            new Dictionary<string, DefenseMaterialAccumulator>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly Dictionary<string, PoisonDurationAccumulator> reusablePoisonAccumulators =
+            new Dictionary<string, PoisonDurationAccumulator>(StringComparer.OrdinalIgnoreCase);
+
         private static bool isRepairHooked = false;
         private static DaggerfallUnityItem lastHoveredRepairItem = null;
 
         public static IReadOnlyDictionary<string, CustomMaterialDefinition> DefinitionsById => byId;
+
         public static IReadOnlyDictionary<int, CustomMaterialDefinition> DefinitionsByValue => byValue;
         public static bool HasAnyMaterials => byId.Count > 0;
 
@@ -917,6 +951,26 @@ namespace CustomSkillFramework
             }
             return false;
         }
+        private static string GetCachedLocalizedEnemyName(int mobileId)
+        {
+            if (localizedEnemyNameCache.TryGetValue(mobileId, out string cached))
+                return cached;
+
+            string trimmed = null;
+            try
+            {
+                string raw = TextManager.Instance?.GetLocalizedEnemyName(mobileId);
+                if (!string.IsNullOrWhiteSpace(raw))
+                    trimmed = raw.Trim();
+            }
+            catch
+            {
+            }
+
+            localizedEnemyNameCache[mobileId] = trimmed;
+            return trimmed;
+        }
+
         public static int ResolveTargetDictionaryValue(Dictionary<string, int> dict, DaggerfallEntity entity)
         {
             if (dict == null || dict.Count == 0 || entity == null)
@@ -935,16 +989,7 @@ namespace CustomSkillFramework
                 else if (dict.TryGetValue(enumStr, out int byEnumName))
                     total += byEnumName;
 
-                string localizedName = null;
-                try
-                {
-                    localizedName = TextManager.Instance?.GetLocalizedEnemyName(mobileId);
-                }
-                catch
-                {
-                }
-
-                string trimmedLoc = !string.IsNullOrWhiteSpace(localizedName) ? localizedName.Trim() : null;
+                string trimmedLoc = GetCachedLocalizedEnemyName(mobileId);
                 string trimmedRaw = !string.IsNullOrWhiteSpace(enemy.Name) ? enemy.Name.Trim() : null;
 
                 if (trimmedLoc != null &&
@@ -1002,16 +1047,9 @@ namespace CustomSkillFramework
                 MobileTypes mType = (MobileTypes)mobileId;
                 if (string.Equals(mType.ToString(), key, StringComparison.OrdinalIgnoreCase))
                     return true;
-                string localizedName = null;
-                try
-                {
-                    localizedName = TextManager.Instance?.GetLocalizedEnemyName(mobileId);
-                }
-                catch
-                {
-                }
-                if (!string.IsNullOrWhiteSpace(localizedName) &&
-                string.Equals(localizedName.Trim(), key, StringComparison.OrdinalIgnoreCase))
+                string localizedName = GetCachedLocalizedEnemyName(mobileId);
+                if (localizedName != null &&
+                    string.Equals(localizedName, key, StringComparison.OrdinalIgnoreCase))
                     return true;
                 if (!string.IsNullOrWhiteSpace(enemy.Name) &&
                 string.Equals(enemy.Name.Trim(), key, StringComparison.OrdinalIgnoreCase))
@@ -1056,10 +1094,18 @@ namespace CustomSkillFramework
         public static List<DaggerfallUnityItem> GetDistinctEquippedItems(DaggerfallEntity entity)
         {
             var items = new List<DaggerfallUnityItem>();
+            FillDistinctEquippedItems(entity, items);
+            return items;
+        }
+
+        private static void FillDistinctEquippedItems(DaggerfallEntity entity, List<DaggerfallUnityItem> targetList)
+        {
+            targetList.Clear();
             DaggerfallUnityItem[] equipTable = entity?.ItemEquipTable?.EquipTable;
             if (equipTable == null)
-                return items;
-            var seenUids = new HashSet<ulong>();
+                return;
+
+            reusableSeenUids.Clear();
             for (int i = 0; i < equipTable.Length; i++)
             {
                 DaggerfallUnityItem item = equipTable[i];
@@ -1067,22 +1113,30 @@ namespace CustomSkillFramework
                     continue;
                 if (item.UID != 0)
                 {
-                    if (!seenUids.Add(item.UID))
+                    if (!reusableSeenUids.Add(item.UID))
                         continue;
                 }
-                else if (items.Contains(item))
+                else if (targetList.Contains(item))
                 {
                     continue;
                 }
-                items.Add(item);
+                targetList.Add(item);
             }
-            return items;
         }
+
         public static List<DaggerfallUnityItem> GetPhysicalDefenseItemsForBodyPart(DaggerfallEntity target, int struckBodyPart)
         {
             var items = new List<DaggerfallUnityItem>();
+            FillPhysicalDefenseItemsForBodyPart(target, struckBodyPart, items);
+            return items;
+        }
+
+        private static void FillPhysicalDefenseItemsForBodyPart(DaggerfallEntity target, int struckBodyPart, List<DaggerfallUnityItem> targetList)
+        {
+            targetList.Clear();
             if (target?.ItemEquipTable == null)
-                return items;
+                return;
+
             DaggerfallUnityItem shield = target.ItemEquipTable.GetItem(EquipSlots.LeftHand);
             if (shield != null && shield.currentCondition > 0 && shield.IsShield)
             {
@@ -1091,7 +1145,7 @@ namespace CustomSkillFramework
                 {
                     if ((int)protectedParts[i] == struckBodyPart)
                     {
-                        items.Add(shield);
+                        targetList.Add(shield);
                         break;
                     }
                 }
@@ -1100,31 +1154,33 @@ namespace CustomSkillFramework
             {
                 EquipSlots hitSlot = DaggerfallUnityItem.GetEquipSlotForBodyPart((BodyParts)struckBodyPart);
                 DaggerfallUnityItem armor = target.ItemEquipTable.GetItem(hitSlot);
-                if (armor != null && armor.currentCondition > 0 && !items.Contains(armor))
+                if (armor != null && armor.currentCondition > 0 && !targetList.Contains(armor))
                 {
-                    items.Add(armor);
+                    targetList.Add(armor);
                 }
             }
-            return items;
         }
+
         public static int EvaluateStackedDefenseBonus(
-        DaggerfallEntity target,
-        int struckBodyPart,
-        bool isPhysicalSlotScoped,
-        Func<CustomMaterialDefinition, int> selector)
+            DaggerfallEntity target,
+            int struckBodyPart,
+            bool isPhysicalSlotScoped,
+            Func<CustomMaterialDefinition, int> selector)
         {
             if (target == null || selector == null || byValue.Count == 0)
                 return 0;
-            List<DaggerfallUnityItem> allEquipped = GetDistinctEquippedItems(target);
-            if (allEquipped.Count == 0)
+
+            FillDistinctEquippedItems(target, reusableEquippedItems);
+            if (reusableEquippedItems.Count == 0)
                 return 0;
-            List<DaggerfallUnityItem> bodyPartItems = isPhysicalSlotScoped
-            ? GetPhysicalDefenseItemsForBodyPart(target, struckBodyPart)
-            : null;
-            var byMaterial = new Dictionary<string, (CustomMaterialDefinition mat, int totalVal, int maxPositive, int minNegative, int count)>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < allEquipped.Count; i++)
+
+            if (isPhysicalSlotScoped)
+                FillPhysicalDefenseItemsForBodyPart(target, struckBodyPart, reusableBodyPartItems);
+
+            reusableDefenseAccumulators.Clear();
+            for (int i = 0; i < reusableEquippedItems.Count; i++)
             {
-                DaggerfallUnityItem item = allEquipped[i];
+                DaggerfallUnityItem item = reusableEquippedItems[i];
                 if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
                     continue;
                 CustomMaterialDefinition mat = GetMaterialForItem(item);
@@ -1132,77 +1188,93 @@ namespace CustomSkillFramework
                     continue;
                 if (isPhysicalSlotScoped && mat.DefenseStackMode == DefenseStackMode.VanillaParity)
                 {
-                    if (bodyPartItems == null || !bodyPartItems.Contains(item))
+                    if (!reusableBodyPartItems.Contains(item))
                         continue;
                 }
                 int val = selector(mat);
                 if (val == 0)
                     continue;
-                if (!byMaterial.TryGetValue(mat.MaterialId, out var acc))
+                if (!reusableDefenseAccumulators.TryGetValue(mat.MaterialId, out DefenseMaterialAccumulator acc))
                 {
-                    acc = (mat, 0, int.MinValue, int.MaxValue, 0);
+                    acc = new DefenseMaterialAccumulator
+                    {
+                        Material = mat,
+                        TotalValue = 0,
+                        MaxPositive = int.MinValue,
+                        MinNegative = int.MaxValue
+                    };
                 }
-                acc.totalVal += val;
-                if (val > acc.maxPositive) acc.maxPositive = val;
-                if (val < acc.minNegative) acc.minNegative = val;
-                acc.count++;
-                byMaterial[mat.MaterialId] = acc;
+                acc.TotalValue += val;
+                if (val > acc.MaxPositive) acc.MaxPositive = val;
+                if (val < acc.MinNegative) acc.MinNegative = val;
+                reusableDefenseAccumulators[mat.MaterialId] = acc;
             }
+
             int grandTotal = 0;
-            foreach (var kvp in byMaterial)
+            foreach (var kvp in reusableDefenseAccumulators)
             {
-                var acc = kvp.Value;
+                DefenseMaterialAccumulator acc = kvp.Value;
                 int materialContribution;
-                if (acc.mat.DefenseStackMode == DefenseStackMode.HighestOnly)
+                if (acc.Material.DefenseStackMode == DefenseStackMode.HighestOnly)
                 {
-                    materialContribution = acc.maxPositive > 0 ? acc.maxPositive : (acc.minNegative < 0 ? acc.minNegative : 0);
+                    materialContribution = acc.MaxPositive > 0 ? acc.MaxPositive : (acc.MinNegative < 0 ? acc.MinNegative : 0);
                 }
                 else
                 {
-                    materialContribution = acc.totalVal;
+                    materialContribution = acc.TotalValue;
                 }
-                if (acc.mat.MaxStackBonus >= 0)
+                if (acc.Material.MaxStackBonus >= 0)
                 {
-                    materialContribution = Mathf.Clamp(materialContribution, -acc.mat.MaxStackBonus, acc.mat.MaxStackBonus);
+                    materialContribution = Mathf.Clamp(materialContribution, -acc.Material.MaxStackBonus, acc.Material.MaxStackBonus);
                 }
                 grandTotal += materialContribution;
             }
             return grandTotal;
         }
+
         public static float EvaluatePoisonDurationMultiplier(DaggerfallEntity target)
         {
             if (target == null || byValue.Count == 0)
                 return 1.0f;
-            List<DaggerfallUnityItem> allEquipped = GetDistinctEquippedItems(target);
-            if (allEquipped.Count == 0)
+
+            FillDistinctEquippedItems(target, reusableEquippedItems);
+            if (reusableEquippedItems.Count == 0)
                 return 1.0f;
-            var byMaterial = new Dictionary<string, (CustomMaterialDefinition mat, float product, float extreme)>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < allEquipped.Count; i++)
+
+            reusablePoisonAccumulators.Clear();
+            for (int i = 0; i < reusableEquippedItems.Count; i++)
             {
-                DaggerfallUnityItem item = allEquipped[i];
+                DaggerfallUnityItem item = reusableEquippedItems[i];
                 if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
                     continue;
                 CustomMaterialDefinition mat = GetMaterialForItem(item);
                 if (mat == null || Mathf.Approximately(mat.PoisonDurationMultiplier, 1.0f))
                     continue;
-                if (!byMaterial.TryGetValue(mat.MaterialId, out var acc))
+                if (!reusablePoisonAccumulators.TryGetValue(mat.MaterialId, out PoisonDurationAccumulator acc))
                 {
-                    acc = (mat, 1.0f, mat.PoisonDurationMultiplier);
+                    acc = new PoisonDurationAccumulator
+                    {
+                        Material = mat,
+                        Product = 1.0f,
+                        Extreme = mat.PoisonDurationMultiplier
+                    };
                 }
-                acc.product *= mat.PoisonDurationMultiplier;
-                if (Mathf.Abs(mat.PoisonDurationMultiplier - 1.0f) > Mathf.Abs(acc.extreme - 1.0f))
-                    acc.extreme = mat.PoisonDurationMultiplier;
-                byMaterial[mat.MaterialId] = acc;
+                acc.Product *= mat.PoisonDurationMultiplier;
+                if (Mathf.Abs(mat.PoisonDurationMultiplier - 1.0f) > Mathf.Abs(acc.Extreme - 1.0f))
+                    acc.Extreme = mat.PoisonDurationMultiplier;
+                reusablePoisonAccumulators[mat.MaterialId] = acc;
             }
+
             float finalMult = 1.0f;
-            foreach (var kvp in byMaterial)
+            foreach (var kvp in reusablePoisonAccumulators)
             {
-                var acc = kvp.Value;
-                float contrib = acc.mat.DefenseStackMode == DefenseStackMode.HighestOnly ? acc.extreme : acc.product;
+                PoisonDurationAccumulator acc = kvp.Value;
+                float contrib = acc.Material.DefenseStackMode == DefenseStackMode.HighestOnly ? acc.Extreme : acc.Product;
                 finalMult *= contrib;
             }
             return Mathf.Max(0f, finalMult);
         }
+
         public static string BuildMaterialTooltipSummary(CustomMaterialDefinition mat)
         {
             if (mat == null)

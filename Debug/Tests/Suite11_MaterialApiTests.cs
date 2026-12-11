@@ -377,19 +377,33 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 // -----------------------------------------------------------------
-                // 11J. Regression: Enemy-vs-Player CalculateSuccessfulHit Non-Recursion
+                // 11J. Regression: Re-Entrant Formula Non-Recursion & Reusable Buffer Isolation
                 // -----------------------------------------------------------------
-                CustomSkillFrameworkMod.LogTrace("[Suite11][11J] Testing enemy-vs-player CalculateSuccessfulHit with HUD spy active...");
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11J] Testing repeated ReverifyOverrides, CalculateSuccessfulHit/AttackDamage non-recursion, and reusable defense buffer isolation...");
                 bool wasHudVisible = CombatToHitHudOverlay.IsVisible;
                 if (!wasHudVisible)
                     CombatToHitHudOverlay.Toggle();
                 try
                 {
-                    bool enemyRollCompleted = false;
+                    // Simulate multiple ReverifyOverrides + HUD toggle cycles to prove delegates never self-chain
+                    CustomMaterialFormulaHooks.ReverifyOverrides();
+                    CustomMaterialFormulaHooks.EnsureOverridesInstalledForHud();
+                    CustomMaterialFormulaHooks.ReverifyOverrides();
+
+                    DaggerfallUnityItem plainIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                     FormulaHelper.CalculateSuccessfulHit(skeleton, player, 50, (int)BodyParts.Chest);
-                    enemyRollCompleted = true;
-                    CustomSkillTestHarness.Assert(enemyRollCompleted,
-                        "11J: Enemy-vs-player CalculateSuccessfulHit should complete without recursion when HUD spy is active",
+                    FormulaHelper.CalculateSuccessfulHit(player, skeleton, 50, (int)BodyParts.Chest);
+                    FormulaHelper.CalculateAttackDamage(skeleton, player, false, 100, plainIronSword);
+                    FormulaHelper.CalculateAttackDamage(player, skeleton, false, 100, plainIronSword);
+
+                    // Verify reusable defense accumulators clear cleanly between consecutive calls
+                    int unarmoredDrAfter = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
+                    int unarmoredEvadeAfter = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
+                    float unarmoredPoisonMultAfter = CustomMaterialFormulaHooks.ComputePoisonDurationMaterialMultiplier(player);
+
+                    CustomSkillTestHarness.Assert(
+                        unarmoredDrAfter == 0 && unarmoredEvadeAfter == 0 && Mathf.Approximately(unarmoredPoisonMultAfter, 1.0f),
+                        $"11J: Formula calls should complete without recursion and reusable buffers must clear cleanly (DR={unarmoredDrAfter}, evade={unarmoredEvadeAfter}, poisonMult={unarmoredPoisonMultAfter})",
                         ref passed, ref total, failures);
                 }
                 finally

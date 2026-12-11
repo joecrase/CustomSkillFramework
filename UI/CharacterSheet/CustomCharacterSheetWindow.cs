@@ -14,6 +14,9 @@ namespace CustomSkillFramework
 {
     public class CustomCharacterSheetWindow : DaggerfallCharacterSheetWindow
     {
+        private static readonly FieldInfo onMouseClickField =
+            typeof(BaseScreenComponent).GetField("OnMouseClick", BindingFlags.Instance | BindingFlags.NonPublic);
+
         private static bool isHooked = false;
         private static bool isSwappingWindow = false;
         private CustomSkillTier? clickedTierOverride = null;
@@ -95,11 +98,6 @@ namespace CustomSkillFramework
 
         private void HookSkillButtonInstance(Button btn, CustomSkillTier tier)
         {
-            FieldInfo onMouseClickField = typeof(BaseScreenComponent).GetField(
-                "OnMouseClick",
-                BindingFlags.Instance | BindingFlags.NonPublic
-            );
-
             if (onMouseClickField?.GetValue(btn) is BaseScreenComponent.OnMouseClickHandler existingHandler)
             {
                 onMouseClickField.SetValue(btn, null);

@@ -1,11 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using DaggerfallConnect;
 using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Utility.ModSupport;
+using DaggerfallWorkshop.Utility;
 
 namespace CustomSkillFramework
 {
@@ -287,6 +289,40 @@ namespace CustomSkillFramework
                     CustomSkillTestHarness.Assert(vUnregOne && vUnregAll >= 1,
                     "4E: UnregisterVanillaTrigger / UnregisterAllTriggersForVanillaSkill failed", ref passed, ref total, failures);
                 }
+
+                // -----------------------------------------------------------------
+                // 4F. Regression: Whitespace/Negation Composite Normalization & WorldTime UnregisterAll
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite04][4F] Testing whitespace composite normalization and WorldAndEconomyEventHooks.UnregisterAll clean detachment...");
+
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                string spacedNegCond1 = inCombat ? "  iNcOmBaT  " : "  !  iNcOmBaT  ";
+                string spacedNegCond2 = isCrouching ? "  cRoUcHiNg  " : "  !  cRoUcHiNg  ";
+                string messyExpr = $"  CSF.SelfTest.MessyComp  + {spacedNegCond1} + {spacedNegCond2} ";
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, messyExpr, 3, 0f);
+                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.MessyComp", 1);
+                CustomSkillTestHarness.Assert(
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 3,
+                    $"4F: Pre-normalized composite with extra spaces/negation expected +3, got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
+                    ref passed, ref total, failures);
+
+                // Cycle WorldAndEconomyEventHooks.UnregisterAll -> RegisterAll and verify OnNewHour / OnNewDay
+                // are not double-subscribed (regression for += typo in UnregisterAll).
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                WorldAndEconomyEventHooks.UnregisterAll();
+                WorldAndEconomyEventHooks.RegisterAll();
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnNewHour", 2, 0f);
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnNewDay", 5, 0f);
+
+                FieldInfo onNewHourField = typeof(WorldTime).GetField("OnNewHour", BindingFlags.Static | BindingFlags.NonPublic);
+                FieldInfo onNewDayField = typeof(WorldTime).GetField("OnNewDay", BindingFlags.Static | BindingFlags.NonPublic);
+                (onNewHourField?.GetValue(null) as Delegate)?.DynamicInvoke();
+                (onNewDayField?.GetValue(null) as Delegate)?.DynamicInvoke();
+
+                CustomSkillTestHarness.Assert(
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 7,
+                    $"4F: WorldAndEconomyEventHooks UnregisterAll->RegisterAll should fire OnNewHour(+2) and OnNewDay(+5) once each (=7), got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
+                    ref passed, ref total, failures);
             }
             catch (Exception ex)
             {

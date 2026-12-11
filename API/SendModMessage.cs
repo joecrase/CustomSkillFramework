@@ -42,7 +42,8 @@ namespace CustomSkillFramework
                 return;
             }
 
-            bool shouldTrace = !highFrequencyQueries.Contains(message) &&
+            bool shouldTrace = CustomSkillFrameworkMod.VerboseLogging &&
+                               !highFrequencyQueries.Contains(message) &&
                                !string.Equals(message, "GetItemEnchantments", StringComparison.OrdinalIgnoreCase);
 
             if (shouldTrace)
@@ -61,7 +62,8 @@ namespace CustomSkillFramework
             else
             {
                 Debug.LogWarning($"[CustomSkillFramework] Unknown ModMessage received: '{message}'");
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillMessageHandler.OnModMessage: early exit (unknown message='{message}').");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomSkillMessageHandler.OnModMessage: early exit (unknown message='{message}').");
             }
         }
     }

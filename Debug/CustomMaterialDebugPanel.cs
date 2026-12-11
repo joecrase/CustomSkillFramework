@@ -312,12 +312,7 @@ namespace CustomSkillFramework
             string indicator = string.Empty;
             if (sortColumn == column)
                 indicator = sortAscending ? " ▲" : " ▼";
-            GUIStyle headerStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 11,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft
-            };
+            GUIStyle headerStyle = DebugGuiStyleCache.GetBoldLeftHeaderButton();
             if (GUILayout.Button(label + indicator, headerStyle, GUILayout.Width(width), GUILayout.Height(22f)))
             {
                 if (sortColumn == column)
@@ -520,25 +515,13 @@ namespace CustomSkillFramework
         }
         private static GUIStyle CreateColoredLabelStyle(int fontSize, Color color, bool wrap = false)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                richText = false,
-                fontSize = fontSize,
-                wordWrap = wrap
-            };
-            style.normal.textColor = color;
-            return style;
+            return DebugGuiStyleCache.GetColoredLabel(fontSize, color, wordWrap: wrap);
         }
 
         private static GUIStyle CreateRichLabelStyle(int fontSize)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                richText = true,
-                fontSize = fontSize,
-                wordWrap = false
-            };
-            return style;
+            return DebugGuiStyleCache.GetRichLabel(fontSize, wordWrap: false);
         }
+
     }
 }

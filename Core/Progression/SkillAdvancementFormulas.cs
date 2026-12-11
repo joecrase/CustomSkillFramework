@@ -15,10 +15,13 @@ namespace CustomSkillFramework
         private static readonly FieldInfo startingLevelUpSumField =
             typeof(PlayerEntity).GetField("startingLevelUpSkillSum", BindingFlags.Instance | BindingFlags.NonPublic);
 
+        private static readonly List<short> reusablePrimaryVals = new List<short>(8);
+        private static readonly List<short> reusableMajorVals = new List<short>(8);
+        private static readonly List<short> reusableMinorVals = new List<short>(8);
+
         private static bool hasLoggedMissingCurrentSumField = false;
         private static bool hasLoggedMissingStartingSumField = false;
         private static bool isNewCharacterCreation = false;
-
         internal static void MarkNewCharacterCreation()
         {
             isNewCharacterCreation = true;
@@ -159,9 +162,13 @@ namespace CustomSkillFramework
             if (player == null)
                 return 0;
 
-            var primaryVals = new List<short>();
-            var majorVals = new List<short>();
-            var minorVals = new List<short>();
+            reusablePrimaryVals.Clear();
+            reusableMajorVals.Clear();
+            reusableMinorVals.Clear();
+
+            List<short> primaryVals = reusablePrimaryVals;
+            List<short> majorVals = reusableMajorVals;
+            List<short> minorVals = reusableMinorVals;
 
             List<DFCareer.Skills> vanillaPrimary = player.GetPrimarySkills();
             if (vanillaPrimary != null)

@@ -22,8 +22,16 @@ namespace CustomSkillFramework
         private static readonly FieldInfo formulaOverridesField =
             typeof(FormulaHelper).GetField("overrides", BindingFlags.Static | BindingFlags.NonPublic);
 
+        private static readonly Dictionary<Type, bool> isDamageEffectCache =
+            new Dictionary<Type, bool>();
+
+        private static readonly List<string> reusableElementKeys =
+            new List<string>(4);
+
         private static bool overridesInstalled = false;
         private static bool repairWindowHooked = false;
+        private static bool inCalculateAttackDamage = false;
+        private static bool inCalculateSuccessfulHit = false;
         private static DaggerfallUnityItem lastHoveredRepairItem = null;
         private static string lastHitCustomMaterialId = null;
         private static int lastHitTargetInstanceId = 0;
@@ -99,6 +107,7 @@ namespace CustomSkillFramework
                 return;
 
             InstallOrWrapAll();
+            CombatToHitHudOverlay.InvalidateFormulaCache();
         }
 
         private static void InstallOrWrapAll()
@@ -142,16 +151,16 @@ namespace CustomSkillFramework
             if (ReferenceEquals(current, ourDelegate))
                 return;
 
-            if (formulaName == "CalculateAttackDamage" && current != null)
-                chainedAttackDamageProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
-            else if (formulaName == "CalculateSuccessfulHit" && current != null)
-                chainedSuccessfulHitProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
+            if (!ReferenceEquals(current, ourDelegate))
+            {
+                if (formulaName == "CalculateAttackDamage" && current != null)
+                    chainedAttackDamageProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
+                else if (formulaName == "CalculateSuccessfulHit" && current != null)
+                    chainedSuccessfulHitProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
 
-
-
-            prevDelegate = current;
+                prevDelegate = current;
+            }
             FormulaHelper.RegisterOverride(mod, formulaName, ourDelegate);
-
 
             // If a higher-LoadPriority mod already registered this formula, FormulaHelper.RegisterOverride
             // will leave its entry in place. Chain our delegate on top while preserving its Provider
@@ -236,52 +245,66 @@ namespace CustomSkillFramework
             if (attacker == null || target == null)
                 return 0;
 
-            CustomMaterialDefinition weaponMat = weapon != null ? CustomMaterialRegistry.GetMaterialForItem(weapon) : null;
-            bool defenderHasCustomArmor = EntityHasEquippedCustomMaterialArmor(target);
-
-            // Fast delegate chain whenever neither weapon nor defender armor involves a custom material.
-            // Even when csf_hit_hud is active, we NEVER hijack CalculateAttackDamage for vanilla items;
-            // OnCalculateSuccessfulHit passively records the player's attack roll instead.
-            PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            bool recordPlayerHud = CombatToHitHudOverlay.IsVisible && attacker == player;
-
-            if (weaponMat == null && !defenderHasCustomArmor)
+            if (inCalculateAttackDamage)
             {
-                int vanillaDmg;
-                if (prevCalculateAttackDamage != null)
-                    vanillaDmg = prevCalculateAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon);
-                else
-                    vanillaDmg = CalculateVanillaAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, null, false);
-
-                if (recordPlayerHud)
-                {
-                    if (vanillaDmg == 0 && weapon != null && target.MinMetalToHit > (WeaponMaterialTypes)weapon.NativeMaterialValue)
-                    {
-                        CombatToHitHudOverlay.RecordLastPlayerAttack(new LastPlayerAttackSnapshot
-                        {
-                            HasAttack = true,
-                            IsIneffectiveMaterial = true,
-                            RequiredMaterialTier = target.MinMetalToHit.ToString(),
-                            TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? "Target",
-                            WeaponName = weapon.shortName,
-                            IsHit = false,
-                            DamageDealt = 0
-                        });
-                    }
-                    else
-                    {
-                        RecordPlayerWeaponDamageBreakdown(player, target, weapon, null, Mathf.Max(0, vanillaDmg));
-                    }
-                }
-
-                return vanillaDmg;
+                CustomMaterialDefinition reentrantMat = weapon != null ? CustomMaterialRegistry.GetMaterialForItem(weapon) : null;
+                bool reentrantDefCustom = EntityHasEquippedCustomMaterialArmor(target);
+                return CalculateVanillaAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, reentrantMat, reentrantDefCustom);
             }
 
-            int customDmg = CalculateVanillaAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, weaponMat, defenderHasCustomArmor);
-            if (recordPlayerHud)
-                RecordPlayerWeaponDamageBreakdown(player, target, weapon, weaponMat, Mathf.Max(0, customDmg));
-            return customDmg;
+            inCalculateAttackDamage = true;
+            try
+            {
+                CustomMaterialDefinition weaponMat = weapon != null ? CustomMaterialRegistry.GetMaterialForItem(weapon) : null;
+                bool defenderHasCustomArmor = EntityHasEquippedCustomMaterialArmor(target);
 
+                // Fast delegate chain whenever neither weapon nor defender armor involves a custom material.
+                // Even when csf_hit_hud is active, we NEVER hijack CalculateAttackDamage for vanilla items;
+                // OnCalculateSuccessfulHit passively records the player's attack roll instead.
+                PlayerEntity player = GameManager.Instance?.PlayerEntity;
+                bool recordPlayerHud = CombatToHitHudOverlay.IsVisible && attacker == player;
+
+                if (weaponMat == null && !defenderHasCustomArmor)
+                {
+                    int vanillaDmg;
+                    if (prevCalculateAttackDamage != null)
+                        vanillaDmg = prevCalculateAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon);
+                    else
+                        vanillaDmg = CalculateVanillaAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, null, false);
+
+                    if (recordPlayerHud)
+                    {
+                        if (vanillaDmg == 0 && weapon != null && target.MinMetalToHit > (WeaponMaterialTypes)weapon.NativeMaterialValue)
+                        {
+                            CombatToHitHudOverlay.RecordLastPlayerAttack(new LastPlayerAttackSnapshot
+                            {
+                                HasAttack = true,
+                                IsIneffectiveMaterial = true,
+                                RequiredMaterialTier = target.MinMetalToHit.ToString(),
+                                TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? "Target",
+                                WeaponName = weapon.shortName,
+                                IsHit = false,
+                                DamageDealt = 0
+                            });
+                        }
+                        else
+                        {
+                            RecordPlayerWeaponDamageBreakdown(player, target, weapon, null, Mathf.Max(0, vanillaDmg));
+                        }
+                    }
+
+                    return vanillaDmg;
+                }
+
+                int customDmg = CalculateVanillaAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, weaponMat, defenderHasCustomArmor);
+                if (recordPlayerHud)
+                    RecordPlayerWeaponDamageBreakdown(player, target, weapon, weaponMat, Mathf.Max(0, customDmg));
+                return customDmg;
+            }
+            finally
+            {
+                inCalculateAttackDamage = false;
+            }
         }
 
         private static void RecordPlayerWeaponDamageBreakdown(
@@ -560,25 +583,46 @@ namespace CustomSkillFramework
             if (attacker == null || target == null)
                 return false;
 
-            PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            bool recordForHud = CombatToHitHudOverlay.IsVisible && attacker == player;
+            if (inCalculateSuccessfulHit)
+            {
+                int fallbackChance = chanceToHitMod
+                    + FormulaHelper.CalculateArmorToHit(target, struckBodyPart)
+                    + FormulaHelper.CalculateAdrenalineRushToHit(attacker, target)
+                    + attacker.ChanceToHitModifier
+                    + FormulaHelper.CalculateStatsToHit(attacker, target)
+                    + FormulaHelper.CalculateSkillsToHit(attacker, target)
+                    + FormulaHelper.CalculateAdjustmentsToHit(attacker, target);
+                fallbackChance = Mathf.Clamp(fallbackChance, 3, 97);
+                return UnityEngine.Random.Range(1, 101) <= fallbackChance;
+            }
 
-            if (!recordForHud && prevCalculateSuccessfulHit != null)
-                return prevCalculateSuccessfulHit(attacker, target, chanceToHitMod, struckBodyPart);
+            inCalculateSuccessfulHit = true;
+            try
+            {
+                PlayerEntity player = GameManager.Instance?.PlayerEntity;
+                bool recordForHud = CombatToHitHudOverlay.IsVisible && attacker == player;
 
-            FPSWeapon screenWep = GameManager.Instance?.WeaponManager?.ScreenWeapon;
-            string swingDirLabel = (attacker == player && screenWep != null) ? screenWep.WeaponState.ToString() : "None";
-            int swingToHitMod = (attacker == player) ? FormulaHelper.CalculateSwingModifiers(screenWep).toHitMod : 0;
+                if (!recordForHud && prevCalculateSuccessfulHit != null)
+                    return prevCalculateSuccessfulHit(attacker, target, chanceToHitMod, struckBodyPart);
 
-            bool isHit = EvaluateAndRecordHit(
-                attacker, target, chanceToHitMod, struckBodyPart,
-                swingDirLabel, swingToHitMod, 0, 0, out LastPlayerAttackSnapshot snap,
-                allowDelegateToPrev: true);
+                FPSWeapon screenWep = GameManager.Instance?.WeaponManager?.ScreenWeapon;
+                string swingDirLabel = (attacker == player && screenWep != null) ? screenWep.WeaponState.ToString() : "None";
+                int swingToHitMod = (attacker == player) ? FormulaHelper.CalculateSwingModifiers(screenWep).toHitMod : 0;
 
-            if (recordForHud)
-                CombatToHitHudOverlay.RecordLastPlayerAttack(snap);
+                bool isHit = EvaluateAndRecordHit(
+                    attacker, target, chanceToHitMod, struckBodyPart,
+                    swingDirLabel, swingToHitMod, 0, 0, out LastPlayerAttackSnapshot snap,
+                    allowDelegateToPrev: true);
 
-            return isHit;
+                if (recordForHud)
+                    CombatToHitHudOverlay.RecordLastPlayerAttack(snap);
+
+                return isHit;
+            }
+            finally
+            {
+                inCalculateSuccessfulHit = false;
+            }
         }
 
         private static bool EvaluateAndRecordHit(
@@ -819,6 +863,20 @@ new EffectEntry(effectKey, settings)
             }
             return result;
         }
+        private static bool IsDamageSpellEffect(IEntityEffect sourceEffect)
+        {
+            if (sourceEffect == null)
+                return false;
+
+            Type effectType = sourceEffect.GetType();
+            if (!isDamageEffectCache.TryGetValue(effectType, out bool isDamage))
+            {
+                isDamage = effectType.Name.IndexOf("Damage", StringComparison.OrdinalIgnoreCase) >= 0;
+                isDamageEffectCache[effectType] = isDamage;
+            }
+            return isDamage;
+        }
+
         private static int OnSavingThrowSpellEffect(IEntityEffect sourceEffect, DaggerfallEntity target)
         {
             if (sourceEffect == null || sourceEffect.ParentBundle == null)
@@ -828,9 +886,7 @@ new EffectEntry(effectKey, settings)
             int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
             int percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
             // Apply flat ElementalDamageReduction for incoming direct-damage spell effects
-            bool isDamageSpell = sourceEffect != null &&
-                                 sourceEffect.GetType().Name.IndexOf("Damage", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (isDamageSpell && percentDamageOrDuration > 0)
+            if (percentDamageOrDuration > 0 && IsDamageSpellEffect(sourceEffect))
             {
                 int flatReduction = ComputeElementalDamageReduction(target, elementType, effectFlags);
                 if (flatReduction != 0)
@@ -842,8 +898,8 @@ new EffectEntry(effectKey, settings)
                 }
             }
             return percentDamageOrDuration;
-
         }
+
         private static int EvaluateVanillaSavingThrow(DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags, DaggerfallEntity target, int modifier)
         {
             if (target == null)
@@ -922,59 +978,69 @@ new EffectEntry(effectKey, settings)
         }
         public static int ComputeSavingThrowMaterialBonus(DaggerfallEntity target, DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)
         {
-            string[] keys = ResolveElementDictionaryKeys(elementType, effectFlags);
+            if (!CustomMaterialRegistry.HasAnyMaterials)
+                return 0;
+
+            FillElementDictionaryKeys(elementType, effectFlags, reusableElementKeys);
             return CustomMaterialRegistry.EvaluateStackedDefenseBonus(
                 target,
                 -1,
                 isPhysicalSlotScoped: false,
-                mat => LookupBestElementValue(mat.SavingThrowModifiers, keys));
+                mat => LookupBestElementValue(mat.SavingThrowModifiers, reusableElementKeys));
         }
 
         public static int ComputeElementalDamageReduction(DaggerfallEntity target, DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)
         {
-            string[] keys = ResolveElementDictionaryKeys(elementType, effectFlags);
+            if (!CustomMaterialRegistry.HasAnyMaterials)
+                return 0;
+
+            FillElementDictionaryKeys(elementType, effectFlags, reusableElementKeys);
             return CustomMaterialRegistry.EvaluateStackedDefenseBonus(
                 target,
                 -1,
                 isPhysicalSlotScoped: false,
-                mat => LookupBestElementValue(mat.ElementalDamageReduction, keys));
+                mat => LookupBestElementValue(mat.ElementalDamageReduction, reusableElementKeys));
         }
 
         public static float ComputePoisonDurationMaterialMultiplier(DaggerfallEntity target)
         {
+            if (!CustomMaterialRegistry.HasAnyMaterials)
+                return 1.0f;
+
             return CustomMaterialRegistry.EvaluatePoisonDurationMultiplier(target);
         }
 
-        private static string[] ResolveElementDictionaryKeys(DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)
+        private static void FillElementDictionaryKeys(DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags, List<string> targetList)
         {
-            var list = new List<string>(3);
+            targetList.Clear();
             if ((effectFlags & DFCareer.EffectFlags.Paralysis) != 0)
-                list.Add("Paralysis");
+                targetList.Add("Paralysis");
             if ((effectFlags & DFCareer.EffectFlags.Disease) != 0)
-                list.Add("Disease");
+                targetList.Add("Disease");
             if ((effectFlags & DFCareer.EffectFlags.Poison) != 0 || elementType == DFCareer.Elements.DiseaseOrPoison)
-                list.Add("Poison");
+                targetList.Add("Poison");
             if ((effectFlags & DFCareer.EffectFlags.Fire) != 0 || elementType == DFCareer.Elements.Fire)
-                list.Add("Fire");
+                targetList.Add("Fire");
             if ((effectFlags & DFCareer.EffectFlags.Frost) != 0 || elementType == DFCareer.Elements.Frost)
-                list.Add("Frost");
+                targetList.Add("Frost");
             if ((effectFlags & DFCareer.EffectFlags.Shock) != 0 || elementType == DFCareer.Elements.Shock)
-                list.Add("Shock");
+                targetList.Add("Shock");
             if ((effectFlags & DFCareer.EffectFlags.Magic) != 0 || elementType == DFCareer.Elements.Magic)
-                list.Add("Magic");
-            return list.ToArray();
+                targetList.Add("Magic");
         }
-        private static int LookupBestElementValue(Dictionary<string, int> dict, string[] keys)
+
+        private static int LookupBestElementValue(Dictionary<string, int> dict, List<string> keys)
         {
             if (dict == null || dict.Count == 0 || keys == null)
                 return 0;
-            for (int i = 0; i < keys.Length; i++)
+            for (int i = 0; i < keys.Count; i++)
             {
                 if (dict.TryGetValue(keys[i], out int val))
                     return val;
             }
             return 0;
         }
+
         private static int OnCalculateItemRepairCost(int baseItemValue, int shopQuality, int condition, int max, IGuild guild)
         {
             int baseCost;

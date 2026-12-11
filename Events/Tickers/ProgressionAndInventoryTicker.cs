@@ -191,12 +191,8 @@ namespace CustomSkillFramework
             lastTotalGuildRank = curTotalRank;
 
             SyncCurrentLocationDiscoveredBuildings(emitEvents: true);
-            (int curMapPixelId, int curDiscoveredBuildings) = GetCurrentLocationDiscoveredBuildingCount();
-            if (curMapPixelId != -1 && curMapPixelId == lastDiscoveredMapPixelId && curDiscoveredBuildings > lastDiscoveredBuildingCount)
-                SkillEventTriggerSystem.FireEvent("OnBuildingDiscovered", (short)Mathf.Clamp(curDiscoveredBuildings - lastDiscoveredBuildingCount, 1, short.MaxValue));
-            lastDiscoveredMapPixelId = curMapPixelId;
-            lastDiscoveredBuildingCount = curDiscoveredBuildings;
         }
+
 
         private static int CountIngredients(ItemCollection items)
         {
