@@ -346,21 +346,23 @@ namespace CustomSkillFramework
                     AllowSkillBook = false
                 });
                 CustomSkillTestHarness.SendModMessageSync("RegisterSkillBook", new Dictionary<string, object>
-{
-{ "SkillId", CustomSkillTestHarness.TestSkillA },
-{ "AllowSkillBook", true },
-{ "BasicBookTitle", "SelfTest Primer" },
-{ "AdvancedBookTitle", "SelfTest Treatise" }
-}, out bool sbRegOk);
+                {
+                    { "SkillId", CustomSkillTestHarness.TestSkillA },
+                    { "AllowSkillBook", "true" },
+                    { "AllowBookWhileHidden", "false" },
+                    { "BasicBookTitle", "SelfTest Primer" },
+                    { "AdvancedBookTitle", "SelfTest Treatise" }
+                }, out bool sbRegOk);
                 CustomSkillDefinition defA = CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA];
                 string basicTitle = CustomSkillBookService.GetBookTitle(defA, isAdvanced: false);
                 string advTitle = CustomSkillBookService.GetBookTitle(defA, isAdvanced: true);
                 CustomSkillTestHarness.Assert(sbRegOk &&
-                defA.AllowSkillBook &&
-                basicTitle == "SelfTest Primer" &&
-                advTitle == "SelfTest Treatise",
-                $"RegisterSkillBook / GetBookTitle failed (basic='{basicTitle}', adv='{advTitle}')",
-                ref passed, ref total, failures);
+                    defA.AllowSkillBook &&
+                    !defA.AllowBookWhileHidden &&
+                    basicTitle == "SelfTest Primer" &&
+                    advTitle == "SelfTest Treatise",
+                    $"RegisterSkillBook / GetBookTitle failed (basic='{basicTitle}', adv='{advTitle}')",
+                    ref passed, ref total, failures);
                 // 2. GetSkillCapForTier across all 4 tiers & deterministic hash lookup
                 bool tierCapsOk =
                 CustomSkillBookService.GetSkillCapForTier(CustomSkillTier.Primary) == 70 &&

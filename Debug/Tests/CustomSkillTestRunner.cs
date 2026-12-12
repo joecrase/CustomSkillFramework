@@ -61,7 +61,8 @@ namespace CustomSkillFramework
                 totalPassed += outcome.Passed;
                 totalChecks += outcome.Total;
 
-                string tag = outcome.Passed == outcome.Total ? "[PASS]" : "[FAIL]";
+                bool suitePassed = outcome.Passed == outcome.Total && (outcome.Failures == null || outcome.Failures.Count == 0);
+                string tag = suitePassed ? "[PASS]" : "[FAIL]";
                 report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks)");
 
                 for (int f = 0; f < outcome.Failures.Count; f++)

@@ -275,16 +275,8 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            if (dict.TryGetValue("AllowSkillBook", out object allowObj))
-                def.AllowSkillBook = Convert.ToBoolean(allowObj);
-            if (dict.TryGetValue("AllowBookWhileHidden", out object allowHiddenObj))
-                def.AllowBookWhileHidden = Convert.ToBoolean(allowHiddenObj);
-            if (dict.TryGetValue("BasicBookTitle", out object basicObj) && basicObj is string basicTitle)
-                def.BasicBookTitle = basicTitle;
-            if (dict.TryGetValue("AdvancedBookTitle", out object advObj) && advObj is string advTitle)
-                def.AdvancedBookTitle = advTitle;
-            if (dict.TryGetValue("IsMagicSkill", out object magicObj))
-                def.IsMagicSkill = Convert.ToBoolean(magicObj);
+            DefinitionFieldMapper<CustomSkillDefinition>.ApplyFromDictionary(def, dict, isPartialUpdate: true);
+            def.SkillId = skillId;
 
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.ConfigureSkillBookFromDictionary: exit (SkillId='{skillId}', Allow={def.AllowSkillBook}, AllowWhileHidden={def.AllowBookWhileHidden}, IsMagic={def.IsMagicSkill}, Basic='{def.BasicBookTitle}', Adv='{def.AdvancedBookTitle}', result=true).");
             return true;

@@ -134,18 +134,54 @@ namespace CustomSkillFramework
             return trimmed.Replace(" ", string.Empty).Replace("'", string.Empty);
         }
 
+        internal static IGuild CreateConcreteGuildTemplate(FactionFile.GuildGroups group)
+        {
+            switch (group)
+            {
+                case FactionFile.GuildGroups.MagesGuild:
+                    return new MagesGuild();
+                case FactionFile.GuildGroups.FightersGuild:
+                    return new FightersGuild();
+                case FactionFile.GuildGroups.GeneralPopulace:
+                    return new ThievesGuild();
+                case FactionFile.GuildGroups.DarkBrotherHood:
+                    return new DarkBrotherhood();
+                default:
+                    return null;
+            }
+        }
+
+        private static bool TryGetNonMemberGuildGroup(IGuild guild, out FactionFile.GuildGroups group)
+        {
+            group = FactionFile.GuildGroups.None;
+            if (guild == null || guild.GetFactionId() > 0)
+                return false;
+
+            var field = guild.GetType().GetField("guildGroup", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            if (field != null && field.GetValue(guild) is FactionFile.GuildGroups g && g != FactionFile.GuildGroups.None)
+            {
+                group = g;
+                return true;
+            }
+            return false;
+        }
+
         public static bool DoesBindingMatchGuild(GuildCustomSkillBinding binding, IGuild guild)
         {
             if (binding == null || guild == null)
                 return false;
 
+            bool hasNonMemberGroup = TryGetNonMemberGuildGroup(guild, out FactionFile.GuildGroups nonMemberGroup);
             string actualTitle = guild.GetGuildName();
             string normActual = NormalizeGuildName(actualTitle);
 
             if (binding.GuildGroup != FactionFile.GuildGroups.None)
             {
+                if (hasNonMemberGroup && binding.GuildGroup == nonMemberGroup)
+                    return true;
+
                 IGuild groupGuild = GameManager.Instance?.GuildManager?.GetGuild(binding.GuildGroup);
-                if (groupGuild != null && groupGuild.GetFactionId() == guild.GetFactionId())
+                if (groupGuild != null && groupGuild.GetFactionId() > 0 && groupGuild.GetFactionId() == guild.GetFactionId())
                     return true;
 
                 if (!string.IsNullOrEmpty(normActual) &&
@@ -173,8 +209,11 @@ namespace CustomSkillFramework
                 if (Enum.TryParse(normBinding, true, out FactionFile.GuildGroups parsedGroup) &&
                     parsedGroup != FactionFile.GuildGroups.None)
                 {
+                    if (hasNonMemberGroup && parsedGroup == nonMemberGroup)
+                        return true;
+
                     IGuild parsedGuild = GameManager.Instance?.GuildManager?.GetGuild(parsedGroup);
-                    if (parsedGuild != null && parsedGuild.GetFactionId() == guild.GetFactionId())
+                    if (parsedGuild != null && parsedGuild.GetFactionId() > 0 && parsedGuild.GetFactionId() == guild.GetFactionId())
                         return true;
                 }
             }

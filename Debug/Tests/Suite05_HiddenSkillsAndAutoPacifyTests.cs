@@ -261,7 +261,7 @@ namespace CustomSkillFramework
                 AvailableForTraining = true,
                 CountsForRank = true
             });
-            IGuild magesGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+            IGuild magesGuild = new MagesGuild();
             if (magesGuild != null)
             {
                 var trainSkills = CustomGuildRegistry.GetTrainingSkillsForGuild(magesGuild);

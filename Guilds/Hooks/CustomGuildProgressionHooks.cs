@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using DaggerfallConnect;
+using DaggerfallConnect.Arena2;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Guilds;
@@ -96,12 +97,13 @@ namespace CustomSkillFramework
                 return;
             }
 
-            List<DFCareer.Skills> vanillaGuildSkills = guild.GuildSkills;
+            List<DFCareer.Skills> vanillaGuildSkills = ResolveGuildSkillsSafe(guild, guildWindow);
             if (vanillaGuildSkills == null || vanillaGuildSkills.Count == 0)
             {
                 CustomSkillFrameworkMod.LogTrace($"CustomGuildProgressionHook.ApplyCustomGuildSkillOverrides: early exit (0 vanilla guild skills for '{guild.GetGuildName()}').");
                 return;
             }
+
 
 
             List<short> customValues = new List<short>(customRankSkills.Count);
@@ -180,5 +182,31 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"CustomGuildProgressionHook.RestoreTemporarySkillOverrides: exit (restoredCount={count}, hasPlayer={player != null}).");
         }
 
+        private static readonly FieldInfo guildWindowGroupField =
+            typeof(DaggerfallGuildServicePopupWindow).GetField("guildGroup", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        internal static List<DFCareer.Skills> ResolveGuildSkillsSafe(IGuild guild, DaggerfallGuildServicePopupWindow guildWindow = null)
+        {
+            if (guild == null)
+                return null;
+
+            try
+            {
+                return guild.GuildSkills;
+            }
+            catch (NotImplementedException)
+            {
+                if (guildWindow != null && guildWindowGroupField != null &&
+                    guildWindowGroupField.GetValue(guildWindow) is FactionFile.GuildGroups grp)
+                {
+                    IGuild concrete = CustomGuildRegistry.CreateConcreteGuildTemplate(grp);
+                    if (concrete != null)
+                    {
+                        try { return concrete.GuildSkills; } catch { }
+                    }
+                }
+                return null;
+            }
+        }
     }
 }

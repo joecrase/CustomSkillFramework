@@ -204,13 +204,9 @@ namespace CustomSkillFramework
                 // 10B. Guild Training Picker: Alphabetical Order, Hidden Filtering, Locked Rejection & Over-Cap Rejection
                 // =========================================================
                 CustomSkillFrameworkMod.LogTrace("Suite10: Running 10B (Guild Training Picker & Execution)...");
-                IGuild magesGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+                IGuild magesGuild = new MagesGuild();
                 if (magesGuild != null && player != null)
                 {
-                    var dummyNpc = new StaticNPC();
-                    var guildPopup = new DaggerfallGuildServicePopupWindow(DaggerfallUI.UIManager, dummyNpc, FactionFile.GuildGroups.MagesGuild, magesGuild.GetFactionId());
-                    DaggerfallUI.UIManager.PushWindow(guildPopup);
-                    yield return null;
                     var trainingService = new DaggerfallGuildServiceTraining(DaggerfallUI.UIManager, GuildNpcServices.MG_Training, magesGuild);
                     if (DaggerfallUI.UIManager.TopWindow is DaggerfallMessageBox)
                         DaggerfallUI.UIManager.PopWindow();

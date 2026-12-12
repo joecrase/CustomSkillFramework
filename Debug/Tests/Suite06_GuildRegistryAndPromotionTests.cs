@@ -44,7 +44,8 @@ namespace CustomSkillFramework
             catch (Exception ex)
             {
                 Debug.LogWarning($"[CustomSkillFramework] Suite06 unexpected exception: {ex}");
-                failures.Add("Exception: " + ex.Message);
+                string site = ex.TargetSite != null ? $"{ex.TargetSite.DeclaringType?.Name}.{ex.TargetSite.Name}" : "unknown";
+                failures.Add($"{ex.GetType().Name}: {ex.Message} (@ {site})");
             }
             finally
             {
@@ -129,7 +130,7 @@ namespace CustomSkillFramework
                 { "MaxTrainingSkill", 55 }
             }, out bool bind2Ok);
 
-            IGuild magesGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+            IGuild magesGuild = new MagesGuild();
             if (magesGuild != null)
             {
                 var magesTrain = CustomGuildRegistry.GetTrainingSkillsForGuild(magesGuild);
@@ -173,7 +174,7 @@ namespace CustomSkillFramework
                 { "CountsForRank", false }
             }, out bool fightersNameOk);
 
-            IGuild fightersGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.FightersGuild);
+            IGuild fightersGuild = new FightersGuild();
             if (fightersGuild != null)
             {
                 var fightersTrain = CustomGuildRegistry.GetTrainingSkillsForGuild(fightersGuild);
@@ -229,7 +230,7 @@ namespace CustomSkillFramework
                 TrainingMaxOverride = 75
             };
             CustomGuildRegistry.RegisterGuildSkill(binding);
-            IGuild magesGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+            IGuild magesGuild = new MagesGuild();
             CustomGuildTrainingConfig.GlobalTrainingMax = 60;
             int cap1 = CustomGuildRegistry.GetEffectiveMaxTrainingSkill(binding, magesGuild);
             CustomSkillTestHarness.Assert(cap1 == 75,
@@ -256,7 +257,7 @@ namespace CustomSkillFramework
         private static void RunExecuteCustomSkillTrainingTests(ref int passed, ref int total, List<string> failures)
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            IGuild magesGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+            IGuild magesGuild = new MagesGuild();
             if (player == null || magesGuild == null)
                 return;
             // Snapshot player gold, time, last-training timestamp, and fatigue
@@ -397,8 +398,8 @@ namespace CustomSkillFramework
         private static void RunGuildProgressionAndPromotionTests(ref int passed, ref int total, List<string> failures)
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            IGuild magesGuild = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
-            if (player == null || magesGuild?.GuildSkills == null || magesGuild.GuildSkills.Count < 2)
+            IGuild magesGuild = new MagesGuild();
+            if (player == null || magesGuild.GuildSkills == null || magesGuild.GuildSkills.Count < 2)
                 return;
             // Register 2 custom skills for Mages Guild: TestSkillA (CountsForRank=true, Level=75) and TestExtraGuildSkill (CountsForRank=true, Level=42)
             // Plus TestSkillB (CountsForRank=false, Level=95 -> must NOT be used for promotion!)
@@ -462,9 +463,9 @@ namespace CustomSkillFramework
             }
             try
             {
-                var dummyNpc = new StaticNPC();
-                var popup = new DaggerfallGuildServicePopupWindow(
-                DaggerfallUI.UIManager, dummyNpc, FactionFile.GuildGroups.MagesGuild, magesGuild.GetFactionId());
+                var popup = (DaggerfallGuildServicePopupWindow)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(DaggerfallGuildServicePopupWindow));
+                FieldInfo guildField = typeof(DaggerfallGuildServicePopupWindow).GetField("guild", BindingFlags.Instance | BindingFlags.NonPublic);
+                guildField?.SetValue(popup, magesGuild);
                 MethodInfo applyMethod = typeof(CustomGuildProgressionHook).GetMethod("ApplyCustomGuildSkillOverrides", BindingFlags.Static | BindingFlags.NonPublic);
                 MethodInfo restoreMethod = typeof(CustomGuildProgressionHook).GetMethod("RestoreTemporarySkillOverrides", BindingFlags.Static | BindingFlags.NonPublic);
                 try
@@ -510,6 +511,29 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.Assert(allRestored,
                 "RestoreTemporarySkillOverrides failed to restore all elevated vanilla guild skills", ref passed, ref total, failures);
 
+                // Regression: NonMemberGuild (returned by GuildManager when player is not a member) throws
+                // NotImplementedException on .GuildSkills; ApplyCustomGuildSkillOverrides must handle it cleanly without throwing.
+                IGuild liveMaybeNonMember = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+                if (liveMaybeNonMember != null)
+                {
+                    guildField?.SetValue(popup, liveMaybeNonMember);
+                    bool nonMemberSafe = true;
+                    try
+                    {
+                        applyMethod?.Invoke(null, new object[] { popup });
+                    }
+                    catch
+                    {
+                        nonMemberSafe = false;
+                    }
+                    finally
+                    {
+                        restoreMethod?.Invoke(null, null);
+                    }
+                    CustomSkillTestHarness.Assert(nonMemberSafe,
+                        "ApplyCustomGuildSkillOverrides should not throw NotImplementedException when guild is NonMemberGuild",
+                        ref passed, ref total, failures);
+                }
             }
             finally
             {
