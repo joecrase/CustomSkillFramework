@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Reflection;
 using UnityEngine;
+using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Guilds;
@@ -10,6 +12,11 @@ namespace CustomSkillFramework
 {
     internal static class CustomMaterialItemHooks
     {
+        private static readonly PropertyInfo tradeWindowModeProp =
+            typeof(DaggerfallTradeWindow).GetProperty("WindowMode", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        private static readonly PropertyInfo tradeUsingWagonProp =
+            typeof(DaggerfallTradeWindow).GetProperty("UsingWagon", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
         private static bool repairWindowHooked = false;
         private static DaggerfallUnityItem lastHoveredRepairItem = null;
 
@@ -37,6 +44,53 @@ namespace CustomSkillFramework
             tradeWin.OnItemHover += OnRepairItemHover;
         }
 
+        internal static void RejectUnrepairableItemsInRepairQueue()
+        {
+            DaggerfallTradeWindow activeTrade = DaggerfallUI.UIManager?.TopWindow as DaggerfallTradeWindow;
+            if (activeTrade == null)
+                return;
+
+            if (tradeWindowModeProp == null ||
+                !(tradeWindowModeProp.GetValue(activeTrade) is DaggerfallTradeWindow.WindowModes mode) ||
+                mode != DaggerfallTradeWindow.WindowModes.Repair)
+                return;
+
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (player?.OtherItems == null || player.OtherItems.Count == 0)
+                return;
+
+            bool usingWagon = tradeUsingWagonProp != null &&
+                              tradeUsingWagonProp.GetValue(activeTrade) is bool uw &&
+                              uw;
+            ItemCollection returnTarget = usingWagon ? player.WagonItems : player.Items;
+
+            bool removedAny = false;
+            string popupMsg = null;
+
+            for (int i = player.OtherItems.Count - 1; i >= 0; i--)
+            {
+                DaggerfallUnityItem item = player.OtherItems.GetItem(i);
+                if (item == null)
+                    continue;
+
+                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+                if (mat != null && !mat.CanBeRepaired)
+                {
+                    returnTarget?.Transfer(item, player.OtherItems);
+                    removedAny = true;
+                    popupMsg = mat.GetEffectiveUnrepairableMessage();
+                }
+            }
+
+            if (removedAny)
+            {
+                if (!string.IsNullOrEmpty(popupMsg) && DaggerfallUI.Instance != null)
+                    DaggerfallUI.Instance.PopupMessage(popupMsg);
+
+                activeTrade.Refresh(false);
+            }
+        }
+
         private static void AttachInventoryRepairHoverTracker(DaggerfallInventoryWindow invWin)
         {
             if (invWin == null)
@@ -50,6 +104,8 @@ namespace CustomSkillFramework
         {
             if (item != null)
                 lastHoveredRepairItem = item;
+
+            RejectUnrepairableItemsInRepairQueue();
         }
 
         internal static int OnGetItemEnchantmentPower(DaggerfallUnityItem item)
@@ -115,7 +171,9 @@ namespace CustomSkillFramework
 
         internal static int OnCalculateItemRepairCost(int baseItemValue, int shopQuality, int condition, int max, IGuild guild)
         {
+            RejectUnrepairableItemsInRepairQueue();
             int baseCost;
+
             if (prevCalculateItemRepairCost != null)
             {
                 baseCost = prevCalculateItemRepairCost(baseItemValue, shopQuality, condition, max, guild);
@@ -137,8 +195,13 @@ namespace CustomSkillFramework
             CustomMaterialDefinition hoveredMat = lastHoveredRepairItem != null && lastHoveredRepairItem.value == baseItemValue
                 ? CustomMaterialRegistry.GetMaterialForItem(lastHoveredRepairItem)
                 : null;
-            if (hoveredMat != null && !Mathf.Approximately(hoveredMat.RepairCostMultiplier, 1.0f))
-                return Mathf.Max(1, Mathf.RoundToInt(baseCost * hoveredMat.RepairCostMultiplier));
+            if (hoveredMat != null)
+            {
+                if (!hoveredMat.CanBeRepaired)
+                    return 0;
+                if (!Mathf.Approximately(hoveredMat.RepairCostMultiplier, 1.0f))
+                    return Mathf.Max(1, Mathf.RoundToInt(baseCost * hoveredMat.RepairCostMultiplier));
+            }
             return baseCost;
         }
 
@@ -146,10 +209,12 @@ namespace CustomSkillFramework
         {
             if (item == null)
                 return 0;
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+            if (mat != null && !mat.CanBeRepaired)
+                return 0;
             int baseCost = FormulaHelper.CalculateItemRepairCost(item.value, shopQuality, item.currentCondition, item.maxCondition, guild);
             if (baseCost <= 0)
                 return baseCost;
-            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
             if (mat != null && !Mathf.Approximately(mat.RepairCostMultiplier, 1.0f))
             {
                 // Avoid double-multiplying if OnCalculateItemRepairCost already applied hoveredMat

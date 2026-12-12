@@ -31,6 +31,8 @@ namespace CustomSkillFramework
 
             WindowRouter.OnWindowPushed<DaggerfallInventoryWindow>(AttachInventoryHoverTracker);
             WindowRouter.OnMessageBoxOver<DaggerfallInventoryWindow>(InjectCustomEnchantmentsIntoInfoMessageBox);
+            WindowRouter.OnWindowPushed<DaggerfallTradeWindow>(AttachTradeHoverTracker);
+            WindowRouter.OnMessageBoxOver<DaggerfallTradeWindow>(InjectCustomEnchantmentsIntoInfoMessageBox);
             isHooked = true;
             CustomSkillFrameworkMod.LogTrace("CustomSkillItemTooltipHook.Initialize: exit (initialized=true).");
         }
@@ -44,6 +46,17 @@ namespace CustomSkillFramework
             invWindow.OnItemHover -= OnInventoryWindowItemHover;
             invWindow.OnItemHover += OnInventoryWindowItemHover;
         }
+
+        internal static void AttachTradeHoverTracker(DaggerfallTradeWindow tradeWindow)
+        {
+            if (tradeWindow == null)
+                return;
+
+            lastHoveredInventoryItem = null;
+            tradeWindow.OnItemHover -= OnInventoryWindowItemHover;
+            tradeWindow.OnItemHover += OnInventoryWindowItemHover;
+        }
+
 
         private static void OnInventoryWindowItemHover(DaggerfallUnityItem item, DaggerfallInventoryWindow.ItemHoverLocation loc)
         {

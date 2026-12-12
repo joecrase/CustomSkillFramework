@@ -48,6 +48,7 @@ namespace CustomSkillFramework
             nextSlowPollTime = 0f;
             lastDiscoveredMapPixelId = -1;
             lastDiscoveredBuildingCount = 0;
+            CustomMaterialInventoryUiHook.ResetEquipTracking();
             CustomSkillFrameworkMod.LogTrace("ProgressionAndInventoryTicker.RegisterAll: exit.");
         }
 
@@ -151,6 +152,8 @@ namespace CustomSkillFramework
             }
             lastGoldPieces = player.GoldPieces;
 
+            CustomMaterialInventoryUiHook.TickEquipChangeSync(player);
+
             if (Time.unscaledTime >= nextSlowPollTime)
             {
                 nextSlowPollTime = Time.unscaledTime + 0.25f;
@@ -191,7 +194,9 @@ namespace CustomSkillFramework
             lastTotalGuildRank = curTotalRank;
 
             SyncCurrentLocationDiscoveredBuildings(emitEvents: true);
+            CustomMaterialEntityArmorSync.SyncActiveSceneEnemies();
         }
+
 
 
         private static int CountIngredients(ItemCollection items)

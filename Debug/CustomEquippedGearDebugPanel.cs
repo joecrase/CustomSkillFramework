@@ -76,8 +76,14 @@ namespace CustomSkillFramework
                 }
             }
 
-            // Active Weapon To-Hit Breakdown (Right-Hand Weapon or Hand-to-Hand)
-            DaggerfallUnityItem activeWeapon = player.ItemEquipTable?.GetItem(EquipSlots.RightHand);
+            // Active Weapon Breakdown (Respects WeaponManager.UsingRightHand and ignores LeftHand shields)
+            bool usingRightHand = GameManager.Instance?.WeaponManager?.UsingRightHand ?? true;
+            DaggerfallUnityItem activeWeapon = usingRightHand
+                ? player.ItemEquipTable?.GetItem(EquipSlots.RightHand)
+                : player.ItemEquipTable?.GetItem(EquipSlots.LeftHand);
+            if (activeWeapon != null && (activeWeapon.IsShield || activeWeapon.ItemGroup != ItemGroups.Weapons))
+                activeWeapon = null;
+
             short weaponSkillId = activeWeapon != null
                 ? activeWeapon.GetWeaponSkillIDAsShort()
                 : (short)DFCareer.Skills.HandToHand;
@@ -88,13 +94,20 @@ namespace CustomSkillFramework
             CustomMaterialDefinition weaponCustomMat = activeWeapon != null
                 ? CustomMaterialRegistry.GetMaterialForItem(activeWeapon)
                 : null;
-
             int matToHit = 0;
+            int matDamage = 0;
+            int baseDmgMin = 1;
+            int baseDmgMax = 4;
             if (activeWeapon != null)
             {
                 matToHit = weaponCustomMat != null
                     ? weaponCustomMat.EffectiveToHitModifier
                     : FormulaHelper.CalculateWeaponToHit(activeWeapon);
+                matDamage = weaponCustomMat != null
+                    ? weaponCustomMat.DamageModifier
+                    : activeWeapon.GetWeaponMaterialModifier();
+                baseDmgMin = activeWeapon.GetBaseDamageMin();
+                baseDmgMax = activeWeapon.GetBaseDamageMax();
             }
 
             var profMods = FormulaHelper.CalculateProficiencyModifiers(player, activeWeapon);
@@ -103,8 +116,14 @@ namespace CustomSkillFramework
             int enchantToHit = player.ChanceToHitModifier;
             int netWeaponToHit = liveSkill + matToHit + profMods.toHitMod + racialMods.toHitMod + agilityToHit + enchantToHit;
 
+            int strengthDmg = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
+            int flatBonusDmg = matDamage + strengthDmg + profMods.damageMod + racialMods.damageMod;
+            int netDmgMin = Mathf.Max(1, baseDmgMin + flatBonusDmg);
+            int netDmgMax = Mathf.Max(netDmgMin, baseDmgMax + flatBonusDmg);
+
             GUILayout.BeginVertical(GUI.skin.box);
-            string weaponTitle = activeWeapon != null ? activeWeapon.shortName : "Unarmed (Hand-to-Hand)";
+            string handTag = usingRightHand ? "Right Hand" : "Left Hand";
+            string weaponTitle = activeWeapon != null ? $"{activeWeapon.LongName.Trim()} ({handTag})" : "Unarmed (Hand-to-Hand)";
             GUILayout.Label(
                 $"<b>Active Weapon:</b> {weaponTitle}    |    <b>Weapon Skill ({skillName}):</b> {liveSkill}%    |    " +
                 $"<b>Combined Material AR:</b> +{totalArmorRating}    |    <b>Flat DR:</b> +{totalFlatDr}",
@@ -117,13 +136,25 @@ namespace CustomSkillFramework
                 $"<color=#88FF88><b>Net Base To-Hit: {netWeaponToHit}%</b></color>",
                 CreateRichLabelStyle(11)
             );
-            if (weaponCustomMat != null && weaponCustomMat.ToHitVsTarget.Count > 0)
+            GUILayout.Label(
+                $"<b>Damage Breakdown:</b> Base <b>{baseDmgMin}-{baseDmgMax}</b>  |  Material <b>{matDamage:+#;-#;0}</b>  |  " +
+                $"Strength <b>{strengthDmg:+#;-#;0}</b>  |  Proficiency <b>{profMods.damageMod:+#;-#;0}</b>  |  " +
+                $"Racial <b>{racialMods.damageMod:+#;-#;0}</b>  =>  " +
+                $"<color=#FFCC66><b>Net Base Damage: {netDmgMin}-{netDmgMax}</b></color>",
+                CreateRichLabelStyle(11)
+            );
+            if (weaponCustomMat != null && (weaponCustomMat.ToHitVsTarget.Count > 0 || weaponCustomMat.DamageVsTarget.Count > 0))
             {
-                string vsTargets = string.Join(", ", weaponCustomMat.ToHitVsTarget.Select(kv => $"{kv.Key} {kv.Value:+#;-#;0}%"));
-                GUILayout.Label($"<color=#77CCFF><b>Target-Specific To-Hit Bonuses:</b> {vsTargets}</color>", CreateRichLabelStyle(11));
+                string vsHit = weaponCustomMat.ToHitVsTarget.Count > 0
+                    ? "Hit: " + string.Join(", ", weaponCustomMat.ToHitVsTarget.Select(kv => $"{kv.Key} {kv.Value:+#;-#;0}%"))
+                    : string.Empty;
+                string vsDmg = weaponCustomMat.DamageVsTarget.Count > 0
+                    ? "Dmg: " + string.Join(", ", weaponCustomMat.DamageVsTarget.Select(kv => $"{kv.Key} {kv.Value:+#;-#;0}"))
+                    : string.Empty;
+                string combinedVs = string.Join("  |  ", new[] { vsHit, vsDmg }.Where(s => !string.IsNullOrEmpty(s)));
+                GUILayout.Label($"<color=#77CCFF><b>Target-Specific Bonuses:</b> {combinedVs}</color>", CreateRichLabelStyle(11));
             }
             GUILayout.EndVertical();
-
             GUILayout.Space(4f);
 
             // Table Header
@@ -157,7 +188,7 @@ namespace CustomSkillFramework
             GUILayout.Label(slot.ToString(), CreateColoredLabelStyle(11, new Color(0.85f, 0.85f, 0.85f)), GUILayout.Width(95f));
 
             Color nameColor = customMat != null ? new Color(0.47f, 0.80f, 1.0f) : Color.white;
-            GUILayout.Label(item.shortName, CreateColoredLabelStyle(11, nameColor), GUILayout.Width(185f));
+            GUILayout.Label(item.LongName.Trim(), CreateColoredLabelStyle(11, nameColor), GUILayout.Width(185f));
 
             if (customMat != null)
             {

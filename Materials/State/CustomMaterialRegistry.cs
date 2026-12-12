@@ -96,10 +96,15 @@ namespace CustomSkillFramework
                     hash ^= normalized[i];
                     hash *= 16777619u;
                 }
-                int offset = (int)(hash & 0x3FFFFFFFu);
-                return AutoHashBaseOffset + offset;
+
+                // Keep low byte in [16..255] so DFU's GetArmorMaterialName((ArmorMaterialTypes)value)
+                // never masks the low nibble into vanilla plate sub-materials (0..9, e.g., Daedric = 9).
+                int lowByte = 16 + (int)(hash % 240u);
+                int highBlocks = (int)((hash / 240u) % 4194300u);
+                return 1024 + (highBlocks * 256) + lowByte;
             }
         }
+
 
         public static bool RegisterMaterial(CustomMaterialDefinition def)
         {
@@ -161,18 +166,20 @@ namespace CustomSkillFramework
             def.PoisonChance = Mathf.Clamp(def.PoisonChance, 0, 100);
             def.EffectChance = Mathf.Clamp(def.EffectChance, 0, 100);
 
-            bool replaced = false;
+            bool replacedLive = false;
             if (byId.TryGetValue(def.MaterialId, out CustomMaterialDefinition oldById))
             {
                 byValue.Remove(oldById.MaterialValue);
-                replaced = true;
+                if (!oldById.IsFallback)
+                    replacedLive = true;
             }
             if (byValue.TryGetValue(def.MaterialValue, out CustomMaterialDefinition oldByVal))
             {
                 byId.Remove(oldByVal.MaterialId);
-                replaced = true;
+                if (!oldByVal.IsFallback)
+                    replacedLive = true;
             }
-            if (replaced)
+            if (replacedLive && !def.IsFallback)
             {
                 Debug.LogWarning($"[CustomSkillFramework] Custom material '{def.MaterialId}' (MaterialValue={def.MaterialValue}) replaced an existing definition.");
             }
@@ -181,7 +188,7 @@ namespace CustomSkillFramework
             byValue[def.MaterialValue] = def;
             CustomMaterialFormulaHooks.EnsureOverridesInstalled();
 
-            CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.RegisterMaterial: exit (MaterialId='{def.MaterialId}', MaterialValue={def.MaterialValue}, DisplayName='{def.DisplayName}', replaced={replaced}, result=true).");
+            CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.RegisterMaterial: exit (MaterialId='{def.MaterialId}', MaterialValue={def.MaterialValue}, DisplayName='{def.DisplayName}', replaced={replacedLive}, result=true).");
             return true;
         }
 
@@ -394,6 +401,18 @@ namespace CustomSkillFramework
         {
             return CustomMaterialSerializer.BuildMaterialTooltipSummary(mat);
         }
+        internal static void ClearFallbacksOnly()
+        {
+            var fallbackIds = new List<string>();
+            foreach (var kvp in byId)
+            {
+                if (kvp.Value != null && kvp.Value.IsFallback)
+                    fallbackIds.Add(kvp.Key);
+            }
+            for (int i = 0; i < fallbackIds.Count; i++)
+                UnregisterMaterial(fallbackIds[i]);
+        }
+
         public static void ClearAllForTests()
         {
             byId.Clear();

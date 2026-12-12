@@ -38,11 +38,7 @@ namespace CustomSkillFramework
                 : 1.0f;
 
             item.nativeMaterialValue = def.MaterialValue;
-
-            if (!string.IsNullOrWhiteSpace(def.DisplayName))
-                item.shortName = $"{def.DisplayName.Trim()} {baseItemName}".Trim();
-            else
-                item.shortName = baseItemName;
+            item.shortName = baseItemName;
 
             if (def.DyeColor != DyeColors.Unchanged)
                 item.dyeColor = def.DyeColor;

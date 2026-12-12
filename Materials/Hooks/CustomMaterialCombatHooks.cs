@@ -196,7 +196,8 @@ namespace CustomSkillFramework
 
             if (AIAttacker != null && weapon != null)
             {
-                int weaponAverage = (weapon.GetBaseDamageMin() + weapon.GetBaseDamageMax()) / 2;
+                int matBonus = weaponMat != null ? weaponMat.DamageModifier : weapon.GetWeaponMaterialModifier();
+                int weaponAverage = (weapon.GetBaseDamageMin() + weapon.GetBaseDamageMax()) / 2 + matBonus;
                 int noWeaponAverage = (AIAttacker.MobileEnemy.MinDamage + AIAttacker.MobileEnemy.MaxDamage) / 2;
                 if (noWeaponAverage > weaponAverage)
                 {

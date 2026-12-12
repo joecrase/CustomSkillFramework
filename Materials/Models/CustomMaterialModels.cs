@@ -19,70 +19,173 @@ namespace CustomSkillFramework
 
     public class CustomMaterialDefinition
     {
+        [DefinitionField(SaveFallback = true)]
         public string MaterialId;
+
+        [DefinitionField(SaveFallback = true)]
         public int MaterialValue;
+
+        [DefinitionField(SaveFallback = true, RequireNonEmptyString = true)]
         public string DisplayName;
+
+        [DefinitionField(SaveFallback = true)]
         public string TooltipDescription;
 
+        [DefinitionField(SaveFallback = true)]
         public WeaponMaterialTypes EquivalentTier = WeaponMaterialTypes.Iron;
+
+        [DefinitionField]
         public MetalTypes VisualMetalType = MetalTypes.None;
 
+        [DefinitionField(SaveFallback = true)]
         public int DamageModifier = 0;
+
+        [DefinitionField(SaveFallback = true, ExplicitFlagField = nameof(HasExplicitToHitModifier), ExportGetterName = nameof(EffectiveToHitModifier))]
         public int ToHitModifier = 0;
+
+        [DefinitionField(SaveFallback = true)]
         public bool HasExplicitToHitModifier = false;
+
+        [DefinitionField(SaveFallback = true)]
         public int ArmorRating = 0;
 
+        [DefinitionField(SaveFallback = true)]
         public float WeaponEnchantmentMultiplier = 0f;
+
+        [DefinitionField(SaveFallback = true, ExplicitFlagField = nameof(HasExplicitArmorEnchantmentMultiplier), ExportGetterName = nameof(EffectiveArmorEnchantmentMultiplier))]
         public float ArmorEnchantmentMultiplier = 0f;
+
+        [DefinitionField(SaveFallback = true)]
         public bool HasExplicitArmorEnchantmentMultiplier = false;
+
+        [DefinitionField(SaveFallback = true)]
         public bool CanBeEnchanted = true;
 
+        [DefinitionField(SaveFallback = true)]
         public bool AllowPoison = true;
+
+        [DefinitionField]
         public Poisons ApplyPoisonOnHit = Poisons.None;
+
+        [DefinitionField(MinInt = 0, MaxInt = 100)]
         public int PoisonChance = 0;
+
+        [DefinitionField]
         public bool BypassPoisonResistance = false;
 
+        [DefinitionField]
         public string ApplyEffectOnHit = null;
+
+        [DefinitionField(MinInt = 0, MaxInt = 100)]
         public int EffectChance = 0;
+
+        [DefinitionField]
         public int EffectMagnitude = 5;
+
+        [DefinitionField]
         public int EffectDuration = 1;
 
+        [DefinitionField(SaveFallback = true, MinFloat = 0.0001f)]
         public float ValueMultiplier = 1.0f;
+
+        [DefinitionField(SaveFallback = true, MinFloat = 0.0001f)]
         public float WeightMultiplier = 1.0f;
+
+        [DefinitionField(SaveFallback = true, MinFloat = 0.0001f)]
         public float ConditionMultiplier = 1.0f;
+
+        [DefinitionField(SaveFallback = true, MinFloat = 0f)]
         public float ConditionLossMultiplier = 1.0f;
+
+        [DefinitionField(SaveFallback = true, MinFloat = 0f)]
         public float RepairCostMultiplier = 1.0f;
 
+        [DefinitionField(SaveFallback = true)]
+        public bool CanBeRepaired = true;
+
+        [DefinitionField(SaveFallback = true)]
+        public string UnrepairableMessage = null;
+
+        [DefinitionField(MinInt = 1)]
         public int MinPlayerLevel = 1;
+
+        [DefinitionField(MinFloat = 0f)]
         public float DropWeight = 1.0f;
+
+        [DefinitionField]
+        public bool AllowLoot = true;
+
+        [DefinitionField]
+        public bool AllowShops = true;
+
+        [DefinitionField]
         public DyeColors DyeColor = DyeColors.Unchanged;
 
+        [DefinitionField(SaveFallback = true)]
         public bool IgnoreMaterialCheck = false;
+
+        [DefinitionField]
         public List<WeaponMaterialTypes> CanHitTiers = new List<WeaponMaterialTypes>();
+
+        [DefinitionField]
         public List<string> CanHitTargets = new List<string>();
 
+        [DefinitionField(AliasKeys = new[] { "DamageVsGroup" })]
         public Dictionary<string, int> DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(AliasKeys = new[] { "ToHitVsGroup" })]
         public Dictionary<string, int> ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        [DefinitionField(AliasKeys = new[] { "DefenseToHitVsGroup" })]
         public Dictionary<string, int> DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(AliasKeys = new[] { "DamageReductionVsGroup" })]
         public Dictionary<string, int> DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(SaveFallback = true)]
         public int FlatDamageReduction = 0;
 
+        [DefinitionField]
         public Dictionary<string, int> SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField]
         public Dictionary<string, int> ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(SaveFallback = true, MinFloat = 0f)]
         public float PoisonDurationMultiplier = 1.0f;
 
+        [DefinitionField(SaveFallback = true, ExportAsString = true)]
         public DefenseStackMode DefenseStackMode = DefenseStackMode.VanillaParity;
+
+        [DefinitionField(SaveFallback = true)]
         public int MaxStackBonus = -1;
 
+        [DefinitionField]
         public Action<Dictionary<string, object>> OnEquipCallback = null;
+
+        [DefinitionField]
         public Action<Dictionary<string, object>> OnUnequipCallback = null;
 
+        [DefinitionField]
         public List<string> Tags = new List<string>();
+
+        [DefinitionField]
         public List<string> TargetWeaponTags = new List<string>();
+
+        [DefinitionField]
         public Dictionary<string, object> CustomProperties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+        [NonSerialized]
+        internal bool IsFallback = false;
 
         public int EffectiveToHitModifier => HasExplicitToHitModifier ? ToHitModifier : DamageModifier * 10;
         public float EffectiveArmorEnchantmentMultiplier => HasExplicitArmorEnchantmentMultiplier ? ArmorEnchantmentMultiplier : WeaponEnchantmentMultiplier;
+
+        public string GetEffectiveUnrepairableMessage()
+        {
+            return !string.IsNullOrWhiteSpace(UnrepairableMessage)
+                ? UnrepairableMessage
+                : "This item cannot be repaired.";
+        }
     }
 }

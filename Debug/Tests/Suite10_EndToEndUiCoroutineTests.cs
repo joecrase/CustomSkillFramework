@@ -515,6 +515,89 @@ namespace CustomSkillFramework
                 failures);
                 DaggerfallUI.Instance.PopToHUD();
                 yield return null;
+
+                // =========================================================
+                // 10G. Regression: Custom Material Armor PaperDoll Label & Info Panel Live Update
+                // =========================================================
+                CustomSkillFrameworkMod.LogTrace("Suite10: Running 10G (Custom Material Armor PaperDoll Label & Info Panel Live Update)...");
+                if (player != null && DaggerfallUI.Instance.InventoryWindow != null)
+                {
+                    DaggerfallUnityItem origChest10G = player.ItemEquipTable.GetItem(EquipSlots.ChestArmor);
+                    DaggerfallUnityItem testAstralCuirass = null;
+                    try
+                    {
+                        CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                        {
+                            MaterialId = "csf_test_ui_paperdoll_armor",
+                            DisplayName = "Astral Steel",
+                            ArmorRating = 14
+                        });
+
+                        if (origChest10G != null)
+                            player.ItemEquipTable.UnequipItem(origChest10G);
+
+                        DaggerfallUI.UIManager.PushWindow(DaggerfallUI.Instance.InventoryWindow);
+                        yield return null;
+
+                        FieldInfo paperDollField = typeof(DaggerfallInventoryWindow).GetField("paperDoll", BindingFlags.Instance | BindingFlags.NonPublic);
+                        FieldInfo armourLabelsField = typeof(PaperDoll).GetField("armourLabels", BindingFlags.Instance | BindingFlags.NonPublic);
+                        FieldInfo infoLabelField = typeof(DaggerfallInventoryWindow).GetField("itemInfoPanelLabel", BindingFlags.Instance | BindingFlags.NonPublic);
+                        MethodInfo raiseHover10G = typeof(DaggerfallInventoryWindow).GetMethod("RaiseOnItemHoverEvent", BindingFlags.Instance | BindingFlags.NonPublic);
+
+                        PaperDoll doll = paperDollField?.GetValue(DaggerfallUI.Instance.InventoryWindow) as PaperDoll;
+                        TextLabel[] dollLabels = doll != null ? armourLabelsField?.GetValue(doll) as TextLabel[] : null;
+                        MultiFormatTextLabel infoPanelLabel = infoLabelField?.GetValue(DaggerfallUI.Instance.InventoryWindow) as MultiFormatTextLabel;
+
+                        string chestBeforeEquip = dollLabels?[(int)BodyParts.Chest]?.Text ?? "null";
+
+                        testAstralCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                        CustomMaterialRegistry.ApplyMaterial(testAstralCuirass, "csf_test_ui_paperdoll_armor");
+                        player.ItemEquipTable.EquipItem(testAstralCuirass, alwaysEquip: true);
+                        yield return null;
+
+                        string chestAfterEquip = dollLabels?[(int)BodyParts.Chest]?.Text ?? "null";
+
+                        raiseHover10G?.Invoke(DaggerfallUI.Instance.InventoryWindow, new object[] { testAstralCuirass, DaggerfallInventoryWindow.ItemHoverLocation.LocalList });
+                        yield return null;
+
+                        string infoPanelText = string.Empty;
+                        if (infoPanelLabel?.TextLabels != null)
+                        {
+                            for (int idx = 0; idx < infoPanelLabel.TextLabels.Count; idx++)
+                                infoPanelText += (infoPanelLabel.TextLabels[idx]?.Text ?? string.Empty) + " ";
+                        }
+
+                        player.ItemEquipTable.UnequipItem(testAstralCuirass);
+                        testAstralCuirass = null;
+                        yield return null;
+
+                        string chestAfterUnequip = dollLabels?[(int)BodyParts.Chest]?.Text ?? "null";
+
+                        bool parsedBefore = int.TryParse(chestBeforeEquip, out int chestValBefore);
+                        bool parsedAfterEquip = int.TryParse(chestAfterEquip, out int chestValAfterEquip);
+                        bool parsedAfterUnequip = int.TryParse(chestAfterUnequip, out int chestValAfterUnequip);
+
+                        CustomSkillTestHarness.Assert(
+                            parsedBefore && parsedAfterEquip && parsedAfterUnequip &&
+                            chestValAfterEquip == chestValBefore + 14 &&
+                            chestValAfterUnequip == chestValBefore &&
+                            infoPanelText.IndexOf("+14 to armor", StringComparison.Ordinal) >= 0 &&
+                            infoPanelText.IndexOf("Astral Steel Cuirass", StringComparison.Ordinal) >= 0,
+                            $"10G: PaperDoll or InfoPanel custom armor UI mismatch (chest: {chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, info='{infoPanelText.Trim()}')",
+                            ref passed, ref total, failures);
+                    }
+                    finally
+                    {
+                        if (testAstralCuirass != null)
+                            player.ItemEquipTable.UnequipItem(testAstralCuirass);
+                        if (origChest10G != null)
+                            player.ItemEquipTable.EquipItem(origChest10G, alwaysEquip: true);
+                        CustomMaterialRegistry.UnregisterMaterial("csf_test_ui_paperdoll_armor");
+                        CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                        DaggerfallUI.Instance.PopToHUD();
+                    }
+                }
+                yield return null;
             }
             finally
             {

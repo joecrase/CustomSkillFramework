@@ -8,6 +8,8 @@ using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
+using DaggerfallWorkshop.Game.UserInterfaceWindows;
+
 
 namespace CustomSkillFramework
 {
@@ -21,8 +23,16 @@ namespace CustomSkillFramework
             "csf_test_indestructible",
             "csf_test_nullenchant",
             "csf_test_hybrid_isolation",
-            "csf_test_invalid_low"
+            "csf_test_invalid_low",
+            "csf_test_fallback_save",
+            "csf_test_loot_only",
+            "csf_test_shop_only",
+            "csf_test_enemy_armor",
+            "csf_test_unrepairable",
+            "csf_test_crossmod_tag",
+            "csf_test_schema_roundtrip"
         };
+
 
 
         internal static SuiteOutcome Run()
@@ -146,7 +156,7 @@ namespace CustomSkillFramework
                 int expectedHp = Mathf.Max(1, Mathf.RoundToInt(baseHp * 1.5f));
 
                 CustomSkillTestHarness.Assert(apply1Ok && apply2Ok &&
-                    string.Equals(sword.shortName, "Daedrabane Longsword", StringComparison.Ordinal) &&
+                    string.Equals(sword.LongName, "Daedrabane Longsword", StringComparison.Ordinal) &&
                     sword.value == expectedPrice &&
                     Mathf.Approximately(sword.weightInKg, expectedWeight) &&
                     sword.maxCondition == expectedHp &&
@@ -411,6 +421,320 @@ namespace CustomSkillFramework
                     if (!wasHudVisible && CombatToHitHudOverlay.IsVisible)
                         CombatToHitHudOverlay.Toggle();
                 }
+
+                // -----------------------------------------------------------------
+                // 11K. Save-File Safety & Graceful Fallback for Unregistered Materials
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11K] Testing MaterialFallbacks save/load restoration and live-registration precedence...");
+                var saveHandler = new CustomSkillSaveData();
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_fallback_save",
+                    DisplayName = "Voidforged",
+                    TooltipDescription = "Forged beyond Mundus.",
+                    EquivalentTier = WeaponMaterialTypes.Ebony,
+                    DamageModifier = 7,
+                    ArmorRating = 9,
+                    FlatDamageReduction = 2
+                });
+                int savedMatValue = CustomMaterialRegistry.GetById("csf_test_fallback_save").MaterialValue;
+                var exportedBlob = saveHandler.GetSaveData() as CustomSkillSaveDataBlob;
+
+                // Simulate mod removal by unregistering the material, then restoring the save blob
+                CustomMaterialRegistry.UnregisterMaterial("csf_test_fallback_save");
+                saveHandler.RestoreSaveData(exportedBlob);
+
+                CustomMaterialDefinition restoredFallback = CustomMaterialRegistry.GetById("csf_test_fallback_save");
+                CustomSkillTestHarness.Assert(
+                    restoredFallback != null &&
+                    restoredFallback.IsFallback &&
+                    restoredFallback.MaterialValue == savedMatValue &&
+                    restoredFallback.DamageModifier == 7 &&
+                    restoredFallback.ArmorRating == 9 &&
+                    !restoredFallback.AllowLoot &&
+                    !restoredFallback.AllowShops,
+                    $"11K: Fallback material failed to restore cleanly from save blob (found={restoredFallback != null}, isFallback={restoredFallback?.IsFallback}, dmg={restoredFallback?.DamageModifier}, ac={restoredFallback?.ArmorRating})",
+                    ref passed, ref total, failures);
+
+                // Re-registering live definition must supersede fallback cleanly
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_fallback_save",
+                    DisplayName = "Voidforged Live",
+                    DamageModifier = 11
+                });
+                CustomMaterialDefinition liveAfterFallback = CustomMaterialRegistry.GetById("csf_test_fallback_save");
+                CustomSkillTestHarness.Assert(
+                    liveAfterFallback != null && !liveAfterFallback.IsFallback && liveAfterFallback.DamageModifier == 11,
+                    "11K: Live RegisterMaterial did not supersede saved fallback cleanly",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11L. Loot & Shop Material Generation (AllowLoot, AllowShops, MinPlayerLevel, TargetWeaponTags)
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11L] Testing CustomMaterialLootHook AllowLoot, AllowShops, MinPlayerLevel, and TargetWeaponTags...");
+                CleanupTestMaterials();
+                CustomMaterialLootHook.ClearProcessedCache();
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_loot_only",
+                    DisplayName = "Lootsteel",
+                    AllowLoot = true,
+                    AllowShops = false,
+                    DropWeight = 5.0f,
+                    MinPlayerLevel = 5,
+                    TargetWeaponTags = new List<string> { "Longsword" }
+                });
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_shop_only",
+                    DisplayName = "Shopgold",
+                    AllowLoot = false,
+                    AllowShops = true,
+                    DropWeight = 5.0f,
+                    MinPlayerLevel = 1
+                });
+
+                var lootPoolLow = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 1);
+                var lootPoolHigh = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 5);
+                var shopPool = CustomMaterialLootHook.GetEligibleMaterials(forShop: true, playerLevel: 10);
+
+                bool levelGateWorks = !lootPoolLow.Exists(m => m.MaterialId == "csf_test_loot_only") &&
+                                      lootPoolHigh.Exists(m => m.MaterialId == "csf_test_loot_only") &&
+                                      !lootPoolHigh.Exists(m => m.MaterialId == "csf_test_shop_only");
+                bool shopGateWorks = shopPool.Exists(m => m.MaterialId == "csf_test_shop_only") &&
+                                     !shopPool.Exists(m => m.MaterialId == "csf_test_loot_only");
+
+                var testLootBag = new ItemCollection();
+                DaggerfallUnityItem tagMatchSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                DaggerfallUnityItem tagMissAxe = ItemBuilder.CreateWeapon(Weapons.Battle_Axe, WeaponMaterialTypes.Iron);
+                testLootBag.AddItem(tagMatchSword);
+                testLootBag.AddItem(tagMissAxe);
+
+                int lootConverted = CustomMaterialLootHook.ProcessItemCollection(
+                    testLootBag,
+                    forShop: false,
+                    overrideConversionChance: 1.0f,
+                    overridePlayerLevel: 5);
+
+                CustomSkillTestHarness.Assert(
+                    levelGateWorks && shopGateWorks && lootConverted == 1 &&
+                    CustomMaterialRegistry.GetMaterialForItem(tagMatchSword)?.MaterialId == "csf_test_loot_only" &&
+                    CustomMaterialRegistry.GetMaterialForItem(tagMissAxe) == null,
+                    $"11L: Loot/Shop eligibility or TargetWeaponTags mismatch (levelGate={levelGateWorks}, shopGate={shopGateWorks}, converted={lootConverted}, swordMat={CustomMaterialRegistry.GetMaterialForItem(tagMatchSword)?.MaterialId}, axeMat={CustomMaterialRegistry.GetMaterialForItem(tagMissAxe)?.MaterialId})",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11M. Enemy Custom Material Armor Rating Sync
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11M] Testing CustomMaterialEntityArmorSync on EnemyEntity...");
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_enemy_armor",
+                    DisplayName = "Dreadplate",
+                    ArmorRating = 15
+                });
+                var testEnemy = CreateTestMonsterEntity(MobileTypes.SkeletalWarrior, DFCareer.EnemyGroups.Undead, WeaponMaterialTypes.Iron);
+                int enemyAcBefore = testEnemy.ArmorValues[(int)BodyParts.Chest];
+                DaggerfallUnityItem enemyCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(enemyCuirass, "csf_test_enemy_armor");
+                testEnemy.ItemEquipTable.EquipItem(enemyCuirass, alwaysEquip: true, playEquipSounds: false);
+
+                bool enemySynced = CustomMaterialEntityArmorSync.SyncEnemyArmorValues(testEnemy);
+                int enemyAcAfter = testEnemy.ArmorValues[(int)BodyParts.Chest];
+
+                CustomSkillTestHarness.Assert(
+                    enemySynced && enemyAcAfter == Mathf.Clamp(enemyAcBefore - (15 * 5), sbyte.MinValue, sbyte.MaxValue),
+                    $"11M: Enemy armor sync failed (synced={enemySynced}, ac={enemyAcBefore}->{enemyAcAfter})",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11N. Trade Window Info Tooltip Hook Verification
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11N] Testing CustomSkillItemTooltipHook trade window handler wiring...");
+                var dummyTradeWin = new DaggerfallTradeWindow(DaggerfallUI.UIManager, null, DaggerfallTradeWindow.WindowModes.Buy);
+                CustomSkillItemTooltipHook.AttachTradeHoverTracker(dummyTradeWin);
+                CustomSkillTestHarness.Assert(
+                    CustomMaterialRegistry.BuildMaterialTooltipSummary(CustomMaterialRegistry.GetById("csf_test_enemy_armor")) != null,
+                    "11N: Trade window hover tracker attachment and material tooltip summary failed",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11O. Unrepairable Materials (CanBeRepaired = false & UnrepairableMessage)
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11O] Testing CanBeRepaired=false and UnrepairableMessage...");
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_unrepairable",
+                    DisplayName = "Glassshard",
+                    CanBeRepaired = false,
+                    UnrepairableMessage = "Glassshard weapons shatter if hammered on an anvil."
+                });
+                CustomMaterialDefinition unrepMat = CustomMaterialRegistry.GetById("csf_test_unrepairable");
+                DaggerfallUnityItem unrepBlade = ItemBuilder.CreateWeapon(Weapons.Shortsword, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(unrepBlade, "csf_test_unrepairable");
+                unrepBlade.currentCondition = Mathf.Max(1, unrepBlade.maxCondition / 2);
+
+                int unrepCost = CustomMaterialFormulaHooks.GetEffectiveRepairCost(unrepBlade, 10);
+                CustomSkillTestHarness.Assert(
+                    unrepMat != null && !unrepMat.CanBeRepaired &&
+                    unrepMat.GetEffectiveUnrepairableMessage() == "Glassshard weapons shatter if hammered on an anvil." &&
+                    unrepCost == 0,
+                    $"11O: Unrepairable material cost or message mismatch (cost={unrepCost}, msg='{unrepMat?.GetEffectiveUnrepairableMessage()}')",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11P. Cross-Mod Discovery & Helper ModMessages (GetItemMaterial, GetMaterialsByTag, HasMaterial, CanMaterialHitTarget, CreateCustomMaterialItem)
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11P] Testing cross-mod discovery and item creation ModMessages...");
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_crossmod_tag",
+                    DisplayName = "Hallowed",
+                    EquivalentTier = WeaponMaterialTypes.Silver,
+                    DamageModifier = 6,
+                    CanHitTargets = new List<string> { "Daedra" },
+                    Tags = new List<string> { "holy_alloy", "undead_bane" }
+                });
+
+                CustomSkillTestHarness.SendModMessageSync("CreateCustomMaterialItem", new Dictionary<string, object>
+                {
+                    { "ItemGroup", ItemGroups.Weapons },
+                    { "TemplateIndex", (int)Weapons.Longsword },
+                    { "MaterialId", "csf_test_crossmod_tag" }
+                }, out DaggerfallUnityItem createdViaMsg);
+
+                CustomSkillTestHarness.SendModMessageSync("GetItemMaterial", createdViaMsg, out Dictionary<string, object> queriedItemMat);
+
+                CustomSkillTestHarness.SendModMessageSync("GetMaterialsByTag", "holy_alloy", out List<Dictionary<string, object>> taggedMats);
+
+                CustomSkillTestHarness.SendModMessageSync("HasMaterial", createdViaMsg, out bool hasMatByItem);
+
+                CustomSkillTestHarness.SendModMessageSync("CanMaterialHitTarget", new Dictionary<string, object>
+                {
+                    { "Item", createdViaMsg },
+                    { "Target", dummyDaedra }
+                }, out bool canHitDaedraViaMsg);
+
+                CustomSkillTestHarness.Assert(
+                    createdViaMsg != null &&
+                    queriedItemMat != null &&
+                    string.Equals(queriedItemMat["MaterialId"] as string, "csf_test_crossmod_tag", StringComparison.OrdinalIgnoreCase) &&
+                    taggedMats != null && taggedMats.Count == 1 &&
+                    hasMatByItem && canHitDaedraViaMsg,
+                    $"11P: Cross-mod ModMessage check failed (created={createdViaMsg != null}, itemMat={queriedItemMat != null}, tagCount={taggedMats?.Count ?? -1}, hasMat={hasMatByItem}, canHit={canHitDaedraViaMsg})",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11Q. Enemy Custom Weapon Damage Average Selection (Enemy Doesn't Discard High-Damage Custom Weapon)
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11Q] Testing enemy custom-material weapon damage calculation...");
+                var armedEnemy = CreateTestMonsterEntity(MobileTypes.OrcWarlord, DFCareer.EnemyGroups.None, WeaponMaterialTypes.Iron);
+                var helplessTarget = CreateTestMonsterEntity(MobileTypes.Rat, DFCareer.EnemyGroups.Animals, WeaponMaterialTypes.Iron);
+                for (int i = 0; i < helplessTarget.ArmorValues.Length; i++)
+                    helplessTarget.ArmorValues[i] = 100;
+
+                // Ensure at least one hit connects over 25 rolls with the +6 DamageModifier weapon
+                int maxObservedEnemyDmg = 0;
+                for (int attempt = 0; attempt < 25; attempt++)
+                {
+                    int dmg = CustomMaterialCombatHooks.OnCalculateAttackDamage(armedEnemy, helplessTarget, false, 100, createdViaMsg);
+                    if (dmg > maxObservedEnemyDmg)
+                        maxObservedEnemyDmg = dmg;
+                }
+                CustomSkillTestHarness.Assert(
+                    maxObservedEnemyDmg > 0,
+                    $"11Q: Enemy armed with custom-material weapon dealt 0 damage across 25 attempts (max={maxObservedEnemyDmg})",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11R. Regression: Custom Armor LongName Has No Vanilla Material Prefix & Low Byte >= 16
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11R] Testing custom armor LongName formatting and auto-hash low-byte safety...");
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_enemy_armor",
+                    DisplayName = "Astral Steel",
+                    ArmorRating = 14
+                });
+                CustomMaterialDefinition astralDef = CustomMaterialRegistry.GetById("csf_test_enemy_armor");
+                DaggerfallUnityItem astralCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(astralCuirass, "csf_test_enemy_armor");
+                string resolvedLongName = astralCuirass.LongName;
+
+                CustomSkillTestHarness.Assert(
+                    astralDef != null &&
+                    (astralDef.MaterialValue & 0xFF) >= 16 &&
+                    string.Equals(resolvedLongName, "Astral Steel Cuirass", StringComparison.Ordinal),
+                    $"11R: Custom armor LongName or MaterialValue low-byte mismatch (val={astralDef?.MaterialValue ?? -1}, lowByte={(astralDef?.MaterialValue ?? 0) & 0xFF}, longName='{resolvedLongName}')",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11S. Regression: Immediate Frame-Accurate Equip/Unequip Sync (No Stale PaperDoll Delta)
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11S] Testing immediate TickEquipChangeSync on equip and unequip...");
+                CustomMaterialInventoryUiHook.ResetEquipTracking();
+                int baselineChestAc = player.ArmorValues[(int)BodyParts.Chest];
+
+                tempCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(tempCuirass, "csf_test_enemy_armor");
+                player.ItemEquipTable.EquipItem(tempCuirass, alwaysEquip: true);
+                CustomMaterialInventoryUiHook.TickEquipChangeSync(player);
+                int afterEquipChestAc = player.ArmorValues[(int)BodyParts.Chest];
+
+                player.ItemEquipTable.UnequipItem(tempCuirass);
+                CustomMaterialInventoryUiHook.TickEquipChangeSync(player);
+                int afterUnequipChestAc = player.ArmorValues[(int)BodyParts.Chest];
+                tempCuirass = null;
+
+                CustomSkillTestHarness.Assert(
+                    afterEquipChestAc == Mathf.Clamp(baselineChestAc - (14 * 5), sbyte.MinValue, sbyte.MaxValue) &&
+                    afterUnequipChestAc == baselineChestAc,
+                    $"11S: Immediate equip/unequip sync mismatch (base={baselineChestAc}, equipped={afterEquipChestAc}, unequipped={afterUnequipChestAc})",
+                    ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11T. Regression: Single-Source-of-Truth DefinitionFieldMapper Round-Trip
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11T] Testing DefinitionFieldMapper parse, alias, clamping, export, and fallback round-trip...");
+                CustomSkillTestHarness.SendModMessageSync("RegisterMaterial", new Dictionary<string, object>
+                {
+                    { "MaterialId", "csf_test_schema_roundtrip" },
+                    { "DisplayName", "SchemaAlloy" },
+                    { "CanBeRepaired", false },
+                    { "UnrepairableMessage", "Cannot hammer SchemaAlloy." },
+                    { "DamageVsGroup", new Dictionary<string, int> { { "Undead", 9 } } },
+                    { "Tags", new List<string> { "schema_tag" } }
+                }, out bool schemaRegOk);
+
+                CustomSkillTestHarness.SendModMessageSync("UpdateMaterial", new Dictionary<string, object>
+                {
+                    { "MaterialId", "csf_test_schema_roundtrip" },
+                    { "DisplayName", "" }, // RequireNonEmptyString must preserve "SchemaAlloy"
+                    { "PoisonChance", 250 }, // MaxInt=100 must clamp to 100
+                    { "ValueMultiplier", -5.0f } // MinFloat=0.0001f must clamp to 0.0001f
+                }, out bool schemaUpdOk);
+
+                CustomSkillTestHarness.SendModMessageSync("GetMaterial", "csf_test_schema_roundtrip", out Dictionary<string, object> schemaExported);
+
+                var schemaSave = new CustomSkillSaveData();
+                object schemaBlob = schemaSave.GetSaveData();
+                CustomMaterialRegistry.UnregisterMaterial("csf_test_schema_roundtrip");
+                schemaSave.RestoreSaveData(schemaBlob);
+                CustomMaterialDefinition schemaRestored = CustomMaterialRegistry.GetById("csf_test_schema_roundtrip");
+
+                CustomSkillTestHarness.Assert(
+                    schemaRegOk && schemaUpdOk &&
+                    schemaExported != null &&
+                    string.Equals(schemaExported["DisplayName"] as string, "SchemaAlloy", StringComparison.Ordinal) &&
+                    Convert.ToInt32(schemaExported["PoisonChance"]) == 100 &&
+                    Mathf.Approximately(Convert.ToSingle(schemaExported["ValueMultiplier"]), 0.0001f) &&
+                    schemaRestored != null &&
+                    schemaRestored.IsFallback &&
+                    !schemaRestored.CanBeRepaired &&
+                    string.Equals(schemaRestored.UnrepairableMessage, "Cannot hammer SchemaAlloy.", StringComparison.Ordinal),
+                    $"11T: DefinitionFieldMapper round-trip failed (reg={schemaRegOk}, upd={schemaUpdOk}, name='{schemaExported?["DisplayName"]}', poison={schemaExported?["PoisonChance"]}, unrepMsg='{schemaRestored?.UnrepairableMessage}')",
+                    ref passed, ref total, failures);
             }
             catch (Exception ex)
             {

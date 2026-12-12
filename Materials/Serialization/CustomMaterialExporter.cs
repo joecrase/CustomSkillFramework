@@ -22,56 +22,9 @@ namespace CustomSkillFramework
 
         public static Dictionary<string, object> ExportMaterialDictionary(CustomMaterialDefinition def)
         {
-            if (def == null)
-                return null;
-            return new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
-            {
-                { "MaterialId", def.MaterialId },
-                { "MaterialValue", def.MaterialValue },
-                { "DisplayName", def.DisplayName },
-                { "TooltipDescription", def.TooltipDescription },
-                { "EquivalentTier", def.EquivalentTier },
-                { "VisualMetalType", def.VisualMetalType },
-                { "DamageModifier", def.DamageModifier },
-                { "ToHitModifier", def.EffectiveToHitModifier },
-                { "ArmorRating", def.ArmorRating },
-                { "WeaponEnchantmentMultiplier", def.WeaponEnchantmentMultiplier },
-                { "ArmorEnchantmentMultiplier", def.EffectiveArmorEnchantmentMultiplier },
-                { "CanBeEnchanted", def.CanBeEnchanted },
-                { "AllowPoison", def.AllowPoison },
-                { "ApplyPoisonOnHit", def.ApplyPoisonOnHit },
-                { "PoisonChance", def.PoisonChance },
-                { "BypassPoisonResistance", def.BypassPoisonResistance },
-                { "ApplyEffectOnHit", def.ApplyEffectOnHit },
-                { "EffectChance", def.EffectChance },
-                { "EffectMagnitude", def.EffectMagnitude },
-                { "EffectDuration", def.EffectDuration },
-                { "ValueMultiplier", def.ValueMultiplier },
-                { "WeightMultiplier", def.WeightMultiplier },
-                { "ConditionMultiplier", def.ConditionMultiplier },
-                { "ConditionLossMultiplier", def.ConditionLossMultiplier },
-                { "RepairCostMultiplier", def.RepairCostMultiplier },
-                { "MinPlayerLevel", def.MinPlayerLevel },
-                { "DropWeight", def.DropWeight },
-                { "DyeColor", def.DyeColor },
-                { "IgnoreMaterialCheck", def.IgnoreMaterialCheck },
-                { "CanHitTiers", new List<WeaponMaterialTypes>(def.CanHitTiers) },
-                { "CanHitTargets", new List<string>(def.CanHitTargets) },
-                { "DamageVsTarget", new Dictionary<string, int>(def.DamageVsTarget, StringComparer.OrdinalIgnoreCase) },
-                { "ToHitVsTarget", new Dictionary<string, int>(def.ToHitVsTarget, StringComparer.OrdinalIgnoreCase) },
-                { "DefenseToHitVsTarget", new Dictionary<string, int>(def.DefenseToHitVsTarget, StringComparer.OrdinalIgnoreCase) },
-                { "DamageReductionVsTarget", new Dictionary<string, int>(def.DamageReductionVsTarget, StringComparer.OrdinalIgnoreCase) },
-                { "FlatDamageReduction", def.FlatDamageReduction },
-                { "SavingThrowModifiers", new Dictionary<string, int>(def.SavingThrowModifiers, StringComparer.OrdinalIgnoreCase) },
-                { "ElementalDamageReduction", new Dictionary<string, int>(def.ElementalDamageReduction, StringComparer.OrdinalIgnoreCase) },
-                { "PoisonDurationMultiplier", def.PoisonDurationMultiplier },
-                { "DefenseStackMode", def.DefenseStackMode.ToString() },
-                { "MaxStackBonus", def.MaxStackBonus },
-                { "Tags", new List<string>(def.Tags) },
-                { "TargetWeaponTags", new List<string>(def.TargetWeaponTags) },
-                { "CustomProperties", new Dictionary<string, object>(def.CustomProperties, StringComparer.OrdinalIgnoreCase) }
-            };
+            return DefinitionFieldMapper<CustomMaterialDefinition>.ExportToDictionary(def);
         }
+
 
         public static string BuildMaterialTooltipSummary(CustomMaterialDefinition mat)
         {

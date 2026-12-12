@@ -29,10 +29,12 @@ namespace CustomSkillFramework
             // wraps both vanilla CharacterSheet and ViewableSkillProgress (VSP).
             CustomCharacterSheetWindow.ForceRegisterWindow();
 
-            // Re-verify custom material FormulaHelper overrides so they wrap any
-            // third-party overrides registered during Start().
+            // Re-verify custom material FormulaHelper and TextProvider wrappers so they
+            // wrap any third-party overrides registered during Start().
             CustomMaterialFormulaHooks.ReverifyOverrides();
+            CustomMaterialTextProviderWrapper.EnsureInstalled();
         }
+
 
 
 
@@ -69,6 +71,8 @@ namespace CustomSkillFramework
             CustomSkillItemMakerHook.Initialize();
             CustomSkillItemTooltipHook.Initialize();
             CustomSkillLootHook.Initialize();
+            CustomMaterialLootHook.Initialize();
+            CustomMaterialInventoryUiHook.Initialize(modHostObject);
             CustomMaterialFormulaHooks.InitializeRepairWindowTracker();
 
 

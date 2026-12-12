@@ -11,7 +11,9 @@ namespace CustomSkillFramework
         public List<CustomSkillState> States = new List<CustomSkillState>();
         public List<DFCareer.Skills> PlaceholderCareerSkills = new List<DFCareer.Skills>();
         public List<ItemCustomSkillEnchantment> ItemEnchantments = new List<ItemCustomSkillEnchantment>();
+        public List<SerializedMaterialFallback> MaterialFallbacks = new List<SerializedMaterialFallback>();
     }
+
 
     public class CustomSkillSaveData : IHasModSaveData
     {
@@ -25,10 +27,12 @@ namespace CustomSkillFramework
             CustomSkillAdvancementSystem.ResetCycleTracking();
             CustomSkillModifierSystem.ClearAll();
             CustomSkillEnchantmentRegistry.ImportAll(null);
+            CustomMaterialFallbackSerializer.ImportMaterialFallbacks(null);
             var blob = new CustomSkillSaveDataBlob();
             CustomSkillFrameworkMod.LogTrace("CustomSkillSaveData.NewSaveData: exit (clean save blob created).");
             return blob;
         }
+
 
 
         public object GetSaveData()
@@ -38,11 +42,13 @@ namespace CustomSkillFramework
             {
                 States = CustomSkillRegistry.ExportActiveStates(),
                 PlaceholderCareerSkills = CharacterCreationStaging.ExportPlaceholderCareerSkills(),
-                ItemEnchantments = CustomSkillEnchantmentRegistry.ExportAll()
+                ItemEnchantments = CustomSkillEnchantmentRegistry.ExportAll(),
+                MaterialFallbacks = CustomMaterialFallbackSerializer.ExportMaterialFallbacks()
             };
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.GetSaveData: exit (states={blob.States.Count}, placeholders={blob.PlaceholderCareerSkills.Count}, enchantments={blob.ItemEnchantments.Count}).");
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.GetSaveData: exit (states={blob.States.Count}, placeholders={blob.PlaceholderCareerSkills.Count}, enchantments={blob.ItemEnchantments.Count}, materialFallbacks={blob.MaterialFallbacks.Count}).");
             return blob;
         }
+
 
         public void RestoreSaveData(object saveData)
         {
@@ -55,14 +61,16 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.ImportActiveStates(blob.States);
                 CharacterCreationStaging.SetPlaceholderCareerSkills(blob.PlaceholderCareerSkills);
                 CustomSkillEnchantmentRegistry.ImportAll(blob.ItemEnchantments);
+                CustomMaterialFallbackSerializer.ImportMaterialFallbacks(blob.MaterialFallbacks);
                 CustomClassCreationHook.NeutralizeAndRestorePlaceholderSkills();
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.RestoreSaveData: exit (states={blob.States?.Count ?? 0}, placeholders={blob.PlaceholderCareerSkills?.Count ?? 0}, enchantments={blob.ItemEnchantments?.Count ?? 0}).");
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.RestoreSaveData: exit (states={blob.States?.Count ?? 0}, placeholders={blob.PlaceholderCareerSkills?.Count ?? 0}, enchantments={blob.ItemEnchantments?.Count ?? 0}, materialFallbacks={blob.MaterialFallbacks?.Count ?? 0}).");
             }
             else
             {
                 CustomSkillRegistry.ImportActiveStates(null);
                 CharacterCreationStaging.SetPlaceholderCareerSkills(null);
                 CustomSkillEnchantmentRegistry.ImportAll(null);
+                CustomMaterialFallbackSerializer.ImportMaterialFallbacks(null);
                 CustomSkillFrameworkMod.LogTrace("CustomSkillSaveData.RestoreSaveData: early exit (null or non-blob saveData; reset to defaults).");
             }
         }

@@ -197,8 +197,8 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 * **10E & 10F — Custom Class Creation Stress Matrix, Bonus Rollout & `OnStartGame` Career Finalization:** Drives `CreateCharCustomClass`, `CreateCharSummary`, and `CreateCharAddBonusSkills` across **5 full layout permutations** (**All 12 Slots Custom**, **Primary-Only Custom**, **Major-Only Custom**, **Minor-Only Custom**, and **Interspersed Custom & Vanilla Across All Categories**), verifies locked hidden skill exclusion from the class picker, tests swapping a custom slot back to a vanilla skill, verifies all 12 `SkillsRollout` primary/major/minor labels match across both summary and bonus screens, and executes `FinalizeCustomSkillsOnCreatedCharacter` + idempotent `NeutralizeAndRestorePlaceholderSkills` on an isolated `PlayerEntity` (verifying `<= 0` summary values clamp to `1`, `ApplyCreationSkillBonus` deltas stack cleanly on top of summary levels, placeholder vanilla career slots are cleared to `DFCareer.Skills.None` and zeroed on `player.Skills`, and `ComputeCombinedLevelUpSkillSum` includes the finalized custom career skills before popping all UI windows cleanly back to HUD).
 
 ### How a Player Can Test Each Part In-Game
-1. **Run the Full Regression Suite via Console:**
-   * Open the console (`~`) and run `csf_run_all_tests all` to execute all **437 synchronous checks** (Suites 1–9) plus all **40 asynchronous UI coroutine checks** (Suite 10) with automatic state and UI cleanup.
+1. **Run Suite 10 via Console:**
+   * Open the console (`~`) and run `csf_run_all_tests ui` (or `csf_run_all_tests 10`) to execute all **41 end-to-end UI coroutine checks** (Character Sheet popups, Guild Training picker & execution, Item Maker picker, Inventory tooltips, live PaperDoll custom armor updates, and the 12-slot Custom Class Creation stress matrix).
 2. **In-Game UI Spot Checks:**
    * **Character Sheet (`F5`):** Click **Primary**, **Major**, **Minor**, and **Miscellaneous** skills to verify custom skills render alphabetically with live fortified/drained colors.
    * **Guild Trainer & Item Maker:** Visit a Mages Guild trainer and Item Maker to verify custom skills appear alphabetically, respect caps/gold/hidden rules, and apply `"Enhances skill <Name>"` tooltips in inventory (`I`).
@@ -222,7 +222,7 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 ### How a Player Can Test Each Part In-Game
 1. **Run Suite 11 via Console:**
-   * Open the console (`~`) and run `csf_run_all_tests 11` (or `csf_run_all_tests material`) to execute all **17 automated checks** with automatic material and equipment cleanup.
+   * Open the console (`~`) and run `csf_run_all_tests 11` (or `csf_run_all_tests material`) to execute all **28 automated checks** (covering registration, schema round-trip mapping, fallbacks, loot/shop generation, enemy armor sync, unrepairable items, cross-mod ModMessages, tooltips, and combat formulas) with automatic material and equipment cleanup.
 2. **In-Game Weapon & Armor Verification:**
    * Run `csf_test_material` (or `weapon` / `armor` / `poison`) and `csf_apply_material`, inspect the item in your inventory (**I**) to verify its prefixed name, scaled weight/gold value, and material tooltip summary, equip it to confirm first-person weapon tinting (`VisualMetalType`) and armor class updates on the **F5** Character Sheet, and open `csf_material_ui`, `csf_equipped_ui`, or `csf_hit_hud` to inspect live combat stats.
 

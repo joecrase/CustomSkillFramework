@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using DaggerfallConnect;
 using DaggerfallConnect.Arena2;
@@ -37,7 +36,6 @@ namespace CustomSkillFramework
             reusableActiveRecords.Clear();
             reusableStaleUids.Clear();
         }
-
 
         public static Dictionary<string, int> GetEquippedCustomMaterials(PlayerEntity player = null)
         {
@@ -115,6 +113,9 @@ namespace CustomSkillFramework
                     };
                     reusableActiveRecords[item.UID] = record;
 
+                    SkillEventTriggerSystem.FireEvent("OnMaterialEquip", 1);
+                    SkillEventTriggerSystem.FireEvent($"OnMaterialEquip:{mat.MaterialId}", 1);
+
                     if (mat.OnEquipCallback != null)
                     {
                         try
@@ -149,6 +150,9 @@ namespace CustomSkillFramework
                     ulong staleUid = reusableStaleUids[i];
                     EquippedMaterialRecord oldRec = equippedCustomMaterials[staleUid];
                     RevertCustomArmorRating(player, oldRec.AppliedArmorDeltas);
+                    SkillEventTriggerSystem.FireEvent("OnMaterialUnequip", 1);
+                    SkillEventTriggerSystem.FireEvent($"OnMaterialUnequip:{oldRec.MaterialId}", 1);
+
                     CustomMaterialDefinition oldMat = CustomMaterialRegistry.GetById(oldRec.MaterialId);
                     if (oldMat?.OnUnequipCallback != null)
                     {
@@ -214,9 +218,10 @@ namespace CustomSkillFramework
             if (part == BodyParts.None || partIndex < 0 || partIndex >= player.ArmorValues.Length)
                 return null;
 
-            // In DFU, lower/negative ArmorValues mean better protection (+20 unarmored down to -128).
+            // In DFU, UpdateEquippedArmorValues scales material armor rating by 5 per body part
+            // (PaperDoll displays (100 - ArmorValues[part]) / 5, so 14 AR -> -70 ArmorValues -> 14 on PaperDoll).
             int oldVal = player.ArmorValues[partIndex];
-            int newVal = Mathf.Clamp(oldVal - effectiveRating, sbyte.MinValue, sbyte.MaxValue);
+            int newVal = Mathf.Clamp(oldVal - (effectiveRating * 5), sbyte.MinValue, sbyte.MaxValue);
             int appliedDelta = newVal - oldVal;
             if (appliedDelta == 0)
                 return null;
