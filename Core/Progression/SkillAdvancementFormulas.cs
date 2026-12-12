@@ -90,12 +90,6 @@ namespace CustomSkillFramework
             return false;
         }
 
-        // Backward-compatible alias used by CustomCharacterSheetVspCompat
-        public static bool HasAnyMasteredSkill(PlayerEntity player)
-        {
-            return HasMasteredPrimarySkill(player);
-        }
-
         public static void SyncPlayerLevelUpSkillSum(PlayerEntity player, bool isSkillAdvancement = false)
         {
             CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: enter (hasPlayer={player != null}, isSkillAdvancement={isSkillAdvancement}).");

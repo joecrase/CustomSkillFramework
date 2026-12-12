@@ -356,8 +356,8 @@ namespace CustomSkillFramework
             int chestArmor = FormulaHelper.CalculateArmorToHit(target, (int)BodyParts.Chest);
             int customVsTarget = 0;
             if (weapon != null && weaponMat != null)
-                customVsTarget += CustomMaterialRegistry.ResolveTargetDictionaryValue(weaponMat.ToHitVsTarget, target);
-            customVsTarget += CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(target, player, (int)BodyParts.Chest);
+                customVsTarget += CustomMaterialTargetResolver.ResolveTargetDictionaryValue(weaponMat.ToHitVsTarget, target);
+            customVsTarget += CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(target, player, (int)BodyParts.Chest, weapon);
             int adrenaline = FormulaHelper.CalculateAdrenalineRushToHit(player, target);
             int rawChance = liveSkill + matToHit + profToHit + racialToHit + enchantToHit +
             agiDiff + luckDiff + chestArmor + dodgePenalty + monsterAdj + customVsTarget + adrenaline;
@@ -418,8 +418,8 @@ namespace CustomSkillFramework
                     string.Equals(title, CustomSkillFrameworkMod.ModTitle, StringComparison.OrdinalIgnoreCase))
                 {
                     string underlying = key == "CalculateAttackDamage"
-                        ? CustomMaterialFormulaHooks.ChainedAttackDamageProviderTitle
-                        : CustomMaterialFormulaHooks.ChainedSuccessfulHitProviderTitle;
+                        ? CustomMaterialCombatHooks.chainedAttackDamageProviderTitle
+                        : CustomMaterialCombatHooks.chainedSuccessfulHitProviderTitle;
                     string baseOwner = !string.IsNullOrEmpty(underlying) ? underlying : "Vanilla (DFU)";
 
                     if (key == "CalculateSuccessfulHit" || !CustomMaterialRegistry.HasAnyMaterials)

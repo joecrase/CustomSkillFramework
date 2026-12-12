@@ -204,7 +204,7 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            CustomMaterialDefinition def = CustomMaterialSerializer.ParseNewDefinition(dict);
+            CustomMaterialDefinition def = CustomMaterialParser.ParseNewDefinition(dict);
             if (def == null)
             {
                 Debug.LogWarning("[CustomSkillFramework] RegisterMaterial rejected: missing or empty 'MaterialId'.");
@@ -241,7 +241,7 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace("CustomMaterialRegistry.UpdateMaterialFromDictionary: early exit (target material not found).");
                 return false;
             }
-            CustomMaterialSerializer.ApplyPartialUpdate(def, dict);
+            CustomMaterialUpdater.ApplyPartialUpdate(def, dict);
             CustomMaterialFpsWeaponAtlasHelper.InvalidateMaterial(def.MaterialId);
             CustomMaterialItemTintHelper.InvalidateMaterial(def.MaterialId);
             CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.UpdateMaterialFromDictionary: exit (MaterialId='{def.MaterialId}', result=true).");
@@ -339,73 +339,14 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.ApplyMaterialByValue: exit (item='{item.shortName}', MaterialValue={materialValue}, result={ok}).");
             return ok;
         }
-        // Backward-compatible forwarding wrapper -> CustomMaterialSerializer.ExportMaterialDictionary
-        public static Dictionary<string, object> ExportMaterialDictionary(CustomMaterialDefinition def)
-        {
-            return CustomMaterialSerializer.ExportMaterialDictionary(def);
-        }
         public static List<Dictionary<string, object>> ExportAllMaterialDictionaries()
         {
             var list = new List<Dictionary<string, object>>(byId.Count);
             foreach (var kvp in byId)
             {
-                list.Add(CustomMaterialSerializer.ExportMaterialDictionary(kvp.Value));
+                list.Add(CustomMaterialExporter.ExportMaterialDictionary(kvp.Value));
             }
             return list;
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialEquipmentTracker.GetEquippedCustomMaterials
-        public static Dictionary<string, int> GetEquippedCustomMaterials(PlayerEntity player = null)
-        {
-            return CustomMaterialEquipmentTracker.GetEquippedCustomMaterials(player);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials
-        public static void ForceSyncEquippedMaterials(PlayerEntity overridePlayer = null)
-        {
-            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.CanMaterialHitTarget
-        public static bool CanMaterialHitTarget(CustomMaterialDefinition mat, DaggerfallEntity target)
-        {
-            return CustomMaterialCombatResolver.CanMaterialHitTarget(mat, target);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ResolveTargetDictionaryValue
-        public static int ResolveTargetDictionaryValue(Dictionary<string, int> dict, DaggerfallEntity entity)
-        {
-            return CustomMaterialCombatResolver.ResolveTargetDictionaryValue(dict, entity);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.MatchesTargetKey
-        public static bool MatchesTargetKey(DaggerfallEntity entity, string targetKey)
-        {
-            return CustomMaterialCombatResolver.MatchesTargetKey(entity, targetKey);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.GetDistinctEquippedItems
-        public static List<DaggerfallUnityItem> GetDistinctEquippedItems(DaggerfallEntity entity)
-        {
-            return CustomMaterialCombatResolver.GetDistinctEquippedItems(entity);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.GetPhysicalDefenseItemsForBodyPart
-        public static List<DaggerfallUnityItem> GetPhysicalDefenseItemsForBodyPart(DaggerfallEntity target, int struckBodyPart)
-        {
-            return CustomMaterialCombatResolver.GetPhysicalDefenseItemsForBodyPart(target, struckBodyPart);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.EvaluateStackedDefenseBonus
-        public static int EvaluateStackedDefenseBonus(
-        DaggerfallEntity target,
-        int struckBodyPart,
-        bool isPhysicalSlotScoped,
-        Func<CustomMaterialDefinition, int> selector)
-        {
-            return CustomMaterialCombatResolver.EvaluateStackedDefenseBonus(target, struckBodyPart, isPhysicalSlotScoped, selector);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.EvaluatePoisonDurationMultiplier
-        public static float EvaluatePoisonDurationMultiplier(DaggerfallEntity target)
-        {
-            return CustomMaterialCombatResolver.EvaluatePoisonDurationMultiplier(target);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialSerializer.BuildMaterialTooltipSummary
-        public static string BuildMaterialTooltipSummary(CustomMaterialDefinition mat)
-        {
-            return CustomMaterialSerializer.BuildMaterialTooltipSummary(mat);
         }
         internal static void ClearFallbacksOnly()
         {

@@ -64,7 +64,7 @@ namespace CustomSkillFramework
             if (player?.ItemEquipTable?.EquipTable == null)
                 return;
 
-            if (!CustomMaterialRegistry.HasAnyMaterials && CustomMaterialRegistry.GetEquippedCustomMaterials().Count == 0)
+            if (!CustomMaterialRegistry.HasAnyMaterials && CustomMaterialEquipmentTracker.GetEquippedCustomMaterials().Count == 0)
                 return;
 
             int sig = ComputeEquipTableSignature(player.ItemEquipTable.EquipTable);

@@ -19,23 +19,11 @@ namespace CustomSkillFramework
 
         public static bool AreOverridesInstalled => overridesInstalled;
 
-        // Backward-compatible forwarding properties -> CustomMaterialCombatHooks
-        public static string LastHitCustomMaterialId => CustomMaterialCombatHooks.LastHitCustomMaterialId;
-        public static string ChainedAttackDamageProviderTitle => CustomMaterialCombatHooks.chainedAttackDamageProviderTitle;
-        public static string ChainedSuccessfulHitProviderTitle => CustomMaterialCombatHooks.chainedSuccessfulHitProviderTitle;
-
         public static void EnsureOverridesInstalledForHud()
         {
             if (!overridesInstalled)
                 InstallOrWrapAll();
         }
-
-        // Backward-compatible forwarding wrapper -> CustomMaterialItemHooks.InitializeRepairWindowTracker
-        public static void InitializeRepairWindowTracker()
-        {
-            CustomMaterialItemHooks.InitializeRepairWindowTracker();
-        }
-
 
         public static void EnsureOverridesInstalled()
         {
@@ -169,56 +157,5 @@ namespace CustomSkillFramework
             }
             return null;
         }
-
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatHooks.ConsumeKillingMaterialIdForEnemy
-        public static string ConsumeKillingMaterialIdForEnemy(int enemyInstanceId)
-        {
-            return CustomMaterialCombatHooks.ConsumeKillingMaterialIdForEnemy(enemyInstanceId);
-        }
-
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod
-        public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
-        {
-            return CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, null);
-        }
-
-        public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
-        {
-            return CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, weapon);
-        }
-
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction
-        public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
-        {
-            return CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, null);
-        }
-
-        public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
-        {
-            return CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, weapon);
-        }
-
-
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputeSavingThrowMaterialBonus
-        public static int ComputeSavingThrowMaterialBonus(DaggerfallEntity target, DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)
-        {
-            return CustomMaterialCombatResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputeElementalDamageReduction
-        public static int ComputeElementalDamageReduction(DaggerfallEntity target, DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)
-        {
-            return CustomMaterialCombatResolver.ComputeElementalDamageReduction(target, elementType, effectFlags);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputePoisonDurationMaterialMultiplier
-        public static float ComputePoisonDurationMaterialMultiplier(DaggerfallEntity target)
-        {
-            return CustomMaterialCombatResolver.ComputePoisonDurationMaterialMultiplier(target);
-        }
-        // Backward-compatible forwarding wrapper -> CustomMaterialItemHooks.GetEffectiveRepairCost
-        public static int GetEffectiveRepairCost(DaggerfallUnityItem item, int shopQuality, IGuild guild = null)
-        {
-            return CustomMaterialItemHooks.GetEffectiveRepairCost(item, shopQuality, guild);
-        }
-
     }
 }

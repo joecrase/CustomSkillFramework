@@ -282,11 +282,6 @@ namespace CustomSkillFramework
             return true;
         }
 
-        // Backward-compatible forwarding wrappers for callers outside Core/
-        public static bool IsSkillUnlocked(string skillId) => SkillUnlockManager.IsSkillUnlocked(skillId);
-        public static bool UnlockSkill(string skillId, bool showNotification = true) => SkillUnlockManager.UnlockSkill(skillId, showNotification);
-        public static bool RegisterFromDictionary(Dictionary<string, object> dict) => ModPayloadMapper.RegisterSkillFromDictionary(dict);
-
         internal static bool Unregister(string skillId)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.Unregister: enter (SkillId='{skillId ?? "null"}').");

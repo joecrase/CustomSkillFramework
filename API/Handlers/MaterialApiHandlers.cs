@@ -160,7 +160,7 @@ namespace CustomSkillFramework
                     def = CustomMaterialRegistry.GetByValue(Convert.ToInt32(valObj));
             }
 
-            Dictionary<string, object> serialized = CustomMaterialRegistry.ExportMaterialDictionary(def);
+            Dictionary<string, object> serialized = CustomMaterialExporter.ExportMaterialDictionary(def);
             callBack?.Invoke("GetMaterial", serialized);
         }
 
@@ -172,10 +172,9 @@ namespace CustomSkillFramework
 
         private static void HandleGetEquippedCustomMaterials(object data, DFModMessageCallback callBack)
         {
-            Dictionary<string, int> equipped = CustomMaterialRegistry.GetEquippedCustomMaterials();
+            Dictionary<string, int> equipped = CustomMaterialEquipmentTracker.GetEquippedCustomMaterials();
             callBack?.Invoke("GetEquippedCustomMaterials", equipped);
         }
-
         private static void HandleRollCustomMaterialLoot(object data, DFModMessageCallback callBack)
         {
             int converted = 0;
@@ -207,7 +206,7 @@ namespace CustomSkillFramework
                 item = itemObj as DaggerfallUnityItem;
 
             CustomMaterialDefinition def = item != null ? CustomMaterialRegistry.GetMaterialForItem(item) : null;
-            callBack?.Invoke("GetItemMaterial", CustomMaterialRegistry.ExportMaterialDictionary(def));
+            callBack?.Invoke("GetItemMaterial", CustomMaterialExporter.ExportMaterialDictionary(def));
         }
 
         private static void HandleGetMaterialsByTag(object data, DFModMessageCallback callBack)
@@ -230,7 +229,7 @@ namespace CustomSkillFramework
                     {
                         if (string.Equals(def.Tags[i], trimmedTag, StringComparison.OrdinalIgnoreCase))
                         {
-                            Dictionary<string, object> exported = CustomMaterialRegistry.ExportMaterialDictionary(def);
+                            Dictionary<string, object> exported = CustomMaterialExporter.ExportMaterialDictionary(def);
                             if (exported != null)
                                 results.Add(exported);
                             break;
@@ -288,7 +287,7 @@ namespace CustomSkillFramework
                 }
 
                 if (mat != null && target != null)
-                    canHit = CustomMaterialCombatResolver.CanMaterialHitTarget(mat, target);
+                    canHit = CustomMaterialTargetResolver.CanMaterialHitTarget(mat, target);
             }
 
             callBack?.Invoke("CanMaterialHitTarget", canHit);

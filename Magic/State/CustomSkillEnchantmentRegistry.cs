@@ -311,7 +311,7 @@ namespace CustomSkillFramework
             {
                 lastEquipSignature = sig;
                 CustomSkillEnchantmentRegistry.ForceSyncEquippedModifiers();
-                CustomMaterialRegistry.ForceSyncEquippedMaterials();
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials();
             }
         }
 

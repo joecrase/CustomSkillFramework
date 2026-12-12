@@ -276,7 +276,7 @@ namespace CustomSkillFramework
             messageBox.ImagePanel.VerticalAlignment = VerticalAlignment.None;
             messageBox.ImagePanel.HorizontalAlignment = HorizontalAlignment.None;
             messageBox.ImagePanel.Position = new Vector2(0f, 0f);
-            bool anyMastered = SkillAdvancementFormulas.HasAnyMasteredSkill(playerEntity);
+            bool anyMastered = SkillAdvancementFormulas.HasMasteredPrimarySkill(playerEntity);
             bool colToggle = false;
             int barIdx = 0;
             for (int i = 0; i < visibleVanillaSkills.Count; i++, barIdx++)
@@ -584,7 +584,7 @@ namespace CustomSkillFramework
             int soundIdx = ReadCachedVspProp(vspSoundClipProp, 0);
             float soundVol = ReadCachedVspProp(vspSoundVolProp, 1f);
             int textType = ReadCachedVspProp(vspTextTypeProp, 0);
-            bool anyMastered = SkillAdvancementFormulas.HasAnyMasteredSkill(player);
+            bool anyMastered = SkillAdvancementFormulas.HasMasteredPrimarySkill(player);
             foreach (var kvp in CustomSkillRegistry.Definitions)
             {
                 CustomSkillDefinition def = kvp.Value;

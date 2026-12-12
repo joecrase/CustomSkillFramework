@@ -589,7 +589,7 @@ namespace CustomSkillFramework
                         if (origChest10G != null)
                             player.ItemEquipTable.EquipItem(origChest10G, alwaysEquip: true);
                         CustomMaterialRegistry.UnregisterMaterial("csf_test_ui_paperdoll_armor");
-                        CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                        CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                         DaggerfallUI.Instance.PopToHUD();
                     }
                 }

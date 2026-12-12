@@ -71,7 +71,7 @@ namespace CustomSkillFramework
                 return;
 
             CustomMaterialDefinition customMat = CustomMaterialRegistry.GetMaterialForItem(matchedItem);
-            string materialTooltip = customMat != null ? CustomMaterialRegistry.BuildMaterialTooltipSummary(customMat) : string.Empty;
+            string materialTooltip = customMat != null ? CustomMaterialExporter.BuildMaterialTooltipSummary(customMat) : string.Empty;
             bool hasMaterialTooltip = !string.IsNullOrWhiteSpace(materialTooltip);
 
             List<ItemCustomSkillEnchantment> customEnchants = CustomSkillEnchantmentRegistry.HasCustomEnchantments(matchedItem)

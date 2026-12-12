@@ -183,15 +183,15 @@ namespace CustomSkillFramework
                     EquivalentTier = WeaponMaterialTypes.Silver
                 };
 
-                bool blockedByTier = !CustomMaterialRegistry.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+                bool blockedByTier = !CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
                 silverEquiv.CanHitTargets.Add("Daedra");
-                bool allowedByGroup = CustomMaterialRegistry.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+                bool allowedByGroup = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
                 silverEquiv.CanHitTargets.Clear();
                 silverEquiv.CanHitTiers.Add(WeaponMaterialTypes.Daedric);
-                bool allowedByTierList = CustomMaterialRegistry.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+                bool allowedByTierList = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
                 silverEquiv.CanHitTiers.Clear();
                 silverEquiv.IgnoreMaterialCheck = true;
-                bool allowedByIgnore = CustomMaterialRegistry.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+                bool allowedByIgnore = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
                 CustomSkillTestHarness.Assert(blockedByTier && allowedByGroup && allowedByTierList && allowedByIgnore,
                 $"11D: Tier penetration gate mismatch (blocked={blockedByTier}, group={allowedByGroup}, tierList={allowedByTierList}, ignore={allowedByIgnore})",
                 ref passed, ref total, failures);
@@ -211,8 +211,8 @@ namespace CustomSkillFramework
                     ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Daedra", 15 } }
                 };
                 CustomMaterialRegistry.RegisterMaterial(offMat);
-                int dmgBonus = CustomMaterialRegistry.ResolveTargetDictionaryValue(offMat.DamageVsTarget, dummyDaedra);
-                int hitBonus = CustomMaterialRegistry.ResolveTargetDictionaryValue(offMat.ToHitVsTarget, dummyDaedra);
+                int dmgBonus = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(offMat.DamageVsTarget, dummyDaedra);
+                int hitBonus = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(offMat.ToHitVsTarget, dummyDaedra);
                 DaggerfallUnityItem poisonedSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                 poisonedSword.poisonType = (Poisons)1;
                 CustomMaterialRegistry.ApplyMaterial(poisonedSword, "csf_test_daedrabane");
@@ -244,12 +244,12 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.RegisterMaterial(wardMat);
                 if (origChest != null) player.ItemEquipTable.UnequipItem(origChest);
                 if (origLegs != null) player.ItemEquipTable.UnequipItem(origLegs);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 int unarmoredChestAc = player.ArmorValues[(int)BodyParts.Chest];
                 tempCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(tempCuirass, "csf_test_wardplate");
                 player.ItemEquipTable.EquipItem(tempCuirass, alwaysEquip: true);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 int equippedChestAc = player.ArmorValues[(int)BodyParts.Chest];
                 int eqCount = 0;
                 CustomSkillTestHarness.SendModMessageSync("GetEquippedCustomMaterials", null, out Dictionary<string, int> equippedCounts);
@@ -264,16 +264,16 @@ namespace CustomSkillFramework
                 tempGreaves = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Greaves, ArmorMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(tempGreaves, "csf_test_wardplate");
                 player.ItemEquipTable.EquipItem(tempGreaves, alwaysEquip: true);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 var skeleton = CreateTestMonsterEntity(MobileTypes.SkeletalWarrior, DFCareer.EnemyGroups.Undead, WeaponMaterialTypes.Iron);
                 // PerPiece: (3+4)*2 = 14 -> capped at MaxStackBonus=11; DefenseToHit: 10*2 = 20 -> capped at -11
-                int cappedDr = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
-                int cappedToHitMod = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
-                int fireSaveBonus = CustomMaterialFormulaHooks.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
-                int fireDr = CustomMaterialFormulaHooks.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
-                float poisonMult = CustomMaterialFormulaHooks.ComputePoisonDurationMaterialMultiplier(player);
+                int cappedDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
+                int cappedToHitMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
+                int fireSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+                int fireDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+                float poisonMult = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
                 wardMat.DefenseStackMode = DefenseStackMode.HighestOnly;
-                int singleDr = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
+                int singleDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
                 CustomSkillTestHarness.Assert(cappedDr == 11 && cappedToHitMod == -11 && singleDr == 7,
                 $"11G: Defensive stacking mismatch (cappedDr={cappedDr}/11, cappedToHitMod={cappedToHitMod}/-11, singleDr={singleDr}/7)",
                 ref passed, ref total, failures);
@@ -283,7 +283,7 @@ namespace CustomSkillFramework
                 // Unequip both pieces and verify AC restoration + OnUnequipCallback
                 player.ItemEquipTable.UnequipItem(tempCuirass);
                 player.ItemEquipTable.UnequipItem(tempGreaves);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 int restoredChestAc = player.ArmorValues[(int)BodyParts.Chest];
                 CustomSkillTestHarness.Assert(unequipFired && restoredChestAc == unarmoredChestAc,
                 $"11G: Unequip restoration failed (unequipFired={unequipFired}, restoredAc={restoredChestAc}/{unarmoredChestAc})",
@@ -333,7 +333,7 @@ namespace CustomSkillFramework
                 int wear1 = startCond1 - brittleSword.currentCondition;
                 int wear2 = startCond2 - eternalSword.currentCondition;
                 int baseRepair = FormulaHelper.CalculateItemRepairCost(brittleSword.value, 10, brittleSword.currentCondition, brittleSword.maxCondition, null);
-                int scaledRepair = CustomMaterialFormulaHooks.GetEffectiveRepairCost(brittleSword, 10, null);
+                int scaledRepair = CustomMaterialItemHooks.GetEffectiveRepairCost(brittleSword, 10, null);
                 int expectedRepair = Mathf.Max(1, Mathf.RoundToInt(baseRepair * 2.5f));
                 CustomSkillTestHarness.Assert(wear1 == 15 && wear2 == 0 && scaledRepair == expectedRepair,
                 $"11H: Durability/repair mismatch (wear1={wear1}/15, wear2={wear2}/0, repair={scaledRepair}/{expectedRepair})",
@@ -361,19 +361,19 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.RegisterMaterial(hybridMat);
 
                 if (origRightHand != null) player.ItemEquipTable.UnequipItem(origRightHand);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 int acBeforeHybridWeapon = player.ArmorValues[(int)BodyParts.Chest];
 
                 tempHybridSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(tempHybridSword, "csf_test_hybrid_isolation");
                 player.ItemEquipTable.EquipItem(tempHybridSword, alwaysEquip: true);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
-                int weaponOnlyDr = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
-                int weaponOnlyEvade = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
-                int weaponOnlySave = CustomMaterialFormulaHooks.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
-                int weaponOnlyElemDr = CustomMaterialFormulaHooks.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
-                float weaponOnlyPoisonMult = CustomMaterialFormulaHooks.ComputePoisonDurationMaterialMultiplier(player);
+                int weaponOnlyDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
+                int weaponOnlyEvade = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
+                int weaponOnlySave = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+                int weaponOnlyElemDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+                float weaponOnlyPoisonMult = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
                 int acAfterHybridWeapon = player.ArmorValues[(int)BodyParts.Chest];
 
                 CustomMaterialFormulaHooks.ReverifyOverrides();
@@ -390,7 +390,7 @@ namespace CustomSkillFramework
                     ref passed, ref total, failures);
 
                 player.ItemEquipTable.UnequipItem(tempHybridSword);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 // -----------------------------------------------------------------
                 // 11J. Regression: Re-Entrant Formula Non-Recursion & Reusable Buffer Isolation
@@ -413,9 +413,9 @@ namespace CustomSkillFramework
                     FormulaHelper.CalculateAttackDamage(player, skeleton, false, 100, plainIronSword);
 
                     // Verify reusable defense accumulators clear cleanly between consecutive calls
-                    int unarmoredDrAfter = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
-                    int unarmoredEvadeAfter = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
-                    float unarmoredPoisonMultAfter = CustomMaterialFormulaHooks.ComputePoisonDurationMaterialMultiplier(player);
+                    int unarmoredDrAfter = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
+                    int unarmoredEvadeAfter = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
+                    float unarmoredPoisonMultAfter = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
 
                     CustomSkillTestHarness.Assert(
                         unarmoredDrAfter == 0 && unarmoredEvadeAfter == 0 && Mathf.Approximately(unarmoredPoisonMultAfter, 1.0f),
@@ -561,7 +561,7 @@ namespace CustomSkillFramework
                 var dummyTradeWin = new DaggerfallTradeWindow(DaggerfallUI.UIManager, null, DaggerfallTradeWindow.WindowModes.Buy);
                 CustomSkillItemTooltipHook.AttachTradeHoverTracker(dummyTradeWin);
                 CustomSkillTestHarness.Assert(
-                    CustomMaterialRegistry.BuildMaterialTooltipSummary(CustomMaterialRegistry.GetById("csf_test_enemy_armor")) != null,
+                    CustomMaterialExporter.BuildMaterialTooltipSummary(CustomMaterialRegistry.GetById("csf_test_enemy_armor")) != null,
                     "11N: Trade window hover tracker attachment and material tooltip summary failed",
                     ref passed, ref total, failures);
 
@@ -581,7 +581,7 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.ApplyMaterial(unrepBlade, "csf_test_unrepairable");
                 unrepBlade.currentCondition = Mathf.Max(1, unrepBlade.maxCondition / 2);
 
-                int unrepCost = CustomMaterialFormulaHooks.GetEffectiveRepairCost(unrepBlade, 10);
+                int unrepCost = CustomMaterialItemHooks.GetEffectiveRepairCost(unrepBlade, 10);
                 CustomSkillTestHarness.Assert(
                     unrepMat != null && !unrepMat.CanBeRepaired &&
                     unrepMat.GetEffectiveUnrepairableMessage() == "Glassshard weapons shatter if hammered on an anvil." &&
@@ -729,9 +729,16 @@ namespace CustomSkillFramework
                 schemaSave.RestoreSaveData(schemaBlob);
                 CustomMaterialDefinition schemaRestored = CustomMaterialRegistry.GetById("csf_test_schema_roundtrip");
 
+                Dictionary<string, object> directExport = CustomMaterialExporter.ExportMaterialDictionary(schemaRestored);
+                var exportedDmgVsTarget = schemaExported != null && schemaExported.TryGetValue("DamageVsTarget", out object dmgObj)
+                    ? dmgObj as Dictionary<string, int>
+                    : null;
                 CustomSkillTestHarness.Assert(
                     schemaRegOk && schemaUpdOk &&
                     schemaExported != null &&
+                    directExport != null &&
+                    exportedDmgVsTarget != null &&
+                    exportedDmgVsTarget.TryGetValue("Undead", out int aliasUndeadDmg) && aliasUndeadDmg == 9 &&
                     string.Equals(schemaExported["DisplayName"] as string, "SchemaAlloy", StringComparison.Ordinal) &&
                     Convert.ToInt32(schemaExported["PoisonChance"]) == 100 &&
                     Mathf.Approximately(Convert.ToSingle(schemaExported["ValueMultiplier"]), 0.0001f) &&
@@ -795,7 +802,7 @@ namespace CustomSkillFramework
                 tempCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(tempCuirass, "csf_test_weapontype_vuln");
                 player.ItemEquipTable.EquipItem(tempCuirass, alwaysEquip: true);
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 DaggerfallUnityItem ironWarhammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);
                 DaggerfallUnityItem silverMace = ItemBuilder.CreateWeapon(Weapons.Mace, WeaponMaterialTypes.Silver);
@@ -805,29 +812,29 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.ApplyMaterial(customPolearm, "csf_test_custom_attacker_wep");
 
                 // 1) Tier 1 Warhammer (-6) overrides Tier 2 Blunt (-3); Iron has no VsMaterial entry -> -6
-                int drWarhammer = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, ironWarhammer);
-                int hitWarhammer = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, ironWarhammer);
+                int drWarhammer = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, ironWarhammer);
+                int hitWarhammer = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, ironWarhammer);
 
                 // 2) Tier 2 Blunt (-3) + VsMaterial Silver (-2) -> -5; hit mod Blunt (-5) -> +5 to attacker
-                int drSilverMace = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, silverMace);
-                int hitSilverMace = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, silverMace);
+                int drSilverMace = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, silverMace);
+                int hitSilverMace = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, silverMace);
 
                 // 3) Slashing falls back to Tier 3 Edged (+1)
-                int drLongsword = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, ironLongsword);
+                int drLongsword = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, ironLongsword);
 
                 // 4) Bow matches Tier 2 Piercing (-1) before Tier 3 Ranged (+2), plus VsMaterial Daedric (+10 evade -> -10 hit mod)
-                int drDaedricBow = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, daedricBow);
-                int hitDaedricBow = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, daedricBow);
+                int drDaedricBow = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, daedricBow);
+                int hitDaedricBow = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, daedricBow);
 
                 // 5) Custom Polearm tag (-4) overrides Staff's Blunt (-3), and matches custom MaterialId (-5) without leaking EquivalentTier Silver (-2) -> -9
-                int drCustomPolearm = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, customPolearm);
+                int drCustomPolearm = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, customPolearm);
 
                 // 6) Unarmed (weapon == null) matches "Unarmed" (+8 evade -> -8 hit mod) and does NOT fall back to "Blunt" (DR == 0)
-                int drUnarmed = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, null);
-                int hitUnarmed = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, null);
+                int drUnarmed = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, null);
+                int hitUnarmed = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, null);
 
                 // 7) Vanilla-adjacent safety: unarmored slot (Legs) returns 0 delta for all weapon types/materials
-                int drUnarmoredLegs = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Legs, ironWarhammer);
+                int drUnarmoredLegs = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Legs, ironWarhammer);
 
                 CustomSkillTestHarness.Assert(
                     wtRegOk &&
@@ -843,7 +850,7 @@ namespace CustomSkillFramework
 
                 player.ItemEquipTable.UnequipItem(tempCuirass);
                 tempCuirass = null;
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 // -----------------------------------------------------------------
                 // 11V. Armor Visual Silhouettes (VisualArmorTypes, ArmorVariant) & First-Person Weapon Visual Sync
@@ -1406,7 +1413,7 @@ namespace CustomSkillFramework
                 if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
                 if (origLegs != null) player.ItemEquipTable.EquipItem(origLegs, alwaysEquip: true);
                 CleanupTestMaterials();
-                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 CustomSkillFrameworkMod.LogTrace($"[Suite11] Completed ({passed}/{total} checks passed).");
             }
             return new SuiteOutcome { Name = "11. Custom Material API & Combat Formulas", Passed = passed, Total = total, Failures = failures };

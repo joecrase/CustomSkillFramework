@@ -64,7 +64,7 @@ namespace CustomSkillFramework
             {
                 CustomSkillDefinition def = kvp.Value;
                 if (def != null && def.AllowLootEnchantments &&
-                    (CustomSkillRegistry.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden))
+                    (SkillUnlockManager.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden))
                 {
                     eligible.Add(def);
                 }
@@ -244,7 +244,7 @@ namespace CustomSkillFramework
             {
                 CustomSkillDefinition def = kvp.Value;
                 if (def != null && def.AllowLootEnchantments &&
-                    (CustomSkillRegistry.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden))
+                    (SkillUnlockManager.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden))
                 {
                     hasAnyEligible = true;
                     break;

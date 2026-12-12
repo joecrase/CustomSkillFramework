@@ -396,7 +396,7 @@ namespace CustomSkillFramework
         {
             if (!CustomMaterialRegistry.HasAnyMaterials)
                 return "No custom materials registered.";
-            Dictionary<string, int> equipped = CustomMaterialRegistry.GetEquippedCustomMaterials();
+            Dictionary<string, int> equipped = CustomMaterialEquipmentTracker.GetEquippedCustomMaterials();
             var sb = new StringBuilder();
             sb.AppendLine($"Registered Custom Materials ({CustomMaterialRegistry.DefinitionsById.Count}):");
             foreach (var kvp in CustomMaterialRegistry.DefinitionsById)

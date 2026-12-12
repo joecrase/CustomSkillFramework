@@ -73,7 +73,7 @@ namespace CustomSkillFramework
             CustomSkillLootHook.Initialize();
             CustomMaterialLootHook.Initialize();
             CustomMaterialInventoryUiHook.Initialize(modHostObject);
-            CustomMaterialFormulaHooks.InitializeRepairWindowTracker();
+            CustomMaterialItemHooks.InitializeRepairWindowTracker();
 
 
             // 4. Initialize optional third-party mod compatibility integrations

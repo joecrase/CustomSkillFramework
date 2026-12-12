@@ -198,7 +198,7 @@ namespace CustomSkillFramework
                     $"2D: Locked skill with Uses={short.MaxValue} must NOT advance (got level {hiddenState.Level})",
                     ref passed, ref total, failures);
                     // Unlocking resets stale pre-unlock uses to 0; adding uses afterward advances normally
-                    CustomSkillRegistry.UnlockSkill(CustomSkillTestHarness.TestHiddenSkill, false);
+                    SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestHiddenSkill, false);
                     CustomSkillTestHarness.Assert(hiddenState.Uses == 0,
                         $"2D: UnlockSkill should reset pre-unlock Uses to 0 (got {hiddenState.Uses})",
                         ref passed, ref total, failures);

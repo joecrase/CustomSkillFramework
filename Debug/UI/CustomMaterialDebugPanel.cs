@@ -58,7 +58,7 @@ namespace CustomSkillFramework
 
         public static void DrawTabContent(PlayerEntity player)
         {
-            Dictionary<string, int> customEquipped = CustomMaterialRegistry.GetEquippedCustomMaterials(player);
+            Dictionary<string, int> customEquipped = CustomMaterialEquipmentTracker.GetEquippedCustomMaterials(player);
 
             int totalCustomEquipped = customEquipped.Values.Sum();
 
