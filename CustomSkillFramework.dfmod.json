@@ -32,6 +32,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Compat/Guilds/CustomGuildRrCompat.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/UI/CustomCharacterSheetVspCompat.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomSkillBookLootHook.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialUccShopCompat.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomMaterialConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/UI/DebugGuiStyleCache.cs",

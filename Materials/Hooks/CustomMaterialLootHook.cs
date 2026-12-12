@@ -29,15 +29,21 @@ namespace CustomSkillFramework
             LootTables.OnLootSpawned += HandleLootSpawned;
             EnemyEntity.OnLootSpawned += HandleEnemyLootSpawned;
             WindowRouter.OnWindowPushed<DaggerfallTradeWindow>(HandleTradeWindowPushed);
+            CustomMaterialUccShopCompat.Initialize();
             isHooked = true;
-            CustomSkillFrameworkMod.LogTrace("CustomMaterialLootHook.Initialize: exit (LootTables + EnemyEntity + TradeWindow hooked).");
+            CustomSkillFrameworkMod.LogTrace("CustomMaterialLootHook.Initialize: exit (LootTables + EnemyEntity + TradeWindow + UCCShopCompat hooked).");
         }
 
         public static void ClearProcessedCache()
         {
             processedItemUids.Clear();
+            CustomMaterialUccShopCompat.ClearProcessedCache();
         }
 
+        internal static bool TryMarkProcessedUid(ulong uid)
+        {
+            return uid != 0 && processedItemUids.Add(uid);
+        }
         public static List<CustomMaterialDefinition> GetEligibleMaterials(bool forShop, int playerLevel)
         {
             var eligible = new List<CustomMaterialDefinition>();

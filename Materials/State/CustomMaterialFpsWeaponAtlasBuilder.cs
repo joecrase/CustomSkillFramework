@@ -84,7 +84,7 @@ namespace CustomSkillFramework
             if (textures.Count == 0)
                 return null;
 
-            var atlasTexture = new Texture2D(2048, 2048, TextureFormat.ARGB32, false);
+            var atlasTexture = new Texture2D(512, 512, TextureFormat.ARGB32, false);
             Rect[] rectsOut = atlasTexture.PackTextures(textures.ToArray(), AtlasPadding, 2048);
 
             for (int i = 0; i < textures.Count; i++)

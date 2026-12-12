@@ -17,11 +17,13 @@ namespace CustomSkillFramework
 
             ArmorMaterialTypes targetVisualMat = ResolveTargetArmorMaterialType(def);
 
-            // Sync gender & body morphology archive to player (ItemBuilder.CreateItem defaults to Male Breton 249)
+            // Only default gender & body morphology archive to player if the item has no valid vanilla
+            // gender/race archive assigned yet (preserving explicit 245..252 archives set via ItemBuilder.CreateArmor).
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             const int lastVanillaArmorArchive = ItemBuilder.firstMaleArchive + 3; // 252
-            if (player != null &&
-                (item.PlayerTextureArchive < ItemBuilder.firstFemaleArchive || item.PlayerTextureArchive <= lastVanillaArmorArchive))
+            bool hasValidGenderRaceArchive = item.PlayerTextureArchive >= ItemBuilder.firstFemaleArchive &&
+                                             item.PlayerTextureArchive <= lastVanillaArmorArchive;
+            if (player != null && !hasValidGenderRaceArchive)
             {
                 item.PlayerTextureArchive = (player.Gender == Genders.Female)
                     ? ItemBuilder.firstFemaleArchive
@@ -29,17 +31,34 @@ namespace CustomSkillFramework
                 ItemBuilder.SetRace(item, player.Race);
             }
 
-            // Temporarily set vanilla ArmorMaterialTypes so ItemBuilder's variant rules run natively
-            item.nativeMaterialValue = (int)targetVisualMat;
-
             if (TryResolveConfiguredArmorVariant(item, def, targetVisualMat, out int resolvedVariant))
             {
+                ArmorMaterialTypes variantOwnerMat = ResolveArmorFamilyForExplicitVariant(item, resolvedVariant, targetVisualMat);
+                item.nativeMaterialValue = (int)variantOwnerMat;
                 ItemBuilder.SetVariant(item, resolvedVariant);
             }
-            else if (!IsVariantValidForArmorFamily(item, targetVisualMat, item.CurrentVariant))
+            else
             {
-                ItemBuilder.RandomizeArmorVariant(item);
+                item.nativeMaterialValue = (int)targetVisualMat;
+                if (!IsVariantValidForArmorFamily(item, targetVisualMat, item.CurrentVariant))
+                    ItemBuilder.RandomizeArmorVariant(item);
             }
+        }
+
+        private static ArmorMaterialTypes ResolveArmorFamilyForExplicitVariant(
+            DaggerfallUnityItem item,
+            int variant,
+            ArmorMaterialTypes fallbackMat)
+        {
+            if (IsVariantValidForArmorFamily(item, fallbackMat, variant))
+                return fallbackMat;
+            if (IsVariantValidForArmorFamily(item, ArmorMaterialTypes.Leather, variant))
+                return ArmorMaterialTypes.Leather;
+            if (IsVariantValidForArmorFamily(item, ArmorMaterialTypes.Chain, variant))
+                return ArmorMaterialTypes.Chain;
+            if (IsVariantValidForArmorFamily(item, ArmorMaterialTypes.Iron, variant))
+                return ArmorMaterialTypes.Iron;
+            return fallbackMat;
         }
 
         internal static bool TryResolveConfiguredArmorVariant(

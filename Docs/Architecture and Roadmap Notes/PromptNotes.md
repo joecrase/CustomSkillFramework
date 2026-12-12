@@ -1,4 +1,4 @@
-We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`554/554` synchronous checks + `41/41` UI coroutine checks currently passing in both Editor and standalone builds, plus `GlassMaterialMod` standalone companion mod).
+We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`560/560` synchronous checks + `41/41` UI coroutine checks currently passing in both Editor and standalone builds, plus `GlassMaterialMod` standalone companion mod).
 
 Follow these strict rules throughout our session:
 1. **EXHAUSTIVE Test Coverage & Mandatory Regression Tests for Every Bug, Issue, and Feature (CRITICAL):**
@@ -33,26 +33,27 @@ Follow these strict rules throughout our session:
 11. **Workflow:** Discuss expected behavior -> wait for explicit go-ahead -> apply per-function Before/After code updates -> add/run exhaustive automated regression test suite & confirm all checklist gaps are closed -> provide updated Markdown documentation (`TEST_GUIDE.md`, `MaterialAPI.md`, `CONSOLE_COMMANDS.md`, `README.md`, etc.).
 
 ### Current Queue
-1. **First-Person Weapon Tinting Adjustment (`FPSWeapon` / `WeaponTintColor` & `VisualMetalType`):**
-   * Investigate and refine how first-person weapon tinting renders (balancing `VisualMetalType` palette vs. `WeaponTintColor` tinting so the blade color looks clean without tinting the hilt/hands or clashing with the underlying metal atlas).
+1. **Test Suite Failure & Exception Reporting Audit (`CustomSkillTestRunner` & `Suite01`–`Suite11`):**
+   * Audit all test suites and `CustomSkillTestRunner` so unhandled exceptions increment `Total` (or mark the suite outcome failed in the final summary line) and log full exception details, preventing `560/560 synchronous checks passed` summaries when a suite catches an exception.
 2. **End-to-End Live Combat Verification (Vulnerabilities, Saving Throws, Damage Resistances & Damage Bonuses):**
    * Verify in actual end-to-end combat (player vs. enemy, enemy vs. player, and spell/elemental saving throws) that weapon-type vulnerabilities/resistances (`Blunt`, `Slashing`, `Piercing`), material vulnerabilities, saving throws (`Shock`, etc.), elemental DR, and damage bonuses alter final HP/damage dealt in-game, and expand automated combat tests if any gap is found.
-3. **Armor Types & Colors (Custom Armor Visuals / Dye & Tint Refinements):**
-   * Explore additional armor types/silhouettes (e.g., future `"Scale"` support) and custom armor/item color tinting refinements (such as tuning Glass's bluish-green `#5CE6B8` / `#45D9B5` shade and custom palette/tint controls).
-4. **Material Loot/Shop Blacklist & Whitelist Tags (`ExcludeWeaponTags` alongside `TargetWeaponTags`):**
+3. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
+   * Investigate and support third-party mods that register or inject additional visual variants onto vanilla armor/weapon templates so `CustomMaterialArmorVisualHelper` (`ArmorVariant`, `ArmorVariants`, `IsVariantValidForArmorFamily`) and `CustomMaterialItemTintHelper` handle custom/extended variant ranges gracefully without clamping or missing textures.
+4. **Armor Types & Colors (Custom Armor Visuals / Dye & Tint Refinements):**
+   * Explore additional armor types/silhouettes (e.g., future `"Scale"` support) and custom armor/item color tinting refinements.
+5. **Material Loot/Shop Blacklist & Whitelist Tags (`ExcludeWeaponTags` alongside `TargetWeaponTags`):**
    * Support excluding specific weapon/armor categories or item substrings in loot and shops, plus `Suite11` regression tests and docs.
-5. **Debug UI Source-of-Truth Alignment (`CustomMaterialDebugPanel` & `CustomEquippedGearDebugPanel`):**
+6. **Debug UI Source-of-Truth Alignment (`CustomMaterialDebugPanel` & `CustomEquippedGearDebugPanel`):**
    * Explore metadata-driven formatting from `CustomMaterialDefinition` `[DefinitionField]` metadata so new material properties automatically surface in both debug panels without manual UI drift.
-2. **Custom Weapon Skill API + `Suite13_WeaponSkillApiTests.cs`:**
-   * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>`, plugging into both melee weapons and ranged/thrown weapons backed by the **Projectile API**, plus `Suite13`, console commands, and debug inspector integration.
-3. **Custom Magic School / Spell Creation API + `Suite14_MagicSchoolApiTests.cs`:**
-   * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite (`Suite14`).
-4. **Standalone Suite 08 Assembly Verification (Deferred):**
-   * Revisit `Suite08` reflection/manifest checks in standalone builds when requested.
-6. **Projectile API + `Suite12_ProjectileApiTests.cs` (Before Custom Weapon Skill API):**
+7. **Projectile API + `Suite12_ProjectileApiTests.cs` (Before Custom Weapon Skill API):**
    * Covers custom **ammunition** (arrows, bolts, sling stones, etc.: damage bonus/dice, recovery chance on hit/miss, elemental/enchanted arrowheads, quiver/stack consumption, custom missile visuals/prefabs, and seamless inheritance of `NativeMaterialValue` properties).
    * Covers **thrown weapons** (consumable/stack-based thrown projectiles that bridge weapon skills and projectile flight/recovery).
    * Built from day one on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/` (`Models/`, `Serialization/`, `State/`, `Combat/`, `Hooks/`), paralleled by `Suite12_ProjectileApiTests.cs`, `Debug/Console/CustomProjectileConsoleCommands.cs`, debug panel integration, and documentation.
+8. **Custom Weapon Skill API + `Suite13_WeaponSkillApiTests.cs`:**
+   * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>`, plugging into both melee weapons and ranged/thrown weapons backed by the **Projectile API**, plus `Suite13`, console commands, and debug inspector integration.
+9. **Custom Magic School / Spell Creation API + `Suite14_MagicSchoolApiTests.cs`:**
+   * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite (`Suite14`).
+10. **Standalone Suite 08 Assembly Verification (Deferred):**
+    * Revisit `Suite08` reflection/manifest checks in standalone builds when requested.
 
-
-To kick off **Queue Item #1 (Projectile API)**, ask me to upload DFU's **`DaggerfallMissile.cs`** (and **`WeaponManager.cs`** if needed, plus any design notes I have) so we can inspect how DFU spawns, flies, collides, and recovers projectiles and discuss expected behavior before writing any code!
+To kick off **Queue Item #1 (Test Suite Failure & Exception Reporting Audit)**, ask me to upload **`CustomSkillTestRunner.cs`** (and any suite files you want audited) so we can inspect how suite failures and caught exceptions are aggregated before writing any code!

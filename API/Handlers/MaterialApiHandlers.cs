@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
+using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.Utility.ModSupport;
@@ -310,7 +311,18 @@ namespace CustomSkillFramework
 
                 if (group != ItemGroups.None && templateIndex >= 0 && mat != null)
                 {
-                    created = ItemBuilder.CreateItem(group, templateIndex);
+                    if (group == ItemGroups.Armor)
+                    {
+                        PlayerEntity player = GameManager.Instance?.PlayerEntity;
+                        Genders gender = ModPayloadMapper.ParseEnum(dict, "Gender", player?.Gender ?? Genders.Male);
+                        Races race = ModPayloadMapper.ParseEnum(dict, "Race", player?.Race ?? Races.Breton);
+                        created = ItemBuilder.CreateArmor(gender, race, (Armor)templateIndex, ArmorMaterialTypes.Iron);
+                    }
+                    else
+                    {
+                        created = ItemBuilder.CreateItem(group, templateIndex);
+                    }
+
                     if (created != null)
                     {
                         if (count > 1 && created.IsStackable())

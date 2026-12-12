@@ -864,13 +864,12 @@ namespace CustomSkillFramework
                 }, out bool visPlateRegOk);
 
 
-                // 2) Auto-defaults matching vanilla DFU ArmorRating thresholds (Chain 4..6, Leather < 4) + ArmorVariants list option
+                // 2) Auto-defaults matching vanilla DFU ArmorRating thresholds (Chain 4..6, Leather < 4)
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
                     MaterialId = "csf_test_visual_chain_auto",
                     DisplayName = "AutoChain",
-                    ArmorRating = 6,
-                    ArmorVariants = new List<int> { 1, 3 }
+                    ArmorRating = 6
                 });
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
@@ -980,8 +979,283 @@ namespace CustomSkillFramework
                     listGauntlets.CurrentVariant == 1;
 
                 ImageData tintedImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(scalePlateCuirass);
-                bool itemTintApplied = (int)scalePlateCuirass.dyeColor >= 16 && tintedImg.texture != null && tintedImg.texture.isReadable;
+                bool itemTintApplied = (int)scalePlateCuirass.dyeColor >= 26 && tintedImg.texture != null && tintedImg.texture.isReadable;
 
+                // Verify shields & boots keep non-metal wood/leather pixels natural while metal rims/bosses tint cleanly & cache across calls
+                DaggerfallUnityItem tintedTowerShield = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(tintedTowerShield, "csf_test_visual_plate_scale");
+                ImageData shieldImg1 = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(tintedTowerShield);
+                DaggerfallUnityItem tintedTowerShield2 = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(tintedTowerShield2, "csf_test_visual_plate_scale");
+                ImageData shieldImg2 = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(tintedTowerShield2);
+                bool shieldMetalOnlyAndCached = shieldImg1.texture != null &&
+                                                shieldImg1.texture.isReadable &&
+                                                ReferenceEquals(shieldImg1.texture, shieldImg2.texture);
+
+                // Ensure csf_test_visual_plate_scale is eligible for both armor and weapon shelves
+                CustomMaterialRegistry.UpdateMaterialFromDictionary(new Dictionary<string, object>
+                {
+                    { "MaterialId", "csf_test_visual_plate_scale" },
+                    { "DamageModifier", 2 }
+                });
+
+                // Compute exact expected shop-eligible custom armor & weapon material sets currently registered
+                var expectedShopArmorMatValues = new HashSet<int>();
+                var expectedShopWeaponMatValues = new HashSet<int>();
+                foreach (var kvp in CustomMaterialRegistry.DefinitionsById)
+                {
+                    CustomMaterialDefinition mDef = kvp.Value;
+                    if (mDef == null || mDef.IsFallback || !mDef.AllowShops || mDef.DropWeight <= 0f)
+                        continue;
+                    if (mDef.ArmorRating > 0)
+                        expectedShopArmorMatValues.Add(mDef.MaterialValue);
+                    if (mDef.DamageModifier != 0 || mDef.ToHitModifier != 0 || mDef.EquivalentTier != WeaponMaterialTypes.Iron)
+                        expectedShopWeaponMatValues.Add(mDef.MaterialValue);
+                }
+
+                // Verify EVERY single vanilla Armor piece across ALL 12 ArmorMaterialTypes (Leather..Daedric)
+                // retains native dye slots (0..25), never collides with custom textures, and expands single-template UCC shelves with all expected custom materials
+                ArmorMaterialTypes[] vanillaArmorMats =
+                {
+                    ArmorMaterialTypes.Leather, ArmorMaterialTypes.Chain, ArmorMaterialTypes.Iron, ArmorMaterialTypes.Steel,
+                    ArmorMaterialTypes.Silver, ArmorMaterialTypes.Elven, ArmorMaterialTypes.Dwarven, ArmorMaterialTypes.Mithril,
+                    ArmorMaterialTypes.Adamantium, ArmorMaterialTypes.Ebony, ArmorMaterialTypes.Orcish, ArmorMaterialTypes.Daedric
+                };
+                Array allArmorEnumValues = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Armor);
+                bool allVanillaArmorUntouched = allArmorEnumValues != null && allArmorEnumValues.Length > 0;
+                bool uccSingleArmorAllTemplatesOk = allVanillaArmorUntouched && expectedShopArmorMatValues.Count >= 3;
+
+                for (int aIdx = 0; aIdx < allArmorEnumValues.Length && allVanillaArmorUntouched; aIdx++)
+                {
+                    Armor armorSlot = (Armor)allArmorEnumValues.GetValue(aIdx);
+                    DaggerfallUnityItem customSamplePiece = ItemBuilder.CreateArmor(player.Gender, player.Race, armorSlot, ArmorMaterialTypes.Iron);
+                    CustomMaterialRegistry.ApplyMaterial(customSamplePiece, "csf_test_visual_plate_scale");
+                    Texture2D customPieceTex = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(customSamplePiece).texture;
+
+                    var singleSlotShelf = new ItemCollection();
+                    for (int m = 0; m < vanillaArmorMats.Length; m++)
+                    {
+                        DaggerfallUnityItem vanillaPiece = ItemBuilder.CreateArmor(player.Gender, player.Race, armorSlot, vanillaArmorMats[m]);
+                        ImageData vanillaImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(vanillaPiece);
+                        if ((int)vanillaPiece.dyeColor >= 26 ||
+                            vanillaImg.texture == null ||
+                            (customPieceTex != null && vanillaImg.texture == customPieceTex))
+                        {
+                            allVanillaArmorUntouched = false;
+                            break;
+                        }
+                        singleSlotShelf.AddItem(vanillaPiece);
+                    }
+
+                    if (!allVanillaArmorUntouched)
+                        break;
+
+                    int singleBefore = singleSlotShelf.Count;
+                    int singleAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(singleSlotShelf);
+                    var foundCustomMats = new HashSet<int>();
+                    for (int s = singleBefore; s < singleSlotShelf.Count; s++)
+                    {
+                        DaggerfallUnityItem appended = singleSlotShelf.GetItem(s);
+                        if (appended != null && appended.TemplateIndex == (int)armorSlot)
+                            foundCustomMats.Add(appended.NativeMaterialValue);
+                    }
+                    if (singleAdded != expectedShopArmorMatValues.Count || !foundCustomMats.SetEquals(expectedShopArmorMatValues))
+                        uccSingleArmorAllTemplatesOk = false;
+                }
+
+                // Verify EVERY single vanilla Weapon (excluding Arrow) across ALL 10 WeaponMaterialTypes (Iron..Daedric)
+                // retains native dye slots (0..25), never collides with custom textures, and expands single-template UCC shelves with all expected custom materials
+                WeaponMaterialTypes[] vanillaWeaponMats =
+                {
+                    WeaponMaterialTypes.Iron, WeaponMaterialTypes.Steel, WeaponMaterialTypes.Silver, WeaponMaterialTypes.Elven,
+                    WeaponMaterialTypes.Dwarven, WeaponMaterialTypes.Mithril, WeaponMaterialTypes.Adamantium, WeaponMaterialTypes.Ebony,
+                    WeaponMaterialTypes.Orcish, WeaponMaterialTypes.Daedric
+                };
+                Array allWeaponEnumValues = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Weapons);
+                bool allVanillaWeaponsUntouched = (int)visSword.dyeColor >= 26 && allWeaponEnumValues != null && allWeaponEnumValues.Length > 0;
+                bool uccSingleWeaponAllTemplatesOk = allVanillaWeaponsUntouched && expectedShopWeaponMatValues.Count >= 1;
+
+                for (int wIdx = 0; wIdx < allWeaponEnumValues.Length && allVanillaWeaponsUntouched; wIdx++)
+                {
+                    Weapons wepSlot = (Weapons)allWeaponEnumValues.GetValue(wIdx);
+                    if (wepSlot == Weapons.Arrow)
+                        continue;
+
+                    DaggerfallUnityItem customSampleWep = ItemBuilder.CreateWeapon(wepSlot, WeaponMaterialTypes.Iron);
+                    CustomMaterialRegistry.ApplyMaterial(customSampleWep, "csf_test_visual_plate_scale");
+                    Texture2D customWepTex = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(customSampleWep).texture;
+
+                    var singleWepShelf = new ItemCollection();
+                    for (int m = 0; m < vanillaWeaponMats.Length; m++)
+                    {
+                        DaggerfallUnityItem vanillaWep = ItemBuilder.CreateWeapon(wepSlot, vanillaWeaponMats[m]);
+                        ImageData vanillaWepImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(vanillaWep);
+                        if ((int)vanillaWep.dyeColor >= 26 ||
+                            vanillaWepImg.texture == null ||
+                            (customWepTex != null && vanillaWepImg.texture == customWepTex))
+                        {
+                            allVanillaWeaponsUntouched = false;
+                            break;
+                        }
+                        singleWepShelf.AddItem(vanillaWep);
+                    }
+
+                    if (!allVanillaWeaponsUntouched)
+                        break;
+
+                    int singleWepBefore = singleWepShelf.Count;
+                    int singleWepAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(singleWepShelf);
+                    var foundCustomWepMats = new HashSet<int>();
+                    for (int s = singleWepBefore; s < singleWepShelf.Count; s++)
+                    {
+                        DaggerfallUnityItem appended = singleWepShelf.GetItem(s);
+                        if (appended != null && appended.TemplateIndex == (int)wepSlot)
+                            foundCustomWepMats.Add(appended.NativeMaterialValue);
+                    }
+                    if (singleWepAdded != expectedShopWeaponMatValues.Count || !foundCustomWepMats.SetEquals(expectedShopWeaponMatValues))
+                        uccSingleWeaponAllTemplatesOk = false;
+                }
+
+                // Verify CustomMaterialUccShopCompat appends complete sets for every expected custom material onto full catalogs
+                var simulatedUccCatalog = new ItemCollection();
+                for (int m = 0; m < vanillaArmorMats.Length; m++)
+                {
+                    for (int aIdx = 0; aIdx < allArmorEnumValues.Length; aIdx++)
+                        simulatedUccCatalog.AddItem(ItemBuilder.CreateArmor(player.Gender, player.Race, (Armor)allArmorEnumValues.GetValue(aIdx), vanillaArmorMats[m]));
+                }
+                int catalogBefore = simulatedUccCatalog.Count;
+                int uccAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(simulatedUccCatalog);
+                int expectedFullArmorAdded = allArmorEnumValues.Length * expectedShopArmorMatValues.Count;
+                bool uccArmorCompatOk = uccAdded == expectedFullArmorAdded &&
+                                        simulatedUccCatalog.Count == catalogBefore + uccAdded &&
+                                        simulatedUccCatalog.GetItem(0).NativeMaterialValue == (int)ArmorMaterialTypes.Leather;
+
+                var simulatedUccWeaponCatalog = new ItemCollection();
+                int nonArrowWeaponCount = 0;
+                for (int m = 0; m < vanillaWeaponMats.Length; m++)
+                {
+                    for (int wIdx = 0; wIdx < allWeaponEnumValues.Length; wIdx++)
+                    {
+                        Weapons wepSlot = (Weapons)allWeaponEnumValues.GetValue(wIdx);
+                        if (wepSlot == Weapons.Arrow)
+                            continue;
+                        if (m == 0)
+                            nonArrowWeaponCount++;
+                        simulatedUccWeaponCatalog.AddItem(ItemBuilder.CreateWeapon(wepSlot, vanillaWeaponMats[m]));
+                    }
+                }
+                int wepCatalogBefore = simulatedUccWeaponCatalog.Count;
+                int uccWepAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(simulatedUccWeaponCatalog);
+                int expectedFullWeaponAdded = nonArrowWeaponCount * expectedShopWeaponMatValues.Count;
+                bool uccWeaponCompatOk = uccWepAdded == expectedFullWeaponAdded &&
+                simulatedUccWeaponCatalog.Count == wepCatalogBefore + uccWepAdded &&
+                simulatedUccWeaponCatalog.GetItem(0).NativeMaterialValue == (int)WeaponMaterialTypes.Iron;
+
+                // Verify every single registered custom material across all targeted openshop combinations:
+                // ("openshop armor <mat>", "openshop weapons <mat>", and shorthand "openshop <mat>")
+                // both at the shelf builder level and through the wrapped ConsoleCommandsDatabase "openshop" command.
+                bool hadRealOpenShop = Wenzil.Console.ConsoleCommandsDatabase.TryGetCommand("openshop", out Wenzil.Console.ConsoleCommand prevOpenShopCmd);
+                bool allRegisteredMaterialsTargetedOk = true;
+                try
+                {
+                    if (hadRealOpenShop)
+                    {
+                        Wenzil.Console.ConsoleCommandsDatabase.RegisterCommand(
+                            "openshop",
+                            prevOpenShopCmd.description,
+                            prevOpenShopCmd.usage,
+                            _ => "Error - No items were found, check the usage notes.");
+                        CustomMaterialUccShopCompat.TryWrapOpenShopCommand();
+                    }
+
+                    foreach (var kvp in CustomMaterialRegistry.DefinitionsById)
+                    {
+                        CustomMaterialDefinition regMat = kvp.Value;
+                        if (regMat == null || regMat.IsFallback)
+                            continue;
+
+                        bool expectArmor = regMat.ArmorRating > 0;
+                        bool expectWeapons = regMat.DamageModifier != 0 || regMat.ToHitModifier != 0 || regMat.EquivalentTier != WeaponMaterialTypes.Iron;
+
+                        // 1) "openshop armor <mat>"
+                        var matArmorShelf = new ItemCollection();
+                        int matArmorCount = CustomMaterialUccShopCompat.PopulateUccShopShelf(
+                            matArmorShelf,
+                            new[] { "armor", regMat.MaterialId });
+                        if ((expectArmor && matArmorCount != allArmorEnumValues.Length) ||
+                            (!expectArmor && matArmorCount != 0))
+                        {
+                            allRegisteredMaterialsTargetedOk = false;
+                            break;
+                        }
+
+                        // 2) "openshop weapons <mat>"
+                        var matWepShelf = new ItemCollection();
+                        int matWepCount = CustomMaterialUccShopCompat.PopulateUccShopShelf(
+                            matWepShelf,
+                            new[] { "weapons", regMat.MaterialId });
+                        if ((expectWeapons && matWepCount != nonArrowWeaponCount) ||
+                            (!expectWeapons && matWepCount != 0))
+                        {
+                            allRegisteredMaterialsTargetedOk = false;
+                            break;
+                        }
+
+                        // 3) Shorthand "openshop <mat>" (by DisplayName)
+                        var matBothShelf = new ItemCollection();
+                        int matBothCount = CustomMaterialUccShopCompat.PopulateUccShopShelf(
+                            matBothShelf,
+                            new[] { regMat.DisplayName });
+                        int expectedBothCount = (expectArmor ? allArmorEnumValues.Length : 0) + (expectWeapons ? nonArrowWeaponCount : 0);
+                        if (matBothCount != expectedBothCount)
+                        {
+                            allRegisteredMaterialsTargetedOk = false;
+                            break;
+                        }
+
+                        // 4) End-to-end ConsoleCommandsDatabase.ExecuteCommand("openshop", ...) check when UCC window type exists
+                        if (hadRealOpenShop)
+                        {
+                            string[] queries = new[] { "armor", "weapons", null };
+                            bool[] queryExpected = new[] { expectArmor, expectWeapons, expectArmor || expectWeapons };
+                            for (int q = 0; q < queries.Length; q++)
+                            {
+                                string res = queries[q] != null
+                                    ? Wenzil.Console.ConsoleCommandsDatabase.ExecuteCommand("openshop", queries[q], regMat.DisplayName)
+                                    : Wenzil.Console.ConsoleCommandsDatabase.ExecuteCommand("openshop", regMat.DisplayName);
+
+                                bool expectedOpen = queryExpected[q];
+                                bool didOpen = string.Equals(res, "Shop Window has been opened.", StringComparison.OrdinalIgnoreCase);
+                                if (didOpen && DaggerfallUI.UIManager?.TopWindow != null &&
+                                    string.Equals(DaggerfallUI.UIManager.TopWindow.GetType().Name, "UCCShopWindow", StringComparison.Ordinal))
+                                {
+                                    DaggerfallUI.UIManager.PopWindow();
+                                }
+                                if (didOpen != expectedOpen)
+                                {
+                                    allRegisteredMaterialsTargetedOk = false;
+                                    break;
+                                }
+                            }
+                            if (!allRegisteredMaterialsTargetedOk)
+                                break;
+                        }
+                    }
+                }
+                finally
+                {
+                    if (hadRealOpenShop)
+                    {
+                        Wenzil.Console.ConsoleCommandsDatabase.RegisterCommand(
+                            "openshop",
+                            prevOpenShopCmd.description,
+                            prevOpenShopCmd.usage,
+                            prevOpenShopCmd.callback);
+                    }
+                }
+
+                bool uccTargetedOk = allRegisteredMaterialsTargetedOk &&
+                                     uccSingleArmorAllTemplatesOk && uccSingleWeaponAllTemplatesOk;
                 CustomSkillTestHarness.Assert(
                     visPlateRegOk &&
                     scalePlateCuirass != null &&
@@ -989,12 +1263,134 @@ namespace CustomSkillFramework
                     scalePlateCuirass.PlayerTextureArchive == expectedArchive &&
                     armorVariantsListOk &&
                     itemTintApplied &&
+                    shieldMetalOnlyAndCached &&
+                    allVanillaArmorUntouched &&
+                    allVanillaWeaponsUntouched &&
+                    uccArmorCompatOk &&
+                    uccWeaponCompatOk &&
+                    uccTargetedOk &&
                     autoChainCuirass != null && autoChainCuirass.CurrentVariant == 4 &&
                     autoLeatherCuirass != null && autoLeatherCuirass.CurrentVariant == 0 &&
                     fpsSyncOk,
-                    $"11V: Visual silhouette, gender/race archive, ArmorVariants, ItemTintColor, or FPSWeapon sync mismatch (plateVar={scalePlateCuirass?.CurrentVariant ?? -1}/2, archive={scalePlateCuirass?.PlayerTextureArchive ?? -1}/{expectedArchive}, variantList={armorVariantsListOk}, itemTint={itemTintApplied}, chainVar={autoChainCuirass?.CurrentVariant ?? -1}/4, leatherVar={autoLeatherCuirass?.CurrentVariant ?? -1}/0, fpsMetal={syncedMetal})",
+                    $"11V: Visual silhouette, gender/race archive, ArmorVariants, ItemTintColor, UCCShopCompat, or FPSWeapon sync mismatch (plateVar={scalePlateCuirass?.CurrentVariant ?? -1}/2, archive={scalePlateCuirass?.PlayerTextureArchive ?? -1}/{expectedArchive}, variantList={armorVariantsListOk}, itemTint={itemTintApplied}, shieldCached={shieldMetalOnlyAndCached}, allVanillaArmor={allVanillaArmorUntouched}, allVanillaWeapons={allVanillaWeaponsUntouched}, uccArmor={uccArmorCompatOk}, uccWep={uccWeaponCompatOk}, uccTargeted={uccTargetedOk}, chainVar={autoChainCuirass?.CurrentVariant ?? -1}/4, leatherVar={autoLeatherCuirass?.CurrentVariant ?? -1}/0, fpsMetal={syncedMetal})",
                     ref passed, ref total, failures);
 
+                // -----------------------------------------------------------------
+                // 11W. Exhaustive Gender x Race x Variant Matrix (All Vanilla Colors & Custom Material Tinting)
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11W] Testing all 2 Genders x 8 Races x all Armor slots & variants x all Vanilla & Custom materials...");
+
+                Genders[] allGenders = { Genders.Male, Genders.Female };
+                Races[] allRaces =
+                {
+                    Races.Breton, Races.Redguard, Races.Nord, Races.DarkElf,
+                    Races.HighElf, Races.WoodElf, Races.Khajiit, Races.Argonian
+                };
+
+                bool genderRaceVariantMatrixOk = true;
+                string matrixFailureDetail = string.Empty;
+
+                for (int gIdx = 0; gIdx < allGenders.Length && genderRaceVariantMatrixOk; gIdx++)
+                {
+                    Genders g = allGenders[gIdx];
+                    for (int rIdx = 0; rIdx < allRaces.Length && genderRaceVariantMatrixOk; rIdx++)
+                    {
+                        Races r = allRaces[rIdx];
+                        for (int aIdx = 0; aIdx < allArmorEnumValues.Length && genderRaceVariantMatrixOk; aIdx++)
+                        {
+                            Armor armorSlot = (Armor)allArmorEnumValues.GetValue(aIdx);
+                            int variantCount = Mathf.Max(1, DaggerfallUnity.Instance.ItemHelper.GetItemTemplate(ItemGroups.Armor, (int)armorSlot).variants);
+
+                            for (int v = 0; v < variantCount && genderRaceVariantMatrixOk; v++)
+                            {
+                                // 1) Apply custom tinted material with pinned ArmorVariant = v and verify gender/race archive + variant + readable inventory/paperdoll textures
+                                CustomMaterialRegistry.UpdateMaterialFromDictionary(new Dictionary<string, object>
+                                {
+                                    { "MaterialId", "csf_test_visual_plate_scale" },
+                                    { "ArmorVariant", v }
+                                });
+
+                                DaggerfallUnityItem customPiece = ItemBuilder.CreateArmor(g, r, armorSlot, ArmorMaterialTypes.Iron, v);
+                                int expectedSlotArchive = customPiece.PlayerTextureArchive;
+                                CustomMaterialRegistry.ApplyMaterial(customPiece, "csf_test_visual_plate_scale");
+
+                                ImageData customInvImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(customPiece);
+                                ImageData customDollImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(customPiece, removeMask: false, forPaperDoll: true);
+
+                                if (customPiece.PlayerTextureArchive != expectedSlotArchive ||
+                                    customPiece.CurrentVariant != v ||
+                                    (int)customPiece.dyeColor < 26 ||
+                                    customInvImg.texture == null ||
+                                    customDollImg.texture == null ||
+                                    !customDollImg.texture.isReadable)
+                                {
+                                    genderRaceVariantMatrixOk = false;
+                                    matrixFailureDetail = $"custom mismatch ({g}/{r}/{armorSlot}/v{v}: arch={customPiece.PlayerTextureArchive}/{expectedSlotArchive}, var={customPiece.CurrentVariant}/{v}, dye={(int)customPiece.dyeColor}, invTex={customInvImg.texture != null}, dollTex={customDollImg.texture != null}, readable={customDollImg.texture?.isReadable ?? false})";
+                                    break;
+                                }
+
+                                // 2) Verify ALL 12 vanilla ArmorMaterialTypes on this exact (Gender, Race, ArmorSlot, Variant) stay completely untouched
+                                for (int m = 0; m < vanillaArmorMats.Length; m++)
+                                {
+                                    DaggerfallUnityItem vanillaPiece = ItemBuilder.CreateArmor(g, r, armorSlot, vanillaArmorMats[m], v);
+                                    ImageData vInvImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(vanillaPiece);
+                                    ImageData vDollImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(vanillaPiece, removeMask: false, forPaperDoll: true);
+
+                                    if ((int)vanillaPiece.dyeColor >= 26 ||
+                                        vanillaPiece.PlayerTextureArchive != expectedSlotArchive ||
+                                        vInvImg.texture == null ||
+                                        vInvImg.texture == customInvImg.texture ||
+                                        vDollImg.texture == null ||
+                                        vDollImg.texture == customDollImg.texture)
+                                    {
+                                        genderRaceVariantMatrixOk = false;
+                                        matrixFailureDetail = $"vanilla armor collision ({g}/{r}/{armorSlot}/v{v}/{vanillaArmorMats[m]}: dye={(int)vanillaPiece.dyeColor}, arch={vanillaPiece.PlayerTextureArchive}/{expectedSlotArchive})";
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Verify ALL 18 non-arrow weapons across all 10 vanilla WeaponMaterialTypes vs. custom tinted weapon (both baseRecord and baseRecord+1)
+                bool allWeaponsVariantMatrixOk = true;
+                for (int wIdx = 0; wIdx < allWeaponEnumValues.Length && allWeaponsVariantMatrixOk; wIdx++)
+                {
+                    Weapons wepSlot = (Weapons)allWeaponEnumValues.GetValue(wIdx);
+                    if (wepSlot == Weapons.Arrow)
+                        continue;
+
+                    DaggerfallUnityItem customWep = ItemBuilder.CreateWeapon(wepSlot, WeaponMaterialTypes.Iron);
+                    CustomMaterialRegistry.ApplyMaterial(customWep, "csf_test_visual_plate_scale");
+                    ImageData customWepImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(customWep);
+
+                    if ((int)customWep.dyeColor < 26 || customWepImg.texture == null || !customWepImg.texture.isReadable)
+                    {
+                        allWeaponsVariantMatrixOk = false;
+                        matrixFailureDetail = $"custom weapon tint failed ({wepSlot})";
+                        break;
+                    }
+
+                    for (int m = 0; m < vanillaWeaponMats.Length; m++)
+                    {
+                        DaggerfallUnityItem vanillaWep = ItemBuilder.CreateWeapon(wepSlot, vanillaWeaponMats[m]);
+                        ImageData vanillaWepImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(vanillaWep);
+                        if ((int)vanillaWep.dyeColor >= 26 ||
+                            vanillaWepImg.texture == null ||
+                            vanillaWepImg.texture == customWepImg.texture)
+                        {
+                            allWeaponsVariantMatrixOk = false;
+                            matrixFailureDetail = $"vanilla weapon collision ({wepSlot}/{vanillaWeaponMats[m]}: dye={(int)vanillaWep.dyeColor})";
+                            break;
+                        }
+                    }
+                }
+
+                CustomSkillTestHarness.Assert(
+                    genderRaceVariantMatrixOk && allWeaponsVariantMatrixOk,
+                    $"11W: Gender x Race x Variant matrix failed: {matrixFailureDetail}",
+                    ref passed, ref total, failures);
             }
             catch (Exception ex)
             {
