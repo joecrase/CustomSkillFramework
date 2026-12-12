@@ -342,6 +342,8 @@ namespace CustomSkillFramework
                     { "StartingValuePrimary", (short)31 },
                     { "AllowLootEnchantments", false },
                     { "AllowSkillBook", false },
+                    { "BasicBookTitle", "Schema Primer" },
+                    { "AdvancedBookTitle", "Schema Codex" },
                     { "IsMagicSkill", true },
                     { "StartHidden", true },
                     { "UnlockEventKey", "CSF.SelfTest.PrimaryUnlock" },
@@ -405,6 +407,8 @@ namespace CustomSkillFramework
                     mappedSkill.StartingValuePrimary == 31 &&
                     !mappedSkill.AllowLootEnchantments &&
                     !mappedSkill.AllowSkillBook &&
+                    mappedSkill.BasicBookTitle == "Schema Primer" &&
+                    mappedSkill.AdvancedBookTitle == "Schema Codex" &&
                     mappedSkill.IsMagicSkill &&
                     mappedSkill.StartHidden &&
                     mappedSkill.UnlockEventKey == "CSF.SelfTest.PrimaryUnlock" &&
@@ -421,6 +425,35 @@ namespace CustomSkillFramework
                     mappedGuild.FatigueCostOverride == 15 &&
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 8,
                     $"1F: DefinitionFieldMapper mapping mismatch for Skill/Guild/Trigger (ok={schemaSkillOk}, uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA]?.Uses ?? -1})",
+                    ref passed, ref total, failures);
+
+                // Verify ModMessage query & modifier endpoints (GetSkillLevel, ModifySkill, GetLiveSkillLevel, GetSkillTier, RemoveSkillModifier, RollSkillCheck)
+                CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Major);
+                CustomSkillTestHarness.SendModMessageSync("GetSkillLevel", CustomSkillTestHarness.TestSkillA, out short baseLvlMsg);
+                CustomSkillTestHarness.SendModMessageSync("GetSkillTier", CustomSkillTestHarness.TestSkillA, out int tierMsg);
+                CustomSkillTestHarness.SendModMessageSync("ModifySkill", new Dictionary<string, object>
+                {
+                    { "SkillId", CustomSkillTestHarness.TestSkillA },
+                    { "SourceId", "CSF.SelfTest.ApiMod" },
+                    { "Amount", 10 }
+                }, out bool modAddMsgOk);
+                CustomSkillTestHarness.SendModMessageSync("GetLiveSkillLevel", CustomSkillTestHarness.TestSkillA, out short liveLvlMsg);
+                CustomSkillTestHarness.SendModMessageSync("RollSkillCheck", new Dictionary<string, object>
+                {
+                    { "SkillId", CustomSkillTestHarness.TestSkillA },
+                    { "Difficulty", -100 },
+                    { "IncludeStats", false }
+                }, out Dictionary<string, object> checkMsgRes);
+                CustomSkillTestHarness.SendModMessageSync("RemoveSkillModifier", new object[] { CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.ApiMod" }, out bool modRemMsgOk);
+                CustomSkillTestHarness.SendModMessageSync("GetLiveSkillLevel", CustomSkillTestHarness.TestSkillA, out short restoredLiveLvlMsg);
+
+                CustomSkillTestHarness.Assert(
+                    baseLvlMsg == 22 &&
+                    tierMsg == (int)CustomSkillTier.Major &&
+                    modAddMsgOk && liveLvlMsg == 32 &&
+                    checkMsgRes != null && checkMsgRes.TryGetValue("Success", out object chkSuccess) && chkSuccess is bool &&
+                    modRemMsgOk && restoredLiveLvlMsg == 22,
+                    $"1F: Skill ModMessage query/modifier round-trip failed (base={baseLvlMsg}/22, tier={tierMsg}, live={liveLvlMsg}/32, restored={restoredLiveLvlMsg}/22)",
                     ref passed, ref total, failures);
 
                 CustomGuildRegistry.UnregisterAllForSkill(CustomSkillTestHarness.TestSkillA);

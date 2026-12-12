@@ -336,18 +336,39 @@ namespace CustomSkillFramework
                 execMethod.Invoke(null, new object[] { BuildEntry() });
                 CustomSkillTestHarness.Assert(player.GoldPieces == goldBeforeOverCap && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
                 "Training above cap (51 > 50) should be rejected", ref passed, ref total, failures);
-                // 5. Per-binding overrides (TrainingPriceOverride = 0 free, HoursPassedOverride = 2)
+                // 5. Per-binding overrides (TrainingPriceOverride = 0 free, HoursPassedOverride = 2, FatigueCostOverride = 25)
                 CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 30;
                 binding.TrainingPriceOverride = 0;
                 binding.HoursPassedOverride = 2f;
+                binding.FatigueCostOverride = 25;
+                player.CurrentFatigue = player.MaxFatigue;
+                int fatigueBeforeFree = player.CurrentFatigue;
                 uint timeBeforeFree = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
                 int goldBeforeFree = player.GoldPieces;
                 execMethod.Invoke(null, new object[] { BuildEntry() });
                 uint timeAfterFree = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
+                int fatigueDelta = fatigueBeforeFree - player.CurrentFatigue;
                 CustomSkillTestHarness.Assert(player.GoldPieces == goldBeforeFree &&
                 (timeAfterFree - timeBeforeFree) == 120 &&
+                fatigueDelta == 25 &&
                 CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 12,
-                "Per-binding TrainingPriceOverride=0 and HoursPassedOverride=2 failed", ref passed, ref total, failures);
+                $"Per-binding TrainingPriceOverride=0, HoursPassedOverride=2, FatigueCostOverride=25 failed (gold={goldBeforeFree}->{player.GoldPieces}, mins={timeAfterFree - timeBeforeFree}, fatigueDelta={fatigueDelta}/25)",
+                ref passed, ref total, failures);
+
+                // 5b. VanillaPrice * GlobalPriceMultiplier(2.0f)
+                binding.TrainingPriceOverride = -1;
+                binding.FatigueCostOverride = 0;
+                CustomGuildTrainingConfig.GlobalPriceMultiplier = 2.0f;
+                player.TimeOfLastSkillTraining = timeAfterFree > 1000 ? timeAfterFree - 1000 : 0;
+                player.GoldPieces = 5000;
+                execMethod.Invoke(null, new object[] { BuildEntry() });
+                int scaledGoldSpent = 5000 - player.GoldPieces;
+                int expectedScaledGold = Mathf.CeilToInt(expectedVanillaCost * 2.0f);
+                CustomSkillTestHarness.Assert(scaledGoldSpent == expectedScaledGold,
+                    $"VanillaPrice({expectedVanillaCost}) * GlobalPriceMultiplier(2.0) expected {expectedScaledGold} gold spent, got {scaledGoldSpent}",
+                    ref passed, ref total, failures);
+                CustomGuildTrainingConfig.BaseGoldCostPerLevel = 0;
+                CustomGuildTrainingConfig.GlobalPriceMultiplier = 1.0f;
 
                 // 6. Locked hidden skill with ShowInGuildTrainingWhileHidden=true appears in training list but blocks execution on click
                 CustomSkillRegistry.Register(new CustomSkillDefinition

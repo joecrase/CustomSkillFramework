@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using DaggerfallConnect;
 using DaggerfallConnect.Arena2;
+using DaggerfallConnect.FallExe;
 using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
@@ -35,8 +36,14 @@ namespace CustomSkillFramework
             "csf_test_custom_attacker_wep",
             "csf_test_visual_plate_scale",
             "csf_test_visual_chain_auto",
-            "csf_test_visual_leather_auto"
+            "csf_test_visual_leather_auto",
+            "csf_test_onhit_fx",
+            "csf_test_armor_ench_art",
+            "csf_test_reapply_a",
+            "csf_test_reapply_b",
+            "csf_test_aliases_all"
         };
+
 
 
 
@@ -1398,6 +1405,232 @@ namespace CustomSkillFramework
                     genderRaceVariantMatrixOk && allWeaponsVariantMatrixOk,
                     $"11W: Gender x Race x Variant matrix failed: {matrixFailureDetail}",
                     ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11X. On-Hit Poison, On-Hit Spell Effects, Emitted Material Events & Physical Combat Hook
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11X] Testing ApplyPoisonOnHit, ApplyEffectOnHit, OnMaterialHit/Kill events, and live CalculateAttackDamage...");
+
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_onhit_fx",
+                    DisplayName = "Venomhex",
+                    EquivalentTier = WeaponMaterialTypes.Daedric,
+                    DamageModifier = 5,
+                    ToHitModifier = 100,
+                    DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Undead", 6 } },
+                    ApplyPoisonOnHit = Poisons.Nux_Vomica,
+                    PoisonChance = 100,
+                    BypassPoisonResistance = true,
+                    ApplyEffectOnHit = "ContinuousDamage-Health",
+                    EffectChance = 100,
+                    EffectMagnitude = 6,
+                    EffectDuration = 2
+                });
+
+
+                const string matEventSkillId = "CSF.SelfTest.MaterialEventListener";
+                CustomSkillRegistry.Unregister(matEventSkillId);
+                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+                {
+                    { "SkillId", matEventSkillId },
+                    { "DisplayName", "CSF SelfTest Material Event Listener" },
+                    { "GoverningStat", "Intelligence" },
+                    {
+                        "Triggers", new List<Dictionary<string, object>>
+                        {
+                            new Dictionary<string, object> { { "EventKey", "OnMaterialHit" }, { "FlatAmount", 2 } },
+                            new Dictionary<string, object> { { "EventKey", "OnMaterialHit:csf_test_onhit_fx" }, { "FlatAmount", 3 } },
+                            new Dictionary<string, object> { { "EventKey", "OnMaterialKill" }, { "FlatAmount", 4 } },
+                            new Dictionary<string, object> { { "EventKey", "OnMaterialKill:csf_test_onhit_fx" }, { "FlatAmount", 5 } }
+                        }
+                    }
+                }, out bool matListenerRegOk);
+
+                DaggerfallUnityItem venomHexSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(venomHexSword, "csf_test_onhit_fx");
+
+                var fxTargetGo = new GameObject("CSF_Suite11_FxTarget");
+                try
+                {
+                    var fxBeh = fxTargetGo.AddComponent<DaggerfallEntityBehaviour>();
+                    fxBeh.enabled = false;
+                    var fxEnemy = new EnemyEntity(fxBeh);
+                    fxBeh.Entity = fxEnemy;
+                    var fxMobile = new MobileEnemy
+                    {
+                        ID = (int)MobileTypes.SkeletalWarrior,
+                        MinMetalToHit = WeaponMaterialTypes.Iron,
+                        MinHealth = 200,
+                        MaxHealth = 200,
+                        Level = 3,
+                        LootTableKey = string.Empty
+                    };
+                    fxEnemy.SetEnemyCareer(fxMobile, EntityTypes.EnemyMonster);
+                    fxEnemy.CurrentHealth = 200;
+                    for (int i = 0; i < fxEnemy.ArmorValues.Length; i++)
+                        fxEnemy.ArmorValues[i] = 100;
+                    var fxEffectMgr = fxTargetGo.AddComponent<DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager>();
+
+                    int observedHitDmg = 0;
+                    for (int attempt = 0; attempt < 25 && observedHitDmg <= 0; attempt++)
+                        observedHitDmg = CustomMaterialCombatHooks.OnCalculateAttackDamage(player, fxEnemy, false, 100, venomHexSword);
+
+                    int usesAfterHit = CustomSkillRegistry.ActiveStates.TryGetValue(matEventSkillId, out CustomSkillState hitState) ? hitState.Uses : 0;
+                    bool hasPoisonAndEffectBundles = fxEffectMgr.PoisonCount == 1 && fxEffectMgr.EffectBundles != null && fxEffectMgr.EffectBundles.Length >= 2;
+                    string recordedKillMat = CustomMaterialHitEffects.ConsumeKillingMaterialIdForEnemy(fxBeh.GetInstanceID());
+                    if (!string.IsNullOrEmpty(recordedKillMat))
+                    {
+                        SkillEventTriggerSystem.FireEvent("OnMaterialKill", 1);
+                        SkillEventTriggerSystem.FireEvent($"OnMaterialKill:{recordedKillMat}", 1);
+                    }
+                    int usesAfterKill = CustomSkillRegistry.ActiveStates.TryGetValue(matEventSkillId, out CustomSkillState killState) ? killState.Uses : 0;
+
+                    // Verify 0% chance suppresses on-hit poison & spell effects
+                    CustomMaterialDefinition fxDef = CustomMaterialRegistry.GetById("csf_test_onhit_fx");
+                    fxDef.PoisonChance = 0;
+                    fxDef.EffectChance = 0;
+                    int bundlesBeforeZero = fxEffectMgr.EffectBundles != null ? fxEffectMgr.EffectBundles.Length : 0;
+                    CustomMaterialHitEffects.HandleCustomMaterialWeaponHitEffects(player, fxEnemy, fxDef);
+                    int bundlesAfterZero = fxEffectMgr.EffectBundles != null ? fxEffectMgr.EffectBundles.Length : 0;
+
+                    CustomSkillTestHarness.Assert(
+                        matListenerRegOk &&
+                        observedHitDmg > 0 &&
+                        hasPoisonAndEffectBundles &&
+                        usesAfterHit == 5 &&
+                        string.Equals(recordedKillMat, "csf_test_onhit_fx", StringComparison.Ordinal) &&
+                        usesAfterKill == 14 &&
+                        bundlesAfterZero == bundlesBeforeZero,
+                        $"11X: On-hit effects or material events mismatch (dmg={observedHitDmg}, poisonCount={fxEffectMgr.PoisonCount}, bundles={fxEffectMgr.EffectBundles?.Length ?? 0}, hitUses={usesAfterHit}/5, killMat='{recordedKillMat}', killUses={usesAfterKill}/14, zeroChanceBundles={bundlesBeforeZero}->{bundlesAfterZero})",
+                        ref passed, ref total, failures);
+                }
+                finally
+                {
+                    CustomSkillRegistry.Unregister(matEventSkillId);
+                    UnityEngine.Object.DestroyImmediate(fxTargetGo);
+                }
+
+                // -----------------------------------------------------------------
+                // 11Y. Armor Enchantment Multiplier, Artifact AC Halving, Live SavingThrow Hook, Material Re-Apply, Stackable Creation & Schema Aliases
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11Y] Testing ArmorEnchantmentMultiplier, Artifact AC halving, SavingThrow hook, re-apply non-compounding, stackable creation, and schema aliases...");
+
+                CustomSkillTestHarness.SendModMessageSync("RegisterMaterial", new Dictionary<string, object>
+                {
+                    { "MaterialId", "csf_test_armor_ench_art" },
+                    { "DisplayName", "Aegisite" },
+                    { "ArmorRating", 16 },
+                    { "WeaponEnchantmentMultiplier", 0.25f },
+                    { "ArmorEnchantmentMultiplier", 1.5f },
+                    { "SavingThrowModifiers", new Dictionary<string, int> { { "Fire", 100 }, { "Poison", -100 } } },
+                    { "PoisonDurationMultiplier", 0.5f },
+                    { "VisualMetalType", MetalTypes.Ebony }
+                }, out bool aegisRegOk);
+
+                DaggerfallUnityItem aegisCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                int baseArmorEnchPts = aegisCuirass.ItemTemplate.enchantmentPoints;
+                CustomMaterialRegistry.ApplyMaterial(aegisCuirass, "csf_test_armor_ench_art");
+                int scaledArmorEnchPower = FormulaHelper.GetItemEnchantmentPower(aegisCuirass);
+                int expectedArmorEnchPower = baseArmorEnchPts + Mathf.FloorToInt(baseArmorEnchPts * 1.5f);
+
+                // Artifact armor halves ArmorRating (16 / 2 = 8 -> 8 * 5 = 40 AC bonus; DFU artifactMask = 0x800)
+                DaggerfallUnityItem artifactCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                artifactCuirass.flags |= 0x800;
+                CustomMaterialRegistry.ApplyMaterial(artifactCuirass, "csf_test_armor_ench_art");
+                int acBeforeArtifact = player.ArmorValues[(int)BodyParts.Chest];
+                tempCuirass = artifactCuirass;
+                player.ItemEquipTable.EquipItem(tempCuirass, alwaysEquip: true);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                int acWithArtifact = player.ArmorValues[(int)BodyParts.Chest];
+
+                // End-to-end FormulaHelper.SavingThrow hook (+100 Fire save -> 0% dmg; -100 Poison save with 0.5x duration)
+                int fireSavePct = FormulaHelper.SavingThrow(DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire, player, 0);
+                int poisonSavePct = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -100);
+
+                player.ItemEquipTable.UnequipItem(tempCuirass);
+                tempCuirass = null;
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                // Material replacement (Material A -> Material B) must NOT compound multipliers or double-prefix names
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_reapply_a",
+                    DisplayName = "FirstAlloy",
+                    ValueMultiplier = 2.0f,
+                    WeightMultiplier = 0.5f,
+                    ConditionMultiplier = 2.0f
+                });
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_reapply_b",
+                    DisplayName = "SecondAlloy",
+                    ValueMultiplier = 3.0f,
+                    WeightMultiplier = 0.25f,
+                    ConditionMultiplier = 1.5f
+                });
+                DaggerfallUnityItem swapSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                int rawSwordPrice = swapSword.ItemTemplate.basePrice;
+                float rawSwordWeight = swapSword.ItemTemplate.baseWeight;
+                int rawSwordHp = swapSword.ItemTemplate.hitPoints;
+                CustomMaterialRegistry.ApplyMaterial(swapSword, "csf_test_reapply_a");
+                CustomMaterialRegistry.ApplyMaterial(swapSword, "csf_test_reapply_b");
+                bool swapNonCompoundingOk =
+                string.Equals(swapSword.LongName, "SecondAlloy Longsword", StringComparison.Ordinal) &&
+                swapSword.value == Mathf.Max(1, Mathf.RoundToInt(rawSwordPrice * 3.0f)) &&
+                Mathf.Approximately(swapSword.weightInKg, Mathf.Max(0.01f, rawSwordWeight * 0.25f)) &&
+                swapSword.maxCondition == Mathf.Max(1, Mathf.RoundToInt(rawSwordHp * 1.5f));
+                // CreateCustomMaterialItem stackable Count vs non-stackable clamping
+                CustomSkillTestHarness.SendModMessageSync("CreateCustomMaterialItem", new Dictionary<string, object>
+{
+{ "ItemGroup", ItemGroups.Weapons },
+{ "TemplateIndex", (int)Weapons.Arrow },
+{ "MaterialId", "csf_test_reapply_b" },
+{ "Count", 25 }
+}, out DaggerfallUnityItem customArrows);
+                CustomSkillTestHarness.SendModMessageSync("CreateCustomMaterialItem", new Dictionary<string, object>
+{
+{ "ItemGroup", ItemGroups.Weapons },
+{ "TemplateIndex", (int)Weapons.Longsword },
+{ "MaterialId", "csf_test_reapply_b" },
+{ "Count", 25 }
+}, out DaggerfallUnityItem singleLongsword);
+                bool stackCountOk = customArrows != null && customArrows.stackCount == 25 &&
+                singleLongsword != null && singleLongsword.stackCount == 1;
+                // All remaining schema AliasKeys + comma-separated ArmorVariants string
+                CustomSkillTestHarness.SendModMessageSync("RegisterMaterial", new Dictionary<string, object>
+{
+{ "MaterialId", "csf_test_aliases_all" },
+{ "DisplayName", "AliasAlloy" },
+{ "ArmorTintColor", "#336699" },
+{ "ArmorMaterialTypes", "Plate" },
+{ "ArmorVariantList", "1, 3" },
+{ "ToHitVsGroup", new Dictionary<string, int> { { "Daedra", 11 } } },
+{ "DefenseToHitVsGroup", new Dictionary<string, int> { { "Undead", 7 } } },
+{ "DamageReductionVsGroup", new Dictionary<string, int> { { "Undead", 4 } } },
+{ "DefenseToHitVsDamageType", new Dictionary<string, int> { { "Blunt", -6 } } },
+{ "DamageReductionVsDamageType", new Dictionary<string, int> { { "Blunt", -3 } } }
+}, out bool aliasRegOk);
+                CustomMaterialDefinition aliasDef = CustomMaterialRegistry.GetById("csf_test_aliases_all");
+                bool allAliasesOk = aliasRegOk && aliasDef != null &&
+                string.Equals(aliasDef.ItemTintColor, "#336699", StringComparison.Ordinal) &&
+                aliasDef.VisualArmorTypes.Contains("Plate") &&
+                aliasDef.ArmorVariants.Count == 2 && aliasDef.ArmorVariants[0] == 1 && aliasDef.ArmorVariants[1] == 3 &&
+                aliasDef.ToHitVsTarget.TryGetValue("Daedra", out int aToHit) && aToHit == 11 &&
+                aliasDef.DefenseToHitVsTarget.TryGetValue("Undead", out int aDefHit) && aDefHit == 7 &&
+                aliasDef.DamageReductionVsTarget.TryGetValue("Undead", out int aDefDr) && aDefDr == 4 &&
+                aliasDef.DefenseToHitVsWeaponType.TryGetValue("Blunt", out int aWepHit) && aWepHit == -6 &&
+                aliasDef.DamageReductionVsWeaponType.TryGetValue("Blunt", out int aWepDr) && aWepDr == -3;
+                CustomSkillTestHarness.Assert(
+                aegisRegOk &&
+                scaledArmorEnchPower == expectedArmorEnchPower &&
+                acWithArtifact == Mathf.Clamp(acBeforeArtifact - (8 * 5), sbyte.MinValue, sbyte.MaxValue) &&
+                fireSavePct == 0 &&
+                poisonSavePct <= 50 &&
+                swapNonCompoundingOk &&
+                stackCountOk &&
+                allAliasesOk,
+                $"11Y: Armor/Artifact/SavingThrow/ReApply/Alias check failed (ench={scaledArmorEnchPower}/{expectedArmorEnchPower}, artAc={acBeforeArtifact}->{acWithArtifact}, fireSave={fireSavePct}, poisonSave={poisonSavePct}, swap={swapNonCompoundingOk}, stack={stackCountOk}, aliases={allAliasesOk})",
+                ref passed, ref total, failures);
             }
             catch (Exception ex)
             {

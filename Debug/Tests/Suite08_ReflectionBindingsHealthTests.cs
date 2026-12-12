@@ -183,7 +183,11 @@ namespace CustomSkillFramework
                 "CustomSkillFramework.SkillUnlockManager",
                 "CustomSkillFramework.CustomGuildRegistry",
                 "CustomSkillFramework.CustomSkillEnchantmentRegistry",
-                "CustomSkillFramework.CustomSkillBookService"
+                "CustomSkillFramework.CustomSkillBookService",
+                "CustomSkillFramework.CustomMaterialRegistry",
+                "CustomSkillFramework.CustomMaterialCombatHooks",
+                "CustomSkillFramework.CustomMaterialFormulaHooks",
+                "CustomSkillFramework.CustomMaterialEquipmentTracker"
             };
 
             const string modRootDir = "Assets/Game/Mods/CustomSkillFramework";

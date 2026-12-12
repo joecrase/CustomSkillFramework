@@ -242,6 +242,66 @@ ref passed, ref total, failures);
                 CustomSkillTestHarness.Assert(leanRoll != null && leanRoll.Count == 1 && leanRoll.ContainsKey("Success"),
                 $"3E: IncludeStats=false expected dictionary with only 'Success' (1 key), got count={leanRoll?.Count ?? -1}",
                 ref passed, ref total, failures);
+                // Default omitted options (Difficulty=0, TallyOnSuccess=0, TallyOnFail=0, IncludeStats=true)
+                CustomSkillModifierSystem.RemoveModifier(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.RollBuff");
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                CustomSkillTestHarness.SendModMessageSync("RollSkillCheck", new Dictionary<string, object>
+                {
+                    { "SkillId", CustomSkillTestHarness.TestSkillA }
+                }, out Dictionary<string, object> defaultRoll);
+                CustomSkillTestHarness.Assert(defaultRoll != null &&
+                    defaultRoll.Count == 5 &&
+                    Convert.ToInt32(defaultRoll["Chance"]) == 25 &&
+                    Convert.ToInt16(defaultRoll["EffectiveSkill"]) == 25 &&
+                    Convert.ToInt16(defaultRoll["BaseSkill"]) == 25 &&
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
+                    $"3E: Default RollSkillCheck options mismatch (count={defaultRoll?.Count ?? -1}, chance={defaultRoll?["Chance"]}, uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses})",
+                    ref passed, ref total, failures);
+
+                // Deterministic TallyOnSuccess (+6) and TallyOnFail (+3) verification
+                bool sawDeterministicSuccess = false;
+                for (int attempt = 0; attempt < 25; attempt++)
+                {
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                    CustomSkillTestHarness.SendModMessageSync("RollSkillCheck", new Dictionary<string, object>
+                    {
+                        { "SkillId", CustomSkillTestHarness.TestSkillA },
+                        { "Difficulty", -500 },
+                        { "TallyOnSuccess", (short)6 },
+                        { "TallyOnFail", (short)3 },
+                        { "IncludeStats", false }
+                    }, out Dictionary<string, object> easyRoll);
+                    if (easyRoll != null && (bool)easyRoll["Success"] &&
+                        CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 6)
+                    {
+                        sawDeterministicSuccess = true;
+                        break;
+                    }
+                }
+
+                bool sawDeterministicFail = false;
+                for (int attempt = 0; attempt < 25; attempt++)
+                {
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                    CustomSkillTestHarness.SendModMessageSync("RollSkillCheck", new Dictionary<string, object>
+                    {
+                        { "SkillId", CustomSkillTestHarness.TestSkillA },
+                        { "Difficulty", 500 },
+                        { "TallyOnSuccess", (short)6 },
+                        { "TallyOnFail", (short)3 },
+                        { "IncludeStats", false }
+                    }, out Dictionary<string, object> hardRoll);
+                    if (hardRoll != null && !(bool)hardRoll["Success"] &&
+                        CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 3)
+                    {
+                        sawDeterministicFail = true;
+                        break;
+                    }
+                }
+                CustomSkillTestHarness.Assert(sawDeterministicSuccess && sawDeterministicFail,
+                    $"3E: Deterministic TallyOnSuccess/TallyOnFail failed (success={sawDeterministicSuccess}, fail={sawDeterministicFail})",
+                    ref passed, ref total, failures);
+
                 // Locked StartHidden skill still rolls against its live skill level (not auto-fail) while suppressing tallies
                 CustomSkillRegistry.Register(new CustomSkillDefinition
                 {
@@ -252,13 +312,13 @@ ref passed, ref total, failures);
                     StartingValueMisc = 45
                 });
                 CustomSkillTestHarness.SendModMessageSync("RollSkillCheck", new Dictionary<string, object>
-{
-{ "SkillId", CustomSkillTestHarness.TestHiddenSkill },
-{ "Difficulty", 0 },
-{ "TallyOnSuccess", (short)5 },
-{ "TallyOnFail", (short)5 },
-{ "IncludeStats", true }
-}, out Dictionary<string, object> lockedRoll);
+                {
+                    { "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+                    { "Difficulty", 0 },
+                    { "TallyOnSuccess", (short)5 },
+                    { "TallyOnFail", (short)5 },
+                    { "IncludeStats", true }
+                }, out Dictionary<string, object> lockedRoll);
                 CustomSkillTestHarness.Assert(lockedRoll != null &&
                 Convert.ToInt32(lockedRoll["Chance"]) == 45 &&
                 Convert.ToInt16(lockedRoll["EffectiveSkill"]) == 45 &&

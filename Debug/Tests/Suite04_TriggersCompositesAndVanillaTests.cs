@@ -323,6 +323,53 @@ namespace CustomSkillFramework
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 7,
                     $"4F: WorldAndEconomyEventHooks UnregisterAll->RegisterAll should fire OnNewHour(+2) and OnNewDay(+5) once each (=7), got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
                     ref passed, ref total, failures);
+
+                // Composite Multiplier scaling + Dictionary payloads for all 4 Unregister* ModMessages + HasAnyPacifyTriggers ref-count
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                string scaledCompExpr = $"CSF.SelfTest.ScaledComp + {cond1}";
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, scaledCompExpr, 1, 2.5f);
+                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.ScaledComp", 2); // Flat 1 + Round(2 * 2.5 = 5) = 6 uses
+                short scaledCompUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                bool pacifyBefore = SkillEventTriggerSystem.HasAnyPacifyTriggers;
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnEnemyPacified", 1, 0f);
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnEnemyPacified", 2, 0f); // update must not double-increment
+                bool pacifyDuring = SkillEventTriggerSystem.HasAnyPacifyTriggers;
+
+                CustomSkillTestHarness.SendModMessageSync("UnregisterTrigger", new Dictionary<string, object>
+                {
+                    { "SkillId", CustomSkillTestHarness.TestSkillA },
+                    { "EventKey", "OnEnemyPacified" }
+                }, out bool dictUnregOneOk);
+                bool pacifyAfterUnreg = SkillEventTriggerSystem.HasAnyPacifyTriggers;
+
+                CustomSkillTestHarness.SendModMessageSync("UnregisterAllTriggersForSkill", new Dictionary<string, object>
+                {
+                    { "SkillId", CustomSkillTestHarness.TestSkillA }
+                }, out int dictUnregAllCustom);
+
+                if (player?.SkillUses != null)
+                {
+                    SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, "CSF.SelfTest.DictV1", 1, 0f);
+                    SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, "CSF.SelfTest.DictV2", 1, 0f);
+                    CustomSkillTestHarness.SendModMessageSync("UnregisterVanillaTrigger", new Dictionary<string, object>
+                    {
+                        { "VanillaSkill", "Stealth" },
+                        { "EventKey", "CSF.SelfTest.DictV1" }
+                    }, out bool dictVUnregOneOk);
+                    CustomSkillTestHarness.SendModMessageSync("UnregisterAllTriggersForVanillaSkill", new Dictionary<string, object>
+                    {
+                        { "VanillaSkill", "Stealth" }
+                    }, out int dictVUnregAllCount);
+
+                    CustomSkillTestHarness.Assert(
+                        scaledCompUses == 6 &&
+                        !pacifyBefore && pacifyDuring && !pacifyAfterUnreg &&
+                        dictUnregOneOk && dictUnregAllCustom >= 1 &&
+                        dictVUnregOneOk && dictVUnregAllCount == 1,
+                        $"4F: Composite multiplier / Dictionary unregister / HasAnyPacifyTriggers mismatch (compUses={scaledCompUses}/6, pacify={pacifyBefore}->{pacifyDuring}->{pacifyAfterUnreg}, dictUnreg={dictUnregOneOk}/{dictUnregAllCustom}, vanillaDict={dictVUnregOneOk}/{dictVUnregAllCount})",
+                        ref passed, ref total, failures);
+                }
             }
             catch (Exception ex)
             {

@@ -450,19 +450,59 @@ namespace CustomSkillFramework
                 $"AutoPacify Animals failed (pacified={bearPacified}, team={bearFinalTeam}, tally={pacifyEventTally})",
                 ref passed, ref total, failures);
                 SkillEventTriggerSystem.UnregisterTrigger(CustomSkillTestHarness.TestHiddenSkill, "OnEnemyPacified");
-                // 3. Test all 6 MonsterGroup names (Animals, Fey, Monsters, Atronachs, Undead, Daedra) + mismatch
-                var groupSamples = new (string groupName, MonsterCareers career)[]
+                // 3. Test EVERY single monster across all 6 MonsterGroup names (38/38 monsters) + unknown ID rejection
+                var allGroupMembers = new (string groupName, MonsterCareers career)[]
                 {
-                ("Animals", MonsterCareers.SabertoothTiger),
-                ("Fey", MonsterCareers.Spriggan),
-                ("Monsters", MonsterCareers.Orc),
-                ("Atronachs", MonsterCareers.FireAtronach),
-                ("Undead", MonsterCareers.SkeletalWarrior),
-                ("Daedra", MonsterCareers.Daedroth)
+                    // Animals (7)
+                    ("Animals", MonsterCareers.Rat),
+                    ("Animals", MonsterCareers.GiantBat),
+                    ("Animals", MonsterCareers.GrizzlyBear),
+                    ("Animals", MonsterCareers.SabertoothTiger),
+                    ("Animals", MonsterCareers.Spider),
+                    ("Animals", MonsterCareers.GiantScorpion),
+                    ("Animals", MonsterCareers.Slaughterfish),
+                    // Fey (6)
+                    ("Fey", MonsterCareers.Centaur),
+                    ("Fey", MonsterCareers.Nymph),
+                    ("Fey", MonsterCareers.Spriggan),
+                    ("Fey", MonsterCareers.Harpy),
+                    ("Fey", MonsterCareers.Dragonling),
+                    ("Fey", MonsterCareers.Dragonling_Alternate),
+                    // Monsters (7)
+                    ("Monsters", MonsterCareers.Imp),
+                    ("Monsters", MonsterCareers.Gargoyle),
+                    ("Monsters", MonsterCareers.Giant),
+                    ("Monsters", MonsterCareers.Orc),
+                    ("Monsters", MonsterCareers.OrcSergeant),
+                    ("Monsters", MonsterCareers.OrcShaman),
+                    ("Monsters", MonsterCareers.OrcWarlord),
+                    // Atronachs (4)
+                    ("Atronachs", MonsterCareers.FireAtronach),
+                    ("Atronachs", MonsterCareers.IronAtronach),
+                    ("Atronachs", MonsterCareers.FleshAtronach),
+                    ("Atronachs", MonsterCareers.IceAtronach),
+                    // Undead (9)
+                    ("Undead", MonsterCareers.SkeletalWarrior),
+                    ("Undead", MonsterCareers.Zombie),
+                    ("Undead", MonsterCareers.Ghost),
+                    ("Undead", MonsterCareers.Mummy),
+                    ("Undead", MonsterCareers.Wraith),
+                    ("Undead", MonsterCareers.Vampire),
+                    ("Undead", MonsterCareers.VampireAncient),
+                    ("Undead", MonsterCareers.Lich),
+                    ("Undead", MonsterCareers.AncientLich),
+                    // Daedra (5)
+                    ("Daedra", MonsterCareers.FireDaedra),
+                    ("Daedra", MonsterCareers.FrostDaedra),
+                    ("Daedra", MonsterCareers.Daedroth),
+                    ("Daedra", MonsterCareers.DaedraSeducer),
+                    ("Daedra", MonsterCareers.DaedraLord)
                 };
-                for (int i = 0; i < groupSamples.Length; i++)
+                bool all38GroupMembersMatched = true;
+                string failedGroupMember = string.Empty;
+                for (int i = 0; i < allGroupMembers.Length; i++)
                 {
-                    var sample = groupSamples[i];
+                    var sample = allGroupMembers[i];
                     CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
                     {
                         RuleId = CustomSkillTestHarness.TestPacifyRuleId,
@@ -475,10 +515,15 @@ namespace CustomSkillFramework
                         TallyOnSuccess = 0
                     });
                     CustomSkillAutoPacifySystem.ClearCycleCache();
-                    bool matched = SimulateEnemyEncounter((int)sample.career, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
-                    CustomSkillTestHarness.Assert(matched,
-                    $"MonsterGroup '{sample.groupName}' failed to match {sample.career}", ref passed, ref total, failures);
+                    if (!SimulateEnemyEncounter((int)sample.career, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _))
+                    {
+                        all38GroupMembersMatched = false;
+                        failedGroupMember = $"{sample.groupName}:{sample.career}";
+                        break;
+                    }
                 }
+                CustomSkillTestHarness.Assert(all38GroupMembersMatched,
+                    $"MonsterGroup matrix failed on {failedGroupMember}", ref passed, ref total, failures);
                 // Group mismatch (Daedra rule vs Animals enemy)
                 CustomSkillAutoPacifySystem.ClearCycleCache();
                 bool groupMismatchPacified = SimulateEnemyEncounter(
@@ -656,6 +701,133 @@ namespace CustomSkillFramework
                     ref passed, ref total, failures);
 
                 CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", TestPacifyRuleId2, out bool _);
+
+                // 12. EnabledPredicate, CustomRollFormula, TallyOnFail, EntityTypes Mismatch & SuccessMessage %s
+                bool gateEnabled = false;
+                bool rollResult = false;
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 60;
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses = 0;
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.Any,
+                    EntityTypes = new EntityTypes[] { EntityTypes.EnemyMonster },
+                    MinSkillLevel = 10,
+                    TallyOnSuccess = 4,
+                    TallyOnFail = 3,
+                    SuccessMessage = "Calmed %s!",
+                    EnabledPredicate = () => gateEnabled,
+                    CustomRollFormula = (p, e, lvl) => rollResult
+                });
+
+                // Gate disabled -> skipped, 0 uses awarded
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool disabledPacified = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                int usesWhileDisabled = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
+
+                // Gate enabled + EntityTypes mismatch (EnemyClass rejected by EnemyMonster filter) -> 0 uses
+                gateEnabled = true;
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool entityTypeMismatchPacified = SimulateEnemyEncounter(128 + (int)ClassCareers.Rogue, EntityTypes.EnemyClass, MobileTeams.Criminals, out _, out _);
+                int usesAfterEntityMismatch = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
+
+                // Gate enabled + EntityTypes match + CustomRollFormula returns false -> TallyOnFail (+3 uses)
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool customFormulaFailPacified = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                int usesAfterFormulaFail = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
+
+                // CustomRollFormula returns true -> pacified + SuccessMessage %s + TallyOnSuccess (+4 uses -> 7 total)
+                rollResult = true;
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool customFormulaPassPacified = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+                int usesAfterFormulaPass = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
+
+                CustomSkillTestHarness.Assert(
+                    !disabledPacified && usesWhileDisabled == 0 &&
+                    !entityTypeMismatchPacified && usesAfterEntityMismatch == 0 &&
+                    !customFormulaFailPacified && usesAfterFormulaFail == 3 &&
+                    customFormulaPassPacified && usesAfterFormulaPass == 7,
+                    $"AutoPacify EnabledPredicate/EntityTypes/CustomRollFormula/TallyOnFail mismatch (dis={disabledPacified}/{usesWhileDisabled}, entMis={entityTypeMismatchPacified}/{usesAfterEntityMismatch}, fail={customFormulaFailPacified}/{usesAfterFormulaFail}, pass={customFormulaPassPacified}/{usesAfterFormulaPass})",
+                    ref passed, ref total, failures);
+
+                // 13. Vanilla Language Skills (Dragonish, Orcish, Daedric, Harpy, Giantish, Spriggan, Centaurian, Impish, Nymph, Etiquette/Streetwise) + TallyOnSuccess/Fail
+                PlayerEntity livePlayer = GameManager.Instance?.PlayerEntity;
+                if (livePlayer?.Skills != null && livePlayer.SkillUses != null)
+                {
+                    var vanillaLanguageMatrix = new (DFCareer.Skills langSkill, MonsterCareers monsterCareer, EntityTypes entType, MobileTeams team)[]
+                    {
+                        (DFCareer.Skills.Dragonish, MonsterCareers.Dragonling, EntityTypes.EnemyMonster, MobileTeams.Bears),
+                        (DFCareer.Skills.Orcish, MonsterCareers.OrcWarlord, EntityTypes.EnemyMonster, MobileTeams.Orcs),
+                        (DFCareer.Skills.Daedric, MonsterCareers.DaedraLord, EntityTypes.EnemyMonster, MobileTeams.Daedra),
+                        (DFCareer.Skills.Harpy, MonsterCareers.Harpy, EntityTypes.EnemyMonster, MobileTeams.Bears),
+                        (DFCareer.Skills.Giantish, MonsterCareers.Gargoyle, EntityTypes.EnemyMonster, MobileTeams.Bears),
+                        (DFCareer.Skills.Spriggan, MonsterCareers.Spriggan, EntityTypes.EnemyMonster, MobileTeams.Bears),
+                        (DFCareer.Skills.Centaurian, MonsterCareers.Centaur, EntityTypes.EnemyMonster, MobileTeams.Bears),
+                        (DFCareer.Skills.Impish, MonsterCareers.Dreugh, EntityTypes.EnemyMonster, MobileTeams.Bears),
+                        (DFCareer.Skills.Nymph, MonsterCareers.Lamia, EntityTypes.EnemyMonster, MobileTeams.Bears),
+                        (DFCareer.Skills.Streetwise, (MonsterCareers)(128 + (int)ClassCareers.Thief), EntityTypes.EnemyClass, MobileTeams.Criminals)
+                    };
+
+                    bool allVanillaLanguagesOk = true;
+                    string failedVanillaLang = string.Empty;
+                    for (int i = 0; i < vanillaLanguageMatrix.Length; i++)
+                    {
+                        var entry = vanillaLanguageMatrix[i];
+                        int skillIdx = (int)entry.langSkill;
+                        short prevVal = livePlayer.Skills.GetPermanentSkillValue(skillIdx);
+                        short prevUses = livePlayer.SkillUses[skillIdx];
+                        try
+                        {
+                            livePlayer.Skills.SetPermanentSkillValue(skillIdx, 75);
+                            CustomSkillTestHarness.SendModMessageSync("RegisterAutoPacify", new Dictionary<string, object>
+                            {
+                                { "RuleId", CustomSkillTestHarness.TestPacifyRuleId },
+                                { "VanillaSkill", entry.langSkill },
+                                { "TargetKind", entry.entType == EntityTypes.EnemyClass ? AutoPacifyTargetKind.HumanEnemy : AutoPacifyTargetKind.EnemyId },
+                                { "EnemyId", (int)entry.monsterCareer },
+                                { "MinSkillLevel", 50 },
+                                { "BaseChance", 100f },
+                                { "TallyOnSuccess", (short)2 }
+                            }, out bool vRegOk);
+
+                            CustomSkillAutoPacifySystem.ClearCycleCache();
+                            bool vPacified = SimulateEnemyEncounter((int)entry.monsterCareer, entry.entType, entry.team, out _, out _);
+                            short newUses = livePlayer.SkillUses[skillIdx];
+                            if (!vRegOk || !vPacified || newUses < prevUses + 2)
+                            {
+                                allVanillaLanguagesOk = false;
+                                failedVanillaLang = $"{entry.langSkill}->{entry.monsterCareer} (reg={vRegOk}, pac={vPacified}, uses={prevUses}->{newUses})";
+                                break;
+                            }
+                        }
+                        finally
+                        {
+                            livePlayer.Skills.SetPermanentSkillValue(skillIdx, prevVal);
+                            livePlayer.SkillUses[skillIdx] = prevUses;
+                        }
+                    }
+
+                    // Verify live third-party mod rules captured in savedRules are valid and non-empty
+                    bool externalRulesIntact = true;
+                    if (savedRules != null)
+                    {
+                        foreach (var extKvp in savedRules)
+                        {
+                            AutoPacifyRule extRule = extKvp.Value;
+                            if (extRule == null || string.IsNullOrWhiteSpace(extRule.RuleId) ||
+                                (string.IsNullOrWhiteSpace(extRule.SkillId) && extRule.VanillaSkill == DFCareer.Skills.None))
+                            {
+                                externalRulesIntact = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    CustomSkillTestHarness.Assert(allVanillaLanguagesOk && externalRulesIntact,
+                        $"Vanilla language AutoPacify or external mod rules check failed: {failedVanillaLang} (externalIntact={externalRulesIntact})",
+                        ref passed, ref total, failures);
+                }
 
                 // UnregisterAutoPacify ModMessage
                 CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", CustomSkillTestHarness.TestPacifyRuleId, out bool apUnregOk);

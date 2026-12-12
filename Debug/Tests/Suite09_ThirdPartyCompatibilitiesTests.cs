@@ -30,6 +30,7 @@ namespace CustomSkillFramework
                 RunViewableSkillProgressCompatTests(ref passed, ref total, failures);
                 RunTrainingServiceOverhaulCompatTests(ref passed, ref total, failures);
                 RunSkillBooksAndLootHookCompatTests(ref passed, ref total, failures);
+                RunUccShopCompatTests(ref passed, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"Suite09: Completed ({passed}/{total} passed).");
             }
@@ -347,6 +348,84 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.Assert(lootItems.Count == 20,
                 $"ReplaceProportionalSkillBooksInCollection preserved collection count (expected 20, got {lootItems.Count})",
                 ref passed, ref total, failures);
+            }
+        }
+
+        private static void RunUccShopCompatTests(ref int passed, ref int total, List<string> failures)
+        {
+            CustomSkillFrameworkMod.LogTrace("Suite09: Testing CustomMaterialUccShopCompat shelf population modes...");
+            const string uccShopMatId = "csf_test_ucc_shop_mat";
+            const string uccNoShopMatId = "csf_test_ucc_noshop_mat";
+
+            try
+            {
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = uccShopMatId,
+                    DisplayName = "UccGlass",
+                    ArmorRating = 8,
+                    DamageModifier = 3,
+                    EquivalentTier = WeaponMaterialTypes.Mithril,
+                    AllowShops = true,
+                    DropWeight = 1.0f
+                });
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = uccNoShopMatId,
+                    DisplayName = "UccForbidden",
+                    ArmorRating = 10,
+                    DamageModifier = 5,
+                    EquivalentTier = WeaponMaterialTypes.Daedric,
+                    AllowShops = false,
+                    DropWeight = 1.0f
+                });
+
+                // 1. Targeted custom-material query ("armor UccGlass", "weapons UccGlass", shorthand "UccGlass")
+                var targetedArmorShelf = new ItemCollection();
+                int addedTargetedArmor = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedArmorShelf, new[] { "armor", "UccGlass" });
+                bool allTargetedAreUccGlassArmor = addedTargetedArmor > 0 && targetedArmorShelf.Count == addedTargetedArmor;
+                for (int i = 0; i < targetedArmorShelf.Count && allTargetedAreUccGlassArmor; i++)
+                {
+                    DaggerfallUnityItem it = targetedArmorShelf.GetItem(i);
+                    if (it.ItemGroup != ItemGroups.Armor || CustomMaterialRegistry.GetMaterialForItem(it)?.MaterialId != uccShopMatId)
+                        allTargetedAreUccGlassArmor = false;
+                }
+
+                var targetedMixedShelf = new ItemCollection();
+                int addedTargetedMixed = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedMixedShelf, new[] { "UccGlass" });
+
+                // 2. Single-item all-materials catalog mode (10 distinct materials of Weapons.Longsword -> appends UccGlass, skips AllowShops=false)
+                var singleWeaponShelf = new ItemCollection();
+                for (int m = 0; m < 10; m++)
+                {
+                    singleWeaponShelf.AddItem(ItemBuilder.CreateWeapon(Weapons.Longsword, (WeaponMaterialTypes)m));
+                }
+                int beforeSingleCount = singleWeaponShelf.Count;
+                int addedSingle = CustomMaterialUccShopCompat.PopulateUccShopShelf(singleWeaponShelf, new[] { "weapons", "longsword" });
+                bool foundUccGlassLongsword = false;
+                bool foundForbiddenLongsword = false;
+                for (int i = 0; i < singleWeaponShelf.Count; i++)
+                {
+                    string mId = CustomMaterialRegistry.GetMaterialForItem(singleWeaponShelf.GetItem(i))?.MaterialId;
+                    if (mId == uccShopMatId) foundUccGlassLongsword = true;
+                    if (mId == uccNoShopMatId) foundForbiddenLongsword = true;
+                }
+
+                CustomSkillTestHarness.Assert(
+                    allTargetedAreUccGlassArmor &&
+                    addedTargetedMixed > addedTargetedArmor &&
+                    addedSingle >= 1 &&
+                    singleWeaponShelf.Count == beforeSingleCount + addedSingle &&
+                    foundUccGlassLongsword &&
+                    !foundForbiddenLongsword,
+                    $"UCCShopCompat failed (targetedArmor={addedTargetedArmor}/{allTargetedAreUccGlassArmor}, targetedMixed={addedTargetedMixed}, singleAdded={addedSingle}, glassFound={foundUccGlassLongsword}, forbiddenFound={foundForbiddenLongsword})",
+                    ref passed, ref total, failures);
+            }
+            finally
+            {
+                CustomMaterialRegistry.UnregisterMaterial(uccShopMatId);
+                CustomMaterialRegistry.UnregisterMaterial(uccNoShopMatId);
+                CustomMaterialUccShopCompat.ClearProcessedCache();
             }
         }
     }

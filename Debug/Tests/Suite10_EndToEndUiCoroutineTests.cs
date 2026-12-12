@@ -526,7 +526,9 @@ namespace CustomSkillFramework
                         {
                             MaterialId = "csf_test_ui_paperdoll_armor",
                             DisplayName = "Astral Steel",
-                            ArmorRating = 14
+                            ArmorRating = 14,
+                            DamageModifier = 4,
+                            ToHitModifier = 10
                         });
 
                         if (origChest10G != null)
@@ -563,6 +565,18 @@ namespace CustomSkillFramework
                                 infoPanelText += (infoPanelLabel.TextLabels[idx]?.Text ?? string.Empty) + " ";
                         }
 
+                        DaggerfallUnityItem testAstralSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                        CustomMaterialRegistry.ApplyMaterial(testAstralSword, "csf_test_ui_paperdoll_armor");
+                        raiseHover10G?.Invoke(DaggerfallUI.Instance.InventoryWindow, new object[] { testAstralSword, DaggerfallInventoryWindow.ItemHoverLocation.LocalList });
+                        yield return null;
+
+                        string weaponInfoPanelText = string.Empty;
+                        if (infoPanelLabel?.TextLabels != null)
+                        {
+                            for (int idx = 0; idx < infoPanelLabel.TextLabels.Count; idx++)
+                                weaponInfoPanelText += (infoPanelLabel.TextLabels[idx]?.Text ?? string.Empty) + " ";
+                        }
+
                         player.ItemEquipTable.UnequipItem(testAstralCuirass);
                         testAstralCuirass = null;
                         yield return null;
@@ -578,8 +592,9 @@ namespace CustomSkillFramework
                             chestValAfterEquip == chestValBefore + 14 &&
                             chestValAfterUnequip == chestValBefore &&
                             infoPanelText.IndexOf("+14 to armor", StringComparison.Ordinal) >= 0 &&
-                            infoPanelText.IndexOf("Astral Steel Cuirass", StringComparison.Ordinal) >= 0,
-                            $"10G: PaperDoll or InfoPanel custom armor UI mismatch (chest: {chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, info='{infoPanelText.Trim()}')",
+                            infoPanelText.IndexOf("Astral Steel Cuirass", StringComparison.Ordinal) >= 0 &&
+                            weaponInfoPanelText.IndexOf("Astral Steel Longsword", StringComparison.Ordinal) >= 0,
+                            $"10G: PaperDoll or InfoPanel custom armor/weapon UI mismatch (chest: {chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, armorInfo='{infoPanelText.Trim()}', weaponInfo='{weaponInfoPanelText.Trim()}')",
                             ref passed, ref total, failures);
                     }
                     finally

@@ -281,9 +281,21 @@ namespace CustomSkillFramework
             "CreateCustomSkillMagicItem with explicit SkillId and Amount=18 failed", ref passed, ref total, failures);
             if (explicitItem != null)
                 CustomSkillEnchantmentRegistry.RemoveItemEnchantments(explicitItem.UID);
+            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillMagicItem", CustomSkillTestHarness.TestSkillA, out DaggerfallUnityItem stringSkillItem);
+            bool stringSkillValid = stringSkillItem != null &&
+                CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(stringSkillItem)
+                .Exists(e => e.SkillId == CustomSkillTestHarness.TestSkillA && e.FortifyAmount == CustomSkillLootHook.DefaultLootFortifyAmount);
+            if (stringSkillItem != null)
+                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(stringSkillItem.UID);
+
+            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillMagicItem", null, out DaggerfallUnityItem randomLootItem);
+            bool randomLootValid = randomLootItem != null && CustomSkillEnchantmentRegistry.HasCustomEnchantments(randomLootItem);
+            if (randomLootItem != null)
+                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(randomLootItem.UID);
+
             CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillMagicItem", "CSF.SelfTest.DoesNotExist", out DaggerfallUnityItem badLootItem);
-            CustomSkillTestHarness.Assert(badLootItem == null,
-            "CreateCustomSkillMagicItem with unknown SkillId should return null", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(stringSkillValid && randomLootValid && badLootItem == null,
+            $"CreateCustomSkillMagicItem string/null/unknown overloads failed (str={stringSkillValid}, rnd={randomLootValid}, badNull={badLootItem == null})", ref passed, ref total, failures);
             // 3. RollCustomSkillLoot: ConversionChance=0.0f, protection of non-magic items, artifacts, already-custom-enchanted items, and UID deduplication
             var collection = new ItemCollection();
             DaggerfallUnityItem plainIronSword = ItemBuilder.CreateItem(ItemGroups.Weapons, (int)Weapons.Longsword);
@@ -429,6 +441,23 @@ namespace CustomSkillFramework
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
                     "Too-skilled reading on final condition should wear book to 0 without awarding uses",
                     ref passed, ref total, failures);
+
+                    // 4d. Basic book works from low skill (15 <= Misc cap 40) and rejects above Misc cap (41 > 40)
+                    var basicBookObj = new CustomBasicSkillBook();
+                    basicBookObj.BindToSkill(CustomSkillTestHarness.TestSkillA);
+                    basicBookObj.currentCondition = 2;
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 15;
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                    CustomSkillBookService.ReadCustomSkillBook(basicBookObj, defA);
+                    short basicStudyUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 41;
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                    CustomSkillBookService.ReadCustomSkillBook(basicBookObj, defA);
+                    CustomSkillTestHarness.Assert(basicStudyUses > 0 && basicBookObj.currentCondition == 0 &&
+                        CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
+                        $"CustomBasicSkillBook study/cap mismatch (studyUses={basicStudyUses}, cond={basicBookObj.currentCondition})",
+                        ref passed, ref total, failures);
                 }
             }
             finally
