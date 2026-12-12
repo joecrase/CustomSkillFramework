@@ -35,6 +35,8 @@ namespace CustomSkillFramework
         public PropertyInfo ExportGetterProp;
         public Type FieldType;
         public bool IsEnum;
+        public bool IsArray;
+        public Type ArrayElementType;
         public bool IsGenericList;
         public Type ListElementType;
         public bool IsStringIntDict;
@@ -65,6 +67,8 @@ namespace CustomSkillFramework
                     Attr = attr,
                     FieldType = field.FieldType,
                     IsEnum = field.FieldType.IsEnum,
+                    IsArray = field.FieldType.IsArray,
+                    ArrayElementType = field.FieldType.IsArray ? field.FieldType.GetElementType() : null,
                     IsDelegate = typeof(Delegate).IsAssignableFrom(field.FieldType)
                 };
 

@@ -36,6 +36,10 @@ namespace CustomSkillFramework
                     if (!string.IsNullOrWhiteSpace(s))
                         targetList.Add(s.Trim());
                 }
+                else if (elemType == typeof(int))
+                {
+                    try { targetList.Add(Convert.ToInt32(item)); } catch { }
+                }
                 else if (elemType.IsEnum)
                 {
                     object parsed = ParseEnumUntyped(item, elemType, null);
@@ -43,6 +47,21 @@ namespace CustomSkillFramework
                         targetList.Add(parsed);
                 }
             }
+        }
+
+        public static Array BuildArrayFromDictionary(Dictionary<string, object> dict, string key, Type elemType)
+        {
+            if (!dict.TryGetValue(key, out object obj) || obj == null)
+                return null;
+            if (!(obj is IEnumerable anyEnum) || obj is string)
+                return null;
+
+            var temp = new ArrayList();
+            PopulateList(dict, key, temp, elemType);
+            Array arr = Array.CreateInstance(elemType, temp.Count);
+            for (int i = 0; i < temp.Count; i++)
+                arr.SetValue(temp[i], i);
+            return arr;
         }
 
         public static void PopulateIntDict(Dictionary<string, object> dict, string key, Dictionary<string, int> targetDict)

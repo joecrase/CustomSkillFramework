@@ -323,6 +323,110 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.Assert(!migratedState.IsUnlocked && migratedState.UnlockStateInitialized && migratedState.CompletedUnlockEvents != null,
                 "1E: Legacy save migration failed to initialize IsUnlocked=false and CompletedUnlockEvents for StartHidden skill", ref passed, ref total, failures);
 
+                // -----------------------------------------------------------------
+                // 1F. Regression: Single-Source-of-Truth DefinitionFieldMapper for Skills, Guilds & Triggers
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite01][1F] Testing DefinitionFieldMapper mapping for CustomSkillDefinition, GuildCustomSkillBinding, and SkillTriggerBinding...");
+                CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestSkillA);
+
+                var schemaSkillPayload = new Dictionary<string, object>
+                {
+                    { "SkillId", CustomSkillTestHarness.TestSkillA },
+                    { "DisplayName", "Schema Skill A" },
+                    { "Description", "Mapped via DefinitionFieldMapper" },
+                    { "GoverningStat", "Willpower" },
+                    { "AdvancementMultiplier", 1.75f },
+                    { "StartingValueMisc", (short)6 },
+                    { "StartingValueMinor", (short)14 },
+                    { "StartingValueMajor", (short)22 },
+                    { "StartingValuePrimary", (short)31 },
+                    { "AllowLootEnchantments", false },
+                    { "AllowSkillBook", false },
+                    { "IsMagicSkill", true },
+                    { "StartHidden", true },
+                    { "UnlockEventKey", "CSF.SelfTest.PrimaryUnlock" },
+                    { "UnlockEventKeys", new List<string> { "CSF.SelfTest.SecondaryUnlock" } },
+                    { "UnlockMessage", "Unlocked %s via schema!" },
+                    { "LockedGuildTrainingMessage", "Schema locked training!" },
+                    { "AllowLootWhileHidden", true },
+                    { "AllowBookWhileHidden", true },
+                    { "ShowInGuildTrainingWhileHidden", true },
+                    {
+                        "Guilds", new List<Dictionary<string, object>>
+                        {
+                            new Dictionary<string, object>
+                            {
+                                { "GuildGroup", FactionFile.GuildGroups.MagesGuild },
+                                { "AvailableForTraining", true },
+                                { "CountsForRank", false },
+                                { "MaxTrainingSkill", 65 },
+                                { "TrainingPriceOverride", 250 },
+                                { "TrainingMaxOverride", 70 },
+                                { "HoursPassedOverride", 2.5f },
+                                { "FatigueCostOverride", 15 }
+                            }
+                        }
+                    },
+                    {
+                        "Triggers", new List<Dictionary<string, object>>
+                        {
+                            new Dictionary<string, object>
+                            {
+                                { "EventKey", "CSF.SelfTest.SchemaTrig" },
+                                { "FlatAmount", (short)2 },
+                                { "Multiplier", 1.5f }
+                            }
+                        }
+                    }
+                };
+
+                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", schemaSkillPayload, out bool schemaSkillOk);
+                CustomSkillDefinition mappedSkill = schemaSkillOk ? CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA] : null;
+                GuildCustomSkillBinding mappedGuild = null;
+                for (int bIdx = 0; bIdx < CustomGuildRegistry.Bindings.Count; bIdx++)
+                {
+                    if (string.Equals(CustomGuildRegistry.Bindings[bIdx].SkillId, CustomSkillTestHarness.TestSkillA, StringComparison.OrdinalIgnoreCase))
+                    {
+                        mappedGuild = CustomGuildRegistry.Bindings[bIdx];
+                        break;
+                    }
+                }
+
+                SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestSkillA, showNotification: false);
+                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.SchemaTrig", 4); // Flat 2 + Round(4 * 1.5 = 6) = 8 uses
+
+                CustomSkillTestHarness.Assert(
+                    schemaSkillOk && mappedSkill != null &&
+                    mappedSkill.GoverningStat == DFCareer.Stats.Willpower &&
+                    Mathf.Approximately(mappedSkill.AdvancementMultiplier, 1.75f) &&
+                    mappedSkill.StartingValueMisc == 6 &&
+                    mappedSkill.StartingValueMinor == 14 &&
+                    mappedSkill.StartingValueMajor == 22 &&
+                    mappedSkill.StartingValuePrimary == 31 &&
+                    !mappedSkill.AllowLootEnchantments &&
+                    !mappedSkill.AllowSkillBook &&
+                    mappedSkill.IsMagicSkill &&
+                    mappedSkill.StartHidden &&
+                    mappedSkill.UnlockEventKey == "CSF.SelfTest.PrimaryUnlock" &&
+                    mappedSkill.UnlockEventKeys.Contains("CSF.SelfTest.SecondaryUnlock") &&
+                    mappedSkill.AllowLootWhileHidden &&
+                    mappedSkill.AllowBookWhileHidden &&
+                    mappedSkill.ShowInGuildTrainingWhileHidden &&
+                    mappedGuild != null &&
+                    !mappedGuild.CountsForRank &&
+                    mappedGuild.MaxTrainingSkill == 65 &&
+                    mappedGuild.TrainingPriceOverride == 250 &&
+                    mappedGuild.TrainingMaxOverride == 70 &&
+                    Mathf.Approximately(mappedGuild.HoursPassedOverride, 2.5f) &&
+                    mappedGuild.FatigueCostOverride == 15 &&
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 8,
+                    $"1F: DefinitionFieldMapper mapping mismatch for Skill/Guild/Trigger (ok={schemaSkillOk}, uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA]?.Uses ?? -1})",
+                    ref passed, ref total, failures);
+
+                CustomGuildRegistry.UnregisterAllForSkill(CustomSkillTestHarness.TestSkillA);
+                SkillEventTriggerSystem.UnregisterAllTriggersForSkill(CustomSkillTestHarness.TestSkillA);
+                CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestSkillA);
+
                 // Restore the player's real pre-test save state and vanilla skill values so active mod skills/placeholders are untouched
                 saveInterface.RestoreSaveData(exportedBlob);
                 if (livePlayer?.Skills != null && origAllSkills != null)

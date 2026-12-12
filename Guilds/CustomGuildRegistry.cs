@@ -10,19 +10,38 @@ namespace CustomSkillFramework
 {
     public class GuildCustomSkillBinding
     {
+        [DefinitionField]
         public string SkillId;
+
+        [DefinitionField]
         public FactionFile.GuildGroups GuildGroup = FactionFile.GuildGroups.None;
+
+        [DefinitionField]
         public string GuildName;
+
+        [DefinitionField]
         public bool AvailableForTraining = true;
+
+        [DefinitionField]
         public bool CountsForRank = true;
+
+        [DefinitionField]
         public int MaxTrainingSkill = 50;
 
         // Optional Training Service Overhaul (TSO) / custom training overrides
+        [DefinitionField]
         public int TrainingPriceOverride = -1;
+
+        [DefinitionField]
         public int TrainingMaxOverride = -1;
+
+        [DefinitionField]
         public float HoursPassedOverride = -1f;
+
+        [DefinitionField]
         public int FatigueCostOverride = -1;
     }
+
 
     public static class CustomGuildRegistry
     {
@@ -83,19 +102,9 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            var binding = new GuildCustomSkillBinding
-            {
-                SkillId = skillId,
-                GuildGroup = ModPayloadMapper.ParseEnum(dict, "GuildGroup", FactionFile.GuildGroups.None),
-                GuildName = ModPayloadMapper.GetString(dict, "GuildName", null),
-                AvailableForTraining = ModPayloadMapper.GetBool(dict, "AvailableForTraining", true),
-                CountsForRank = ModPayloadMapper.GetBool(dict, "CountsForRank", true),
-                MaxTrainingSkill = ModPayloadMapper.GetInt(dict, "MaxTrainingSkill", 50),
-                TrainingPriceOverride = ModPayloadMapper.GetInt(dict, "TrainingPriceOverride", -1),
-                TrainingMaxOverride = ModPayloadMapper.GetInt(dict, "TrainingMaxOverride", -1),
-                HoursPassedOverride = ModPayloadMapper.GetFloat(dict, "HoursPassedOverride", -1f),
-                FatigueCostOverride = ModPayloadMapper.GetInt(dict, "FatigueCostOverride", -1)
-            };
+            var binding = new GuildCustomSkillBinding();
+            DefinitionFieldMapper<GuildCustomSkillBinding>.ApplyFromDictionary(binding, dict, isPartialUpdate: false);
+            binding.SkillId = skillId;
 
             bool ok = RegisterGuildSkill(binding);
             CustomSkillFrameworkMod.LogTrace($"CustomGuildRegistry.RegisterGuildSkillFromDictionary: exit (SkillId='{skillId}', result={ok}).");

@@ -18,25 +18,64 @@ namespace CustomSkillFramework
 
     public class AutoPacifyRule
     {
+        [DefinitionField]
         public string RuleId;
+
+        [DefinitionField]
         public string SkillId;
+
+        [DefinitionField]
         public DFCareer.Skills VanillaSkill = DFCareer.Skills.None;
+
+        [DefinitionField]
         public AutoPacifyTargetKind TargetKind = AutoPacifyTargetKind.Any;
+
+        [DefinitionField]
         public int EnemyId = -1;
+
+        [DefinitionField]
         public string MonsterGroupName;
+
+        [DefinitionField]
         public int[] CareerIndices;
+
+        [DefinitionField]
         public EntityTypes[] EntityTypes;
+
+        [DefinitionField]
         public int MinSkillLevel = 50;
+
+        [DefinitionField]
         public float BaseChance = 100f;
+
+        [DefinitionField]
         public float ChancePerSkillPoint = 0f;
+
+        [DefinitionField]
         public int Difficulty = 0;
+
+        [DefinitionField]
         public bool UseSkillCheckRoll = false;
+
+        [DefinitionField]
         public bool RequirePlayerNotAttacked = true;
+
+        [DefinitionField]
         public short TallyOnSuccess = 2;
+
+        [DefinitionField]
         public short TallyOnFail = 0;
+
+        [DefinitionField]
         public string SuccessMessage;
+
+        [DefinitionField]
         public Func<bool> EnabledPredicate;
+
+        [DefinitionField]
         public Func<PlayerEntity, EnemyEntity, bool> CanPacifyPredicate;
+
+        [DefinitionField]
         public Func<PlayerEntity, EnemyEntity, short, bool> CustomRollFormula;
     }
 
@@ -153,59 +192,24 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            string ruleId = ModPayloadMapper.GetString(dict, "RuleId", null);
-            string skillId = ModPayloadMapper.GetString(dict, "SkillId", null);
-            DFCareer.Skills vanillaSkill = ModPayloadMapper.ParseEnum(dict, "VanillaSkill", DFCareer.Skills.None);
-            if (string.IsNullOrWhiteSpace(ruleId) || (string.IsNullOrWhiteSpace(skillId) && vanillaSkill == DFCareer.Skills.None))
+            var rule = new AutoPacifyRule
+            {
+                MonsterGroupName = string.Empty,
+                SuccessMessage = string.Empty
+            };
+            DefinitionFieldMapper<AutoPacifyRule>.ApplyFromDictionary(rule, dict, isPartialUpdate: false);
+
+            if (string.IsNullOrWhiteSpace(rule.RuleId) ||
+                (string.IsNullOrWhiteSpace(rule.SkillId) && rule.VanillaSkill == DFCareer.Skills.None))
             {
                 Debug.LogWarning("[CustomSkillFramework] RegisterAutoPacify rejected: dictionary missing valid 'RuleId' or 'SkillId'/'VanillaSkill'.");
                 return false;
             }
 
-            int[] careerIndices = null;
-            if (dict.TryGetValue("CareerIndices", out object ciObj) && ciObj is IEnumerable<int> ciEnum)
-            {
-                careerIndices = new List<int>(ciEnum).ToArray();
-            }
-
-            EntityTypes[] entityTypes = null;
-            if (dict.TryGetValue("EntityTypes", out object etObj) && etObj is IEnumerable<EntityTypes> etEnum)
-            {
-                entityTypes = new List<EntityTypes>(etEnum).ToArray();
-            }
-
-            dict.TryGetValue("EnabledPredicate", out object enabledPredObj);
-            dict.TryGetValue("CanPacifyPredicate", out object canPacifyPredObj);
-            dict.TryGetValue("CustomRollFormula", out object customRollObj);
-
-            int defaultMinSkill = canPacifyPredObj is Func<PlayerEntity, EnemyEntity, bool> ? 0 : 50;
-
-            var rule = new AutoPacifyRule
-            {
-                RuleId = ruleId,
-                SkillId = skillId,
-                VanillaSkill = vanillaSkill,
-                TargetKind = ModPayloadMapper.ParseEnum(dict, "TargetKind", AutoPacifyTargetKind.Any),
-                EnemyId = ModPayloadMapper.GetInt(dict, "EnemyId", -1),
-                MonsterGroupName = ModPayloadMapper.GetString(dict, "MonsterGroupName", string.Empty),
-                CareerIndices = careerIndices,
-                EntityTypes = entityTypes,
-                MinSkillLevel = ModPayloadMapper.GetInt(dict, "MinSkillLevel", defaultMinSkill),
-                BaseChance = ModPayloadMapper.GetFloat(dict, "BaseChance", 100f),
-                ChancePerSkillPoint = ModPayloadMapper.GetFloat(dict, "ChancePerSkillPoint", 0f),
-                Difficulty = ModPayloadMapper.GetInt(dict, "Difficulty", 0),
-                UseSkillCheckRoll = ModPayloadMapper.GetBool(dict, "UseSkillCheckRoll", false),
-                RequirePlayerNotAttacked = ModPayloadMapper.GetBool(dict, "RequirePlayerNotAttacked", true),
-                TallyOnSuccess = ModPayloadMapper.GetShort(dict, "TallyOnSuccess", 2),
-                TallyOnFail = ModPayloadMapper.GetShort(dict, "TallyOnFail", 0),
-                SuccessMessage = ModPayloadMapper.GetString(dict, "SuccessMessage", string.Empty),
-                EnabledPredicate = enabledPredObj as Func<bool>,
-                CanPacifyPredicate = canPacifyPredObj as Func<PlayerEntity, EnemyEntity, bool>,
-                CustomRollFormula = customRollObj as Func<PlayerEntity, EnemyEntity, short, bool>
-            };
+            if (!dict.ContainsKey("MinSkillLevel") && rule.CanPacifyPredicate != null)
+                rule.MinSkillLevel = 0;
 
             return RegisterRule(rule);
-
         }
 
         internal static void EvaluateNewlyAlertedEnemy(EnemyMotor motor, EnemyEntity enemyEntity, int enemyInstanceId)

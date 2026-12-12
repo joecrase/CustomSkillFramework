@@ -25,6 +25,17 @@ namespace CustomSkillFramework
                 if (!hasPrimary && !hasAnyAlias)
                     continue;
 
+                if (desc.IsArray)
+                {
+                    string arrayKey = hasPrimary ? primaryKey : DefinitionCollectionHelpers.FindFirstPresentAlias(dict, aliases);
+                    if (arrayKey != null)
+                    {
+                        Array built = DefinitionCollectionHelpers.BuildArrayFromDictionary(dict, arrayKey, desc.ArrayElementType);
+                        desc.Field.SetValue(target, built);
+                    }
+                    continue;
+                }
+
                 if (desc.IsGenericList)
                 {
                     if (desc.Field.GetValue(target) is IList listObj)
@@ -101,6 +112,14 @@ namespace CustomSkillFramework
                     int val = ModPayloadMapper.GetInt(dict, activeKey, current);
                     if (isPartialUpdate && (desc.Attr.MinInt != int.MinValue || desc.Attr.MaxInt != int.MaxValue))
                         val = Mathf.Clamp(val, desc.Attr.MinInt, desc.Attr.MaxInt);
+                    desc.Field.SetValue(target, val);
+                }
+                else if (desc.FieldType == typeof(short))
+                {
+                    short current = (short)desc.Field.GetValue(target);
+                    short val = ModPayloadMapper.GetShort(dict, activeKey, current);
+                    if (isPartialUpdate && (desc.Attr.MinInt != int.MinValue || desc.Attr.MaxInt != int.MaxValue))
+                        val = (short)Mathf.Clamp(val, desc.Attr.MinInt, desc.Attr.MaxInt);
                     desc.Field.SetValue(target, val);
                 }
                 else if (desc.FieldType == typeof(float))
@@ -198,6 +217,8 @@ namespace CustomSkillFramework
                     serialized = f.ToString("R", CultureInfo.InvariantCulture);
                 else if (val is int n)
                     serialized = n.ToString(CultureInfo.InvariantCulture);
+                else if (val is short sVal)
+                    serialized = sVal.ToString(CultureInfo.InvariantCulture);
                 else if (val is bool b)
                     serialized = b ? "1" : "0";
                 else
@@ -230,6 +251,8 @@ namespace CustomSkillFramework
                     desc.Field.SetValue(target, raw);
                 else if (desc.FieldType == typeof(int) && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
                     desc.Field.SetValue(target, n);
+                else if (desc.FieldType == typeof(short) && short.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out short sVal))
+                    desc.Field.SetValue(target, sVal);
                 else if (desc.FieldType == typeof(float) && float.TryParse(raw, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out float f))
                     desc.Field.SetValue(target, f);
                 else if (desc.FieldType == typeof(bool))

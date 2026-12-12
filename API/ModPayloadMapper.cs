@@ -22,44 +22,18 @@ namespace CustomSkillFramework
 
             DFCareer.Stats governingStat = ResolveGoverningStat(dict, skillId);
 
-            string rawDisplayName = GetString(dict, "DisplayName", null);
-            string resolvedDisplayName = string.IsNullOrWhiteSpace(rawDisplayName) ? skillId : rawDisplayName;
-
-            var def = new CustomSkillDefinition
-            {
-                SkillId = skillId,
-                DisplayName = resolvedDisplayName,
-                Description = GetString(dict, "Description", string.Empty),
-                GoverningStat = governingStat,
-                AdvancementMultiplier = GetFloat(dict, "AdvancementMultiplier", 1.0f),
-                StartingValueMisc = GetShort(dict, "StartingValueMisc", 5),
-                StartingValueMinor = GetShort(dict, "StartingValueMinor", 15),
-                StartingValueMajor = GetShort(dict, "StartingValueMajor", 20),
-                StartingValuePrimary = GetShort(dict, "StartingValuePrimary", 30),
-                AllowLootEnchantments = GetBool(dict, "AllowLootEnchantments", true),
-                AllowSkillBook = GetBool(dict, "AllowSkillBook", true),
-                BasicBookTitle = GetString(dict, "BasicBookTitle", null),
-                AdvancedBookTitle = GetString(dict, "AdvancedBookTitle", null),
-                IsMagicSkill = GetBool(dict, "IsMagicSkill", false),
-                StartHidden = GetBool(dict, "StartHidden", false),
-                UnlockEventKey = GetString(dict, "UnlockEventKey", null),
-                UnlockMessage = GetString(dict, "UnlockMessage", "You have unlocked the %s skill!"),
-                LockedGuildTrainingMessage = GetString(dict, "LockedGuildTrainingMessage", "You haven't even learned the basics to begin serious training."),
-                AllowLootWhileHidden = GetBool(dict, "AllowLootWhileHidden", false),
-                AllowBookWhileHidden = GetBool(dict, "AllowBookWhileHidden", false),
-                ShowInGuildTrainingWhileHidden = GetBool(dict, "ShowInGuildTrainingWhileHidden", false)
-            };
-
-            if (dict.TryGetValue("UnlockEventKeys", out object unlockKeysObj) &&
-                unlockKeysObj is IEnumerable<string> unlockKeyList)
-            {
-                foreach (string key in unlockKeyList)
-                {
-                    if (!string.IsNullOrWhiteSpace(key))
-                        def.UnlockEventKeys.Add(key);
-                }
-            }
-
+            var def = new CustomSkillDefinition();
+            DefinitionFieldMapper<CustomSkillDefinition>.ApplyFromDictionary(def, dict, isPartialUpdate: false);
+            def.SkillId = skillId;
+            def.GoverningStat = governingStat;
+            if (string.IsNullOrWhiteSpace(def.DisplayName))
+                def.DisplayName = skillId;
+            if (def.Description == null)
+                def.Description = string.Empty;
+            if (def.UnlockMessage == null)
+                def.UnlockMessage = "You have unlocked the %s skill!";
+            if (def.LockedGuildTrainingMessage == null)
+                def.LockedGuildTrainingMessage = "You haven't even learned the basics to begin serious training.";
             if (dict.TryGetValue("UnlockConditionGroups", out object groupsObj) &&
                 groupsObj is System.Collections.IEnumerable outerEnum)
             {

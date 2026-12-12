@@ -10,10 +10,19 @@ namespace CustomSkillFramework
     [Serializable]
     public class SkillTriggerBinding
     {
+        [DefinitionField]
         public string SkillId;
+
+        [DefinitionField]
         public DFCareer.Skills VanillaSkill = DFCareer.Skills.None;
+
+        [DefinitionField]
         public string EventKey;
+
+        [DefinitionField]
         public short FlatAmount = 1;
+
+        [DefinitionField]
         public float Multiplier = 0.0f;
 
         public bool IsVanillaBinding =>
@@ -347,14 +356,11 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (missing valid SkillId or VanillaSkill for EventKey='{eventKey}').");
                 return false;
             }
-            var binding = new SkillTriggerBinding
-            {
-                SkillId = skillId,
-                VanillaSkill = vanillaSkill,
-                EventKey = eventKey,
-                FlatAmount = ModPayloadMapper.GetShort(dict, "FlatAmount", 1),
-                Multiplier = ModPayloadMapper.GetFloat(dict, "Multiplier", 0.0f)
-            };
+            var binding = new SkillTriggerBinding();
+            DefinitionFieldMapper<SkillTriggerBinding>.ApplyFromDictionary(binding, dict, isPartialUpdate: false);
+            binding.SkillId = skillId;
+            binding.VanillaSkill = vanillaSkill;
+            binding.EventKey = eventKey;
             bool result = RegisterTrigger(binding);
             CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: exit (EventKey='{eventKey}', result={result}).");
             return result;

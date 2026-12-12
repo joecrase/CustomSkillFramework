@@ -632,6 +632,31 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.Assert(attackedEnemyBlocked && overrideAttackedAllowed,
                 $"RequirePlayerNotAttacked failed (blocked={attackedEnemyBlocked}, overrideAllowed={overrideAttackedAllowed})",
                 ref passed, ref total, failures);
+                // 11. Regression: DefinitionFieldMapper Array (CareerIndices, EntityTypes) & CanPacifyPredicate Default MinSkillLevel=0
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 1; // Low skill level to verify CanPacifyPredicate defaults MinSkillLevel to 0
+                bool customPredicateInvoked = false;
+                CustomSkillTestHarness.SendModMessageSync("RegisterAutoPacify", new Dictionary<string, object>
+                {
+                    { "RuleId", TestPacifyRuleId2 },
+                    { "SkillId", CustomSkillTestHarness.TestHiddenSkill },
+                    { "CareerIndices", new int[] { (int)MonsterCareers.GrizzlyBear } },
+                    { "EntityTypes", new EntityTypes[] { EntityTypes.EnemyMonster } },
+                    { "CanPacifyPredicate", (Func<PlayerEntity, EnemyEntity, bool>)((p, e) => { customPredicateInvoked = true; return true; }) },
+                    { "TallyOnSuccess", (short)0 }
+                }, out bool schemaApOk);
+
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool bearMatchedSchemaRule = SimulateEnemyEncounter((int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool ratRejectedByCareerArray = !SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+
+                CustomSkillTestHarness.Assert(
+                    schemaApOk && customPredicateInvoked && bearMatchedSchemaRule && ratRejectedByCareerArray,
+                    $"AutoPacify DefinitionFieldMapper array/predicate check failed (reg={schemaApOk}, pred={customPredicateInvoked}, bear={bearMatchedSchemaRule}, ratRejected={ratRejectedByCareerArray})",
+                    ref passed, ref total, failures);
+
+                CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", TestPacifyRuleId2, out bool _);
+
                 // UnregisterAutoPacify ModMessage
                 CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", CustomSkillTestHarness.TestPacifyRuleId, out bool apUnregOk);
                 CustomSkillTestHarness.Assert(apUnregOk && !CustomSkillAutoPacifySystem.HasRules,

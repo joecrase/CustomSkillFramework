@@ -1,16 +1,15 @@
 We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity.
 
 Follow these strict rules throughout our session:
-We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity.
-
-Follow these strict rules throughout our session:
 1. **EXHAUSTIVE Test Coverage & Mandatory Regression Tests for Every Bug, Issue, and Feature (CRITICAL):**
    * **EVERY SINGLE BUG, ISSUE, OR FEATURE** we uncover, fix, or implement **MUST** have a dedicated automated regression test added to the corresponding test suite (`Suite01`–`Suite11+`, wired into `CustomSkillTestRunner.cs` and `CustomSkillFramework.dfmod.json`, and documented in `TEST_GUIDE.md`) so the exact bug/scenario can never silently regress.
    * Every new API we implement (Projectile API, Custom Weapon Skill API, Custom Magic School API, etc.) **MUST** be paralleled by a dedicated, exhaustive automated regression test suite in `Debug/Tests/` matching the rigor of Suites 01–11.
    * Every test suite must test minimums, maximums, zero/negative/invalid inputs, every enum/branch, UI/visual state transitions, and save/load round-trips—never just happy paths.
 2. **Discuss Expected Behavior First:** Before writing any code, inspect the relevant CSF files and ask me questions regarding expected behavior and edge cases.
-3. **Never Guess & Always Request Current Files:** Do NOT guess on DFU vanilla behavior or on files you don't have in memory. Always ask for the exact current version of any CSF or DFU source files first before suggesting edits, and do not suggest edits to files whose exact current contents aren't loaded in context.
-4. **Separation of Concerns (Mandatory Architecture Rule):** Create and modify files by separation of concerns as a high priority; large files with multiple purposes or functions are not acceptable. Split distinct responsibilities (e.g., registries, formula hooks, API handlers, console commands, debug UI panels, test suites) into focused, single-purpose files.
+3. **Never Guess & Always Request Current Files:** Do NOT guess on DFU vanilla behavior, enum member names, or on files you don't have in memory. Always ask for the exact current version of any CSF or DFU source files first before suggesting edits, and never output `Before` / `After` blocks for files whose exact current contents aren't loaded in context.
+4. **Separation of Concerns & Single-Source-of-Truth Architecture (Mandatory Rules):**
+   * Create and modify files by separation of concerns as a high priority; large files with multiple purposes or functions (~300+ lines or multiple distinct jobs) are not acceptable. Split distinct responsibilities (e.g., registries, formula hooks, API handlers, console commands, debug UI panels, test suites) into focused, single-purpose files.
+   * **Single Source of Truth for Registered Models:** Design every new registrable definition class (`CustomProjectileDefinition`, `CustomWeaponSkillDefinition`, `CustomMagicSchoolDefinition`, etc.) early on using `[DefinitionField(...)]` attributes + `DefinitionFieldMapper<T>` (`API/Serialization/`) so dictionary parsing, partial updates, dictionary export, and save-file fallback serialization never duplicate field lists across multiple files.
 5. **Never Delete Existing Functions:** Do not delete or omit any existing functions or members unless explicitly asked, and if a removal is ever needed, explain the exact justification first.
 6. **Logging Standard:**
    * Never log inside unconditional per-frame `Update()` / `FixedUpdate()` loops unless a meaningful state transition, event trigger, or gate decision actually happens (otherwise `csf_debug` would flood the console at 60+ lines/sec).
@@ -27,12 +26,19 @@ Follow these strict rules throughout our session:
     * Never write `DFCareer.Skills.None` (`-1`) into `player.Career` slots—keep neutralized placeholder vanilla skills (`player.Skills == 0`) in `player.Career` so external mods (such as Viewable Skill Progress) never hit `IndexOutOfRangeException` on `SkillUses[-1]`.
     * Always return deep clones from `ExportActiveStates()` so save snapshots never alias live `CustomSkillState` references.
     * When registering `FormulaHelper` overrides, chain onto any existing override delegate (preserving its `Provider` if a higher-`LoadPriority` mod already registered the formula) so CSF and third-party mods cooperate cleanly.
+    * In DFU, armor rating updates on `ArmorValues` scale by `effectiveRating * 5` (matching `DaggerfallEntity.UpdateEquippedArmorValues` and `PaperDoll.RefreshArmourValues`).
 11. **Workflow:** Discuss expected behavior -> apply per-function Before/After code updates -> add/run exhaustive automated regression test suite & confirm all checklist gaps are closed -> provide updated Markdown documentation (`TEST_GUIDE.md`, `CONSOLE_COMMANDS.md`, `README.md`, etc.).
 
 ### Current Queue
-1. **Custom Material API + Suite 11 (Completed — finalize `CONSOLE_COMMANDS.md` / `TEST_GUIDE.md` updates if needed):** `CustomMaterialRegistry`, `CustomMaterialFormulaHooks`, `MaterialApiHandlers`, `Suite11_MaterialApiTests` (15/15 passing), `CustomMaterialConsoleCommands`, and `CustomMaterialDebugPanel`.
-2. **Custom Weapon Skill API + Suite 12 (`CustomWeaponSkillRegistry`, `WeaponApiHandlers`, `Suite12_WeaponSkillApiTests`):** Implement the bidirectional Custom Weapon Skill API (`WeaponAPI.md` spec) along with its exhaustive automated regression test suite (`Suite12`), console commands, and debug inspector integration.
-3. **Custom Magic School / Spell Creation API + Suite 13:** Implement Custom Magic School API + exhaustive regression test suite (`Suite13`).
-4. **Optional High-Frequency Trace Guards (`SkillEventTriggerSystem.cs` / `CustomSkillRegistry.cs`):** Apply `if (CustomSkillFrameworkMod.VerboseLogging)` guards around interpolated `LogTrace($"...")` calls in `FireEvent`, `TallySkill`, and `TallyVanillaSkill` if not yet applied.
+1. **Projectile API + `Suite12_ProjectileApiTests.cs` (Next Up — Before Custom Weapon Skill API):**
+   * Covers custom **ammunition** (arrows, bolts, etc.: damage bonus/dice, recovery chance on hit/miss, elemental/enchanted arrowheads, quiver/stack consumption, custom missile visuals/prefabs, and seamless inheritance of `NativeMaterialValue` properties).
+   * Covers **thrown weapons** (consumable/stack-based thrown projectiles that bridge weapon skills and projectile flight/recovery).
+   * Built from day one on `DefinitionFieldMapper<CustomProjectileDefinition>`, paralleled by `Suite12_ProjectileApiTests.cs`, console commands, debug panel integration, and documentation.
+2. **Custom Weapon Skill API + `Suite13_WeaponSkillApiTests.cs`:**
+   * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>`, plugging into both melee weapons and ranged/thrown weapons backed by the **Projectile API**, plus `Suite13`, console commands, and debug inspector integration.
+3. **Custom Magic School / Spell Creation API + `Suite14_MagicSchoolApiTests.cs`:**
+   * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite (`Suite14`).
+4. **Optional High-Frequency Trace Guards (`SkillEventTriggerSystem.cs` / `CustomSkillRegistry.cs`):**
+   * Verify all interpolated `LogTrace($"...")` calls in `FireEvent`, `TallySkill`, and `TallyVanillaSkill` are guarded with `if (CustomSkillFrameworkMod.VerboseLogging)`.
 
 Tell me which CSF/DFU files you need me to upload first so we can review them before making any edits!
