@@ -30,8 +30,11 @@ namespace CustomSkillFramework
             "csf_test_enemy_armor",
             "csf_test_unrepairable",
             "csf_test_crossmod_tag",
-            "csf_test_schema_roundtrip"
+            "csf_test_schema_roundtrip",
+            "csf_test_weapontype_vuln",
+            "csf_test_custom_attacker_wep"
         };
+
 
 
 
@@ -735,6 +738,109 @@ namespace CustomSkillFramework
                     string.Equals(schemaRestored.UnrepairableMessage, "Cannot hammer SchemaAlloy.", StringComparison.Ordinal),
                     $"11T: DefinitionFieldMapper round-trip failed (reg={schemaRegOk}, upd={schemaUpdOk}, name='{schemaExported?["DisplayName"]}', poison={schemaExported?["PoisonChance"]}, unrepMsg='{schemaRestored?.UnrepairableMessage}')",
                     ref passed, ref total, failures);
+
+                // -----------------------------------------------------------------
+                // 11U. Weapon-Type & Weapon-Material Defense Modifiers (Specific -> General & Vanilla Safety)
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11U] Testing DamageReductionVsWeaponType, DefenseToHitVsWeaponType, VsMaterial, and vanilla parity...");
+                CustomSkillTestHarness.SendModMessageSync("RegisterMaterial", new Dictionary<string, object>
+                {
+                    { "MaterialId", "csf_test_weapontype_vuln" },
+                    { "DisplayName", "Crystalglass" },
+                    { "ArmorRating", 10 },
+                    { "DamageReductionVsWeaponType", new Dictionary<string, int>
+                        {
+                            { "Warhammer", -6 }, // Tier 1: overrides Blunt (-3)
+                            { "Polearm", -4 },   // Tier 1: custom damage tag
+                            { "Blunt", -3 },     // Tier 2: martial type
+                            { "Piercing", -1 },  // Tier 2: martial type
+                            { "Ranged", 2 },     // Tier 3: broad delivery (applies to Piercing only if Tier 2 absent)
+                            { "Edged", 1 }       // Tier 3: broad vanilla !isBluntWeapon (applies to Slashing here)
+                        }
+                    },
+                    { "DefenseToHitVsWeaponType", new Dictionary<string, int>
+                        {
+                            { "Warhammer", -15 },
+                            { "Blunt", -5 },
+                            { "Unarmed", 8 }
+                        }
+                    },
+                    { "DamageReductionVsMaterial", new Dictionary<string, int>
+                        {
+                            { "Silver", -2 },
+                            { "csf_test_custom_attacker_wep", -5 }
+                        }
+                    },
+                    { "DefenseToHitVsMaterial", new Dictionary<string, int>
+                        {
+                            { "Daedric", 10 }
+                        }
+                    }
+                }, out bool wtRegOk);
+
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_custom_attacker_wep",
+                    DisplayName = "Voidglass",
+                    EquivalentTier = WeaponMaterialTypes.Silver, // Must NOT trigger "Silver" in VsMaterial
+                    CustomProperties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        { "DamageTags", new List<string> { "Polearm" } }
+                    }
+                });
+
+                tempCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(tempCuirass, "csf_test_weapontype_vuln");
+                player.ItemEquipTable.EquipItem(tempCuirass, alwaysEquip: true);
+                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+
+                DaggerfallUnityItem ironWarhammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);
+                DaggerfallUnityItem silverMace = ItemBuilder.CreateWeapon(Weapons.Mace, WeaponMaterialTypes.Silver);
+                DaggerfallUnityItem ironLongsword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                DaggerfallUnityItem daedricBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Daedric);
+                DaggerfallUnityItem customPolearm = ItemBuilder.CreateWeapon(Weapons.Staff, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(customPolearm, "csf_test_custom_attacker_wep");
+
+                // 1) Tier 1 Warhammer (-6) overrides Tier 2 Blunt (-3); Iron has no VsMaterial entry -> -6
+                int drWarhammer = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, ironWarhammer);
+                int hitWarhammer = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, ironWarhammer);
+
+                // 2) Tier 2 Blunt (-3) + VsMaterial Silver (-2) -> -5; hit mod Blunt (-5) -> +5 to attacker
+                int drSilverMace = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, silverMace);
+                int hitSilverMace = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, silverMace);
+
+                // 3) Slashing falls back to Tier 3 Edged (+1)
+                int drLongsword = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, ironLongsword);
+
+                // 4) Bow matches Tier 2 Piercing (-1) before Tier 3 Ranged (+2), plus VsMaterial Daedric (+10 evade -> -10 hit mod)
+                int drDaedricBow = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, daedricBow);
+                int hitDaedricBow = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, daedricBow);
+
+                // 5) Custom Polearm tag (-4) overrides Staff's Blunt (-3), and matches custom MaterialId (-5) without leaking EquivalentTier Silver (-2) -> -9
+                int drCustomPolearm = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, customPolearm);
+
+                // 6) Unarmed (weapon == null) matches "Unarmed" (+8 evade -> -8 hit mod) and does NOT fall back to "Blunt" (DR == 0)
+                int drUnarmed = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest, null);
+                int hitUnarmed = CustomMaterialFormulaHooks.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest, null);
+
+                // 7) Vanilla-adjacent safety: unarmored slot (Legs) returns 0 delta for all weapon types/materials
+                int drUnarmoredLegs = CustomMaterialFormulaHooks.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Legs, ironWarhammer);
+
+                CustomSkillTestHarness.Assert(
+                    wtRegOk &&
+                    drWarhammer == -6 && hitWarhammer == 15 &&
+                    drSilverMace == -5 && hitSilverMace == 5 &&
+                    drLongsword == 1 &&
+                    drDaedricBow == -1 && hitDaedricBow == -10 &&
+                    drCustomPolearm == -9 &&
+                    drUnarmed == 0 && hitUnarmed == -8 &&
+                    drUnarmoredLegs == 0,
+                    $"11U: WeaponType/Material defense mismatch (wh={drWarhammer}/{hitWarhammer}, mace={drSilverMace}/{hitSilverMace}, sword={drLongsword}, bow={drDaedricBow}/{hitDaedricBow}, polearm={drCustomPolearm}, unarmed={drUnarmed}/{hitUnarmed}, legs={drUnarmoredLegs})",
+                    ref passed, ref total, failures);
+
+                player.ItemEquipTable.UnequipItem(tempCuirass);
+                tempCuirass = null;
+                CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
             }
             catch (Exception ex)
             {

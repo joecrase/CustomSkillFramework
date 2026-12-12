@@ -78,6 +78,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/CustomMaterialEntityArmorSync.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/CustomMaterialRegistry.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/CustomMaterialTargetResolver.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/CustomMaterialWeaponAttackResolver.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/CustomMaterialDefenseResolver.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/CustomMaterialHitEffects.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/CustomMaterialCombatResolver.cs",

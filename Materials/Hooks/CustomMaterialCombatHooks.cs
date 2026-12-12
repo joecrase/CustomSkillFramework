@@ -196,8 +196,7 @@ namespace CustomSkillFramework
 
             if (AIAttacker != null && weapon != null)
             {
-                int matBonus = weaponMat != null ? weaponMat.DamageModifier : weapon.GetWeaponMaterialModifier();
-                int weaponAverage = (weapon.GetBaseDamageMin() + weapon.GetBaseDamageMax()) / 2 + matBonus;
+                int weaponAverage = (weapon.GetBaseDamageMin() + weapon.GetBaseDamageMax()) / 2;
                 int noWeaponAverage = (AIAttacker.MobileEnemy.MinDamage + AIAttacker.MobileEnemy.MaxDamage) / 2;
                 if (noWeaponAverage > weaponAverage)
                 {
@@ -269,7 +268,7 @@ namespace CustomSkillFramework
                 if (attacker == player || (AIAttacker != null && AIAttacker.EntityType == EntityTypes.EnemyClass))
                 {
                     int defenseToHitMod = defenderHasCustomArmor
-                    ? CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(target, attacker, struckBodyPart)
+                    ? CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(target, attacker, struckBodyPart, null)
                     : 0;
                     matTargetToHitMod = defenseToHitMod;
                     bool hitSuccess = EvaluateAndRecordHit(
@@ -280,7 +279,7 @@ namespace CustomSkillFramework
                         damage = FormulaHelper.CalculateHandToHandAttackDamage(attacker, target, damageModifiers, attacker == player);
                         damage = FormulaHelper.CalculateBackstabDamage(damage, backstabChance);
                         if (damage > 0 && defenderHasCustomArmor)
-                            damage = Mathf.Max(0, damage - CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(target, attacker, struckBodyPart));
+                            damage = Mathf.Max(0, damage - CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(target, attacker, struckBodyPart, null));
                     }
                     if (attacker == player)
                     {
@@ -294,7 +293,7 @@ namespace CustomSkillFramework
                     int maxBaseDamage = 0;
                     int attackNumber = 0;
                     int defenseToHitMod = defenderHasCustomArmor
-                    ? CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(target, attacker, struckBodyPart)
+                    ? CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(target, attacker, struckBodyPart, null)
                     : 0;
                     while (attackNumber < 3)
                     {
@@ -328,7 +327,7 @@ namespace CustomSkillFramework
                         ++attackNumber;
                     }
                     if (damage > 0 && defenderHasCustomArmor)
-                        damage = Mathf.Max(0, damage - CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(target, attacker, struckBodyPart));
+                        damage = Mathf.Max(0, damage - CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(target, attacker, struckBodyPart, null));
                 }
             }
             else if (weapon != null)
@@ -346,7 +345,7 @@ namespace CustomSkillFramework
                 }
                 if (defenderHasCustomArmor)
                 {
-                    int defEvade = CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(target, attacker, struckBodyPart);
+                    int defEvade = CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(target, attacker, struckBodyPart, weapon);
                     chanceToHitMod += defEvade;
                     matTargetToHitMod += defEvade;
                 }
@@ -368,7 +367,7 @@ namespace CustomSkillFramework
                     }
                     damage = FormulaHelper.CalculateBackstabDamage(damage, backstabChance);
                     if (damage > 0 && defenderHasCustomArmor)
-                        damage = Mathf.Max(0, damage - CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(target, attacker, struckBodyPart));
+                        damage = Mathf.Max(0, damage - CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(target, attacker, struckBodyPart, weapon));
                     if (damage > 0 && weaponMat != null)
                         CustomMaterialHitEffects.HandleCustomMaterialWeaponHitEffects(attacker, target, weaponMat);
 

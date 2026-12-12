@@ -37,10 +37,16 @@ namespace CustomSkillFramework
             => CustomMaterialDefenseResolver.EvaluatePoisonDurationMultiplier(target);
 
         public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
-            => CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart);
+            => CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, null);
+
+        public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
+            => CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, weapon);
 
         public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
-            => CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart);
+            => CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, null);
+
+        public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
+            => CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, weapon);
 
         public static int ComputeSavingThrowMaterialBonus(DaggerfallEntity target, DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)
             => CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);

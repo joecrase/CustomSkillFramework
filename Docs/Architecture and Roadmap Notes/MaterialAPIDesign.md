@@ -44,15 +44,18 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`ConditionMultiplier`** | `float` | Optional | `1.0f` | Max/current hit-point condition multiplier applied by `ApplyMaterial`. |
 | **`ConditionLossMultiplier`** | `float` | Optional | `1.0f` | Wear-rate multiplier during physical combat (`> 1.0f` = brittle like Obsidian/Glass; `< 1.0f` = durable like Adamantium). |
 | **`RepairCostMultiplier`** | `float` | Optional | `1.0f` | Gold repair cost multiplier at Smiths/Temples (`CalculateItemRepairCost`). |
+| **`CanBeRepaired`** | `bool` | Optional | `true` | If `false`, blocks Smiths/Temples from repairing items of this material and displays `UnrepairableMessage`. |
+| **`UnrepairableMessage`** | `string` | Optional | `"This item cannot be repaired."` | Custom feedback message shown when a player attempts to repair an item with `CanBeRepaired = false`. |
 | **`MinPlayerLevel`** | `int` | Optional | `1` | Minimum player level for random loot/shop material rolls. |
-| **`DropWeight`** | `float` | Optional | `1.0f` | Relative selection weight when rolling among eligible materials. |
+| **`DropWeight`** | `float` | Optional | `1.0f` | Relative selection weight when rolling among eligible materials (`<= 0` disables automatic loot/shop selection). |
+| **`AllowLoot`** | `bool` | Optional | `true` | Controls whether `CustomMaterialLootHook` can roll this material onto dungeon and enemy loot drops. |
+| **`AllowShops`** | `bool` | Optional | `true` | Controls whether `CustomMaterialLootHook` can roll this material into merchant inventories (`DaggerfallTradeWindow`). |
 | **`DyeColor`** | `DyeColors` / `string` / `int` | Optional | `DyeColors.Unchanged` | Inventory/world sprite dye tint applied by `ApplyMaterial`. |
 | **`OnEquipCallback`** | `Action<Dictionary<string, object>>` | Optional | `null` | Invoked when an item of this material is equipped (`Player`, `Item`, `MaterialId`, `MaterialValue`). |
 | **`OnUnequipCallback`** | `Action<Dictionary<string, object>>` | Optional | `null` | Invoked when an item of this material is unequipped or breaks (`Player`, `Item`, `MaterialId`, `MaterialValue`). |
 | **`Tags`** | `List<string>` | Optional | `null` | Case-insensitive material tags (e.g., `["Metallic", "Conductive", "AntiMagic"]`) exposed to other mods. |
-| **`TargetWeaponTags`** | `List<string>` | Optional | `null` | Optional weapon tags this material automatically opts into when a weapon binding allows tag-based materials (`AllowedMaterialTags`). |
+| **`TargetWeaponTags`** | `List<string>` | Optional | `null` | Optional item/weapon tags that filter automatic loot/shop conversion (`"Weapon"`, `"Armor"`, `"Shield"`, `ItemGroups` names, or `ItemTemplate.name` substrings) and opt into tag-based weapon bindings (`AllowedMaterialTags`). |
 | **`CustomProperties`** | `Dictionary<string, object>` | Optional | `null` | Open-ended arbitrary key-value metadata exposed via `GetMaterial` and callbacks so third-party mods can inspect custom material traits. |
-
 
 ## 3. Offensive Tier Penetration & Target-Specific Modifiers
 
@@ -77,9 +80,13 @@ Custom materials support symmetric defensive bonuses and vulnerabilities for equ
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| **`DefenseToHitVsTarget`** *(alias `DefenseToHitVsGroup`)* | `Dictionary<string, int>` | `null` | Evasion/deflection modifier against matching attackers (`+10` = enemy has `-10%` to hit wearer; `-10` = enemy has `+10%` to hit wearer). |
-| **`DamageReductionVsTarget`** *(alias `DamageReductionVsGroup`)* | `Dictionary<string, int>` | `null` | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) when struck by matching attackers. |
-| **`FlatDamageReduction`** | `int` | `0` | General flat physical damage reduction (`> 0`) or vulnerability (`< 0`) on physical hits. |
+| **`DefenseToHitVsTarget`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection bonus (`> 0` = harder to hit) or penalty (`< 0` = easier to hit) against matching attacker (`DefenseToHitVsGroup` accepted as alias). |
+| **`DamageReductionVsTarget`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) against matching attacker (`DamageReductionVsGroup` accepted as alias). |
+| **`DefenseToHitVsWeaponType`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) resolved via 3-tier Specific -> General First-Match-Wins: (1) weapon template name or custom `DamageTags`/`Tags`, (2) `"Blunt"`/`"Crushing"`, `"Slashing"`, `"Piercing"`, `"Unarmed"`, (3) `"Ranged"`/`"Melee"` or `"Edged"` (`DefenseToHitVsDamageType` accepted as alias). |
+| **`DamageReductionVsWeaponType`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) resolved via the same 3-tier Specific -> General First-Match-Wins weapon/damage-type hierarchy (`DamageReductionVsDamageType` accepted as alias). |
+| **`DefenseToHitVsMaterial`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
+| **`DamageReductionVsMaterial`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
+| **`FlatDamageReduction`** | `int` | Optional | `0` | Unconditional flat physical damage reduction (`> 0`) or vulnerability (`< 0`) per equipped armor/shield piece. |
 | **`SavingThrowModifiers`** | `Dictionary<string, int>` | `null` | Adds directly to DFU's `SavingThrow` d100 probability roll (`Fire`, `Frost`, `Shock`, `Magic`, `Poison`, `Disease`, `Paralysis`; supports positive and negative values). |
 | **`ElementalDamageReduction`** | `Dictionary<string, int>` | `null` | Subtracts (`> 0`) or adds (`< 0`) **flat damage** directly on incoming elemental/magic/poison effects (`Fire`, `Frost`, `Shock`, `Magic`, `Poison`, `Disease`), independent of whether the saving throw succeeded. |
 | **`PoisonDurationMultiplier`** | `float` | `1.0f` | Scales duration/ticks of incoming poison effects on the wearer (`< 1.0f` = faster poison clearance; `> 1.0f` = prolonged poison). |
@@ -107,11 +114,17 @@ Target mod title: **`"CustomSkillFramework"`**
 | :--- | :--- | :--- | :--- |
 | **`RegisterMaterial`** | `Dictionary<string, object>` or `CustomMaterialDefinition` | `bool` (success) | Registers or updates a custom material definition (logs warning on replacement; rejects `MaterialValue < 10`). |
 | **`UpdateMaterial`** | `Dictionary<string, object>` (`MaterialId` or `MaterialValue` + fields to patch) | `bool` (success) | Partially updates properties on an existing custom material in place. |
-| **`UnregisterMaterial`** | `string` (`MaterialId`) or `int` (`MaterialValue`) | `bool` (removed) | Removes a registered custom material definition. |
-| **`ApplyMaterial`** | `Dictionary<string, object>` (`Item` (`DaggerfallUnityItem`), `MaterialId` or `MaterialValue`) | `bool` (success) | Applies `nativeMaterialValue`, formatted `"{DisplayName} {ItemName}"` name, `DyeColor`, and value/weight/condition multipliers to an item. |
-| **`GetMaterial`** | `string` (`MaterialId`) or `int` (`MaterialValue`) | `Dictionary<string, object>` or `null` | Queries a registered material's properties, `Tags`, and `CustomProperties`. |
+| **`UnregisterMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), or `Dictionary<string, object>` | `bool` (removed) | Removes a registered custom material definition. |
+| **`ApplyMaterial`** | `Dictionary<string, object>` (`Item` (`DaggerfallUnityItem`), `MaterialId` or `MaterialValue`) or `object[]` (`{ item, materialIdOrValue }`) | `bool` (success) | Applies `nativeMaterialValue`, formatted `"{DisplayName} {ItemName}"` name, `DyeColor`, and value/weight/condition multipliers to an item. |
+| **`GetMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), or `Dictionary<string, object>` | `Dictionary<string, object>` or `null` | Queries a registered material's properties, `Tags`, and `CustomProperties`. |
 | **`GetRegisteredMaterials`** | *(null / ignored)* | `List<Dictionary<string, object>>` | Exports all currently registered custom materials. |
 | **`GetEquippedCustomMaterials`** | *(null / ignored)* | `Dictionary<string, int>` | Returns active `MaterialId`s and equipped piece counts currently worn by the player. |
+| **`RollCustomMaterialLoot`** | `ItemCollection` or `Dictionary<string, object>` (`Items`, optional `ForShop`, `ConversionChance`, `PlayerLevel`) | `int` (converted count) | Runs CSF's weighted loot/shop material conversion on an `ItemCollection` (deduplicated by `item.UID`; skips artifacts and arrows). |
+| **`GetItemMaterial`** | `DaggerfallUnityItem` or `Dictionary<string, object>` (`Item`) | `Dictionary<string, object>` or `null` | Exports the registered custom material definition applied to `Item`, or `null` if vanilla/unregistered. |
+| **`GetMaterialsByTag`** | `string` (`Tag`) or `Dictionary<string, object>` (`Tag`) | `List<Dictionary<string, object>>` | Returns all registered materials whose `Tags` list contains the specified tag (case-insensitive). |
+| **`HasMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), `DaggerfallUnityItem`, or `Dictionary<string, object>` | `bool` (exists) | Checks whether a material ID/value is registered or whether an item has a registered custom material. |
+| **`CanMaterialHitTarget`** | `Dictionary<string, object>` (`Target` (`DaggerfallEntity`), plus `Item`, `MaterialId`, or `MaterialValue`) | `bool` (can hit) | Evaluates `MinMetalToHit`, `IgnoreMaterialCheck`, `CanHitTiers`, `CanHitTargets`, and `EquivalentTier` against `Target`. |
+| **`CreateCustomMaterialItem`** | `Dictionary<string, object>` (`ItemGroup`, `TemplateIndex`, `MaterialId` or `MaterialValue`, optional `Count`) | `DaggerfallUnityItem` or `null` | Creates a new `DaggerfallUnityItem` (with optional stack `Count` if stackable) and applies the custom material in one call. |
 
 ### Emitted Gameplay Events
 * **`OnMaterialHit`** & **`OnMaterialHit:<MaterialId>`** — Fired into `SkillEventTriggerSystem` whenever the player strikes an enemy with a custom-material weapon.
@@ -133,10 +146,12 @@ Target mod title: **`"CustomSkillFramework"`**
   * Materials with `CanBeEnchanted = false` return `0` enchantment power in the Item Maker and are excluded from random magic loot generation.
 * **First-Person Weapon & HUD Mods (`Weapon Widget`, custom weapon sprites):**
   * Setting `VisualMetalType` maps `MaterialValue >= 10` onto DFU's `FPSWeapon` metal tinting palette so first-person sprites tint properly without custom `.cif` atlases.
+* **Loot & Merchant Mods:**
+  * `CustomMaterialLootHook` automatically converts eligible weapons, armor, and shields (`IsArtifact == false`, excluding `Weapons.Arrow`) in `LootTables.OnLootSpawned`, `EnemyEntity.OnLootSpawned`, and `DaggerfallTradeWindow` using `MinPlayerLevel`, `DropWeight`, `AllowLoot`, `AllowShops`, and `TargetWeaponTags`. Mods generating custom containers can also invoke `RollCustomMaterialLoot` directly.
 * **Crafting & Smithing Mods:**
-  * Third-party crafting/smithing mods can discover all registered custom materials at runtime via `GetMaterial` and `GetRegisteredMaterials` (including `Tags` and `CustomProperties`) and format forged items with `ApplyMaterial`.
+  * Third-party crafting/smithing mods can discover all registered custom materials at runtime via `GetMaterial`, `GetRegisteredMaterials`, and `GetMaterialsByTag` (including `Tags` and `CustomProperties`) and create or format forged items with `CreateCustomMaterialItem` and `ApplyMaterial`.
 
-### Complete Exhaustive Example (`RegisterMaterial` + `ApplyMaterial` + `UpdateMaterial`)
+### Complete Exhaustive Example (`RegisterMaterial` + Item Creation + Runtime Queries)
 
 ```csharp
 var daedrabanePayload = new Dictionary<string, object>
@@ -150,7 +165,7 @@ var daedrabanePayload = new Dictionary<string, object>
     { "VisualMetalType", "Silver" }, // First-person FPSWeapon sprite tint
     { "DyeColor", "Silver" },
 
-    // Core Weapon, Armor & Economy Scaling
+    // Core Weapon, Armor, Repair & Loot/Shop Scaling
     { "DamageModifier", 2 },
     { "ToHitModifier", 15 },
     { "ArmorRating", 14 },
@@ -162,8 +177,12 @@ var daedrabanePayload = new Dictionary<string, object>
     { "ConditionMultiplier", 1.25f },
     { "ConditionLossMultiplier", 0.8f },
     { "RepairCostMultiplier", 1.5f },
+    { "CanBeRepaired", true },
+    { "UnrepairableMessage", "Only a master smith can reforge Daedrabane." },
     { "MinPlayerLevel", 8 },
     { "DropWeight", 0.75f },
+    { "AllowLoot", true },
+    { "AllowShops", true },
 
     // Offensive Tier Penetration & Target Modifiers (+ and -)
     { "IgnoreMaterialCheck", false },
@@ -212,7 +231,7 @@ var daedrabanePayload = new Dictionary<string, object>
 // 1. Register the material
 ModManager.Instance.SendModMessage("CustomSkillFramework", "RegisterMaterial", daedrabanePayload);
 
-// 2. Apply it to a newly created weapon or armor item
+// 2. Apply it to an existing weapon or armor item
 DaggerfallUnityItem longsword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Steel);
 ModManager.Instance.SendModMessage("CustomSkillFramework", "ApplyMaterial", new Dictionary<string, object>
 {
@@ -221,10 +240,29 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "ApplyMaterial", new 
 });
 GameManager.Instance.PlayerEntity.Items.AddItem(longsword);
 
-// 3. Dynamically patch a property later at runtime
+// 3. Or create a formatted custom-material item directly in one call
+ModManager.Instance.SendModMessage("CustomSkillFramework", "CreateCustomMaterialItem", new Dictionary<string, object>
+{
+    { "ItemGroup", ItemGroups.Armor },
+    { "TemplateIndex", (int)Armor.Cuirass },
+    { "MaterialId", "ExoticMaterials.Daedrabane" }
+}, (msg, data) =>
+{
+    if (data is DaggerfallUnityItem cuirass)
+        GameManager.Instance.PlayerEntity.Items.AddItem(cuirass);
+});
+
+// 4. Query materials by tag or inspect an item's material
+ModManager.Instance.SendModMessage("CustomSkillFramework", "GetMaterialsByTag", "AntiDaedra", (msg, data) =>
+{
+    var matches = data as List<Dictionary<string, object>>;
+});
+
+// 5. Dynamically patch a property later at runtime
 ModManager.Instance.SendModMessage("CustomSkillFramework", "UpdateMaterial", new Dictionary<string, object>
 {
     { "MaterialId", "ExoticMaterials.Daedrabane" },
     { "DamageModifier", 3 }
 });
 ```
+

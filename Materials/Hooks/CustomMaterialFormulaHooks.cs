@@ -179,14 +179,25 @@ namespace CustomSkillFramework
         // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod
         public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
         {
-            return CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart);
+            return CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, null);
+        }
+
+        public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
+        {
+            return CustomMaterialCombatResolver.ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, weapon);
         }
 
         // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction
         public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
         {
-            return CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart);
+            return CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, null);
         }
+
+        public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
+        {
+            return CustomMaterialCombatResolver.ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, weapon);
+        }
+
 
         // Backward-compatible forwarding wrapper -> CustomMaterialCombatResolver.ComputeSavingThrowMaterialBonus
         public static int ComputeSavingThrowMaterialBonus(DaggerfallEntity target, DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)

@@ -142,8 +142,21 @@ namespace CustomSkillFramework
         [DefinitionField(AliasKeys = new[] { "DamageReductionVsGroup" })]
         public Dictionary<string, int> DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        [DefinitionField(AliasKeys = new[] { "DefenseToHitVsDamageType" })]
+        public Dictionary<string, int> DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(AliasKeys = new[] { "DamageReductionVsDamageType" })]
+        public Dictionary<string, int> DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField]
+        public Dictionary<string, int> DefenseToHitVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField]
+        public Dictionary<string, int> DamageReductionVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
         [DefinitionField(SaveFallback = true)]
         public int FlatDamageReduction = 0;
+
 
         [DefinitionField]
         public Dictionary<string, int> SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

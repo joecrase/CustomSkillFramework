@@ -220,21 +220,37 @@ namespace CustomSkillFramework
 
         public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
         {
+            return ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, null);
+        }
+
+        public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
+        {
             int totalDefenseEvasion = EvaluateStackedDefenseBonus(
                 defender,
                 struckBodyPart,
                 isPhysicalSlotScoped: true,
-                mat => CustomMaterialTargetResolver.ResolveTargetDictionaryValue(mat.DefenseToHitVsTarget, attacker));
-            // Positive DefenseToHitVsTarget = harder to hit = negative to-hit modifier for attacker
+                mat => CustomMaterialTargetResolver.ResolveTargetDictionaryValue(mat.DefenseToHitVsTarget, attacker)
+                     + CustomMaterialWeaponAttackResolver.ResolveWeaponTypeDictionaryValue(mat.DefenseToHitVsWeaponType, weapon)
+                     + CustomMaterialWeaponAttackResolver.ResolveWeaponMaterialDictionaryValue(mat.DefenseToHitVsMaterial, weapon));
+            // Positive DefenseToHit* = harder to hit = negative to-hit modifier for attacker
             return -totalDefenseEvasion;
         }
+
         public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
         {
+            return ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, null);
+        }
+
+        public static int ComputeDefenderPhysicalDamageReduction(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart, DaggerfallUnityItem weapon)
+        {
             return EvaluateStackedDefenseBonus(
-            defender,
-            struckBodyPart,
-            isPhysicalSlotScoped: true,
-            mat => mat.FlatDamageReduction + CustomMaterialTargetResolver.ResolveTargetDictionaryValue(mat.DamageReductionVsTarget, attacker));
+                defender,
+                struckBodyPart,
+                isPhysicalSlotScoped: true,
+                mat => mat.FlatDamageReduction
+                     + CustomMaterialTargetResolver.ResolveTargetDictionaryValue(mat.DamageReductionVsTarget, attacker)
+                     + CustomMaterialWeaponAttackResolver.ResolveWeaponTypeDictionaryValue(mat.DamageReductionVsWeaponType, weapon)
+                     + CustomMaterialWeaponAttackResolver.ResolveWeaponMaterialDictionaryValue(mat.DamageReductionVsMaterial, weapon));
         }
         public static int ComputeSavingThrowMaterialBonus(DaggerfallEntity target, DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags)
         {
