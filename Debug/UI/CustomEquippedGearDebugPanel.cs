@@ -222,6 +222,14 @@ namespace CustomSkillFramework
                         details.Add("DRVs(" + string.Join(",", customMat.DamageReductionVsTarget.Select(kv => $"{kv.Key}:{kv.Value:+#;-#;0}")) + ")");
                     if (customMat.DefenseToHitVsTarget.Count > 0)
                         details.Add("EvadeVs(" + string.Join(",", customMat.DefenseToHitVsTarget.Select(kv => $"{kv.Key}:{kv.Value:+#;-#;0}%")) + ")");
+                    if (customMat.DamageReductionVsWeaponType.Count > 0)
+                        details.Add("DRVsType(" + string.Join(",", customMat.DamageReductionVsWeaponType.Select(kv => $"{kv.Key}:{kv.Value:+#;-#;0}")) + ")");
+                    if (customMat.DefenseToHitVsWeaponType.Count > 0)
+                        details.Add("EvadeVsType(" + string.Join(",", customMat.DefenseToHitVsWeaponType.Select(kv => $"{kv.Key}:{kv.Value:+#;-#;0}%")) + ")");
+                    if (customMat.DamageReductionVsMaterial.Count > 0)
+                        details.Add("DRVsMat(" + string.Join(",", customMat.DamageReductionVsMaterial.Select(kv => $"{kv.Key}:{kv.Value:+#;-#;0}")) + ")");
+                    if (customMat.DefenseToHitVsMaterial.Count > 0)
+                        details.Add("EvadeVsMat(" + string.Join(",", customMat.DefenseToHitVsMaterial.Select(kv => $"{kv.Key}:{kv.Value:+#;-#;0}%")) + ")");
                     if (customMat.SavingThrowModifiers.Count > 0)
                         details.Add("Saves(" + string.Join(",", customMat.SavingThrowModifiers.Select(kv => $"{kv.Key}:{kv.Value:+#;-#;0}")) + ")");
                     if (customMat.ElementalDamageReduction.Count > 0)

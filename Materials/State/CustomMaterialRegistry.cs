@@ -184,6 +184,7 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[CustomSkillFramework] Custom material '{def.MaterialId}' (MaterialValue={def.MaterialValue}) replaced an existing definition.");
             }
 
+            CustomMaterialFpsWeaponAtlasHelper.InvalidateMaterial(def.MaterialId);
             byId[def.MaterialId] = def;
             byValue[def.MaterialValue] = def;
             CustomMaterialFormulaHooks.EnsureOverridesInstalled();
@@ -240,6 +241,7 @@ namespace CustomSkillFramework
                 return false;
             }
             CustomMaterialSerializer.ApplyPartialUpdate(def, dict);
+            CustomMaterialFpsWeaponAtlasHelper.InvalidateMaterial(def.MaterialId);
             CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.UpdateMaterialFromDictionary: exit (MaterialId='{def.MaterialId}', result=true).");
             return true;
         }
@@ -258,6 +260,7 @@ namespace CustomSkillFramework
             }
             byId.Remove(def.MaterialId);
             byValue.Remove(def.MaterialValue);
+            CustomMaterialFpsWeaponAtlasHelper.InvalidateMaterial(def.MaterialId);
             CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.UnregisterMaterial: exit (MaterialId='{def.MaterialId}', MaterialValue={def.MaterialValue}, removed=true).");
             return true;
         }
@@ -418,6 +421,7 @@ namespace CustomSkillFramework
             byId.Clear();
             byValue.Clear();
             CustomMaterialEquipmentTracker.ClearCache();
+            CustomMaterialFpsWeaponAtlasHelper.ClearCache();
             lastHoveredRepairItem = null;
         }
     }

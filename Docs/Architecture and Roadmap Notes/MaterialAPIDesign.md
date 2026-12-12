@@ -23,8 +23,13 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`MaterialValue`** | `int` | Optional | Auto-hash `>= 1000` | Numeric `nativeMaterialValue` (`>= 10` required if specified; `< 10` rejected). |
 | **`DisplayName`** | `string` | Recommended | `MaterialId` | Material prefix used when formatting item names (e.g., `"Bronze"` -> `"Bronze Longsword"`). |
 | **`TooltipDescription`** | `string` | Optional | Auto-summary | Summary line(s) injected into inventory **Item Info** popups (`CustomSkillItemTooltipHook`). Set to `""` to suppress. |
-| **`EquivalentTier`** | `WeaponMaterialTypes` / `string` / `int` | Optional | `Iron` (`0`) | Baseline vanilla tier used for `target.MinMetalToHit` checks so custom materials (`>= 10`) do not accidentally bypass Daedric/Silver immunity gates. |
-| **`VisualMetalType`** | `MetalTypes` / `string` / `int` | Optional | `MetalTypes.None` | Vanilla metal palette used to tint first-person HUD weapon sprites (`FPSWeapon` atlas) when `MaterialValue >= 10` (e.g., `Dwarven` for gold-bronze, `Ebony` for obsidian, `Mithril` for bone/silver). |
+| **`EquivalentTier`** | `WeaponMaterialTypes` / `string` / `int` | Optional | `Iron` | Baseline vanilla metal tier used against `MinMetalToHit` checks (`Iron`, `Steel`, `Silver`, `Elven`, `Dwarven`, `Mithril`, `Adamantium`, `Ebony`, `Orcish`, `Daedric`). |
+| **`VisualMetalType`** | `MetalTypes` / `string` / `int` | Optional | `None` | Fallback first-person `FPSWeapon` vanilla metal palette (`MetalTypes`) when `WeaponTintColor` is omitted. Does not alter weapon or armor silhouette shapes. |
+| **`WeaponTintColor`** | `string` (HTML/hex color) | Optional | `""` | Optional RGB/hex tint applied strictly to the metal blade palette indices (`0x70..0x7F`) of first-person `FPSWeapon` sprites via a cached atlas, leaving hands, gloves, and hilts untinted (e.g., `"#7CF28E"`). Supersedes `VisualMetalType` and `DyeColor` on first-person weapons. |
+| **`ItemTintColor`** | `string` (HTML/hex color) | Optional | `""` | Optional RGB/hex tint applied to inventory icons and paperdoll armor/weapon sprites via `ItemHelper` (`ArmorTintColor` accepted as alias). Supersedes `DyeColor` on inventory/paperdoll sprites. |
+| **`VisualArmorTypes`** | `List<string>` or comma-separated `string` | Optional | Auto from `ArmorRating` | Armor paperdoll silhouette families (`"Plate"`, `"Chain"`, `"Leather"`, or vanilla `ArmorMaterialTypes` names). Controls armor shape only (color is handled by `ItemTintColor` or `DyeColor`). Unrecognized/future types (e.g., `"Scale"`) are ignored rather than falling back to Leather; multiple valid entries roll randomly; falls back to `ArmorRating >= 7` Plate, `>= 4` Chain, `< 4` Leather (`ArmorMaterialTypes`, `VisualArmorType`, `ArmorMaterialType` accepted as aliases). |
+| **`ArmorVariant`** | `int` | Optional | `-1` | Pins a single specific paperdoll variant index within the resolved `VisualArmorTypes` family (clamped safely to each armor slot's valid variant count; `-1` = fall back to `ArmorVariants` or random family variant). |
+| **`ArmorVariants`** | `List<int>` or comma-separated `string` | Optional | Empty (`[]`) | Optional list of allowed paperdoll variant indices to choose from (e.g., `new List<int> { 1, 2 }` or `"1, 2"`), overriding `ArmorVariant` when non-empty and falling back to random family selection when empty (`ArmorVariantList` accepted as alias). |
 | **`DamageModifier`** | `int` | Optional | `0` | Flat weapon damage bonus/penalty (vanilla range: `-1` Iron to `+6` Daedric). |
 | **`ToHitModifier`** | `int` | Optional | `DamageModifier * 10` | Flat weapon to-hit percentage bonus/penalty (defaults to `DamageModifier * 10` for vanilla parity). |
 | **`ArmorRating`** | `int` | Optional | `0` | Base armor rating for armor items (vanilla: `3` Leather, `6` Chain, `7` Iron .. `21` Daedric; halved automatically for armor artifacts). |
@@ -50,7 +55,7 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`DropWeight`** | `float` | Optional | `1.0f` | Relative selection weight when rolling among eligible materials (`<= 0` disables automatic loot/shop selection). |
 | **`AllowLoot`** | `bool` | Optional | `true` | Controls whether `CustomMaterialLootHook` can roll this material onto dungeon and enemy loot drops. |
 | **`AllowShops`** | `bool` | Optional | `true` | Controls whether `CustomMaterialLootHook` can roll this material into merchant inventories (`DaggerfallTradeWindow`). |
-| **`DyeColor`** | `DyeColors` / `string` / `int` | Optional | `DyeColors.Unchanged` | Inventory/world sprite dye tint applied by `ApplyMaterial`. |
+| **`DyeColor`** | `DyeColors` / `string` / `int` | Optional | `DyeColors.Unchanged` | Fallback vanilla palette dye applied to inventory/world sprites when `ItemTintColor` is omitted (overridden automatically when `ItemTintColor` is set). |
 | **`OnEquipCallback`** | `Action<Dictionary<string, object>>` | Optional | `null` | Invoked when an item of this material is equipped (`Player`, `Item`, `MaterialId`, `MaterialValue`). |
 | **`OnUnequipCallback`** | `Action<Dictionary<string, object>>` | Optional | `null` | Invoked when an item of this material is unequipped or breaks (`Player`, `Item`, `MaterialId`, `MaterialValue`). |
 | **`Tags`** | `List<string>` | Optional | `null` | Case-insensitive material tags (e.g., `["Metallic", "Conductive", "AntiMagic"]`) exposed to other mods. |
@@ -100,11 +105,19 @@ Custom materials support symmetric defensive bonuses and vulnerabilities for equ
 * **`"PerPiece"`:** All equipped pieces of that material sum additively for both physical and elemental/poison defense (clamped by `MaxStackBonus` if `>= 0`).
 * **`"HighestOnly"`:** Only the single strongest equipped piece of that material applies (no multi-slot stacking).
 
-### Unified Target Key Resolution Order
-All offensive and defensive target dictionaries (`DamageVsTarget`, `ToHitVsTarget`, `DamageReductionVsTarget`, `DefenseToHitVsTarget`, `CanHitTargets`) resolve keys in priority order:
+### Unified Target Key Resolution Order (Additive Across Matching Traits)
+All offensive and defensive target dictionaries (`DamageVsTarget`, `ToHitVsTarget`, `DamageReductionVsTarget`, `DefenseToHitVsTarget`, `CanHitTargets`) resolve keys in priority order and sum additively when an entity belongs to multiple matching categories:
 1. **Enemy ID / `MobileTypes`:** Numeric ID (e.g., `"15"` or `15`) or `MobileTypes` enum name (`"Daedroth"`, `"Skeleton"`, `"VampireAncient"`).
 2. **Normalized Enemy Name:** Case-insensitive trimmed match against `TextManager.Instance.GetLocalizedEnemyName(id)` and `enemy.Name` (supporting custom/modded monsters).
 3. **Enemy Group (`DFCareer.EnemyGroups`):** `"Animals"`, `"Undead"`, `"Daedra"`, `"Humanoid"`, `"None"` (plus `"Fey"` / `"Atronachs"` helpers).
+
+### Weapon-Type & Material Defense Resolution Order
+* **`DamageReductionVsWeaponType` & `DefenseToHitVsWeaponType` (3-Tier Specific -> General, First-Match Wins):**
+  1. **Tier 1 — Specific Weapon / Custom Tag:** Exact weapon template/enum name (`"Warhammer"`, `"Battle_Axe"`, `"Battle Axe"`) or custom `DamageTags` / `Tags` on the weapon's material (`"Polearm"`, `"Whip"`, etc.).
+  2. **Tier 2 — Martial Damage Type:** `"Blunt"` (alias `"Crushing"` via `isBluntWeapon`), `"Piercing"` (`ShortBlade` / `Archery`), `"Slashing"` (`LongBlade` / `Axe`), or `"Unarmed"` (`weapon == null`; does not fall back to `"Blunt"`).
+  3. **Tier 3 — Broad Delivery / Vanilla Class:** `"Ranged"` vs. `"Melee"`, or `"Edged"` (`!isBluntWeapon`).
+* **`DamageReductionVsMaterial` & `DefenseToHitVsMaterial` (Exact Match):**
+  * Matches the attacker weapon's custom `MaterialId` or `DisplayName` (or vanilla `WeaponMaterialTypes` name such as `"Iron"`, `"Silver"`, `"Daedric"`), without falling back to `EquivalentTier`. Composes additively with `VsTarget` and `VsWeaponType`.
 
 ## 5. ModMessage Endpoints, Events & Console Testing
 
@@ -145,7 +158,7 @@ Target mod title: **`"CustomSkillFramework"`**
   * `ApplyMaterial` mutates standard `DaggerfallUnityItem` fields (`nativeMaterialValue`, `shortName`, `value`, `weightInKg`, `currentCondition`, `maxCondition`), so DFU's native save serializer, shops, banks, encumbrance, and repair windows handle custom-material items automatically.
   * Materials with `CanBeEnchanted = false` return `0` enchantment power in the Item Maker and are excluded from random magic loot generation.
 * **First-Person Weapon & HUD Mods (`Weapon Widget`, custom weapon sprites):**
-  * Setting `VisualMetalType` maps `MaterialValue >= 10` onto DFU's `FPSWeapon` metal tinting palette so first-person sprites tint properly without custom `.cif` atlases.
+  * Setting `WeaponTintColor` builds and caches a blade-only tinted `WeaponAtlas` from Daggerfall's `0x70..0x7F` metal palette indices so first-person blades recolor cleanly while hands, gloves, and hilts stay untinted; `VisualMetalType` serves as the vanilla palette fallback when `WeaponTintColor` is omitted.
 * **Loot & Merchant Mods:**
   * `CustomMaterialLootHook` automatically converts eligible weapons, armor, and shields (`IsArtifact == false`, excluding `Weapons.Arrow`) in `LootTables.OnLootSpawned`, `EnemyEntity.OnLootSpawned`, and `DaggerfallTradeWindow` using `MinPlayerLevel`, `DropWeight`, `AllowLoot`, `AllowShops`, and `TargetWeaponTags`. Mods generating custom containers can also invoke `RollCustomMaterialLoot` directly.
 * **Crafting & Smithing Mods:**
@@ -162,8 +175,12 @@ var daedrabanePayload = new Dictionary<string, object>
     { "DisplayName", "Daedrabane" },
     { "TooltipDescription", "Forged to pierce Daedric hides and resist hellfire." },
     { "EquivalentTier", "Iron" }, // Baseline MinMetalToHit tier
-    { "VisualMetalType", "Silver" }, // First-person FPSWeapon sprite tint
-    { "DyeColor", "Silver" },
+    { "WeaponTintColor", "#7CF28E" }, // Blade-only first-person FPSWeapon tint (hands/hilts stay untinted)
+    { "ItemTintColor", "#7CF28E" }, // Inventory & paperdoll RGB tint
+    { "VisualArmorTypes", new List<string> { "Plate" } }, // Armor silhouette family
+    { "ArmorVariant", 2 }, // Optional pinned silhouette variant (or use "ArmorVariants" for a list)
+    { "VisualMetalType", "Silver" }, // Fallback FPSWeapon metal palette if WeaponTintColor is omitted
+    { "DyeColor", "Silver" }, // Fallback palette dye if ItemTintColor is omitted
 
     // Core Weapon, Armor, Repair & Loot/Shop Scaling
     { "DamageModifier", 2 },
@@ -201,9 +218,13 @@ var daedrabanePayload = new Dictionary<string, object>
     { "EffectMagnitude", 5 },
     { "EffectDuration", 1 },
 
-    // Defensive, Elemental & Poison Resistances
+    // Defensive, Weapon-Type, Material, Elemental & Poison Resistances
     { "DefenseToHitVsTarget", new Dictionary<string, int> { { "Daedra", 12 }, { "Undead", -5 } } },
     { "DamageReductionVsTarget", new Dictionary<string, int> { { "Daedra", 4 }, { "Undead", -2 } } },
+    { "DefenseToHitVsWeaponType", new Dictionary<string, int> { { "Warhammer", -10 }, { "Blunt", -4 }, { "Unarmed", 5 } } },
+    { "DamageReductionVsWeaponType", new Dictionary<string, int> { { "Warhammer", -4 }, { "Blunt", -2 }, { "Edged", 1 } } },
+    { "DefenseToHitVsMaterial", new Dictionary<string, int> { { "Daedric", 8 } } },
+    { "DamageReductionVsMaterial", new Dictionary<string, int> { { "Silver", -2 } } },
     { "FlatDamageReduction", 1 },
     { "SavingThrowModifiers", new Dictionary<string, int> { { "Fire", 25 }, { "Frost", -15 }, { "Poison", 15 } } },
     { "ElementalDamageReduction", new Dictionary<string, int> { { "Fire", 4 }, { "Frost", -2 } } },

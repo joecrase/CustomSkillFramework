@@ -1,4 +1,4 @@
-We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`545/545` synchronous checks + `41/41` UI coroutine checks currently passing in both Editor and standalone builds).
+We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`554/554` synchronous checks + `41/41` UI coroutine checks currently passing in both Editor and standalone builds, plus `GlassMaterialMod` standalone companion mod).
 
 Follow these strict rules throughout our session:
 1. **EXHAUSTIVE Test Coverage & Mandatory Regression Tests for Every Bug, Issue, and Feature (CRITICAL):**
@@ -6,7 +6,7 @@ Follow these strict rules throughout our session:
    * Every new API we implement (Projectile API, Custom Weapon Skill API, Custom Magic School API, etc.) **MUST** be paralleled by a dedicated, exhaustive automated regression test suite in `Debug/Tests/` matching the rigor of Suites 01–11.
    * Every test suite must test minimums, maximums, zero/negative/invalid inputs, every enum/branch, UI/visual state transitions, and save/load round-trips—never just happy paths.
    * Ensure all test suites report failures accurately (`CustomSkillTestRunner` verifies both `Passed == Total` and `Failures.Count == 0`, and `catch` blocks log full exception type + target site).
-2. **Discuss Expected Behavior First:** Before writing any code, inspect the relevant CSF and DFU files and ask me questions regarding expected behavior and edge cases.
+2. **Discuss Expected Behavior First & Hold Code Until Approved:** Before writing any code, inspect the relevant CSF and DFU files, discuss expected behavior, edge cases, and design trade-offs, and do not output implementation code until I explicitly give the go-ahead.
 3. **Never Guess & Always Request Current Files:** Do NOT guess on DFU vanilla behavior, enum member names (e.g. `FactionFile.GuildGroups`, `MobileTypes`), or on files you don't have in memory. Always ask for the exact current version of any CSF or DFU source files first before suggesting edits, and never output `Before` / `After` blocks for files whose exact current contents aren't loaded in context.
 4. **Separation of Concerns & Single-Source-of-Truth Architecture (Mandatory Rules):**
    * Create and modify files by separation of concerns as a high priority; large files with multiple purposes or functions (~300+ lines or multiple distinct jobs) are not acceptable. Split distinct responsibilities into focused, single-purpose files (`Models/`, `Serialization/`, `State/`, `Combat/`, `Hooks/`, `Debug/Console/`, `Debug/UI/`, `Debug/Tests/`).
@@ -24,23 +24,35 @@ Follow these strict rules throughout our session:
    * When constructing dummy `EnemyEntity` instances in tests, attach a temporary disabled `GameObject` with `DaggerfallEntityBehaviour` (and `LootTableKey = string.Empty`) before calling `SetEnemyCareer(...)` so third-party `EnemyEntity.OnLootSpawned` listeners (such as The Penwick Papers) do not hit `NullReferenceException`.
    * In guild tests, instantiate concrete guild templates (`new MagesGuild()`, `new FightersGuild()`) rather than `GuildManager.GetGuild(...)` (which returns `NonMemberGuild` on fresh non-member test characters).
    * Any test touching live player skills, gold, world time, `CustomSkillSaveData`, `PlaceholderCareerSkills`, `CustomSkillAutoPacifySystem` rules, `CustomMaterialRegistry`, `CustomProjectileRegistry`, `CustomWeaponSkillRegistry`, or UI windows must capture pre-test snapshots **before** mutating state, close/pop all UI windows **first** in `finally`, and restore all state in `finally`.
-10. **DFU & Third-Party Mod Invariants:**
+10. **DFU & Third-Party Mod Invariants & Vanilla Math Protection:**
+    * Ensure all new framework systems leave pure vanilla combat/formulas untouched and introduce zero unintended deltas when custom features are unused (including when attackers wield vanilla weapons or unarmed attacks against custom armor, and vice versa).
     * Never write `DFCareer.Skills.None` (`-1`) into `player.Career` slots—keep neutralized placeholder vanilla skills (`player.Skills == 0`) in `player.Career` so external mods (such as Viewable Skill Progress) never hit `IndexOutOfRangeException` on `SkillUses[-1]`.
     * Always return deep clones from `ExportActiveStates()` so save snapshots never alias live `CustomSkillState` references.
     * When registering `FormulaHelper` overrides, chain onto any existing override delegate (preserving its `Provider` if a higher-`LoadPriority` mod already registered the formula) so CSF and third-party mods cooperate cleanly.
-    * In DFU, armor rating updates on `ArmorValues` scale by `effectiveRating * 5` (matching `DaggerfallEntity.UpdateEquippedArmorValues` and `PaperDoll.RefreshArmourValues`).
-11. **Workflow:** Discuss expected behavior -> apply per-function Before/After code updates -> add/run exhaustive automated regression test suite & confirm all checklist gaps are closed -> provide updated Markdown documentation (`TEST_GUIDE.md`, `CONSOLE_COMMANDS.md`, `README.md`, etc.).
+    * In DFU, armor rating updates on `ArmorValues` scale by `effectiveRating * 5` (matching `DaggerfallEntity.UpdateEquippedArmorValues` and `PaperDoll.RefreshArmourValues`), and armor visual creation must sync `PlayerTextureArchive` to the active `PlayerEntity.Gender` and `PlayerEntity.Race`.
+11. **Workflow:** Discuss expected behavior -> wait for explicit go-ahead -> apply per-function Before/After code updates -> add/run exhaustive automated regression test suite & confirm all checklist gaps are closed -> provide updated Markdown documentation (`TEST_GUIDE.md`, `MaterialAPI.md`, `CONSOLE_COMMANDS.md`, `README.md`, etc.).
 
 ### Current Queue
-1. **Projectile API + `Suite12_ProjectileApiTests.cs` (Next Up — Before Custom Weapon Skill API):**
-   * Covers custom **ammunition** (arrows, bolts, sling stones, etc.: damage bonus/dice, recovery chance on hit/miss, elemental/enchanted arrowheads, quiver/stack consumption, custom missile visuals/prefabs, and seamless inheritance of `NativeMaterialValue` properties).
-   * Covers **thrown weapons** (consumable/stack-based thrown projectiles that bridge weapon skills and projectile flight/recovery).
-   * Built from day one on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/` (`Models/`, `Serialization/`, `State/`, `Combat/`, `Hooks/`), paralleled by `Suite12_ProjectileApiTests.cs`, `Debug/Console/CustomProjectileConsoleCommands.cs`, debug panel integration, and documentation.
+1. **First-Person Weapon Tinting Adjustment (`FPSWeapon` / `WeaponTintColor` & `VisualMetalType`):**
+   * Investigate and refine how first-person weapon tinting renders (balancing `VisualMetalType` palette vs. `WeaponTintColor` tinting so the blade color looks clean without tinting the hilt/hands or clashing with the underlying metal atlas).
+2. **End-to-End Live Combat Verification (Vulnerabilities, Saving Throws, Damage Resistances & Damage Bonuses):**
+   * Verify in actual end-to-end combat (player vs. enemy, enemy vs. player, and spell/elemental saving throws) that weapon-type vulnerabilities/resistances (`Blunt`, `Slashing`, `Piercing`), material vulnerabilities, saving throws (`Shock`, etc.), elemental DR, and damage bonuses alter final HP/damage dealt in-game, and expand automated combat tests if any gap is found.
+3. **Armor Types & Colors (Custom Armor Visuals / Dye & Tint Refinements):**
+   * Explore additional armor types/silhouettes (e.g., future `"Scale"` support) and custom armor/item color tinting refinements (such as tuning Glass's bluish-green `#5CE6B8` / `#45D9B5` shade and custom palette/tint controls).
+4. **Material Loot/Shop Blacklist & Whitelist Tags (`ExcludeWeaponTags` alongside `TargetWeaponTags`):**
+   * Support excluding specific weapon/armor categories or item substrings in loot and shops, plus `Suite11` regression tests and docs.
+5. **Debug UI Source-of-Truth Alignment (`CustomMaterialDebugPanel` & `CustomEquippedGearDebugPanel`):**
+   * Explore metadata-driven formatting from `CustomMaterialDefinition` `[DefinitionField]` metadata so new material properties automatically surface in both debug panels without manual UI drift.
 2. **Custom Weapon Skill API + `Suite13_WeaponSkillApiTests.cs`:**
    * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>`, plugging into both melee weapons and ranged/thrown weapons backed by the **Projectile API**, plus `Suite13`, console commands, and debug inspector integration.
 3. **Custom Magic School / Spell Creation API + `Suite14_MagicSchoolApiTests.cs`:**
    * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite (`Suite14`).
 4. **Standalone Suite 08 Assembly Verification (Deferred):**
    * Revisit `Suite08` reflection/manifest checks in standalone builds when requested.
+6. **Projectile API + `Suite12_ProjectileApiTests.cs` (Before Custom Weapon Skill API):**
+   * Covers custom **ammunition** (arrows, bolts, sling stones, etc.: damage bonus/dice, recovery chance on hit/miss, elemental/enchanted arrowheads, quiver/stack consumption, custom missile visuals/prefabs, and seamless inheritance of `NativeMaterialValue` properties).
+   * Covers **thrown weapons** (consumable/stack-based thrown projectiles that bridge weapon skills and projectile flight/recovery).
+   * Built from day one on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/` (`Models/`, `Serialization/`, `State/`, `Combat/`, `Hooks/`), paralleled by `Suite12_ProjectileApiTests.cs`, `Debug/Console/CustomProjectileConsoleCommands.cs`, debug panel integration, and documentation.
+
 
 To kick off **Queue Item #1 (Projectile API)**, ask me to upload DFU's **`DaggerfallMissile.cs`** (and **`WeaponManager.cs`** if needed, plus any design notes I have) so we can inspect how DFU spawns, flies, collides, and recovers projectiles and discuss expected behavior before writing any code!

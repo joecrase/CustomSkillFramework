@@ -32,7 +32,10 @@ namespace CustomSkillFramework
             "csf_test_crossmod_tag",
             "csf_test_schema_roundtrip",
             "csf_test_weapontype_vuln",
-            "csf_test_custom_attacker_wep"
+            "csf_test_custom_attacker_wep",
+            "csf_test_visual_plate_scale",
+            "csf_test_visual_chain_auto",
+            "csf_test_visual_leather_auto"
         };
 
 
@@ -841,6 +844,157 @@ namespace CustomSkillFramework
                 player.ItemEquipTable.UnequipItem(tempCuirass);
                 tempCuirass = null;
                 CustomMaterialRegistry.ForceSyncEquippedMaterials(overridePlayer: player);
+
+                // -----------------------------------------------------------------
+                // 11V. Armor Visual Silhouettes (VisualArmorTypes, ArmorVariant) & First-Person Weapon Visual Sync
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11V] Testing VisualArmorTypes multi-value filtering, vanilla ArmorRating fallback, ArmorVariant, and FPSWeapon visual sync...");
+
+                // 1) Multi-value list containing unknown "Scale" + valid "Plate", plus pinned ArmorVariant=2 and WeaponTintColor
+                CustomSkillTestHarness.SendModMessageSync("RegisterMaterial", new Dictionary<string, object>
+                {
+                    { "MaterialId", "csf_test_visual_plate_scale" },
+                    { "DisplayName", "Scaleplate" },
+                    { "ArmorRating", 2 }, // Low AR would default to Leather if "Scale" falsely triggered Leather fallback
+                    { "VisualArmorTypes", "Scale, Plate" },
+                    { "ArmorVariant", 2 },
+                    { "VisualMetalType", MetalTypes.Orcish },
+                    { "WeaponTintColor", "#40E0D0" },
+                    { "ItemTintColor", "#40E0D0" }
+                }, out bool visPlateRegOk);
+
+
+                // 2) Auto-defaults matching vanilla DFU ArmorRating thresholds (Chain 4..6, Leather < 4) + ArmorVariants list option
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_visual_chain_auto",
+                    DisplayName = "AutoChain",
+                    ArmorRating = 6,
+                    ArmorVariants = new List<int> { 1, 3 }
+                });
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_visual_leather_auto",
+                    DisplayName = "AutoLeather",
+                    ArmorRating = 3
+                });
+
+                CustomSkillTestHarness.SendModMessageSync("CreateCustomMaterialItem", new Dictionary<string, object>
+                {
+                    { "ItemGroup", ItemGroups.Armor },
+                    { "TemplateIndex", (int)Armor.Cuirass },
+                    { "MaterialId", "csf_test_visual_plate_scale" }
+                }, out DaggerfallUnityItem scalePlateCuirass);
+
+                CustomSkillTestHarness.SendModMessageSync("CreateCustomMaterialItem", new Dictionary<string, object>
+                {
+                    { "ItemGroup", ItemGroups.Armor },
+                    { "TemplateIndex", (int)Armor.Cuirass },
+                    { "MaterialId", "csf_test_visual_chain_auto" }
+                }, out DaggerfallUnityItem autoChainCuirass);
+
+                CustomSkillTestHarness.SendModMessageSync("CreateCustomMaterialItem", new Dictionary<string, object>
+                {
+                    { "ItemGroup", ItemGroups.Armor },
+                    { "TemplateIndex", (int)Armor.Cuirass },
+                    { "MaterialId", "csf_test_visual_leather_auto" }
+                }, out DaggerfallUnityItem autoLeatherCuirass);
+
+                // 3) Blade-only palette mask tinting verification (metal 0x70..0x7F tinted; hand/hilt pixels untouched)
+                byte[] sampleRawIndices = new byte[] { 0x72, 0x25 }; // [0] = blade metal index, [1] = non-metal hand/hilt index
+                Color32[] sampleColors = new Color32[]
+                {
+                    new Color32(200, 200, 200, 255),
+                    new Color32(180, 130, 90, 255)
+                };
+                CustomMaterialFpsWeaponAtlasBuilder.ApplyBladeMaskTintToColor32(
+                    sampleRawIndices,
+                    rawWidth: 2,
+                    rawHeight: 1,
+                    sampleColors,
+                    borderedWidth: 2,
+                    border: 0,
+                    new Color(0x40 / 255f, 0xE0 / 255f, 0xD0 / 255f, 1f));
+
+                bool bladeOnlyMaskOk =
+                    sampleColors[0].r == Mathf.RoundToInt(200 * (0x40 / 255f)) &&
+                    sampleColors[0].g == Mathf.RoundToInt(200 * (0xE0 / 255f)) &&
+                    sampleColors[0].b == Mathf.RoundToInt(200 * (0xD0 / 255f)) &&
+                    sampleColors[1].r == 180 &&
+                    sampleColors[1].g == 130 &&
+                    sampleColors[1].b == 90;
+
+                // 4) First-person FPSWeapon sync test (keeps screenWeapon.Tint == Color.white when blade atlas applies, and restores cleanly)
+                DaggerfallUnityItem visSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(visSword, "csf_test_visual_plate_scale");
+
+                FPSWeapon screenWeapon = GameManager.Instance?.WeaponManager?.ScreenWeapon;
+                DaggerfallUnityItem prevSpecific = screenWeapon?.SpecificWeapon;
+                WeaponTypes prevWeaponType = screenWeapon != null ? screenWeapon.WeaponType : WeaponTypes.None;
+                MetalTypes prevMetal = screenWeapon != null ? screenWeapon.MetalType : MetalTypes.None;
+                Color prevTint = screenWeapon != null ? screenWeapon.Tint : Color.white;
+
+                MetalTypes syncedMetal = MetalTypes.None;
+                Color syncedTint = Color.black;
+                Color restoredTint = Color.black;
+                if (screenWeapon != null)
+                {
+                    screenWeapon.SpecificWeapon = visSword;
+                    screenWeapon.WeaponType = WeaponTypes.LongBlade;
+                    screenWeapon.MetalType = MetalTypes.None;
+                    CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+                    syncedMetal = screenWeapon.MetalType;
+                    syncedTint = screenWeapon.Tint;
+
+                    screenWeapon.SpecificWeapon = prevSpecific;
+                    screenWeapon.WeaponType = prevWeaponType;
+                    screenWeapon.MetalType = prevMetal;
+                    CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+                    restoredTint = screenWeapon.Tint;
+                    screenWeapon.Tint = prevTint;
+                }
+
+                // Verify player gender/race paperdoll archive alignment (Female: 245..248, Male: 249..252)
+                DaggerfallUnityItem refVanillaCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                int expectedArchive = refVanillaCuirass.PlayerTextureArchive;
+
+                bool fpsSyncOk = bladeOnlyMaskOk && (screenWeapon == null ||
+                    (syncedMetal == MetalTypes.Orcish &&
+                     (syncedTint == Color.white || Mathf.Approximately(syncedTint.r, 0x40 / 255f)) &&
+                     restoredTint == Color.white));
+
+                // Verify ArmorVariants list option picks from configured variants and clamps safely on low-variant slots (e.g., Gauntlets)
+                var variantListDef = new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_variant_list",
+                    DisplayName = "VariantList",
+                    VisualArmorTypes = new List<string> { "Plate" },
+                    ArmorVariants = new List<int> { 1, 3 }
+                };
+                DaggerfallUnityItem listCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(listCuirass, variantListDef);
+                DaggerfallUnityItem listGauntlets = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Gauntlets, ArmorMaterialTypes.Iron);
+                CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(listGauntlets, variantListDef);
+                bool armorVariantsListOk =
+                    (listCuirass.CurrentVariant == 1 || listCuirass.CurrentVariant == 3) &&
+                    listGauntlets.CurrentVariant == 1;
+
+                ImageData tintedImg = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(scalePlateCuirass);
+                bool itemTintApplied = (int)scalePlateCuirass.dyeColor >= 16 && tintedImg.texture != null && tintedImg.texture.isReadable;
+
+                CustomSkillTestHarness.Assert(
+                    visPlateRegOk &&
+                    scalePlateCuirass != null &&
+                    scalePlateCuirass.CurrentVariant == 2 &&
+                    scalePlateCuirass.PlayerTextureArchive == expectedArchive &&
+                    armorVariantsListOk &&
+                    itemTintApplied &&
+                    autoChainCuirass != null && autoChainCuirass.CurrentVariant == 4 &&
+                    autoLeatherCuirass != null && autoLeatherCuirass.CurrentVariant == 0 &&
+                    fpsSyncOk,
+                    $"11V: Visual silhouette, gender/race archive, ArmorVariants, ItemTintColor, or FPSWeapon sync mismatch (plateVar={scalePlateCuirass?.CurrentVariant ?? -1}/2, archive={scalePlateCuirass?.PlayerTextureArchive ?? -1}/{expectedArchive}, variantList={armorVariantsListOk}, itemTint={itemTintApplied}, chainVar={autoChainCuirass?.CurrentVariant ?? -1}/4, leatherVar={autoLeatherCuirass?.CurrentVariant ?? -1}/0, fpsMetal={syncedMetal})",
+                    ref passed, ref total, failures);
+
             }
             catch (Exception ex)
             {

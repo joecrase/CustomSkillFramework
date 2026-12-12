@@ -37,11 +37,16 @@ namespace CustomSkillFramework
                 ? Mathf.Clamp01((float)item.currentCondition / item.maxCondition)
                 : 1.0f;
 
+            if (item.ItemGroup == ItemGroups.Armor)
+                CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(item, def);
+
             item.nativeMaterialValue = def.MaterialValue;
             item.shortName = baseItemName;
 
             if (def.DyeColor != DyeColors.Unchanged)
                 item.dyeColor = def.DyeColor;
+
+            CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
 
             item.value = Mathf.Max(0, Mathf.RoundToInt(baseValue * def.ValueMultiplier));
             item.weightInKg = Mathf.Max(0.01f, baseWeight * def.WeightMultiplier);

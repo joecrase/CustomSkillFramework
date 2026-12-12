@@ -20,7 +20,14 @@ namespace CustomSkillFramework
             if (player != null)
                 CustomMaterialInventoryUiHook.TickEquipChangeSync(player);
         }
+
+        private void LateUpdate()
+        {
+            // Run after WeaponManager.Update() so FPSWeapon.MetalType and Tint are not overwritten before OnGUI()
+            CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+        }
     }
+
 
     internal static class CustomMaterialInventoryUiHook
     {

@@ -38,6 +38,21 @@ namespace CustomSkillFramework
         public MetalTypes VisualMetalType = MetalTypes.None;
 
         [DefinitionField(SaveFallback = true)]
+        public string WeaponTintColor = string.Empty;
+
+        [DefinitionField(SaveFallback = true, AliasKeys = new[] { "ArmorTintColor" })]
+        public string ItemTintColor = string.Empty;
+
+        [DefinitionField(AliasKeys = new[] { "ArmorMaterialTypes", "VisualArmorType", "ArmorMaterialType" })]
+        public List<string> VisualArmorTypes = new List<string>();
+
+        [DefinitionField(SaveFallback = true)]
+        public int ArmorVariant = -1;
+
+        [DefinitionField(AliasKeys = new[] { "ArmorVariantList" })]
+        public List<int> ArmorVariants = new List<int>();
+
+        [DefinitionField(SaveFallback = true)]
         public int DamageModifier = 0;
 
         [DefinitionField(SaveFallback = true, ExplicitFlagField = nameof(HasExplicitToHitModifier), ExportGetterName = nameof(EffectiveToHitModifier))]

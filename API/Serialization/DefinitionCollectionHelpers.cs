@@ -22,7 +22,39 @@ namespace CustomSkillFramework
         {
             if (!dict.TryGetValue(key, out object obj) || obj == null)
                 return;
-            if (!(obj is IEnumerable anyEnum) || obj is string)
+
+            if (obj is string rawStr)
+            {
+                if (string.IsNullOrWhiteSpace(rawStr))
+                    return;
+
+                string[] parts = rawStr.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string token = parts[i].Trim();
+                    if (string.IsNullOrEmpty(token))
+                        continue;
+
+                    if (elemType == typeof(string))
+                    {
+                        targetList.Add(token);
+                    }
+                    else if (elemType == typeof(int))
+                    {
+                        if (int.TryParse(token, out int intVal))
+                            targetList.Add(intVal);
+                    }
+                    else if (elemType.IsEnum)
+                    {
+                        object parsed = ParseEnumUntyped(token, elemType, null);
+                        if (parsed != null)
+                            targetList.Add(parsed);
+                    }
+                }
+                return;
+            }
+
+            if (!(obj is IEnumerable anyEnum))
                 return;
 
             foreach (object item in anyEnum)
