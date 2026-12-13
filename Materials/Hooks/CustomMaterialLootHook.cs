@@ -201,7 +201,11 @@ namespace CustomSkillFramework
 
             int converted = ProcessItemCollection(e.Items, forShop: false);
             if (converted > 0)
+            {
+                if (sender is EnemyEntity spawnedEnemy)
+                    CustomMaterialEntityArmorSync.SyncEnemyArmorValues(spawnedEnemy);
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialLootHook: applied custom materials to {converted} enemy loot item(s) (Enemy='{e.EnemyCareer?.Name ?? "Unknown"}').");
+            }
         }
 
         private static void HandleTradeWindowPushed(DaggerfallTradeWindow tradeWindow)

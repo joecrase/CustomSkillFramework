@@ -45,12 +45,34 @@ namespace CustomSkillFramework
             Type effectType = sourceEffect.GetType();
             if (!isDamageEffectCache.TryGetValue(effectType, out bool isDamage))
             {
-                isDamage = effectType.Name.IndexOf("Damage", StringComparison.OrdinalIgnoreCase) >= 0;
+                string typeName = effectType.Name ?? string.Empty;
+                bool isHealthType =
+                    typeName.IndexOf("DamageHealth", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("ContinuousDamageHealth", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("DrainHealth", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                string propKey = sourceEffect.Properties.Key ?? string.Empty;
+                bool isHealthKey =
+                    propKey.IndexOf("Damage-Health", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    propKey.IndexOf("ContinuousDamage-Health", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    propKey.IndexOf("Drain-Health", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                isDamage = isHealthType || isHealthKey;
                 isDamageEffectCache[effectType] = isDamage;
             }
             return isDamage;
         }
 
+        private static int EstimateCasterScaledMagnitude(IEntityEffect sourceEffect)
+        {
+            EffectSettings settings = sourceEffect.Settings;
+            DaggerfallEntity casterEntity = sourceEffect.ParentBundle?.caster?.Entity;
+            int casterLevel = FormulaHelper.CalculateCasterLevel(casterEntity, sourceEffect);
+            int perLevel = Mathf.Max(1, settings.MagnitudePerLevel);
+            int levelSteps = Mathf.Max(0, casterLevel / perLevel);
+            int scaledMax = settings.MagnitudeBaseMax + (settings.MagnitudePlusMax * levelSteps);
+            return Mathf.Max(1, scaledMax);
+        }
         internal static int OnSavingThrowSpellEffect(IEntityEffect sourceEffect, DaggerfallEntity target)
         {
             if (sourceEffect == null || sourceEffect.ParentBundle == null)
@@ -58,17 +80,38 @@ namespace CustomSkillFramework
 
             DFCareer.EffectFlags effectFlags = FormulaHelper.GetEffectFlags(sourceEffect);
             DFCareer.Elements elementType = FormulaHelper.GetElementType(sourceEffect);
-            int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
-            int percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
+            int percentDamageOrDuration;
 
-            // Apply flat ElementalDamageReduction for incoming direct-damage spell effects
+            if (prevSavingThrowSpellEffect != null)
+            {
+                // Chain onto upstream mod override first; if material saving-throw modifiers are equipped,
+                // evaluate our saving-throw chain when upstream did not already nullify the effect.
+                int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
+                int matSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);
+                if (matSaveBonus != 0 && upstreamPct > 0)
+                {
+                    int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
+                    percentDamageOrDuration = Mathf.Clamp(OnSavingThrow(elementType, effectFlags, target, baseMod), 0, 100);
+                }
+                else
+                {
+                    percentDamageOrDuration = upstreamPct;
+                }
+            }
+            else
+            {
+                int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
+                percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
+            }
+
+            // Apply flat ElementalDamageReduction for incoming direct HP-damage spell effects (DamageHealth, ContinuousDamageHealth, DrainHealth)
             if (percentDamageOrDuration > 0 && target?.ItemEquipTable?.EquipTable != null && IsDamageSpellEffect(sourceEffect))
             {
                 int flatReduction = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(target, elementType, effectFlags);
                 if (flatReduction != 0)
                 {
-                    int rolledEst = Mathf.Max(1, sourceEffect.Settings.MagnitudeBaseMax);
-                    int afterSave = Mathf.Max(1, (int)(rolledEst * (percentDamageOrDuration / 100f)));
+                    int rolledEst = EstimateCasterScaledMagnitude(sourceEffect);
+                    int afterSave = Mathf.Max(1, Mathf.RoundToInt(rolledEst * (percentDamageOrDuration / 100f)));
                     int targetAfterDr = Mathf.Max(0, afterSave - flatReduction);
                     percentDamageOrDuration = Mathf.Max(0, Mathf.RoundToInt((targetAfterDr / (float)rolledEst) * 100f));
                 }

@@ -12,6 +12,7 @@ namespace CustomSkillFramework
 
         private static Mod mod;
         private static GameObject modHostObject;
+        private bool postStartVerified = false;
 
         public static Mod ModInstance => mod;
         public static bool VerboseLogging { get; set; } = false;
@@ -25,15 +26,48 @@ namespace CustomSkillFramework
 
         private void Start()
         {
+            ReverifyThirdPartyWrappers();
+            DaggerfallWorkshop.Game.Utility.StartGameBehaviour.OnNewGame += OnNewGameStarted;
+            DaggerfallWorkshop.Game.Serialization.SaveLoadManager.OnLoad += OnSaveLoaded;
+        }
+
+        private void Update()
+        {
+            if (!postStartVerified)
+            {
+                postStartVerified = true;
+                ReverifyThirdPartyWrappers();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            DaggerfallWorkshop.Game.Utility.StartGameBehaviour.OnNewGame -= OnNewGameStarted;
+            DaggerfallWorkshop.Game.Serialization.SaveLoadManager.OnLoad -= OnSaveLoaded;
+        }
+
+        private static void OnNewGameStarted()
+        {
+            ReverifyThirdPartyWrappers();
+        }
+
+        private static void OnSaveLoaded(DaggerfallWorkshop.Game.Serialization.SaveData_v1 saveData)
+        {
+            ReverifyThirdPartyWrappers();
+        }
+
+        private static void ReverifyThirdPartyWrappers()
+        {
             // Re-register after all mods' Start() methods so CustomCharacterSheetWindow
             // wraps both vanilla CharacterSheet and ViewableSkillProgress (VSP).
             CustomCharacterSheetWindow.ForceRegisterWindow();
 
             // Re-verify custom material FormulaHelper and TextProvider wrappers so they
-            // wrap any third-party overrides registered during Start().
+            // wrap any third-party overrides registered during or after Start() (e.g., Language Skills Overhaul).
             CustomMaterialFormulaHooks.ReverifyOverrides();
             CustomMaterialTextProviderWrapper.EnsureInstalled();
         }
+
 
 
 

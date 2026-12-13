@@ -127,6 +127,8 @@ namespace CustomSkillFramework
                     : enemy.GetEnemyGroup();
                 if (dict.TryGetValue(GetCachedEnemyGroupName(group), out int byGroup))
                     total += byGroup;
+                else if (group == DFCareer.EnemyGroups.Animals && dict.TryGetValue("Animal", out int byAnimalSingular))
+                    total += byAnimalSingular;
 
                 if (group == DFCareer.EnemyGroups.None && IsAtronach(enemy.CareerIndex) && dict.TryGetValue("Atronachs", out int byAtronach))
                     total += byAtronach;
@@ -182,6 +184,8 @@ namespace CustomSkillFramework
                     ? DFCareer.EnemyGroups.Humanoid
                     : enemy.GetEnemyGroup();
                 if (string.Equals(GetCachedEnemyGroupName(group), key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (group == DFCareer.EnemyGroups.Animals && string.Equals(key, "Animal", StringComparison.OrdinalIgnoreCase))
                     return true;
 
                 if (string.Equals(key, "Atronachs", StringComparison.OrdinalIgnoreCase) && IsAtronach(enemy.CareerIndex))

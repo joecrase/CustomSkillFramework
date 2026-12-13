@@ -363,6 +363,7 @@ namespace CustomSkillFramework
         private static void FillElementDictionaryKeys(DFCareer.Elements elementType, DFCareer.EffectFlags effectFlags, List<string> targetList)
         {
             targetList.Clear();
+            bool isElemental = false;
             if ((effectFlags & DFCareer.EffectFlags.Paralysis) != 0)
                 targetList.Add("Paralysis");
             if ((effectFlags & DFCareer.EffectFlags.Disease) != 0)
@@ -370,13 +371,28 @@ namespace CustomSkillFramework
             if ((effectFlags & DFCareer.EffectFlags.Poison) != 0 || elementType == DFCareer.Elements.DiseaseOrPoison)
                 targetList.Add("Poison");
             if ((effectFlags & DFCareer.EffectFlags.Fire) != 0 || elementType == DFCareer.Elements.Fire)
+            {
                 targetList.Add("Fire");
+                isElemental = true;
+            }
             if ((effectFlags & DFCareer.EffectFlags.Frost) != 0 || elementType == DFCareer.Elements.Frost)
+            {
                 targetList.Add("Frost");
+                targetList.Add("Cold");
+                isElemental = true;
+            }
             if ((effectFlags & DFCareer.EffectFlags.Shock) != 0 || elementType == DFCareer.Elements.Shock)
+            {
                 targetList.Add("Shock");
+                isElemental = true;
+            }
             if ((effectFlags & DFCareer.EffectFlags.Magic) != 0 || elementType == DFCareer.Elements.Magic)
                 targetList.Add("Magic");
+
+            if (isElemental)
+                targetList.Add("Elemental");
+            if (targetList.Count > 0)
+                targetList.Add("All");
         }
 
         private static int LookupBestElementValue(Dictionary<string, int> dict, List<string> keys)

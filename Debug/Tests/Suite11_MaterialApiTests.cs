@@ -9,6 +9,7 @@ using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
+using DaggerfallWorkshop.Game.MagicAndEffects;
 using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 
@@ -2617,6 +2618,123 @@ namespace CustomSkillFramework
                     UnityEngine.Object.DestroyImmediate(humanoidDefenderGo);
                     UnityEngine.Object.DestroyImmediate(monsterAttackerGo);
                     UnityEngine.Object.DestroyImmediate(daedraDefenderGo);
+                }
+
+                // -----------------------------------------------------------------
+                // 11AE. Regression: Spell Effect Filtering (HP Damage vs Attribute Drain), Caster-Level Scaling & Elemental Catch-All Keys
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11AE] Testing SavingThrowSpellEffect HP-only filtering, caster-level magnitude scaling, and Elemental/All catch-all keys...");
+
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_spell_ward",
+                    DisplayName = "Aetherward",
+                    ArmorRating = 10,
+                    DefenseStackMode = DefenseStackMode.HighestOnly,
+                    SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        { "Elemental", 15 },
+                        { "All", 5 }
+                    },
+                    ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        { "Shock", 10 }
+                    }
+                });
+
+                DaggerfallUnityItem aetherCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(aetherCuirass, "csf_test_spell_ward");
+                if (origChest != null) player.ItemEquipTable.UnequipItem(origChest);
+                player.ItemEquipTable.EquipItem(aetherCuirass, alwaysEquip: true);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+
+                try
+                {
+                    int shockSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Shock, DFCareer.EffectFlags.Shock);
+                    int magicSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Magic, DFCareer.EffectFlags.Magic);
+
+                    // Verify Damage-Attribute is NOT reduced by ElementalDamageReduction, while Damage-Health scaled by caster level IS reduced properly
+                    EntityEffectBroker broker = GameManager.Instance?.EntityEffectBroker;
+                    IEntityEffect dmgHealthTemplate = broker?.GetEffectTemplate("Damage-Health");
+                    IEntityEffect dmgAttrTemplate = broker?.GetEffectTemplate("Damage-Attribute");
+
+                    bool spellFilterAndScaleOk = shockSaveBonus == 15 && magicSaveBonus == 5;
+                    if (dmgHealthTemplate != null && dmgAttrTemplate != null && player.EntityBehaviour != null)
+                    {
+                        int savedPlayerLevel = player.Level;
+                        int savedPlayerHp = player.CurrentHealth;
+                        EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
+                        try
+                        {
+                            player.Level = 9; // Level 9 with MagnitudeBaseMax=10, MagnitudePlusMax=10, MagnitudePerLevel=1 -> 100 max dmg
+                            var shockBundle = new EntityEffectBundle(new EffectBundleSettings
+                            {
+                                Version = EntityEffectBroker.CurrentSpellVersion,
+                                BundleType = BundleTypes.Spell,
+                                TargetType = TargetTypes.ByTouch,
+                                ElementType = ElementTypes.Shock,
+                                Effects = new EffectEntry[]
+                                {
+                                    new EffectEntry("Damage-Health", new EffectSettings
+                                    {
+                                        MagnitudeBaseMin = 10,
+                                        MagnitudeBaseMax = 10,
+                                        MagnitudePlusMin = 10,
+                                        MagnitudePlusMax = 10,
+                                        MagnitudePerLevel = 1,
+                                        ChanceBase = 100
+                                    }),
+                                    new EffectEntry("Damage-Attribute", new EffectSettings
+                                    {
+                                        MagnitudeBaseMin = 10,
+                                        MagnitudeBaseMax = 10,
+                                        ChanceBase = 100
+                                    })
+                                }
+                            }, player.EntityBehaviour);
+
+                            if (playerEffMgr != null)
+                            {
+                                playerEffMgr.AssignBundle(shockBundle, AssignBundleFlags.BypassChance);
+                                LiveEffectBundle[] bundles = playerEffMgr.EffectBundles;
+                                if (bundles != null && bundles.Length > 0)
+                                {
+                                    LiveEffectBundle lastBundle = bundles[bundles.Length - 1];
+                                    if (lastBundle.liveEffects != null && lastBundle.liveEffects.Count >= 2)
+                                    {
+                                        IEntityEffect liveHealthEff = lastBundle.liveEffects[0];
+                                        IEntityEffect liveAttrEff = lastBundle.liveEffects[1];
+                                        int healthPct = FormulaHelper.SavingThrow(liveHealthEff, player);
+                                        int attrPct = FormulaHelper.SavingThrow(liveAttrEff, player);
+
+                                        // If save did not reduce to 0%, healthPct must be ~90% (100 - 10 DR = 90), NOT 0%; attrPct is never reduced by ElementalDamageReduction
+                                        spellFilterAndScaleOk = spellFilterAndScaleOk &&
+                                                                (healthPct == 0 || healthPct >= 45) &&
+                                                                (attrPct == 0 || attrPct >= 50);
+                                    }
+                                    playerEffMgr.RemoveBundle(lastBundle);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            player.Level = savedPlayerLevel;
+                            player.CurrentHealth = savedPlayerHp;
+                            playerEffMgr?.CureAllAttributes();
+                        }
+                    }
+
+                    CustomSkillTestHarness.Assert(
+                        spellFilterAndScaleOk,
+                        $"11AE: Spell effect filtering / caster-level scaling / Elemental catch-all failed (shockSave={shockSaveBonus}/15, magicSave={magicSaveBonus}/5)",
+                        ref passed, ref total, failures);
+                }
+                finally
+                {
+                    player.ItemEquipTable.UnequipItem(aetherCuirass);
+                    if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
+                    CustomMaterialRegistry.UnregisterMaterial("csf_test_spell_ward");
+                    CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 }
             }
             catch (Exception ex)

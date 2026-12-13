@@ -91,12 +91,15 @@ namespace CustomSkillFramework
 
             if (currentDel != null && (ourDel == null || currentDel.Method != ourDel.Method))
             {
+                string upstreamTitle = GetCurrentOverrideProviderTitle(formulaName);
                 if (formulaName == "CalculateAttackDamage")
-                    CustomMaterialCombatHooks.chainedAttackDamageProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
+                    CustomMaterialCombatHooks.chainedAttackDamageProviderTitle = upstreamTitle;
                 else if (formulaName == "CalculateSuccessfulHit")
-                    CustomMaterialCombatHooks.chainedSuccessfulHitProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
+                    CustomMaterialCombatHooks.chainedSuccessfulHitProviderTitle = upstreamTitle;
                 else if (formulaName == "AdjustWeaponAttackDamage")
-                    CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
+                    CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = upstreamTitle;
+                else if (formulaName == "SavingThrow" || formulaName == "SavingThrowSpellEffect")
+                    UnityEngine.Debug.LogWarning($"[CSF-FormulaChain] Chaining '{formulaName}' onto upstream mod '{upstreamTitle ?? "unknown"}' ({currentDel.Method.DeclaringType?.FullName}.{currentDel.Method.Name})");
 
                 prevDelegate = current;
             }

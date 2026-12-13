@@ -10,6 +10,7 @@ namespace CustomSkillFramework
     {
         private static CustomSkillTestRunner instance;
         private static bool uiSuiteRunning = false;
+        private static bool combatCoroutineRunning = false;
 
         public static string RunCommand(params string[] args)
         {
@@ -20,6 +21,10 @@ namespace CustomSkillFramework
             bool runUi = string.Equals(filter, "ui", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(filter, "10", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase);
+
+            bool runCombatCoroutine = string.Equals(filter, "12", StringComparison.OrdinalIgnoreCase) ||
+                                      string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
+                                      (!string.IsNullOrEmpty(filter) && "combat".IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
 
             var allSuites = new NamedSuite[]
             {
@@ -32,7 +37,8 @@ namespace CustomSkillFramework
                 new NamedSuite { Number = 7, Key = "enchant", Runner = Suite07_EnchantmentsLootAndBooksTests.Run },
                 new NamedSuite { Number = 8, Key = "reflection", Runner = Suite08_ReflectionBindingsHealthTests.Run },
                 new NamedSuite { Number = 9, Key = "compat", Runner = Suite09_ThirdPartyCompatibilitiesTests.Run },
-                new NamedSuite { Number = 11, Key = "material", Runner = Suite11_MaterialApiTests.Run }
+                new NamedSuite { Number = 11, Key = "material", Runner = Suite11_MaterialApiTests.Run },
+                new NamedSuite { Number = 12, Key = "combat", Runner = Suite12_LiveCombatAndMagicTests.Run }
             };
 
             var report = new StringBuilder();
@@ -82,14 +88,33 @@ namespace CustomSkillFramework
 
             sw.Stop();
 
-            if (ranCount == 0 && !runUi)
+            if (ranCount == 0 && !runUi && !runCombatCoroutine)
             {
-                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..11, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material.";
+                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..12, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat.";
             }
 
             if (ranCount > 0)
             {
                 report.AppendLine(FormatRunnerSummary(totalPassed, totalChecks, ranCount, failedSuites, sw.ElapsedMilliseconds));
+            }
+
+            if (runCombatCoroutine)
+            {
+                EnsureRunnerComponent();
+                if (instance == null)
+                {
+                    report.AppendLine("[FAIL] 12I. Live 3D Physics & Projectile Coroutine: Could not attach CustomSkillTestRunner host.");
+                }
+                else if (combatCoroutineRunning)
+                {
+                    report.AppendLine("[WARN] 12I. Live 3D Physics & Projectile Coroutine is already running.");
+                }
+                else
+                {
+                    combatCoroutineRunning = true;
+                    instance.StartCoroutine(Suite12_LivePhysicsCoroutineTests.Run(() => combatCoroutineRunning = false));
+                    report.AppendLine("[RUNNING] 12I. Live 3D Physics, Projectiles & EnemyAttack Coroutine started (results will print to console in ~1-2s).");
+                }
             }
 
             if (runUi)

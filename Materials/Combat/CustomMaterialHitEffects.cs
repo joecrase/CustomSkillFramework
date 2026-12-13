@@ -105,6 +105,7 @@ namespace CustomSkillFramework
                 var bundleSettings = new EffectBundleSettings
                 {
                     Version = EntityEffectBroker.CurrentSpellVersion,
+                    Name = effectKey,
                     BundleType = BundleTypes.Spell,
                     TargetType = TargetTypes.ByTouch,
                     ElementType = ElementTypes.Magic,
@@ -114,7 +115,7 @@ namespace CustomSkillFramework
                     }
                 };
                 var bundle = new EntityEffectBundle(bundleSettings, attacker?.EntityBehaviour);
-                targetMgr.AssignBundle(bundle, AssignBundleFlags.None);
+                targetMgr.AssignBundle(bundle, AssignBundleFlags.BypassChance | AssignBundleFlags.BypassSavingThrows);
             }
             catch (Exception ex)
             {

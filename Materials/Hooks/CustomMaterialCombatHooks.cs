@@ -185,13 +185,12 @@ namespace CustomSkillFramework
                 }
             }
 
-            int backstabMod = isEnemyFacingAwayFromPlayer ? player.Skills.GetLiveSkillValue(DFCareer.Skills.Backstabbing) : 0;
-            int maxSingleRoll = weapon != null ? weapon.GetBaseDamageMax() : FormulaHelper.CalculateHandToHandMaxDamage(player.Skills.GetLiveSkillValue(DFCareer.Skills.HandToHand));
-            int maxNonBackstabDmg = Mathf.Max(1, maxSingleRoll + swingDmg + profDmg + raceDmg + strDmg + matDmg + careerEnemyDmg + customMatVsDmg);
-            bool backstabTriggered = isEnemyFacingAwayFromPlayer && backstabMod > 1 && finalDamage > maxNonBackstabDmg;
-
             var defBreakdown = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDefenseBreakdown(
                 target, player, CombatToHitHudOverlay.LastAttackBodyPart, weapon);
+            int backstabMod = isEnemyFacingAwayFromPlayer ? player.Skills.GetLiveSkillValue(DFCareer.Skills.Backstabbing) : 0;
+            int maxSingleRoll = weapon != null ? weapon.GetBaseDamageMax() : FormulaHelper.CalculateHandToHandMaxDamage(player.Skills.GetLiveSkillValue(DFCareer.Skills.HandToHand));
+            int maxNonBackstabDmg = Mathf.Max(1, maxSingleRoll + swingDmg + profDmg + raceDmg + strDmg + matDmg + careerEnemyDmg + customMatVsDmg - Mathf.Max(0, defBreakdown.TotalDamageReduction));
+            bool backstabTriggered = isEnemyFacingAwayFromPlayer && backstabMod > 1 && finalDamage > maxNonBackstabDmg;
             string externalDmgProvider = lastExternalWeaponDamageDelta != 0
                 ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponAttackDamage"))
                 : null;
@@ -659,7 +658,7 @@ namespace CustomSkillFramework
                         customMatVsDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(weaponMat.DamageVsTarget, target);
                         damage += customMatVsDmg;
                         if (damage < 1)
-                            damage = 0;
+                            damage = 1;
                     }
                     int preBackstabDmg = damage;
                     damage = FormulaHelper.CalculateBackstabDamage(damage, backstabChance);

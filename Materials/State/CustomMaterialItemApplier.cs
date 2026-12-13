@@ -22,15 +22,18 @@ namespace CustomSkillFramework
             ItemTemplate template = item.ItemTemplate;
             string baseItemName = StripKnownMaterialPrefix(item.shortName, prevDef, template);
 
-            int baseValue = template.basePrice > 0 ? template.basePrice : item.value;
+            int baseValue = template.basePrice > 0 ? template.basePrice : Mathf.Max(1, item.value);
             float baseWeight = template.baseWeight > 0f ? template.baseWeight : item.weightInKg;
             int baseMaxCond = template.hitPoints > 0 ? template.hitPoints : item.maxCondition;
 
-            if (prevDef != null && template.basePrice <= 0)
+            if (prevDef != null)
             {
-                baseValue = Mathf.Max(1, Mathf.RoundToInt(item.value / Mathf.Max(0.0001f, prevDef.ValueMultiplier)));
-                baseWeight = Mathf.Max(0.01f, item.weightInKg / Mathf.Max(0.0001f, prevDef.WeightMultiplier));
-                baseMaxCond = Mathf.Max(1, Mathf.RoundToInt(item.maxCondition / Mathf.Max(0.0001f, prevDef.ConditionMultiplier)));
+                if (template.basePrice <= 0)
+                    baseValue = Mathf.Max(1, Mathf.RoundToInt(item.value / Mathf.Max(0.0001f, prevDef.ValueMultiplier)));
+                if (template.baseWeight <= 0f)
+                    baseWeight = Mathf.Max(0.01f, item.weightInKg / Mathf.Max(0.0001f, prevDef.WeightMultiplier));
+                if (template.hitPoints <= 0)
+                    baseMaxCond = Mathf.Max(1, Mathf.RoundToInt(item.maxCondition / Mathf.Max(0.0001f, prevDef.ConditionMultiplier)));
             }
 
             float conditionRatio = item.maxCondition > 0
