@@ -95,6 +95,12 @@ namespace CustomSkillFramework
                     finally { Suite12_CombatTestFixtures.CleanupSuite12Materials(); }
                 }, ref total, failures);
 
+                CustomSkillTestHarness.RunSection("Suite12.ExhaustiveEdgeMatrix", () =>
+                {
+                    try { Suite12_ExhaustiveEdgeMatrixTests.Run(player, ref passed, ref total, failures); }
+                    finally { Suite12_CombatTestFixtures.CleanupSuite12Materials(); }
+                }, ref total, failures);
+
                 CustomSkillTestHarness.RunSection("Suite12.DynamicRegisteredMaterials", () =>
                 {
                     try { Suite12_DynamicMaterialProbeTests.Run(player, ref passed, ref total, failures); }

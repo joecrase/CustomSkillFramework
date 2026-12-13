@@ -122,6 +122,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_IsolationAndAntiBleedTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_EdgeCasesAndStackingTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_MagicMaterialExhaustiveMatrixTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_ExhaustiveEdgeMatrixTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_DynamicMaterialProbeTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_LivePhysicsCoroutineTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/CustomSkillTestRunner.cs"

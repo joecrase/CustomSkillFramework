@@ -548,7 +548,7 @@ namespace CustomSkillFramework
 
                         string chestBeforeEquip = dollLabels?[(int)BodyParts.Chest]?.Text ?? "null";
 
-                        testAstralCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                        testAstralCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Steel);
                         CustomMaterialRegistry.ApplyMaterial(testAstralCuirass, "csf_test_ui_paperdoll_armor");
                         player.ItemEquipTable.EquipItem(testAstralCuirass, alwaysEquip: true);
                         yield return null;
@@ -587,13 +587,17 @@ namespace CustomSkillFramework
                         bool parsedAfterEquip = int.TryParse(chestAfterEquip, out int chestValAfterEquip);
                         bool parsedAfterUnequip = int.TryParse(chestAfterUnequip, out int chestValAfterUnequip);
 
-                        CustomSkillTestHarness.Assert(
+                        bool uiPaperDollOk =
                             parsedBefore && parsedAfterEquip && parsedAfterUnequip &&
                             chestValAfterEquip == chestValBefore + 14 &&
                             chestValAfterUnequip == chestValBefore &&
                             infoPanelText.IndexOf("+14 to armor", StringComparison.Ordinal) >= 0 &&
                             infoPanelText.IndexOf("Astral Steel Cuirass", StringComparison.Ordinal) >= 0 &&
-                            weaponInfoPanelText.IndexOf("Astral Steel Longsword", StringComparison.Ordinal) >= 0,
+                            weaponInfoPanelText.IndexOf("Astral Steel Longsword", StringComparison.Ordinal) >= 0;
+                        if (!uiPaperDollOk)
+                            Debug.LogWarning($"[10G-Diag] chest={chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, armorInfo='{infoPanelText.Trim()}', weaponInfo='{weaponInfoPanelText.Trim()}'");
+                        CustomSkillTestHarness.Assert(
+                            uiPaperDollOk,
                             $"10G: PaperDoll or InfoPanel custom armor/weapon UI mismatch (chest: {chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, armorInfo='{infoPanelText.Trim()}', weaponInfo='{weaponInfoPanelText.Trim()}')",
                             ref passed, ref total, failures);
                     }

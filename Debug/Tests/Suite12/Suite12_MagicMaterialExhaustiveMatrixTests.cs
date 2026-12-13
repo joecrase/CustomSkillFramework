@@ -25,11 +25,11 @@ namespace CustomSkillFramework
             "Transfer-Health",
             "Damage-Fatigue",
             "Damage-SpellPoints",
-            "Disintegrate",
             "Chameleon-True",
             "Invisibility-True",
             "Shield",
-            "SpellReflection"
+            "SpellReflection",
+            "Disintegrate"
         };
 
         private static readonly ElementTypes[] AllFiveElements =
@@ -533,10 +533,20 @@ namespace CustomSkillFramework
         }
         private static void FlushEffectManager(EntityEffectManager effMgr)
         {
-            effMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
-            effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
-            effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
-            effMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
+            uint beforeTime = DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.ToClassicDaggerfallTime();
+            try
+            {
+                effMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
+                DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
+                effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
+                effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                effMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
+            }
+            finally
+            {
+                DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.FromClassicDaggerfallTime(beforeTime);
+            }
         }
         private static bool CheckOnHitOutcome(
         string effectKey,

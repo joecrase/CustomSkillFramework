@@ -144,7 +144,7 @@ namespace CustomSkillFramework
         {
             if (item == null || item.IsArtifact)
                 return false;
-            if (item.NativeMaterialValue >= CustomMaterialRegistry.MinCustomMaterialValue)
+            if (CustomMaterialRegistry.GetByValue(item.NativeMaterialValue) != null)
                 return false;
             if (item.ItemGroup == ItemGroups.Weapons)
                 return item.TemplateIndex != (int)Weapons.Arrow;
@@ -153,12 +153,19 @@ namespace CustomSkillFramework
             return false;
         }
 
+
         internal static bool ItemMatchesTargetTags(DaggerfallUnityItem item, List<string> targetTags)
         {
             if (targetTags == null || targetTags.Count == 0)
                 return true;
 
             string templateName = item.ItemTemplate.name ?? string.Empty;
+            string enumName = string.Empty;
+            if (item.ItemGroup == ItemGroups.Weapons && Enum.IsDefined(typeof(Weapons), item.TemplateIndex))
+                enumName = ((Weapons)item.TemplateIndex).ToString();
+            else if (item.ItemGroup == ItemGroups.Armor && Enum.IsDefined(typeof(Armor), item.TemplateIndex))
+                enumName = ((Armor)item.TemplateIndex).ToString();
+
             string groupName = item.ItemGroup.ToString();
             bool isShield = item.IsShield;
 
@@ -169,13 +176,16 @@ namespace CustomSkillFramework
                     continue;
 
                 string trimmed = tag.Trim();
-                if (string.Equals(trimmed, groupName, StringComparison.OrdinalIgnoreCase))
-                    return true;
                 if (item.ItemGroup == ItemGroups.Weapons && string.Equals(trimmed, "Weapon", StringComparison.OrdinalIgnoreCase))
                     return true;
-                if (item.ItemGroup == ItemGroups.Armor && !isShield && string.Equals(trimmed, "Armor", StringComparison.OrdinalIgnoreCase))
+                if (item.ItemGroup == ItemGroups.Armor && string.Equals(trimmed, "Armor", StringComparison.OrdinalIgnoreCase))
+                    return !isShield;
+                if (string.Equals(trimmed, "Shield", StringComparison.OrdinalIgnoreCase))
+                    return isShield;
+                if (string.Equals(trimmed, groupName, StringComparison.OrdinalIgnoreCase))
                     return true;
-                if (isShield && string.Equals(trimmed, "Shield", StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrEmpty(enumName) &&
+                    enumName.IndexOf(trimmed, StringComparison.OrdinalIgnoreCase) >= 0)
                     return true;
                 if (!string.IsNullOrEmpty(templateName) &&
                     templateName.IndexOf(trimmed, StringComparison.OrdinalIgnoreCase) >= 0)

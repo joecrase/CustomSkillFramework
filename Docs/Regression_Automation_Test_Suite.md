@@ -424,7 +424,23 @@ Suite 12 executes **26 synchronous checks** (`12A`–`12H`, `12J`–`12K`, plus 
    * Equip a custom weapon with `ApplyEffectOnHit` (`Damage-Health`, `Paralyze`, `SoulTrap`, `Disintegrate`, or `Transfer-Health`) and strike vanilla-armored enemies vs. enemies wearing custom `Magic`-warded armor—confirm physical damage always lands while the on-hit spell component is mitigated or blocked by the defender's custom `Magic` resistances.
 2. **All-Element Wards & Vulnerabilities (`Fire`, `Cold`/`Frost`, `Shock`, `Poison`, `Magic`, `Elemental`):**
    * Equip custom armor defining `SavingThrowModifiers` or `ElementalDamageReduction` for any element (`"Cold"` or `"Frost"`, `"Fire"`, `"Shock"`, `"Poison"`, `"Magic"`, or `"Elemental"`), take hits from matching vs. non-matching elemental spells, and confirm exact mitigation/amplification without cross-element bleed.
+---
+### 12M: Exhaustive Wildcard, Multi-Material Stacking, Poison Duration, Named Creature & Shop/Loot Stocking Matrix (`Suite12_ExhaustiveEdgeMatrixTests.cs`)
 
+#### Technical Implementation (Tier A Live E2E + Tier B Resolver, Tag & TradeWindow Probe)
+* **`"All"` Wildcard Element Matrix (`12M.1` — Tier A):** Tests `SavingThrowModifiers["All"]` and `ElementalDamageReduction["All"]` across **All-Positive** (`+100` save -> `0` damage across all 5 elements + `0%` Paralysis & Disease save), **All-Negative** (`-200` save, `-15` DR -> amplified damage across all 5 elements), and **Mixed Specific-Override** (`"All": +100` save / `+10` DR overridden by `"Fire": -200` save / `-15` DR).
+* **Mixed-Mode Multi-Material Armor Stacking (`12M.2` — Tier A + Tier B):** Equips 4 distinct custom materials simultaneously across 7 slots (`HighestOnly` with `MaxStackBonus = 12`, `PerPiece` with `MaxStackBonus = 14`, uncapped negative cursed `PerPiece`, and `VanillaParity` `Tower_Shield`), verifying physical DR (`14` Chest, `24` Legs), elemental DR (`23` Fire), and live `Fire` spell mitigation.
+* **Multi-Piece `PoisonDurationMultiplier` Stacking (`12M.3` — Tier B):** Verifies `PerPiece` multiplicative stacking (`0.5 * 0.5 = 0.25x`), `HighestOnly` extreme selection (`0.5` + `0.5` -> `0.50x`), and mixed buff/debuff stacking (`0.5 * 1.5 = 0.75x`) through `CustomMaterialDefenseResolver` and `FormulaHelper.SavingThrow`.
+* **Exhaustive 42-Creature Named × Group Matrix (`12M.4` — Tier A + Tier B):** Evaluates all **41 vanilla monster `MobileTypes` (`Rat`..`Lamia`) + `Knight` (`EnemyClass`)** on their own (verifying zero cross-creature bleed), combined with their general enemy group (`specific + group`), and mixed with non-overlapping named creatures and groups, followed by live weapon swings verifying `Daedroth` (`+35`), `FireDaedra` (`+15`), and `Knight` (`0` bleed).
+* **Exhaustive Shop & Loot Stocking Matrix (`12M.5` — Tier A + Tier B):** Verifies `AllowShops` vs. `AllowLoot` isolation, `MinPlayerLevel` gating (`level 5` vs. `level 25`), `DropWeight = 0f` exclusion, `TargetWeaponTags` (`"Armor"` excluding shields, `"Weapon"`, `"Shield"`, and enum/template names like `"Longsword"`), `IsEligibleBaseItem` support for vanilla plate armor (`ArmorMaterialTypes.Iron`..`Daedric`) while excluding arrows/artifacts/pre-custom items, `DaggerfallTradeWindow` merchant shelf conversion with `UID` deduplication, and `LootTables.OnLootSpawned` chest conversion.
+
+#### How a Player Can Test Each Part In-Game
+1. **`"All"` Wildcard & Mixed-Mode Armor Suits:**
+   * Equip mixed armor pieces combining `"All"` elemental wards with specific elemental vulnerabilities (e.g., `"All": 100` with `"Fire": -200`) and verify non-Fire spells are blocked while Fire spells deal amplified damage.
+2. **Named Creature Slayers vs. Group Slayers:**
+   * Equip a weapon with both a named creature bonus (`"Daedroth": 20`) and a group bonus (`"Daedra": 15`), fight a **Daedroth** (`+35` total) vs. a **Fire Daedra** (`+15` group only), and confirm the named bonus never bleeds onto other creatures.
+3. **Shop Shelves & Dungeon Chests:**
+   * Open weapon/armor merchant trade windows (`DaggerfallTradeWindow`) and dungeon chests at or above a material's `MinPlayerLevel` to verify `AllowShops` / `AllowLoot` materials appear on eligible weapons, plate armor, and shields while leaving arrows and artifacts untouched.
 
 ---
 
