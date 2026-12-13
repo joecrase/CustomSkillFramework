@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using UnityEngine;
@@ -39,6 +40,7 @@ namespace CustomSkillFramework
             int totalPassed = 0;
             int totalChecks = 0;
             int ranCount = 0;
+            int failedSuites = 0;
 
             report.AppendLine("=== CustomSkillFramework Automated Regression Suite ===");
 
@@ -57,18 +59,24 @@ namespace CustomSkillFramework
                     continue;
 
                 ranCount++;
-                SuiteOutcome outcome = s.Runner();
+                SuiteOutcome outcome = ExecuteSuiteSafely(s);
                 totalPassed += outcome.Passed;
                 totalChecks += outcome.Total;
 
-                bool suitePassed = outcome.Passed == outcome.Total && (outcome.Failures == null || outcome.Failures.Count == 0);
+                bool suitePassed = IsSuiteOutcomePassed(outcome);
+                if (!suitePassed)
+                    failedSuites++;
+
                 string tag = suitePassed ? "[PASS]" : "[FAIL]";
                 report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks)");
 
-                for (int f = 0; f < outcome.Failures.Count; f++)
+                if (outcome.Failures != null)
                 {
-                    report.AppendLine($"       -> {outcome.Failures[f]}");
-                    UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
+                    for (int f = 0; f < outcome.Failures.Count; f++)
+                    {
+                        report.AppendLine($"       -> {outcome.Failures[f]}");
+                        UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
+                    }
                 }
             }
 
@@ -81,7 +89,7 @@ namespace CustomSkillFramework
 
             if (ranCount > 0)
             {
-                report.AppendLine($"Summary: {totalPassed}/{totalChecks} synchronous checks passed in {sw.ElapsedMilliseconds}ms.");
+                report.AppendLine(FormatRunnerSummary(totalPassed, totalChecks, ranCount, failedSuites, sw.ElapsedMilliseconds));
             }
 
             if (runUi)
@@ -104,6 +112,46 @@ namespace CustomSkillFramework
             }
 
             return report.ToString();
+        }
+
+        internal static bool IsSuiteOutcomePassed(SuiteOutcome outcome)
+        {
+            return outcome.Passed == outcome.Total &&
+                   (outcome.Failures == null || outcome.Failures.Count == 0);
+        }
+
+        internal static string FormatRunnerSummary(int totalPassed, int totalChecks, int ranCount, int failedSuites, long elapsedMs)
+        {
+            if (failedSuites > 0 || totalPassed != totalChecks)
+            {
+                int failedChecks = Mathf.Max(0, totalChecks - totalPassed);
+                return $"Summary: {totalPassed}/{totalChecks} synchronous checks passed ({failedChecks} failed across {failedSuites}/{ranCount} suite(s)) in {elapsedMs}ms.";
+            }
+            return $"Summary: {totalPassed}/{totalChecks} synchronous checks passed across {ranCount} suite(s) in {elapsedMs}ms.";
+        }
+
+        private static SuiteOutcome ExecuteSuiteSafely(NamedSuite suite)
+        {
+            try
+            {
+                SuiteOutcome outcome = suite.Runner();
+                if (outcome.Failures == null)
+                    outcome.Failures = new List<string>();
+                return outcome;
+            }
+            catch (Exception ex)
+            {
+                int total = 0;
+                var failures = new List<string>();
+                CustomSkillTestHarness.RecordException($"{suite.Number}. {suite.Key}", ex, ref total, failures);
+                return new SuiteOutcome
+                {
+                    Name = $"{suite.Number}. {suite.Key}",
+                    Passed = 0,
+                    Total = total,
+                    Failures = failures
+                };
+            }
         }
 
         private static void EnsureRunnerComponent()

@@ -641,7 +641,8 @@ namespace CustomSkillFramework
             }
 
             CustomSkillFrameworkMod.LogTrace($"Suite10: Completed ({passed}/{total} passed).");
-            string tag = passed == total ? "[PASS]" : "[FAIL]";
+            bool suite10Passed = passed == total && failures.Count == 0;
+            string tag = suite10Passed ? "[PASS]" : "[FAIL]";
             Wenzil.Console.Console.Log($"{tag} 10. End-to-End UI Feature Suite ({passed}/{total} checks)");
             for (int i = 0; i < failures.Count; i++)
             {

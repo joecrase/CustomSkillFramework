@@ -24,20 +24,53 @@ namespace CustomSkillFramework
             {
                 CustomSkillFrameworkMod.LogTrace("Suite09: Starting Third-Party Mod Compatibilities exhaustive tests...");
 
-                RunModCompatHelperTests(ref passed, ref total, failures);
-                RunPenwickPapersCompatTests(ref passed, ref total, failures);
-                RunRoleplayRealismCompatTests(ref passed, ref total, failures);
-                RunViewableSkillProgressCompatTests(ref passed, ref total, failures);
-                RunTrainingServiceOverhaulCompatTests(ref passed, ref total, failures);
-                RunSkillBooksAndLootHookCompatTests(ref passed, ref total, failures);
-                RunUccShopCompatTests(ref passed, ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite09.ModCompatHelper", () =>
+                {
+                    try { RunModCompatHelperTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite09Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite09.PenwickPapersCompat", () =>
+                {
+                    try { RunPenwickPapersCompatTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite09Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite09.RoleplayRealismCompat", () =>
+                {
+                    try { RunRoleplayRealismCompatTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite09Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite09.ViewableSkillProgressCompat", () =>
+                {
+                    try { RunViewableSkillProgressCompatTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite09Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite09.TrainingServiceOverhaulCompat", () =>
+                {
+                    try { RunTrainingServiceOverhaulCompatTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite09Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite09.SkillBooksAndLootHookCompat", () =>
+                {
+                    try { RunSkillBooksAndLootHookCompatTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite09Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite09.UccShopCompat", () =>
+                {
+                    try { RunUccShopCompatTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite09Artifacts(); }
+                }, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"Suite09: Completed ({passed}/{total} passed).");
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[CustomSkillFramework] Suite09 unexpected exception: {ex}");
-                failures.Add("Exception: " + ex.Message);
+                CustomSkillTestHarness.RecordException("Suite09", ex, ref total, failures);
             }
             finally
             {

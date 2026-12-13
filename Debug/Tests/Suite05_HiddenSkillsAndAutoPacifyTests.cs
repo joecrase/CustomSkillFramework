@@ -40,17 +40,35 @@ namespace CustomSkillFramework
             {
                 CustomSkillFrameworkMod.LogTrace("Suite05: Starting Hidden Skills, Unlocks & Auto-Pacify exhaustive tests...");
 
-                RunInvalidAndEdgeUnlockApiTests(ref passed, ref total, failures);
-                RunLockedSuppressionAndVisibilityFlagTests(ref passed, ref total, failures);
-                RunUnlockExpressionsChainingAndSaveRoundTripTests(ref passed, ref total, failures);
-                RunAutoPacifyExhaustiveTests(ref passed, ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite05.InvalidAndEdgeUnlockApi", () =>
+                {
+                    try { RunInvalidAndEdgeUnlockApiTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite05Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite05.LockedSuppressionAndVisibilityFlags", () =>
+                {
+                    try { RunLockedSuppressionAndVisibilityFlagTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite05Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite05.UnlockExpressionsChainingAndSaveRoundTrip", () =>
+                {
+                    try { RunUnlockExpressionsChainingAndSaveRoundTripTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite05Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite05.AutoPacifyExhaustive", () =>
+                {
+                    try { RunAutoPacifyExhaustiveTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite05Artifacts(); }
+                }, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"Suite05: Completed ({passed}/{total} passed).");
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[CustomSkillFramework] Suite05 unexpected exception: {ex}");
-                failures.Add("Exception: " + ex.Message);
+                CustomSkillTestHarness.RecordException("Suite05", ex, ref total, failures);
             }
             finally
             {

@@ -79,6 +79,46 @@ namespace CustomSkillFramework
                 failures.Add(message);
         }
 
+        internal static string FormatExceptionDetail(Exception ex)
+        {
+            if (ex == null)
+                return "UnknownException: <null>";
+
+            Exception root = ex;
+            while (root is TargetInvocationException tie && tie.InnerException != null)
+                root = tie.InnerException;
+
+            string site = root.TargetSite != null
+                ? $"{root.TargetSite.DeclaringType?.Name ?? "<unknown>"}.{root.TargetSite.Name}"
+                : "unknown";
+            return $"{root.GetType().Name}: {root.Message} (@ {site})";
+        }
+
+        internal static void RecordException(string context, Exception ex, ref int total, List<string> failures)
+        {
+            CustomSkillFrameworkMod.LogTrace($"[CustomSkillFramework][TRACE] CustomSkillTestHarness.RecordException: context='{context}'");
+            total++;
+            string detail = FormatExceptionDetail(ex);
+            string prefix = string.IsNullOrWhiteSpace(context) ? string.Empty : $"[{context}] ";
+            Debug.LogWarning($"[CustomSkillFramework] {prefix}Unexpected exception during test execution: {ex}");
+            if (failures != null)
+                failures.Add($"{prefix}{detail}");
+        }
+
+        internal static void RunSection(string sectionName, Action section, ref int total, List<string> failures)
+        {
+            if (section == null)
+                return;
+            try
+            {
+                section();
+            }
+            catch (Exception ex)
+            {
+                RecordException(sectionName, ex, ref total, failures);
+            }
+        }
+
         internal static void CheckField(Type type, string fieldName, BindingFlags flags, ref int passed, ref int total, List<string> failures)
         {
             total++;

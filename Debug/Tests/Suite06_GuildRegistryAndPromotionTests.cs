@@ -34,18 +34,35 @@ namespace CustomSkillFramework
             {
                 CustomSkillFrameworkMod.LogTrace("Suite06: Starting Guild Registry, Training Config & Promotion exhaustive tests...");
 
-                RunRegistrationAndMatchingTests(ref passed, ref total, failures);
-                RunTrainingConfigAndCapPrecedenceTests(ref passed, ref total, failures);
-                RunExecuteCustomSkillTrainingTests(ref passed, ref total, failures);
-                RunGuildProgressionAndPromotionTests(ref passed, ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite06.RegistrationAndMatching", () =>
+                {
+                    try { RunRegistrationAndMatchingTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite06Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite06.TrainingConfigAndCapPrecedence", () =>
+                {
+                    try { RunTrainingConfigAndCapPrecedenceTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite06Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite06.ExecuteCustomSkillTraining", () =>
+                {
+                    try { RunExecuteCustomSkillTrainingTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite06Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite06.GuildProgressionAndPromotion", () =>
+                {
+                    try { RunGuildProgressionAndPromotionTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite06Artifacts(); }
+                }, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"Suite06: Completed ({passed}/{total} passed).");
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[CustomSkillFramework] Suite06 unexpected exception: {ex}");
-                string site = ex.TargetSite != null ? $"{ex.TargetSite.DeclaringType?.Name}.{ex.TargetSite.Name}" : "unknown";
-                failures.Add($"{ex.GetType().Name}: {ex.Message} (@ {site})");
+                CustomSkillTestHarness.RecordException("Suite06", ex, ref total, failures);
             }
             finally
             {

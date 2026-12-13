@@ -24,16 +24,29 @@ namespace CustomSkillFramework
             {
                 CustomSkillFrameworkMod.LogTrace("Suite07: Starting Enchantments, Equip Sync, Loot & Skill Books exhaustive tests...");
 
-                RunEnchantmentApiAndEquipSyncTests(ref passed, ref total, failures);
-                RunLootHookAndProbabilityTests(ref passed, ref total, failures);
-                RunSkillBookServiceAndReadingTests(ref passed, ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite07.EnchantmentApiAndEquipSync", () =>
+                {
+                    try { RunEnchantmentApiAndEquipSyncTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite07Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite07.LootHookAndProbability", () =>
+                {
+                    try { RunLootHookAndProbabilityTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite07Artifacts(); }
+                }, ref total, failures);
+
+                CustomSkillTestHarness.RunSection("Suite07.SkillBookServiceAndReading", () =>
+                {
+                    try { RunSkillBookServiceAndReadingTests(ref passed, ref total, failures); }
+                    finally { CleanupAllSuite07Artifacts(); }
+                }, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"Suite07: Completed ({passed}/{total} passed).");
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[CustomSkillFramework] Suite07 unexpected exception: {ex}");
-                failures.Add("Exception: " + ex.Message);
+                CustomSkillTestHarness.RecordException("Suite07", ex, ref total, failures);
             }
             finally
             {

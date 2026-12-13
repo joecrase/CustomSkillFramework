@@ -25,16 +25,20 @@ namespace CustomSkillFramework
             {
                 CustomSkillFrameworkMod.LogTrace("Suite08: Starting DFU & Third-Party Reflection Bindings Health audit...");
 
-                RunDfuCoreAndUiReflectionChecks(ref passed, ref total, failures);
-                RunOptionalThirdPartyReflectionChecks(ref passed, ref total, failures);
-                RunManifestAndCompiledTypeChecks(ref passed, ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite08.DfuCoreAndUiReflection",
+                    () => RunDfuCoreAndUiReflectionChecks(ref passed, ref total, failures), ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite08.OptionalThirdPartyReflection",
+                    () => RunOptionalThirdPartyReflectionChecks(ref passed, ref total, failures), ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite08.ManifestAndCompiledTypes",
+                    () => RunManifestAndCompiledTypeChecks(ref passed, ref total, failures), ref total, failures);
+                CustomSkillTestHarness.RunSection("Suite08.TestRunnerExceptionReporting",
+                    () => RunTestRunnerExceptionReportingChecks(ref passed, ref total, failures), ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"Suite08: Completed ({passed}/{total} passed).");
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[CustomSkillFramework] Suite08 unexpected exception: {ex}");
-                failures.Add("Exception: " + ex.Message);
+                CustomSkillTestHarness.RecordException("Suite08", ex, ref total, failures);
             }
 
             return new SuiteOutcome
@@ -228,6 +232,73 @@ namespace CustomSkillFramework
 
         }
 
+        private static void RunTestRunnerExceptionReportingChecks(ref int passed, ref int total, List<string> failures)
+        {
+            // 1. RecordException increments Total without incrementing Passed and unwraps TargetInvocationException
+            int simPassed = 3;
+            int simTotal = 3;
+            var simFailures = new List<string>();
+            var innerEx = new InvalidOperationException("Simulated inner boom");
+            var wrappedEx = new TargetInvocationException(innerEx);
 
+            CustomSkillTestHarness.RecordException("SimSuite", wrappedEx, ref simTotal, simFailures);
+
+            bool exceptionRecorded =
+                simPassed == 3 &&
+                simTotal == 4 &&
+                simFailures.Count == 1 &&
+                simFailures[0].IndexOf("[SimSuite] InvalidOperationException: Simulated inner boom", StringComparison.Ordinal) >= 0 &&
+                simFailures[0].IndexOf("(@ ", StringComparison.Ordinal) >= 0;
+
+            // 2. RunSection catches an exception in section 1, increments Total, and still executes section 2
+            int secPassed = 0;
+            int secTotal = 0;
+            var secFailures = new List<string>();
+            bool secondSectionRan = false;
+
+            CustomSkillTestHarness.RunSection("Sec1", () => throw new ArgumentException("Sec1 failure"), ref secTotal, secFailures);
+            CustomSkillTestHarness.RunSection("Sec2", () =>
+            {
+                secondSectionRan = true;
+                CustomSkillTestHarness.Assert(true, "Sec2 check", ref secPassed, ref secTotal, secFailures);
+            }, ref secTotal, secFailures);
+
+            bool sectionIsolationOk =
+                secondSectionRan &&
+                secPassed == 1 &&
+                secTotal == 2 &&
+                secFailures.Count == 1 &&
+                secFailures[0].IndexOf("[Sec1] ArgumentException: Sec1 failure", StringComparison.Ordinal) >= 0;
+
+            // 3. IsSuiteOutcomePassed and FormatRunnerSummary never report all-passed when Failures.Count > 0 or Passed < Total
+            var deceptiveOutcome = new SuiteOutcome
+            {
+                Name = "DeceptiveSuite",
+                Passed = 5,
+                Total = 5,
+                Failures = new List<string> { "Exception: boom" }
+            };
+            var cleanOutcome = new SuiteOutcome
+            {
+                Name = "CleanSuite",
+                Passed = 5,
+                Total = 5,
+                Failures = new List<string>()
+            };
+
+            string failSummary = CustomSkillTestRunner.FormatRunnerSummary(10, 11, 2, 1, 12);
+            string passSummary = CustomSkillTestRunner.FormatRunnerSummary(10, 10, 2, 0, 12);
+
+            bool runnerAggregationOk =
+                !CustomSkillTestRunner.IsSuiteOutcomePassed(deceptiveOutcome) &&
+                CustomSkillTestRunner.IsSuiteOutcomePassed(cleanOutcome) &&
+                failSummary.IndexOf("1 failed across 1/2 suite(s)", StringComparison.Ordinal) >= 0 &&
+                passSummary.IndexOf("10/10 synchronous checks passed across 2 suite(s)", StringComparison.Ordinal) >= 0;
+
+            CustomSkillTestHarness.Assert(
+                exceptionRecorded && sectionIsolationOk && runnerAggregationOk,
+                $"8D: TestRunner exception & failure aggregation regression check failed (rec={exceptionRecorded}, sec={sectionIsolationOk}, agg={runnerAggregationOk})",
+                ref passed, ref total, failures);
+        }
     }
 }

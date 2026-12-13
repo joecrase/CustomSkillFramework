@@ -373,8 +373,7 @@ namespace CustomSkillFramework
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[CustomSkillFramework][Suite04] Unexpected exception during test execution: " + ex);
-                failures.Add("Exception: " + ex.Message);
+                CustomSkillTestHarness.RecordException("Suite04", ex, ref total, failures);
             }
             finally
             {

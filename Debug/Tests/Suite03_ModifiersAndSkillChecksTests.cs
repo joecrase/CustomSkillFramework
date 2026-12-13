@@ -328,8 +328,7 @@ ref passed, ref total, failures);
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[CustomSkillFramework][Suite03] Unexpected exception during test execution: " + ex);
-                failures.Add("Exception: " + ex.Message);
+                CustomSkillTestHarness.RecordException("Suite03", ex, ref total, failures);
             }
             finally
             {
