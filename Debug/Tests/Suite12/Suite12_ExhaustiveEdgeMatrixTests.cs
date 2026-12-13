@@ -114,6 +114,15 @@ namespace CustomSkillFramework
                 shopAndLootOk,
                 $"12M.5: Exhaustive shop & loot stocking matrix failed ({shopDetail})",
                 ref passed, ref total, failures);
+
+            // 12M.6: Intra-Group Multiple Named Creatures + Parent Group Overlapping Resistances, Vulnerabilities & Live P->E / E->P / E->E Stacking
+            bool overlapGroupNamedOk = VerifyOverlappingGroupAndNamedCombatMath(player, out string overlapDetail);
+            if (!overlapGroupNamedOk)
+                Debug.LogWarning($"[12M.6-Diag] {overlapDetail}");
+            CustomSkillTestHarness.Assert(
+                overlapGroupNamedOk,
+                $"12M.6: Overlapping group + multiple named creatures resistance/vulnerability math failed ({overlapDetail})",
+                ref passed, ref total, failures);
         }
 
         private static bool VerifyAllWildcardElementMatrix(PlayerEntity player, out string detail)
@@ -604,8 +613,274 @@ namespace CustomSkillFramework
                 CustomMaterialLootHook.ClearProcessedCache();
             }
         }
+
+        private static bool VerifyOverlappingGroupAndNamedCombatMath(PlayerEntity player, out string detail)
+        {
+            detail = "OK";
+            GameObject daedrothGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_Daedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 3f),
+                out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
+            GameObject fireDaedraGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_FireDaedra", MobileTypes.FireDaedra, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(2f, 0f, 3f),
+                out DaggerfallEntityBehaviour fireDaedraBeh, out EnemyEntity fireDaedra);
+            GameObject frostDaedraGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_FrostDaedra", MobileTypes.FrostDaedra, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(4f, 0f, 3f),
+                out DaggerfallEntityBehaviour frostDaedraBeh, out EnemyEntity frostDaedra);
+
+            try
+            {
+                EnemyEntity[] siblings = { daedroth, fireDaedra, frostDaedra };
+                MobileTypes[] siblingTypes = { MobileTypes.Daedroth, MobileTypes.FireDaedra, MobileTypes.FrostDaedra };
+                for (int i = 0; i != siblings.Length; i++)
+                {
+                    siblings[i].SetEnemyCareer(new MobileEnemy
+                    {
+                        ID = (int)siblingTypes[i],
+                        MinMetalToHit = WeaponMaterialTypes.Iron,
+                        MinHealth = 2000,
+                        MaxHealth = 2000,
+                        MinDamage = 30,
+                        MaxDamage = 30,
+                        Level = 5,
+                        LootTableKey = string.Empty
+                    }, EntityTypes.EnemyMonster);
+                    siblings[i].Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
+                }
+
+                // 1) Offensive Intra-Group Multiple Named Creatures + Parent Group (Player -> Enemy):
+                //    { "Daedra": +12, "Daedroth": +20, "FireDaedra": -18 }
+                //    -> Daedroth = +32, FireDaedra = -6, unlisted sibling FrostDaedra = +12 (zero intra-group bleed!)
+                CustomMaterialDefinition intraOffWep = CustomMaterialRegistry.GetById("csf_s12_m6_intra_off_wep");
+                int offDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, daedroth);
+                int offFireDaedra = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, fireDaedra);
+                int offFrostDaedra = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, frostDaedra);
+                if (offDaedroth != 32 || offFireDaedra != -6 || offFrostDaedra != 12)
+                {
+                    detail = $"Intra-group offensive overlap mismatch (Daedroth={offDaedroth}/32, FireDaedra={offFireDaedra}/-6, FrostDaedra={offFrostDaedra}/12)";
+                    return false;
+                }
+
+                player.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
+                DaggerfallUnityItem intraSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(intraSword, "csf_s12_m6_intra_off_wep");
+                int peakDaedroth = SwingPeak(player, daedrothBeh, daedroth, intraSword, 20);
+                int peakFrostDaedra = SwingPeak(player, frostDaedraBeh, frostDaedra, intraSword, 20);
+                int peakFireDaedra = SwingPeak(player, fireDaedraBeh, fireDaedra, intraSword, 20);
+                if (peakDaedroth <= peakFrostDaedra || peakFrostDaedra <= peakFireDaedra)
+                {
+                    detail = $"Live P->E intra-group swing ordering failed (Daedroth={peakDaedroth} > FrostDaedra={peakFrostDaedra} > FireDaedra={peakFireDaedra})";
+                    return false;
+                }
+
+                // 2) Defensive Opposing Signs Across Same Group & Multiple Named Creatures:
+                //    { "Daedra": +15, "Daedroth": -22, "FireDaedra": +10 }
+                //    -> Daedroth = -7 (net vulnerability), FireDaedra = +25 (net resistance), FrostDaedra = +15 (group only)
+                CustomMaterialDefinition opposingDefArm = CustomMaterialRegistry.GetById("csf_s12_m6_opposing_def");
+                int drOpDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, daedroth);
+                int drOpFireDaedra = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, fireDaedra);
+                int drOpFrostDaedra = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, frostDaedra);
+                int hitOpDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DefenseToHitVsTarget, daedroth);
+                int hitOpFireDaedra = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DefenseToHitVsTarget, fireDaedra);
+                int hitOpFrostDaedra = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DefenseToHitVsTarget, frostDaedra);
+                if (drOpDaedroth != -7 || drOpFireDaedra != 25 || drOpFrostDaedra != 15 ||
+                    hitOpDaedroth != -7 || hitOpFireDaedra != 25 || hitOpFrostDaedra != 15)
+                {
+                    detail = $"Opposing-sign defensive overlap failed (DR={drOpDaedroth}/{drOpFireDaedra}/{drOpFrostDaedra} vs -7/25/15, Hit={hitOpDaedroth}/{hitOpFireDaedra}/{hitOpFrostDaedra})";
+                    return false;
+                }
+
+                // 3) Multi-Piece Armor Stacking (PerPiece vs HighestOnly) + Live Enemy -> Player Attacks:
+                //    Piece def: { "Daedra": +10, "Daedroth": +12, "FireDaedra": -16 }
+                //    -> Two pieces (PerPiece): Daedroth = +44, FireDaedra = -12, FrostDaedra = +20
+                //    -> Two pieces (HighestOnly): Daedroth = +22, FireDaedra = -6, FrostDaedra = +10
+                CustomMaterialDefinition stackPieceDef = CustomMaterialRegistry.GetById("csf_s12_m6_stack_piece");
+                DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(cuirass, "csf_s12_m6_stack_piece");
+                DaggerfallUnityItem helm = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Helm, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(helm, "csf_s12_m6_stack_piece");
+
+                Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+                player.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(helm, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+
+                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                int ppDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, daedroth, (int)BodyParts.Chest);
+                int ppFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, fireDaedra, (int)BodyParts.Chest);
+                int ppFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, frostDaedra, (int)BodyParts.Chest);
+
+                stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+                int hoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, daedroth, (int)BodyParts.Chest);
+                int hoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, fireDaedra, (int)BodyParts.Chest);
+                int hoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, frostDaedra, (int)BodyParts.Chest);
+
+                if (ppDaedroth != 44 || ppFireDaedra != -12 || ppFrostDaedra != 20 ||
+                    hoDaedroth != 22 || hoFireDaedra != -6 || hoFrostDaedra != 10)
+                {
+                    detail = $"Multi-piece E->P group+named stacking failed (PerPiece={ppDaedroth}/{ppFireDaedra}/{ppFrostDaedra} vs 44/-12/20, HighestOnly={hoDaedroth}/{hoFireDaedra}/{hoFrostDaedra} vs 22/-6/10)";
+                    return false;
+                }
+
+                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                Suite12_CombatTestFixtures.SetPermissiveHitAc(player);
+                int maxIncomingFromDaedroth = 0;
+                int maxIncomingFromFireDaedra = 0;
+                for (int s = 0; s != 25; s++)
+                {
+                    player.MaxHealth = 2000;
+                    player.CurrentHealth = 2000;
+                    int d1 = Suite12_CombatTestFixtures.ExecuteLiveSwing(daedroth, player.EntityBehaviour, null);
+                    if (d1 > maxIncomingFromDaedroth) maxIncomingFromDaedroth = d1;
+
+                    player.MaxHealth = 2000;
+                    player.CurrentHealth = 2000;
+                    int d2 = Suite12_CombatTestFixtures.ExecuteLiveSwing(fireDaedra, player.EntityBehaviour, null);
+                    if (d2 > maxIncomingFromFireDaedra) maxIncomingFromFireDaedra = d2;
+                }
+
+                if (maxIncomingFromFireDaedra <= maxIncomingFromDaedroth + 20)
+                {
+                    detail = $"Live E->P swings under PerPiece group+named armor failed (FireDaedraMax={maxIncomingFromFireDaedra} vs DaedrothMax={maxIncomingFromDaedroth})";
+                    return false;
+                }
+                // 4) Exhaustive Enemy -> Enemy (E->E) Overlapping Group + Named Creature Matrix:
+                //    A) Knight Defender wearing multi-piece overlapping armor attacked by Daedroth (+44 DR), FrostDaedra (+20 DR), and FireDaedra (-12 Vuln)
+                //    B) Knight Attacker wielding IntraDaedraBlade (+32 Daedroth, +12 FrostDaedra, -6 FireDaedra) striking all 3 Daedra siblings
+                //    C) Simultaneous E->E Offensive Overlap (Humanoid +15 + Knight +15 = +30 vs Knight, +15 vs OrcWarlord, 0 vs Daedroth)
+                GameObject knightAttGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_KnightAtt", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(-2f, 0f, 3f),
+                out DaggerfallEntityBehaviour _, out EnemyEntity knightAtt);
+                GameObject knightDefGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_KnightDef", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(-4f, 0f, 3f),
+                out DaggerfallEntityBehaviour knightDefBeh, out EnemyEntity knightDef);
+                GameObject orcDefGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_OrcDef", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(-6f, 0f, 3f),
+                out DaggerfallEntityBehaviour _, out EnemyEntity orcDef);
+                try
+                {
+                    orcDef.SetEnemyCareer(new MobileEnemy
+                    {
+                        ID = (int)MobileTypes.OrcWarlord,
+                        MinMetalToHit = WeaponMaterialTypes.Iron,
+                        MinHealth = 2000,
+                        MaxHealth = 2000,
+                        MinDamage = 15,
+                        MaxDamage = 20,
+                        Level = 5,
+                        LootTableKey = string.Empty
+                    }, EntityTypes.EnemyMonster);
+                    // 4A) Knight Defender wearing 2x StackDaedraPlate (PerPiece vs HighestOnly) attacked by Daedroth, FrostDaedra, FireDaedra
+                    DaggerfallUnityItem kCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                    CustomMaterialRegistry.ApplyMaterial(kCuirass, "csf_s12_m6_stack_piece");
+                    DaggerfallUnityItem kHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Iron);
+                    CustomMaterialRegistry.ApplyMaterial(kHelm, "csf_s12_m6_stack_piece");
+                    knightDef.ItemEquipTable.Clear();
+                    knightDef.ItemEquipTable.EquipItem(kCuirass, alwaysEquip: true, playEquipSounds: false);
+                    knightDef.ItemEquipTable.EquipItem(kHelm, alwaysEquip: true, playEquipSounds: false);
+                    CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knightDef);
+                    stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                    int kPpDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, daedroth, (int)BodyParts.Chest);
+                    int kPpFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, fireDaedra, (int)BodyParts.Chest);
+                    int kPpFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, frostDaedra, (int)BodyParts.Chest);
+                    stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+                    int kHoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, daedroth, (int)BodyParts.Chest);
+                    int kHoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, fireDaedra, (int)BodyParts.Chest);
+                    int kHoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, frostDaedra, (int)BodyParts.Chest);
+                    if (kPpDaedroth != 44 || kPpFireDaedra != -12 || kPpFrostDaedra != 20 ||
+                    kHoDaedroth != 22 || kHoFireDaedra != -6 || kHoFrostDaedra != 10)
+                    {
+                        detail = $"E->E Knight defender stacking failed (PerPiece={kPpDaedroth}/{kPpFireDaedra}/{kPpFrostDaedra}, HighestOnly={kHoDaedroth}/{kHoFireDaedra}/{kHoFrostDaedra})";
+                        return false;
+                    }
+                    // Live E->E swings from Daedroth (+44 DR), FrostDaedra (+20 DR), and FireDaedra (-12 Vuln) onto armored Knight
+                    stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                    int eeMaxFromDaedroth = 0;
+                    int eeMaxFromFrostDaedra = 0;
+                    int eeMaxFromFireDaedra = 0;
+                    for (int s = 0; s != 25; s++)
+                    {
+                        knightDef.MaxHealth = 2000;
+                        knightDef.CurrentHealth = 2000;
+                        Suite12_CombatTestFixtures.SetPermissiveHitAc(knightDef);
+                        int a = Suite12_CombatTestFixtures.ExecuteLiveSwing(daedroth, knightDefBeh, null);
+                        if (a > eeMaxFromDaedroth) eeMaxFromDaedroth = a;
+                        knightDef.MaxHealth = 2000;
+                        knightDef.CurrentHealth = 2000;
+                        Suite12_CombatTestFixtures.SetPermissiveHitAc(knightDef);
+                        int b = Suite12_CombatTestFixtures.ExecuteLiveSwing(frostDaedra, knightDefBeh, null);
+                        if (b > eeMaxFromFrostDaedra) eeMaxFromFrostDaedra = b;
+                        knightDef.MaxHealth = 2000;
+                        knightDef.CurrentHealth = 2000;
+                        Suite12_CombatTestFixtures.SetPermissiveHitAc(knightDef);
+                        int c = Suite12_CombatTestFixtures.ExecuteLiveSwing(fireDaedra, knightDefBeh, null);
+                        if (c > eeMaxFromFireDaedra) eeMaxFromFireDaedra = c;
+                    }
+                    if (eeMaxFromFireDaedra <= eeMaxFromFrostDaedra || eeMaxFromFrostDaedra <= eeMaxFromDaedroth)
+                    {
+                        detail = $"Live E->E swings vs armored Knight failed ordering (FireDaedra={eeMaxFromFireDaedra} > FrostDaedra={eeMaxFromFrostDaedra} > Daedroth={eeMaxFromDaedroth})";
+                        return false;
+                    }
+                    // 4B) Enemy Attacker (Knight wielding IntraDaedraBlade) striking Daedroth (+32), FrostDaedra (+12), FireDaedra (-6)
+                    knightAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
+                    DaggerfallUnityItem enemyIntraSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                    CustomMaterialRegistry.ApplyMaterial(enemyIntraSword, "csf_s12_m6_intra_off_wep");
+                    knightAtt.ItemEquipTable.Clear();
+                    knightAtt.ItemEquipTable.EquipItem(enemyIntraSword, alwaysEquip: true, playEquipSounds: false);
+                    int eeOffDaedroth = 0;
+                    int eeOffFrostDaedra = 0;
+                    int eeOffFireDaedra = 0;
+                    for (int s = 0; s != 25; s++)
+                    {
+                        daedroth.MaxHealth = 2000;
+                        daedroth.CurrentHealth = 2000;
+                        Suite12_CombatTestFixtures.SetPermissiveHitAc(daedroth);
+                        int dA = Suite12_CombatTestFixtures.ExecuteLiveSwing(knightAtt, daedrothBeh, enemyIntraSword);
+                        if (dA > eeOffDaedroth) eeOffDaedroth = dA;
+                        frostDaedra.MaxHealth = 2000;
+                        frostDaedra.CurrentHealth = 2000;
+                        Suite12_CombatTestFixtures.SetPermissiveHitAc(frostDaedra);
+                        int dB = Suite12_CombatTestFixtures.ExecuteLiveSwing(knightAtt, frostDaedraBeh, enemyIntraSword);
+                        if (dB > eeOffFrostDaedra) eeOffFrostDaedra = dB;
+                        fireDaedra.MaxHealth = 2000;
+                        fireDaedra.CurrentHealth = 2000;
+                        Suite12_CombatTestFixtures.SetPermissiveHitAc(fireDaedra);
+                        int dC = Suite12_CombatTestFixtures.ExecuteLiveSwing(knightAtt, fireDaedraBeh, enemyIntraSword);
+                        if (dC > eeOffFireDaedra) eeOffFireDaedra = dC;
+                    }
+                    if (eeOffDaedroth <= eeOffFrostDaedra || eeOffFrostDaedra <= eeOffFireDaedra)
+                    {
+                        detail = $"Live E->E Knight offensive overlap failed (Daedroth={eeOffDaedroth} > FrostDaedra={eeOffFrostDaedra} > FireDaedra={eeOffFireDaedra})";
+                        return false;
+                    }
+                    // 4C) Simultaneous E->E Offensive Overlap (Humanoid +15 + Knight +15 = +30 vs Knight, +15 vs OrcWarlord, 0 vs Daedroth)
+                    CustomMaterialDefinition humComboDef = CustomMaterialRegistry.GetById("csf_s12_m6_hum_combo_wep");
+                    int humOffKnight = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, knightDef);
+                    int humOffOrc = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, orcDef);
+                    int humOffDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, daedroth);
+                    if (humOffKnight != 30 || humOffOrc != 15 || humOffDaedroth != 0)
+                    {
+                        detail = $"Humanoid+Knight combo dict failed (Knight={humOffKnight}/30, OrcWarlord={humOffOrc}/15, Daedroth={humOffDaedroth}/0)";
+                        return false;
+                    }
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(knightAttGo);
+                    UnityEngine.Object.DestroyImmediate(knightDefGo);
+                    UnityEngine.Object.DestroyImmediate(orcDefGo);
+                }
+                return true;
+            }
+            finally
+            {
+                Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+                UnityEngine.Object.DestroyImmediate(daedrothGo);
+                UnityEngine.Object.DestroyImmediate(fireDaedraGo);
+                UnityEngine.Object.DestroyImmediate(frostDaedraGo);
+            }
+        }
         private static int CastTouchDamageAndMeasure(
-        DaggerfallEntityBehaviour casterBeh,
+                            DaggerfallEntityBehaviour casterBeh,
         DaggerfallEntityBehaviour targetBeh,
         DaggerfallEntity target,
         ElementTypes elem,
@@ -843,6 +1118,75 @@ namespace CustomSkillFramework
                 MaterialId = "csf_s12_m5_tag_longsword",
                 DisplayName = "TagLongswordAlloy",
                 TargetWeaponTags = new List<string> { "Longsword" }
+            });
+
+            // 12M.6 intra-group multiple named creatures + parent group materials
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = "csf_s12_m6_intra_off_wep",
+                DisplayName = "IntraDaedraBlade",
+                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Daedra", 12 },
+                    { "Daedroth", 20 },
+                    { "FireDaedra", -18 }
+                },
+                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Daedra", 30 },
+                    { "Daedroth", 40 },
+                    { "FireDaedra", -10 }
+                }
+            });
+
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = "csf_s12_m6_opposing_def",
+                DisplayName = "OpposingDaedraWard",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Daedra", 15 },
+                    { "Daedroth", -22 },
+                    { "FireDaedra", 10 }
+                },
+                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Daedra", 15 },
+                    { "Daedroth", -22 },
+                    { "FireDaedra", 10 }
+                }
+            });
+
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = "csf_s12_m6_stack_piece",
+                DisplayName = "StackDaedraPlate",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Daedra", 10 },
+                    { "Daedroth", 12 },
+                    { "FireDaedra", -16 }
+                }
+            });
+
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = "csf_s12_m6_hum_combo_wep",
+                DisplayName = "KnightSlayerBlade",
+                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Humanoid", 15 },
+                    { "Knight", 15 }
+                },
+                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Humanoid", 25 },
+                    { "Knight", 25 }
+                }
             });
         }
     }
