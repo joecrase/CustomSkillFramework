@@ -122,7 +122,9 @@ namespace CustomSkillFramework
                     total += byRawName;
                 }
 
-                DFCareer.EnemyGroups group = enemy.GetEnemyGroup();
+                DFCareer.EnemyGroups group = enemy.EntityType == EntityTypes.EnemyClass
+                    ? DFCareer.EnemyGroups.Humanoid
+                    : enemy.GetEnemyGroup();
                 if (dict.TryGetValue(GetCachedEnemyGroupName(group), out int byGroup))
                     total += byGroup;
 
@@ -176,7 +178,9 @@ namespace CustomSkillFramework
                     string.Equals(enemy.Name.Trim(), key, StringComparison.OrdinalIgnoreCase))
                     return true;
 
-                DFCareer.EnemyGroups group = enemy.GetEnemyGroup();
+                DFCareer.EnemyGroups group = enemy.EntityType == EntityTypes.EnemyClass
+                    ? DFCareer.EnemyGroups.Humanoid
+                    : enemy.GetEnemyGroup();
                 if (string.Equals(GetCachedEnemyGroupName(group), key, StringComparison.OrdinalIgnoreCase))
                     return true;
 

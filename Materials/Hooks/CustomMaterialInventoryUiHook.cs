@@ -122,6 +122,7 @@ namespace CustomSkillFramework
             if (player != null)
             {
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(player);
+                CustomMaterialItemTintHelper.SyncAllPlayerItemTints(player);
                 if (player.ItemEquipTable?.EquipTable != null)
                 {
                     lastEquipTableSignature = ComputeEquipTableSignature(player.ItemEquipTable.EquipTable);

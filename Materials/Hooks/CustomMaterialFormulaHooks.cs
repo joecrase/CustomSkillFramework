@@ -69,6 +69,9 @@ namespace CustomSkillFramework
             InstallOrChainFormula<Func<int, int, int, int, IGuild, int>>(
                 mod, "CalculateItemRepairCost", CustomMaterialItemHooks.OnCalculateItemRepairCost, ref CustomMaterialItemHooks.prevCalculateItemRepairCost);
 
+            InstallOrChainFormula<Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>>(
+                mod, "AdjustWeaponAttackDamage", CustomMaterialCombatHooks.OnAdjustWeaponAttackDamageSpy, ref CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage);
+
             overridesInstalled = true;
             CustomSkillFrameworkMod.LogTrace("CustomMaterialFormulaHooks.InstallOrWrapAll: FormulaHelper overrides installed/verified.");
         }
@@ -92,6 +95,8 @@ namespace CustomSkillFramework
                     CustomMaterialCombatHooks.chainedAttackDamageProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
                 else if (formulaName == "CalculateSuccessfulHit")
                     CustomMaterialCombatHooks.chainedSuccessfulHitProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
+                else if (formulaName == "AdjustWeaponAttackDamage")
+                    CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = GetCurrentOverrideProviderTitle(formulaName);
 
                 prevDelegate = current;
             }

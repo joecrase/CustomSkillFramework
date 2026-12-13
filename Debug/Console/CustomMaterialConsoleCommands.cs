@@ -68,13 +68,70 @@ namespace CustomSkillFramework
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
+                "csf_combat_hud",
+                "Controls Combat HUD overlays. Usage: csf_combat_hud [all|outgoing|incoming|formulas|off] (no args toggles all three).",
+                "csf_combat_hud [all|outgoing|incoming|formulas|off]",
+                HandleCombatHudCommand
+            );
+
+            ConsoleCommandsDatabase.RegisterCommand(
                 "csf_hit_hud",
-                "Toggles the bottom-center live Combat To-Hit & Attack Roll HUD.",
-                "csf_hit_hud",
-                args => $"Combat To-Hit HUD {(CombatToHitHudOverlay.Toggle() ? "OPENED" : "CLOSED")}."
+                "Alias for csf_combat_hud.",
+                "csf_hit_hud [all|outgoing|incoming|formulas|off]",
+                HandleCombatHudCommand
             );
         }
 
+        internal static string HandleCombatHudCommand(params string[] rawArgs)
+        {
+            string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
+            string mode = args.Length > 0 ? args[0].Trim().ToLowerInvariant() : "toggle";
+
+            switch (mode)
+            {
+                case "toggle":
+                    bool targetState = !CombatToHitHudOverlay.IsAnyHudVisible;
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: targetState, formulas: targetState);
+                    CombatIncomingHudOverlay.SetVisible(targetState);
+                    return $"Combat HUD (Outgoing + Incoming + Formulas) {(targetState ? "OPENED" : "CLOSED")}.";
+
+                case "all":
+                case "on":
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: true);
+                    CombatIncomingHudOverlay.SetVisible(true);
+                    return "Combat HUD set to ALL (Outgoing + Incoming + Formulas).";
+
+                case "outgoing":
+                case "out":
+                case "player":
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: false);
+                    CombatIncomingHudOverlay.SetVisible(false);
+                    return "Combat HUD set to OUTGOING ONLY (Player -> Enemy).";
+
+                case "incoming":
+                case "in":
+                case "enemy":
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false);
+                    CombatIncomingHudOverlay.SetVisible(true);
+                    return "Combat HUD set to INCOMING ONLY (Enemy -> Player).";
+
+                case "formulas":
+                case "formula":
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: true);
+                    CombatIncomingHudOverlay.SetVisible(false);
+                    return "Combat HUD set to FORMULAS ONLY.";
+
+                case "off":
+                case "close":
+                case "hide":
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false);
+                    CombatIncomingHudOverlay.SetVisible(false);
+                    return "Combat HUD CLOSED.";
+
+                default:
+                    return "Unknown mode. Usage: csf_combat_hud [all|outgoing|incoming|formulas|off]";
+            }
+        }
 
 
         internal static CustomMaterialDefinition FindMaterialByIdOrName(string query)

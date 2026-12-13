@@ -59,6 +59,7 @@ namespace CustomSkillFramework
             CustomSkillAdvancementSystem.Initialize(modHostObject);
             CustomSkillDebugOverlay.Initialize(modHostObject);
             CombatToHitHudOverlay.Initialize(modHostObject);
+            CombatIncomingHudOverlay.Initialize(modHostObject);
             SkillEventTriggerSystem.Initialize(modHostObject);
             CustomSkillAutoPacifySystem.Initialize();
 

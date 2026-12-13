@@ -6,6 +6,7 @@ using DaggerfallConnect.Arena2;
 using DaggerfallConnect.FallExe;
 using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game;
+using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Utility;
 
@@ -37,9 +38,31 @@ namespace CustomSkillFramework
             if (!string.IsNullOrWhiteSpace(materialId) && assignedDyeSlots.TryGetValue(materialId, out int existingSlot))
                 return existingSlot;
 
-            int slot = FirstCustomDyeSlot + (assignedDyeSlots.Count % CustomDyeSlotCount);
-            if (assignedDyeSlots.Count >= CustomDyeSlotCount)
-                slot = FirstCustomDyeSlot + (Math.Abs(materialValue) % CustomDyeSlotCount);
+            // Deterministic slot derived from MaterialValue so save-deserialized items keep their exact slot across sessions
+            int preferredOffset = Math.Abs(materialValue) % CustomDyeSlotCount;
+            int slot = FirstCustomDyeSlot + preferredOffset;
+
+            if (assignedDyeSlots.Count < CustomDyeSlotCount)
+            {
+                for (int probe = 0; probe < CustomDyeSlotCount; probe++)
+                {
+                    int candidate = FirstCustomDyeSlot + ((preferredOffset + probe) % CustomDyeSlotCount);
+                    bool inUseByOther = false;
+                    foreach (var kvp in assignedDyeSlots)
+                    {
+                        if (kvp.Value == candidate && !string.Equals(kvp.Key, materialId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            inUseByOther = true;
+                            break;
+                        }
+                    }
+                    if (!inUseByOther)
+                    {
+                        slot = candidate;
+                        break;
+                    }
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(materialId))
                 assignedDyeSlots[materialId] = slot;
@@ -87,6 +110,116 @@ namespace CustomSkillFramework
             tintedImageDataCache.Clear();
             assignedDyeSlots.Clear();
             cacheKeyOwnerMaterial.Clear();
+        }
+
+        public static int SyncAllPlayerItemTints(PlayerEntity overridePlayer = null, string filterMaterialId = null)
+        {
+            if (!CustomMaterialRegistry.HasAnyMaterials)
+                return 0;
+
+            PlayerEntity player = overridePlayer ?? GameManager.Instance?.PlayerEntity;
+            if (player == null)
+                return 0;
+
+            int synced = 0;
+            DaggerfallUnityItem[] equipTable = player.ItemEquipTable?.EquipTable;
+            if (equipTable != null)
+            {
+                for (int i = 0; i < equipTable.Length; i++)
+                {
+                    if (TryResyncSingleItemTint(equipTable[i], filterMaterialId))
+                        synced++;
+                }
+            }
+
+            synced += SyncItemCollectionTints(player.Items, filterMaterialId);
+            synced += SyncItemCollectionTints(player.WagonItems, filterMaterialId);
+            return synced;
+        }
+
+        private static int SyncItemCollectionTints(ItemCollection collection, string filterMaterialId)
+        {
+            if (collection == null || collection.Count == 0)
+                return 0;
+
+            int synced = 0;
+            for (int i = 0; i < collection.Count; i++)
+            {
+                if (TryResyncSingleItemTint(collection.GetItem(i), filterMaterialId))
+                    synced++;
+            }
+            return synced;
+        }
+
+        private static bool TryResyncSingleItemTint(DaggerfallUnityItem item, string filterMaterialId)
+        {
+            if (item == null)
+                return false;
+
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+            if (mat == null)
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(filterMaterialId) &&
+                !string.Equals(mat.MaterialId, filterMaterialId, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(mat.ItemTintColor))
+            {
+                ApplyCustomItemTintIfConfigured(item, mat);
+                return true;
+            }
+            else if (mat.DyeColor != DyeColors.Silver || item.dyeColor != mat.DyeColor)
+            {
+                item.dyeColor = mat.DyeColor;
+                return true;
+            }
+
+            return false;
+        }
+
+        internal static bool HasSeededTextureInItemHelperForTest(DaggerfallUnityItem item)
+        {
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (item == null || helper == null || itemImagesField == null)
+                return false;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return false;
+
+            int invArchive = item.InventoryTextureArchive != 0 ? item.InventoryTextureArchive : item.ItemTemplate.worldTextureArchive;
+            int invRecord = item.InventoryTextureRecord != 0 ? item.InventoryTextureRecord : item.ItemTemplate.worldTextureRecord;
+            int key = MakeImageKey((int)item.dyeColor, invArchive, invRecord, removeMask: true);
+            return cache.TryGetValue(key, out ImageData data) && data.texture != null;
+        }
+
+        internal static void EvictItemFromItemHelperCacheForTest(DaggerfallUnityItem item)
+        {
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (item == null || helper == null || itemImagesField == null)
+                return;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return;
+
+            int invArchive = item.InventoryTextureArchive != 0 ? item.InventoryTextureArchive : item.ItemTemplate.worldTextureArchive;
+            int invRecord = item.InventoryTextureRecord != 0 ? item.InventoryTextureRecord : item.ItemTemplate.worldTextureRecord;
+            int dollArchive = item.PlayerTextureArchive;
+            int slot = (int)item.dyeColor;
+
+            cache.Remove(MakeImageKey(slot, invArchive, invRecord, true));
+            cache.Remove(MakeImageKey(slot, invArchive, invRecord, false));
+            cache.Remove(MakeImageKey(slot, invArchive, invRecord + 1, true));
+            cache.Remove(MakeImageKey(slot, invArchive, invRecord + 1, false));
+            if (dollArchive != 0)
+            {
+                cache.Remove(MakeImageKey(slot, dollArchive, invRecord, true));
+                cache.Remove(MakeImageKey(slot, dollArchive, invRecord, false));
+            }
         }
 
         public static void ApplyCustomItemTintIfConfigured(DaggerfallUnityItem item, CustomMaterialDefinition def)
@@ -167,8 +300,11 @@ namespace CustomSkillFramework
             }
 
             string filename = TextureFile.IndexToFileName(archive);
+            if (string.IsNullOrEmpty(filename))
+                return;
+
             ImageData data = ImageReader.GetImageData(filename, record, 0, true, false, false);
-            if (data.type == ImageTypes.None || data.dfBitmap == null)
+            if (data.type == ImageTypes.None || data.dfBitmap == null || data.dfBitmap.Data == null)
                 return;
 
             if (archive == 237 && (record == 52 || record == 54))
@@ -179,14 +315,21 @@ namespace CustomSkillFramework
             if (removeMask)
                 data.dfBitmap = ImageProcessing.ChangeMask(data.dfBitmap);
 
+            if (data.dfBitmap == null || data.dfBitmap.Data == null)
+                return;
+
             // Capture raw 8-bit palette indices BEFORE ChangeDye so we only tint metal pixels (0x70..0x7F),
             // leaving wooden shield bodies, leather boot straps, and weapon hilts/scabbards untouched.
             byte[] rawIndices = (byte[])data.dfBitmap.Data.Clone();
             int rawWidth = data.dfBitmap.Width;
             int rawHeight = data.dfBitmap.Height;
+            if (rawWidth <= 0 || rawHeight <= 0)
+                return;
 
             // Start from luminous Silver dye ramp so highlights stay bright when multiplied by tintColor
             data.dfBitmap = ImageProcessing.ChangeDye(data.dfBitmap, DyeColors.Silver, DyeTargets.WeaponsAndArmor);
+            if (data.dfBitmap == null || data.dfBitmap.Data == null)
+                return;
 
             Color32[] colors = data.dfBitmap.GetColor32(data.hasAlpha ? data.alphaIndex : -1);
             if (colors == null)

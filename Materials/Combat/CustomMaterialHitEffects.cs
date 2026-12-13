@@ -13,8 +13,20 @@ namespace CustomSkillFramework
     {
         private static string lastHitCustomMaterialId = null;
         private static int lastHitTargetInstanceId = 0;
+        internal static string lastRolledPoisonName = null;
+        internal static bool lastRolledPoisonSucceeded = false;
+        internal static string lastRolledEffectName = null;
+        internal static bool lastRolledEffectSucceeded = false;
 
         public static string LastHitCustomMaterialId => lastHitCustomMaterialId;
+
+        internal static void ResetLastRollState()
+        {
+            lastRolledPoisonName = null;
+            lastRolledPoisonSucceeded = false;
+            lastRolledEffectName = null;
+            lastRolledEffectSucceeded = false;
+        }
 
         public static string ConsumeKillingMaterialIdForEnemy(int enemyInstanceId)
         {
@@ -33,14 +45,19 @@ namespace CustomSkillFramework
             DaggerfallEntity target,
             CustomMaterialDefinition weaponMat)
         {
+            ResetLastRollState();
             if (weaponMat.ApplyPoisonOnHit != Poisons.None && weaponMat.PoisonChance > 0)
             {
-                if (UnityEngine.Random.Range(1, 101) <= weaponMat.PoisonChance)
+                lastRolledPoisonName = weaponMat.ApplyPoisonOnHit.ToString().Replace('_', ' ');
+                lastRolledPoisonSucceeded = UnityEngine.Random.Range(1, 101) <= weaponMat.PoisonChance;
+                if (lastRolledPoisonSucceeded)
                     FormulaHelper.InflictPoison(attacker, target, weaponMat.ApplyPoisonOnHit, weaponMat.BypassPoisonResistance);
             }
             if (!string.IsNullOrWhiteSpace(weaponMat.ApplyEffectOnHit) && weaponMat.EffectChance > 0)
             {
-                if (UnityEngine.Random.Range(1, 101) <= weaponMat.EffectChance)
+                lastRolledEffectName = weaponMat.ApplyEffectOnHit;
+                lastRolledEffectSucceeded = UnityEngine.Random.Range(1, 101) <= weaponMat.EffectChance;
+                if (lastRolledEffectSucceeded)
                     ApplyOnHitSpellEffect(attacker, target, weaponMat.ApplyEffectOnHit, weaponMat.EffectMagnitude, weaponMat.EffectDuration);
             }
             if (attacker == GameManager.Instance?.PlayerEntity)

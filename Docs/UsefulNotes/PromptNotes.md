@@ -56,5 +56,6 @@ Follow these strict rules throughout our session:
    * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite (`Suite14`).
 10. **Standalone Suite 08 Assembly Verification (Deferred):**
     * Revisit `Suite08` reflection/manifest checks in standalone builds when requested.
+11. Refactor Debug menu scripts
 
 To kick off **Queue Item #1 (Test Suite Failure & Exception Reporting Audit)**, ask me to upload **`CustomSkillTestRunner.cs`** (and any suite files you want audited) so we can inspect how suite failures and caught exceptions are aggregated before writing any code!

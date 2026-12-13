@@ -62,6 +62,7 @@ namespace CustomSkillFramework
                 CharacterCreationStaging.SetPlaceholderCareerSkills(blob.PlaceholderCareerSkills);
                 CustomSkillEnchantmentRegistry.ImportAll(blob.ItemEnchantments);
                 CustomMaterialFallbackSerializer.ImportMaterialFallbacks(blob.MaterialFallbacks);
+                CustomMaterialItemTintHelper.SyncAllPlayerItemTints();
                 CustomClassCreationHook.NeutralizeAndRestorePlaceholderSkills();
                 CustomSkillFrameworkMod.LogTrace($"CustomSkillSaveData.RestoreSaveData: exit (states={blob.States?.Count ?? 0}, placeholders={blob.PlaceholderCareerSkills?.Count ?? 0}, enchantments={blob.ItemEnchantments?.Count ?? 0}, materialFallbacks={blob.MaterialFallbacks?.Count ?? 0}).");
             }

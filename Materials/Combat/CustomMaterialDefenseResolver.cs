@@ -218,6 +218,86 @@ namespace CustomSkillFramework
             return Mathf.Max(0f, finalMult);
         }
 
+        internal struct PhysicalDefenseBreakdown
+        {
+            public int TotalToHitMod;
+            public int TargetToHitMod;
+            public int WeaponTypeToHitMod;
+            public int WeaponMaterialToHitMod;
+
+            public int TotalDamageReduction;
+            public int FlatDamageReduction;
+            public int TargetDamageReduction;
+            public int WeaponTypeDamageReduction;
+            public int WeaponMaterialDamageReduction;
+
+            public string ContributingMaterials;
+        }
+
+        internal static PhysicalDefenseBreakdown ComputeDefenderPhysicalDefenseBreakdown(
+            DaggerfallEntity defender,
+            DaggerfallEntity attacker,
+            int struckBodyPart,
+            DaggerfallUnityItem weapon)
+        {
+            var result = default(PhysicalDefenseBreakdown);
+            if (defender == null || !CustomMaterialRegistry.HasAnyMaterials)
+                return result;
+
+            int evadeVsTarget = EvaluateStackedDefenseBonus(
+                defender, struckBodyPart, isPhysicalSlotScoped: true,
+                mat => CustomMaterialTargetResolver.ResolveTargetDictionaryValue(mat.DefenseToHitVsTarget, attacker));
+            int evadeVsWeaponType = EvaluateStackedDefenseBonus(
+                defender, struckBodyPart, isPhysicalSlotScoped: true,
+                mat => CustomMaterialWeaponAttackResolver.ResolveWeaponTypeDictionaryValue(mat.DefenseToHitVsWeaponType, weapon));
+            int evadeVsWeaponMat = EvaluateStackedDefenseBonus(
+                defender, struckBodyPart, isPhysicalSlotScoped: true,
+                mat => CustomMaterialWeaponAttackResolver.ResolveWeaponMaterialDictionaryValue(mat.DefenseToHitVsMaterial, weapon));
+
+            result.TargetToHitMod = -evadeVsTarget;
+            result.WeaponTypeToHitMod = -evadeVsWeaponType;
+            result.WeaponMaterialToHitMod = -evadeVsWeaponMat;
+            result.TotalToHitMod = ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, weapon);
+
+            result.FlatDamageReduction = EvaluateStackedDefenseBonus(
+                defender, struckBodyPart, isPhysicalSlotScoped: true,
+                mat => mat.FlatDamageReduction);
+            result.TargetDamageReduction = EvaluateStackedDefenseBonus(
+                defender, struckBodyPart, isPhysicalSlotScoped: true,
+                mat => CustomMaterialTargetResolver.ResolveTargetDictionaryValue(mat.DamageReductionVsTarget, attacker));
+            result.WeaponTypeDamageReduction = EvaluateStackedDefenseBonus(
+                defender, struckBodyPart, isPhysicalSlotScoped: true,
+                mat => CustomMaterialWeaponAttackResolver.ResolveWeaponTypeDictionaryValue(mat.DamageReductionVsWeaponType, weapon));
+            result.WeaponMaterialDamageReduction = EvaluateStackedDefenseBonus(
+                defender, struckBodyPart, isPhysicalSlotScoped: true,
+                mat => CustomMaterialWeaponAttackResolver.ResolveWeaponMaterialDictionaryValue(mat.DamageReductionVsMaterial, weapon));
+            result.TotalDamageReduction = ComputeDefenderPhysicalDamageReduction(defender, attacker, struckBodyPart, weapon);
+
+            if (result.TotalToHitMod != 0 || result.TotalDamageReduction != 0)
+            {
+                FillDistinctEquippedItems(defender, reusableEquippedItems);
+                FillPhysicalDefenseItemsForBodyPart(defender, struckBodyPart, reusableBodyPartItems);
+                var names = new List<string>(2);
+                for (int i = 0; i < reusableEquippedItems.Count; i++)
+                {
+                    DaggerfallUnityItem item = reusableEquippedItems[i];
+                    if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
+                        continue;
+                    CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+                    if (mat == null)
+                        continue;
+                    if (mat.DefenseStackMode == DefenseStackMode.VanillaParity && !reusableBodyPartItems.Contains(item))
+                        continue;
+                    if (!string.IsNullOrEmpty(mat.DisplayName) && !names.Contains(mat.DisplayName))
+                        names.Add(mat.DisplayName);
+                }
+                if (names.Count > 0)
+                    result.ContributingMaterials = string.Join("/", names);
+            }
+
+            return result;
+        }
+
         public static int ComputeDefenderPhysicalToHitMod(DaggerfallEntity defender, DaggerfallEntity attacker, int struckBodyPart)
         {
             return ComputeDefenderPhysicalToHitMod(defender, attacker, struckBodyPart, null);

@@ -188,6 +188,8 @@ namespace CustomSkillFramework
             CustomMaterialItemTintHelper.InvalidateMaterial(def.MaterialId);
             byId[def.MaterialId] = def;
             byValue[def.MaterialValue] = def;
+            if (!def.IsFallback)
+                CustomMaterialItemTintHelper.SyncAllPlayerItemTints(filterMaterialId: def.MaterialId);
             CustomMaterialFormulaHooks.EnsureOverridesInstalled();
 
             CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.RegisterMaterial: exit (MaterialId='{def.MaterialId}', MaterialValue={def.MaterialValue}, DisplayName='{def.DisplayName}', replaced={replacedLive}, result=true).");
@@ -244,6 +246,7 @@ namespace CustomSkillFramework
             CustomMaterialUpdater.ApplyPartialUpdate(def, dict);
             CustomMaterialFpsWeaponAtlasHelper.InvalidateMaterial(def.MaterialId);
             CustomMaterialItemTintHelper.InvalidateMaterial(def.MaterialId);
+            CustomMaterialItemTintHelper.SyncAllPlayerItemTints(filterMaterialId: def.MaterialId);
             CustomSkillFrameworkMod.LogTrace($"CustomMaterialRegistry.UpdateMaterialFromDictionary: exit (MaterialId='{def.MaterialId}', result=true).");
             return true;
         }
