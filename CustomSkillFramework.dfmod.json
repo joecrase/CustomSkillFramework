@@ -107,6 +107,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Magic/Hooks/CustomSkillLootHook.cs",
         "Assets/Game/Mods/CustomSkillFramework/UI/Routing/WindowRouter.cs",
         "Assets/Game/Mods/CustomSkillFramework/UI/CharacterCreation/CustomCreateCharCustomClass.cs",
+        "Assets/Game/Mods/CustomSkillFramework/UI/CharacterCreation/PlaceholderSkillNeutralizer.cs",
         "Assets/Game/Mods/CustomSkillFramework/UI/CharacterCreation/CustomClassCreationHook.cs",
         "Assets/Game/Mods/CustomSkillFramework/UI/CharacterSheet/CustomCharacterSheetWindow.cs",
         "Assets/Game/Mods/CustomSkillFramework/CustomSkillFrameworkMod.cs",
