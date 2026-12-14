@@ -11,6 +11,13 @@ using DaggerfallWorkshop.Game.MagicAndEffects;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Hooks <see cref="LootTables.OnLootSpawned"/> and <see cref="EnemyDeath.OnEnemyDeath"/>
+    /// to convert regular magic loot items into custom-skill enchanted items at vanilla-parity
+    /// drop probabilities, and exposes direct magic item creation helpers.
+    /// </summary>
+    /// <seealso cref="CustomSkillEnchantmentRegistry"/>
+    /// <seealso cref="CustomSkillItemTooltipHook"/>
     public static class CustomSkillLootHook
     {
         public const int DefaultLootFortifyAmount = CustomSkillEnchantmentRegistry.DefaultItemMakerFortifyAmount; // 15
@@ -31,6 +38,10 @@ namespace CustomSkillFramework
         private static bool isHooked = false;
         private static int cachedRegularMagicTemplateCount = -1;
 
+        /// <summary>
+        /// Subscribes to <see cref="LootTables.OnLootSpawned"/> and <see cref="EnemyDeath.OnEnemyDeath"/>
+        /// once per session.
+        /// </summary>
         public static void Initialize()
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillLootHook.Initialize: enter (alreadyHooked={isHooked}).");
@@ -46,6 +57,9 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace("CustomSkillLootHook.Initialize: exit (LootTables.OnLootSpawned + EnemyDeath.OnEnemyDeath hooked).");
         }
 
+        /// <summary>
+        /// Clears the processed item UID cache and cached magic template count (on save load or test reset).
+        /// </summary>
         public static void ClearProcessedCache()
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillLootHook.ClearProcessedCache: enter (cachedUids={processedItemUids.Count}).");
@@ -63,27 +77,19 @@ namespace CustomSkillFramework
             foreach (var kvp in CustomSkillRegistry.Definitions)
             {
                 CustomSkillDefinition def = kvp.Value;
-                if (def != null && def.AllowLootEnchantments &&
-                    (SkillUnlockManager.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden))
-                {
+                if (IsSkillLootEligible(def))
                     eligible.Add(def);
-                }
             }
             return eligible;
         }
 
         /// <summary>
         /// Generates a brand-new, vanilla-parity enchanted item for a specific (or random eligible) custom skill.
-        /// Can be called directly by other mods via the 'CreateCustomSkillMagicItem' ModMessage.
+        /// Can be called directly by other mods via the <c>CreateCustomSkillMagicItem</c> ModMessage.
         /// </summary>
         public static DaggerfallUnityItem CreateCustomSkillMagicItem(string specificSkillId = null, int fortifyAmount = DefaultLootFortifyAmount)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillLootHook.CreateCustomSkillMagicItem: enter (specificSkillId='{specificSkillId ?? "null"}', fortifyAmount={fortifyAmount}).");
-
-            PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            int playerLevel = player != null ? player.Level : 1;
-            Genders gender = player != null ? player.Gender : Genders.Male;
-            Races race = player != null ? player.Race : Races.Breton;
 
             CustomSkillDefinition chosenDef = ResolveTargetSkill(specificSkillId);
             if (chosenDef == null)
@@ -92,41 +98,15 @@ namespace CustomSkillFramework
                 return null;
             }
 
-            ItemGroups group = MagicItemGroups[UnityEngine.Random.Range(0, MagicItemGroups.Length)];
-            if (group == ItemGroups.MensClothing && gender == Genders.Female)
-                group = ItemGroups.WomensClothing;
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            int playerLevel = player != null ? player.Level : 1;
+            Genders gender = player != null ? player.Gender : Genders.Male;
+            Races race = player != null ? player.Race : Races.Breton;
 
-            DaggerfallUnityItem item = null;
-            if (group == ItemGroups.Weapons)
-            {
-                item = ItemBuilder.CreateRandomWeapon(playerLevel);
-                while (item != null && item.GroupIndex == 18) // Exclude arrows
-                    item = ItemBuilder.CreateRandomWeapon(playerLevel);
-            }
-            else if (group == ItemGroups.Armor)
-            {
-                item = ItemBuilder.CreateRandomArmor(playerLevel, gender, race);
-            }
-            else if (group == ItemGroups.MensClothing || group == ItemGroups.WomensClothing)
-            {
-                item = ItemBuilder.CreateRandomClothing(gender, race);
-            }
-            else if (group == ItemGroups.ReligiousItems)
-            {
-                item = ItemBuilder.CreateRandomReligiousItem();
-            }
-            else if (group == ItemGroups.Gems)
-            {
-                item = ItemBuilder.CreateRandomGem();
-            }
-            else
-            {
-                item = ItemBuilder.CreateRandomJewellery();
-            }
-
+            DaggerfallUnityItem item = CreateBaseMagicItem(playerLevel, gender, race);
             if (item == null)
             {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillLootHook.CreateCustomSkillMagicItem: early exit (ItemBuilder returned null for group={group}).");
+                CustomSkillFrameworkMod.LogTrace("CustomSkillLootHook.CreateCustomSkillMagicItem: early exit (CreateBaseMagicItem returned null).");
                 return null;
             }
 
@@ -134,6 +114,39 @@ namespace CustomSkillFramework
             processedItemUids.Add(item.UID);
             CustomSkillFrameworkMod.LogTrace($"CustomSkillLootHook.CreateCustomSkillMagicItem: exit (item='{item.shortName}', SkillId='{chosenDef.SkillId}', uid={item.UID}).");
             return item;
+        }
+
+        /// <summary>
+        /// Instantiates a random unenchanted base item across <see cref="MagicItemGroups"/>,
+        /// excluding arrows from weapon selection to match DFU's regular magic item pool.
+        /// </summary>
+        private static DaggerfallUnityItem CreateBaseMagicItem(int playerLevel, Genders gender, Races race)
+        {
+            ItemGroups group = MagicItemGroups[UnityEngine.Random.Range(0, MagicItemGroups.Length)];
+            if (group == ItemGroups.MensClothing && gender == Genders.Female)
+                group = ItemGroups.WomensClothing;
+
+            if (group == ItemGroups.Weapons)
+            {
+                DaggerfallUnityItem weapon = ItemBuilder.CreateRandomWeapon(playerLevel);
+                while (weapon != null && weapon.GroupIndex == 18) // Exclude arrows
+                    weapon = ItemBuilder.CreateRandomWeapon(playerLevel);
+                return weapon;
+            }
+
+            if (group == ItemGroups.Armor)
+                return ItemBuilder.CreateRandomArmor(playerLevel, gender, race);
+
+            if (group == ItemGroups.MensClothing || group == ItemGroups.WomensClothing)
+                return ItemBuilder.CreateRandomClothing(gender, race);
+
+            if (group == ItemGroups.ReligiousItems)
+                return ItemBuilder.CreateRandomReligiousItem();
+
+            if (group == ItemGroups.Gems)
+                return ItemBuilder.CreateRandomGem();
+
+            return ItemBuilder.CreateRandomJewellery();
         }
 
 
@@ -197,6 +210,10 @@ namespace CustomSkillFramework
             return (float)eligibleCustomSkillCount / (vanillaTemplateCount + eligibleCustomSkillCount);
         }
 
+        /// <summary>
+        /// Counts regular magic item templates in <see cref="ItemHelper.MagicItemTemplates"/>,
+        /// caching the result or returning <c>140</c> if <see cref="ItemHelper"/> is unavailable.
+        /// </summary>
         private static int GetRegularMagicTemplateCount()
         {
             if (cachedRegularMagicTemplateCount > 0)
@@ -215,8 +232,10 @@ namespace CustomSkillFramework
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                // ItemHelper may not be initialized yet during early startup or headless tests; use default template count
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillLootHook.GetRegularMagicTemplateCount: falling back to 140 ({ex.Message}).");
             }
 
             return 140; // Fallback approximate count if ItemHelper is not yet populated
@@ -234,33 +253,60 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Scans corpse loot markers spawned near a dying enemy and rolls eligible magic items
+        /// for custom skill enchantment conversion.
+        /// </summary>
         private static void HandleEnemyDeath(object sender, EventArgs e)
         {
-            if (!(sender is Component comp) || CustomSkillRegistry.Definitions.Count == 0)
-                return;
-
-            bool hasAnyEligible = false;
-            foreach (var kvp in CustomSkillRegistry.Definitions)
-            {
-                CustomSkillDefinition def = kvp.Value;
-                if (def != null && def.AllowLootEnchantments &&
-                    (SkillUnlockManager.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden))
-                {
-                    hasAnyEligible = true;
-                    break;
-                }
-            }
-            if (!hasAnyEligible)
+            if (!(sender is Component comp) || !HasAnyLootEligibleSkill())
                 return;
 
             // EnemyDeath spawns a corpse DaggerfallLoot marker near the enemy's position on the same frame
-            Vector3 deathPos = comp.transform.position;
+            ConvertNearbyCorpseLoot(comp.transform.position);
+        }
+
+        /// <summary>
+        /// Returns whether <paramref name="def"/> is enabled for random loot enchantments and
+        /// currently unlocked (or flagged <see cref="CustomSkillDefinition.AllowLootWhileHidden"/>).
+        /// </summary>
+        private static bool IsSkillLootEligible(CustomSkillDefinition def)
+        {
+            return def != null &&
+                   def.AllowLootEnchantments &&
+                   (SkillUnlockManager.IsSkillUnlocked(def.SkillId) || def.AllowLootWhileHidden);
+        }
+
+        /// <summary>
+        /// Fast-path check for whether at least one registered custom skill is eligible for loot conversion.
+        /// </summary>
+        private static bool HasAnyLootEligibleSkill()
+        {
+            foreach (var kvp in CustomSkillRegistry.Definitions)
+            {
+                if (IsSkillLootEligible(kvp.Value))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Finds <see cref="LootContainerTypes.CorpseMarker"/> containers within 2 meters of
+        /// <paramref name="deathPos"/> and processes their items for custom skill loot conversion.
+        /// </summary>
+        private static void ConvertNearbyCorpseLoot(Vector3 deathPos)
+        {
             DaggerfallLoot[] nearbyLoot = UnityEngine.Object.FindObjectsOfType<DaggerfallLoot>();
             for (int i = 0; i < nearbyLoot.Length; i++)
             {
                 DaggerfallLoot loot = nearbyLoot[i];
-                if (loot == null || loot.ContainerType != LootContainerTypes.CorpseMarker || loot.Items == null || loot.Items.Count == 0)
+                if (loot == null ||
+                    loot.ContainerType != LootContainerTypes.CorpseMarker ||
+                    loot.Items == null ||
+                    loot.Items.Count == 0)
+                {
                     continue;
+                }
 
                 if ((loot.transform.position - deathPos).sqrMagnitude <= 4.0f)
                 {

@@ -159,7 +159,7 @@ namespace CustomSkillFramework
                 {
                     string key = AllOnHitSpellKeys[i];
                     wepDef.ApplyEffectOnHit = key;
-                    wepDef.EffectMagnitude = key == CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH ? 40 : 60;
+                    wepDef.EffectMagnitude = key == CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH ? 40 : 100;
                     wepDef.EffectDuration = 3;
 
                     // SoulTrap targets EnemyMonster (SkeletalWarrior) for P->E and E->E
@@ -546,10 +546,11 @@ namespace CustomSkillFramework
             try
             {
                 effMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
-                DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
-                effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
-                DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
-                effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                for (int round = 0; round < 3; round++)
+                {
+                    DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
+                    effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                }
                 effMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
             }
             finally

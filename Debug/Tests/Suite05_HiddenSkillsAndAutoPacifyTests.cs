@@ -859,6 +859,65 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.SendModMessageSync("UnregisterAutoPacify", CustomSkillTestHarness.TestPacifyRuleId, out bool apUnregOk);
                 CustomSkillTestHarness.Assert(apUnregOk && !CustomSkillAutoPacifySystem.HasRules,
                 "UnregisterAutoPacify ModMessage failed to remove rule", ref passed, ref total, failures);
+
+                // 14. Regression: CombatAttributionTracker Lifecycle, Pruning & PlayerAlly Exclusion
+                CombatAttributionTracker.Clear();
+                bool nullGuardOk = !CombatAttributionTracker.IsPlayerAttributedKill(null, null);
+
+                var attrGo = new GameObject("CSF_Suite05_AttrTest");
+                attrGo.SetActive(false);
+                try
+                {
+                    var attrBeh = attrGo.AddComponent<DaggerfallEntityBehaviour>();
+                    attrGo.AddComponent<EnemySenses>();
+                    var attrEnemy = new EnemyEntity(attrBeh)
+                    {
+                        Team = MobileTeams.Vermin
+                    };
+                    attrBeh.Entity = attrEnemy;
+                    int attrId = attrBeh.GetInstanceID();
+
+                    // Unhit enemy is not attributed; recording hit marks HasPlayerAttackedEnemy
+                    bool unhitFalse = !CombatAttributionTracker.IsPlayerAttributedKill(attrBeh, attrEnemy);
+                    CombatAttributionTracker.RecordPlayerHitOnEnemy(attrBeh);
+                    bool trackedTrue = CombatAttributionTracker.HasPlayerAttackedEnemy(attrId);
+
+                    // RefreshActivePlayerTargetsAndPrune preserves active non-expired entries
+                    CombatAttributionTracker.RefreshActivePlayerTargetsAndPrune();
+                    bool stillTrackedAfterPrune = CombatAttributionTracker.HasPlayerAttackedEnemy(attrId);
+
+                    // PlayerAlly team must be rejected even when hit timestamp exists
+                    attrEnemy.Team = MobileTeams.PlayerAlly;
+                    bool allyRejected = !CombatAttributionTracker.IsPlayerAttributedKill(attrBeh, attrEnemy);
+
+                    // Hostile team consumes attribution once (second check returns false)
+                    attrEnemy.Team = MobileTeams.Vermin;
+                    bool attributedOnce = CombatAttributionTracker.IsPlayerAttributedKill(attrBeh, attrEnemy);
+                    bool consumedAfterKill = !CombatAttributionTracker.IsPlayerAttributedKill(attrBeh, attrEnemy) &&
+                                             !CombatAttributionTracker.HasPlayerAttackedEnemy(attrId);
+
+                    // Clear() wipes recorded entries
+                    CombatAttributionTracker.RecordPlayerHitOnEnemy(attrBeh);
+                    CombatAttributionTracker.Clear();
+                    bool clearedOk = !CombatAttributionTracker.HasPlayerAttackedEnemy(attrId);
+
+                    bool attrTrackerOk = nullGuardOk && unhitFalse && trackedTrue && stillTrackedAfterPrune &&
+                                         allyRejected && attributedOnce && consumedAfterKill && clearedOk;
+                    if (!attrTrackerOk)
+                    {
+                        Debug.LogWarning($"[5-Diag] CombatAttributionTracker mismatch: null={nullGuardOk}, unhit={unhitFalse}, tracked={trackedTrue}, prune={stillTrackedAfterPrune}, allyRej={allyRejected}, once={attributedOnce}, consumed={consumedAfterKill}, cleared={clearedOk}");
+                    }
+
+                    CustomSkillTestHarness.Assert(
+                        attrTrackerOk,
+                        "CombatAttributionTracker lifecycle, pruning, and PlayerAlly exclusion check failed",
+                        ref passed, ref total, failures);
+                }
+                finally
+                {
+                    CombatAttributionTracker.Clear();
+                    UnityEngine.Object.DestroyImmediate(attrGo);
+                }
             }
             finally
             {

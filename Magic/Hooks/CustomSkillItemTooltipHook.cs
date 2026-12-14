@@ -10,6 +10,13 @@ using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Tracks hovered items in <see cref="DaggerfallInventoryWindow"/> and
+    /// <see cref="DaggerfallTradeWindow"/> and injects custom material summaries plus custom
+    /// skill enchantment lines into the item inspection <see cref="DaggerfallMessageBox"/> chain.
+    /// </summary>
+    /// <seealso cref="CustomSkillEnchantmentRegistry"/>
+    /// <seealso cref="CustomMaterialExporter"/>
     public static class CustomSkillItemTooltipHook
     {
         private static readonly FieldInfo msgBoxLabelField =
@@ -20,6 +27,9 @@ namespace CustomSkillFramework
         private static bool isHooked = false;
         private static DaggerfallUnityItem lastHoveredInventoryItem = null;
 
+        /// <summary>
+        /// Subscribes to inventory and trade window push/message-box events once per session.
+        /// </summary>
         public static void Initialize()
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.Initialize: enter (alreadyHooked={isHooked}).");
@@ -37,24 +47,40 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace("CustomSkillItemTooltipHook.Initialize: exit (initialized=true).");
         }
 
+        /// <summary>
+        /// Attaches the item-hover listener to <paramref name="invWindow"/> and resets the tracked hover item.
+        /// </summary>
         internal static void AttachInventoryHoverTracker(DaggerfallInventoryWindow invWindow)
         {
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.AttachInventoryHoverTracker: enter (hasWindow={invWindow != null}).");
             if (invWindow == null)
+            {
+                CustomSkillFrameworkMod.LogTrace("CustomSkillItemTooltipHook.AttachInventoryHoverTracker: early exit (invWindow is null).");
                 return;
+            }
 
             lastHoveredInventoryItem = null;
             invWindow.OnItemHover -= OnInventoryWindowItemHover;
             invWindow.OnItemHover += OnInventoryWindowItemHover;
+            CustomSkillFrameworkMod.LogTrace("CustomSkillItemTooltipHook.AttachInventoryHoverTracker: exit.");
         }
 
+        /// <summary>
+        /// Attaches the item-hover listener to <paramref name="tradeWindow"/> and resets the tracked hover item.
+        /// </summary>
         internal static void AttachTradeHoverTracker(DaggerfallTradeWindow tradeWindow)
         {
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.AttachTradeHoverTracker: enter (hasWindow={tradeWindow != null}).");
             if (tradeWindow == null)
+            {
+                CustomSkillFrameworkMod.LogTrace("CustomSkillItemTooltipHook.AttachTradeHoverTracker: early exit (tradeWindow is null).");
                 return;
+            }
 
             lastHoveredInventoryItem = null;
             tradeWindow.OnItemHover -= OnInventoryWindowItemHover;
             tradeWindow.OnItemHover += OnInventoryWindowItemHover;
+            CustomSkillFrameworkMod.LogTrace("CustomSkillItemTooltipHook.AttachTradeHoverTracker: exit.");
         }
 
 
@@ -64,6 +90,10 @@ namespace CustomSkillFramework
                 lastHoveredInventoryItem = item;
         }
 
+        /// <summary>
+        /// Builds or updates the secondary "Item powers:" <see cref="DaggerfallMessageBox"/> attached
+        /// to <paramref name="msgBox"/> with custom material properties and custom skill enchantments.
+        /// </summary>
         internal static void InjectCustomEnchantmentsIntoInfoMessageBox(DaggerfallMessageBox msgBox)
         {
             DaggerfallUnityItem matchedItem = lastHoveredInventoryItem;
@@ -83,8 +113,28 @@ namespace CustomSkillFramework
 
             CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.InjectCustomEnchantmentsIntoInfoMessageBox: enter (item='{matchedItem.LongName}', uid={matchedItem.UID}, enchantCount={customEnchants.Count}, hasMaterialTooltip={hasMaterialTooltip}).");
 
-            List<string> positiveLines = new List<string>();
-            List<string> negativeLines = new List<string>();
+            PartitionCustomEnchantmentLines(customEnchants, out List<string> positiveLines, out List<string> negativeLines);
+
+            DaggerfallMessageBox existingNextBox = msgBoxNextMessageBoxField?.GetValue(msgBox) as DaggerfallMessageBox;
+            List<string> existingPowerLines = ExtractExistingVanillaPowerLines(existingNextBox, matchedItem);
+            List<string> orderedBodyLines = AssembleOrderedTooltipLines(materialTooltip, existingPowerLines, positiveLines, negativeLines);
+            TextFile.Token[] finalTokens = BuildItemPowersTokens(orderedBodyLines);
+
+            ApplyOrAttachItemPowersBox(msgBox, existingNextBox, matchedItem, finalTokens);
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.InjectCustomEnchantmentsIntoInfoMessageBox: exit (uid={matchedItem.UID}, updatedExistingBox={existingNextBox != null}, totalLines={orderedBodyLines.Count}).");
+        }
+
+        /// <summary>
+        /// Splits custom skill enchantments into positive enhancement lines and negative drain lines.
+        /// </summary>
+        private static void PartitionCustomEnchantmentLines(
+            List<ItemCustomSkillEnchantment> customEnchants,
+            out List<string> positiveLines,
+            out List<string> negativeLines)
+        {
+            positiveLines = new List<string>();
+            negativeLines = new List<string>();
+
             for (int i = 0; i < customEnchants.Count; i++)
             {
                 ItemCustomSkillEnchantment ench = customEnchants[i];
@@ -97,26 +147,47 @@ namespace CustomSkillFramework
                 else
                     negativeLines.Add($"Drains skill {skillName}");
             }
+        }
 
-            DaggerfallMessageBox existingNextBox = msgBoxNextMessageBoxField?.GetValue(msgBox) as DaggerfallMessageBox;
-            List<string> existingPowerLines = new List<string>();
+        /// <summary>
+        /// Reads existing vanilla enchantment lines from <paramref name="existingNextBox"/> when
+        /// <paramref name="matchedItem"/> carries <see cref="DaggerfallUnityItem.legacyMagic"/>,
+        /// skipping the header row and unresolved <c>%mpw</c> placeholders.
+        /// </summary>
+        private static List<string> ExtractExistingVanillaPowerLines(
+            DaggerfallMessageBox existingNextBox,
+            DaggerfallUnityItem matchedItem)
+        {
+            var existingPowerLines = new List<string>();
+            if (existingNextBox == null || matchedItem.legacyMagic == null || matchedItem.legacyMagic.Length == 0)
+                return existingPowerLines;
 
-            if (existingNextBox != null && matchedItem.legacyMagic != null && matchedItem.legacyMagic.Length > 0)
+            MultiFormatTextLabel existingPowerLabel = msgBoxLabelField?.GetValue(existingNextBox) as MultiFormatTextLabel;
+            if (existingPowerLabel?.TextLabels == null)
+                return existingPowerLines;
+
+            // Index 0 is the "Item powers:" header line; body lines start at index 1
+            for (int i = 1; i < existingPowerLabel.TextLabels.Count; i++)
             {
-                MultiFormatTextLabel existingPowerLabel = msgBoxLabelField?.GetValue(existingNextBox) as MultiFormatTextLabel;
-                if (existingPowerLabel?.TextLabels != null)
-                {
-                    for (int i = 1; i < existingPowerLabel.TextLabels.Count; i++)
-                    {
-                        string rowText = existingPowerLabel.TextLabels[i].Text?.Trim();
-                        if (!string.IsNullOrEmpty(rowText) && !rowText.Contains("%mpw"))
-                            existingPowerLines.Add(rowText);
-                    }
-                }
+                string rowText = existingPowerLabel.TextLabels[i].Text?.Trim();
+                if (!string.IsNullOrEmpty(rowText) && !rowText.Contains("%mpw"))
+                    existingPowerLines.Add(rowText);
             }
+            return existingPowerLines;
+        }
 
-            List<string> orderedBodyLines = new List<string>();
-            if (hasMaterialTooltip)
+        /// <summary>
+        /// Orders tooltip rows so material properties appear first, followed by vanilla positive
+        /// powers, custom positive skill enhancements, vanilla side effects, and custom skill drains.
+        /// </summary>
+        private static List<string> AssembleOrderedTooltipLines(
+            string materialTooltip,
+            List<string> existingPowerLines,
+            List<string> positiveLines,
+            List<string> negativeLines)
+        {
+            var orderedBodyLines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(materialTooltip))
                 orderedBodyLines.Add(materialTooltip);
 
             int sideEffectStart = existingPowerLines.Count;
@@ -138,8 +209,16 @@ namespace CustomSkillFramework
                 orderedBodyLines.Add(existingPowerLines[i]);
 
             orderedBodyLines.AddRange(negativeLines);
+            return orderedBodyLines;
+        }
 
-            List<TextFile.Token> finalTokens = new List<TextFile.Token>
+        /// <summary>
+        /// Converts ordered tooltip text rows into centered <see cref="TextFile.Token"/> entries
+        /// beneath the <c>"Item powers:"</c> heading.
+        /// </summary>
+        private static TextFile.Token[] BuildItemPowersTokens(List<string> orderedBodyLines)
+        {
+            var finalTokens = new List<TextFile.Token>(2 + orderedBodyLines.Count * 2)
             {
                 TextFile.CreateTextToken("Item powers:"),
                 TextFile.NewLineToken
@@ -151,18 +230,30 @@ namespace CustomSkillFramework
                 finalTokens.Add(new TextFile.Token { formatting = TextFile.Formatting.JustifyCenter });
             }
 
+            return finalTokens.ToArray();
+        }
+
+        /// <summary>
+        /// Updates <paramref name="existingNextBox"/> in place or attaches a new secondary
+        /// <see cref="DaggerfallMessageBox"/> to <paramref name="msgBox"/>.
+        /// </summary>
+        private static void ApplyOrAttachItemPowersBox(
+            DaggerfallMessageBox msgBox,
+            DaggerfallMessageBox existingNextBox,
+            DaggerfallUnityItem matchedItem,
+            TextFile.Token[] finalTokens)
+        {
             if (existingNextBox != null)
             {
-                existingNextBox.SetTextTokens(finalTokens.ToArray(), matchedItem, false);
+                existingNextBox.SetTextTokens(finalTokens, matchedItem, false);
             }
             else
             {
                 DaggerfallMessageBox powersBox = new DaggerfallMessageBox(DaggerfallUI.UIManager, msgBox);
-                powersBox.SetTextTokens(finalTokens.ToArray(), matchedItem, false);
+                powersBox.SetTextTokens(finalTokens, matchedItem, false);
                 powersBox.ClickAnywhereToClose = true;
                 msgBox.AddNextMessageBox(powersBox);
             }
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemTooltipHook.InjectCustomEnchantmentsIntoInfoMessageBox: exit (uid={matchedItem.UID}, updatedExistingBox={existingNextBox != null}, totalLines={orderedBodyLines.Count}).");
         }
 
 

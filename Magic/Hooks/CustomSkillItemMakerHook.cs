@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using DaggerfallWorkshop.Game.MagicAndEffects;
 using DaggerfallWorkshop.Game.UserInterface;
@@ -8,27 +7,28 @@ using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Intercepts secondary Fortify Skill pickers opened from <see cref="DaggerfallItemMakerWindow"/>,
+    /// injects unlocked custom skills alongside vanilla skills sorted alphabetically, and wires
+    /// selection handling through <see cref="ItemMakerPickerSelectionBridge"/>.
+    /// </summary>
+    /// <seealso cref="ItemMakerPickerSelectionBridge"/>
+    /// <seealso cref="CustomSkillEnchantmentRegistry"/>
     public static class CustomSkillItemMakerHook
     {
         private const int CustomFortifyEnchantmentCost = 600;
 
         private static readonly FieldInfo itemMakerPowersListField =
             typeof(DaggerfallItemMakerWindow).GetField("powersList", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo itemMakerPrimaryPickerField =
-            typeof(DaggerfallItemMakerWindow).GetField("enchantmentPrimaryPicker", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo itemMakerSecondaryPickerField =
             typeof(DaggerfallItemMakerWindow).GetField("enchantmentSecondaryPicker", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        private static readonly MethodInfo itemMakerAddEnchantmentSettingsMethod =
-            typeof(DaggerfallItemMakerWindow).GetMethod("AddEnchantmentSettings", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly MethodInfo itemMakerRefreshMethod =
-            typeof(DaggerfallItemMakerWindow).GetMethod("Refresh", BindingFlags.Instance | BindingFlags.NonPublic);
-
-        private static readonly FieldInfo listBoxOnUseSelectedField =
-            typeof(ListBox).GetField(DfuReflectionKeys.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
-
         private static bool isHooked = false;
 
+        /// <summary>
+        /// Subscribes to <see cref="WindowRouter.OnListPickerOver{T}"/> for
+        /// <see cref="DaggerfallItemMakerWindow"/> once per session.
+        /// </summary>
         public static void Initialize()
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillItemMakerHook.Initialize: enter (alreadyHooked={isHooked}).");
@@ -48,31 +48,71 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.Initialize: exit (initialized=true).");
         }
 
-
+        /// <summary>
+        /// Populates <paramref name="picker"/> with unlocked custom skills if it is the Item Maker's
+        /// secondary Enhance Skill picker, then attaches <see cref="ItemMakerPickerSelectionBridge"/>.
+        /// </summary>
         internal static void TryInjectCustomSkillsIntoFortifyPicker(
             DaggerfallListPickerWindow picker,
             DaggerfallItemMakerWindow parentItemMaker)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: enter (items={picker?.ListBox?.ListItems.Count ?? -1}, customDefs={CustomSkillRegistry.Definitions.Count}).");
 
-            if (picker.ListBox == null || picker.ListBox.ListItems.Count == 0 || CustomSkillRegistry.Definitions.Count == 0)
-            {
-                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: early exit (empty picker or 0 registered custom skills).");
+            if (!TryGetEnhanceSkillTemplate(picker, parentItemMaker, out EnchantmentSettings firstSettings))
                 return;
+
+            HashSet<string> alreadyAddedCustomParams = CollectAlreadyAddedCustomParams(parentItemMaker);
+            List<KeyValuePair<string, object>> combinedEntries = BuildSortedPickerEntries(
+                picker.ListBox,
+                firstSettings,
+                alreadyAddedCustomParams,
+                out int addedCustomCount);
+
+            if (addedCustomCount == 0)
+            {
+                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: early exit (0 unlocked/unadded custom skills eligible).");
+                return;
+            }
+
+            picker.ListBox.ClearItems();
+            for (int i = 0; i < combinedEntries.Count; i++)
+            {
+                picker.ListBox.AddItem(combinedEntries[i].Key, out ListBox.ListItem addedItem);
+                addedItem.tag = combinedEntries[i].Value;
+            }
+
+            ItemMakerPickerSelectionBridge.WrapPickerSelectionHandler(picker, parentItemMaker);
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: exit (addedCustomCount={addedCustomCount}, totalItems={combinedEntries.Count}).");
+        }
+
+        /// <summary>
+        /// Validates that <paramref name="picker"/> is a non-empty secondary Enhance Skill picker
+        /// and extracts its first <see cref="EnchantmentSettings"/> entry as a template.
+        /// </summary>
+        private static bool TryGetEnhanceSkillTemplate(
+            DaggerfallListPickerWindow picker,
+            DaggerfallItemMakerWindow parentItemMaker,
+            out EnchantmentSettings template)
+        {
+            template = default;
+            if (picker?.ListBox == null || picker.ListBox.ListItems.Count == 0 || CustomSkillRegistry.Definitions.Count == 0)
+            {
+                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryGetEnhanceSkillTemplate: early exit (empty picker or 0 registered custom skills).");
+                return false;
             }
 
             DaggerfallListPickerWindow secondaryPicker = itemMakerSecondaryPickerField?.GetValue(parentItemMaker) as DaggerfallListPickerWindow;
             if (secondaryPicker != null && picker != secondaryPicker)
             {
-                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: early exit (picker is not secondaryPicker).");
-                return;
+                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryGetEnhanceSkillTemplate: early exit (picker is not secondaryPicker).");
+                return false;
             }
 
-            ListBox.ListItem firstItem = picker.ListBox.ListItems.First();
+            ListBox.ListItem firstItem = picker.ListBox.ListItems[0];
             if (!(firstItem.tag is EnchantmentSettings firstSettings))
             {
-                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: early exit (first item tag is not EnchantmentSettings).");
-                return;
+                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryGetEnhanceSkillTemplate: early exit (first item tag is not EnchantmentSettings).");
+                return false;
             }
 
             bool isEnhanceSkillPicker =
@@ -80,36 +120,55 @@ namespace CustomSkillFramework
                  firstSettings.PrimaryDisplayName.IndexOf("Skill", StringComparison.OrdinalIgnoreCase) >= 0) ||
                 (!string.IsNullOrEmpty(firstSettings.EffectKey) &&
                  firstSettings.EffectKey.IndexOf("Skill", StringComparison.OrdinalIgnoreCase) >= 0);
+
             if (!isEnhanceSkillPicker)
             {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: early exit (not Enhance Skill picker: Primary='{firstSettings.PrimaryDisplayName}').");
-                return;
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillItemMakerHook.TryGetEnhanceSkillTemplate: early exit (not Enhance Skill picker: Primary='{firstSettings.PrimaryDisplayName}').");
+                return false;
             }
 
+            template = firstSettings;
+            return true;
+        }
 
-            HashSet<string> alreadyAddedCustomParams = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>
+        /// Collects all <see cref="EnchantmentSettings.CustomParam"/> values already added to
+        /// <paramref name="parentItemMaker"/>'s active enchantment list to prevent duplicate entries.
+        /// </summary>
+        private static HashSet<string> CollectAlreadyAddedCustomParams(DaggerfallItemMakerWindow parentItemMaker)
+        {
+            var alreadyAdded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             EnchantmentListPicker powersList = itemMakerPowersListField?.GetValue(parentItemMaker) as EnchantmentListPicker;
-            if (powersList != null)
-            {
-                EnchantmentSettings[] currentPowers = powersList.GetEnchantments();
-                if (currentPowers != null)
-                {
-                    for (int i = 0; i < currentPowers.Length; i++)
-                    {
-                        if (!string.IsNullOrEmpty(currentPowers[i].CustomParam))
-                            alreadyAddedCustomParams.Add(currentPowers[i].CustomParam);
-                    }
-                }
-            }
+            EnchantmentSettings[] currentPowers = powersList?.GetEnchantments();
+            if (currentPowers == null)
+                return alreadyAdded;
 
-            List<KeyValuePair<string, object>> combinedEntries = new List<KeyValuePair<string, object>>();
-            for (int i = 0; i < picker.ListBox.ListItems.Count; i++)
+            for (int i = 0; i < currentPowers.Length; i++)
             {
-                ListBox.ListItem existing = picker.ListBox.ListItems[i];
+                if (!string.IsNullOrEmpty(currentPowers[i].CustomParam))
+                    alreadyAdded.Add(currentPowers[i].CustomParam);
+            }
+            return alreadyAdded;
+        }
+
+        /// <summary>
+        /// Combines existing <paramref name="listBox"/> items with unlocked, unadded custom skill
+        /// entries cloned from <paramref name="template"/> and returns the merged list sorted alphabetically.
+        /// </summary>
+        private static List<KeyValuePair<string, object>> BuildSortedPickerEntries(
+            ListBox listBox,
+            EnchantmentSettings template,
+            HashSet<string> alreadyAddedCustomParams,
+            out int addedCustomCount)
+        {
+            var combinedEntries = new List<KeyValuePair<string, object>>(listBox.ListItems.Count + CustomSkillRegistry.Definitions.Count);
+            for (int i = 0; i < listBox.ListItems.Count; i++)
+            {
+                ListBox.ListItem existing = listBox.ListItems[i];
                 combinedEntries.Add(new KeyValuePair<string, object>(existing.textLabel.Text, existing.tag));
             }
 
-            int addedCustomCount = 0;
+            addedCustomCount = 0;
             foreach (KeyValuePair<string, CustomSkillDefinition> kvp in CustomSkillRegistry.Definitions)
             {
                 CustomSkillDefinition def = kvp.Value;
@@ -122,61 +181,19 @@ namespace CustomSkillFramework
 
                 EnchantmentSettings customTag = new EnchantmentSettings
                 {
-                    Version = firstSettings.Version,
-                    EffectKey = firstSettings.EffectKey,
+                    Version = template.Version,
+                    EffectKey = template.EffectKey,
                     CustomParam = customParam,
-                    PrimaryDisplayName = firstSettings.PrimaryDisplayName,
+                    PrimaryDisplayName = template.PrimaryDisplayName,
                     SecondaryDisplayName = def.DisplayName,
-                    EnchantCost = firstSettings.EnchantCost > 0 ? firstSettings.EnchantCost : CustomFortifyEnchantmentCost
+                    EnchantCost = template.EnchantCost > 0 ? template.EnchantCost : CustomFortifyEnchantmentCost
                 };
                 combinedEntries.Add(new KeyValuePair<string, object>(def.DisplayName, customTag));
                 addedCustomCount++;
             }
 
-            if (addedCustomCount == 0)
-            {
-                CustomSkillFrameworkMod.LogTrace("CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: early exit (0 unlocked/unadded custom skills eligible).");
-                return;
-            }
-
             combinedEntries.Sort((a, b) => string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase));
-            picker.ListBox.ClearItems();
-            for (int i = 0; i < combinedEntries.Count; i++)
-            {
-                picker.ListBox.AddItem(combinedEntries[i].Key, out ListBox.ListItem addedItem);
-                addedItem.tag = combinedEntries[i].Value;
-            }
-
-            Delegate currentDelegate = listBoxOnUseSelectedField?.GetValue(picker.ListBox) as Delegate;
-            if (currentDelegate != null && currentDelegate.Method.DeclaringType != typeof(CustomSkillItemMakerHook))
-            {
-                Delegate originalUseSelected = currentDelegate;
-                listBoxOnUseSelectedField.SetValue(picker.ListBox, null);
-                picker.ListBox.OnUseSelectedItem += () =>
-                {
-                    int selIdx = picker.ListBox.SelectedIndex;
-                    ListBox.ListItem selected = (selIdx >= 0 && selIdx < picker.ListBox.ListItems.Count)
-                        ? picker.ListBox.ListItems[selIdx]
-                        : null;
-
-                    if (selected != null &&
-                        selected.tag is EnchantmentSettings settings &&
-                        !string.IsNullOrEmpty(settings.CustomParam) &&
-                        settings.CustomParam.StartsWith(CustomSkillEnchantmentRegistry.CustomSkillTagPrefix, StringComparison.Ordinal))
-                    {
-                        CustomSkillFrameworkMod.LogTrace($"CustomSkillItemMakerHook (OnUseSelectedItem): selected '{settings.SecondaryDisplayName}' ({settings.CustomParam}).");
-                        itemMakerAddEnchantmentSettingsMethod?.Invoke(parentItemMaker, new object[] { settings });
-                        itemMakerRefreshMethod?.Invoke(parentItemMaker, null);
-                        DaggerfallListPickerWindow primaryPicker = itemMakerPrimaryPickerField?.GetValue(parentItemMaker) as DaggerfallListPickerWindow;
-                        primaryPicker?.CloseWindow();
-                        picker.CloseWindow();
-                        return;
-                    }
-                    originalUseSelected?.DynamicInvoke();
-                };
-            }
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillItemMakerHook.TryInjectCustomSkillsIntoFortifyPicker: exit (addedCustomCount={addedCustomCount}, totalItems={combinedEntries.Count}).");
+            return combinedEntries;
         }
-
     }
 }

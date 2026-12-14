@@ -78,7 +78,13 @@ We are continuing our audit, SonarQube cleanup, and enhancement of **CustomSkill
 12. **Refactor Debug Menu Scripts & Earlier Test Suites (`Suite01`–`Suite11`):**
     * Refactor oversized debug menu scripts and organize earlier test suites into focused `Debug/Tests/SuiteXX/` subfolders matching the `Suite12/` baseline.
 
+## Session Overview
+We are continuing our audit, SonarQube cleanup, and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`671/671` synchronous checks + `41/41` UI coroutine checks + `5/5` 3D physics coroutine checks = `717/717` total checks passing across `Suites 01–12`, plus `GlassMaterialMod` standalone companion mod).
+
 ## Next Action
-We just finished refactoring and splitting all `Debug/UI/` inspector and combat HUD panels (`CombatToHitHudOverlay`, `CombatIncomingHudOverlay`, `CustomMaterialDebugPanel`, `CustomSkillDebugOverlay`, `CustomEquippedGearDebugPanel`) down to `0` SonarQube findings. To kick off the next step (**organizing `Debug/UI/` into domain subfolders + consolidating repeated `IMGUI` drawing calls and material modifier formatters**), upload:
-1. **`Debug/UI/DebugGuiStyleCache.cs`** (and any other remaining files in `Debug/UI/`)
-2. **`CustomSkillFramework.dfmod.json`** (so we have its exact current file list for the subfolder reorganization)
+We just organized all 24 `Debug/UI/` scripts into clean domain subfolders (`Debug/UI/Shared/`, `Debug/UI/Inspector/`, `Debug/UI/Inspector/Skills/`, `Debug/UI/Inspector/Materials/`, `Debug/UI/Inspector/EquippedGear/`, `Debug/UI/CombatHud/`), consolidated repeated IMGUI toolbars/headers into `DebugTableGuiHelper` and material modifier formatting into `MaterialModifierFormatter`, updated `CustomSkillFramework.dfmod.json` and `TEST_GUIDE.md`, and verified all `717/717` automated tests pass.
+
+To move forward on **Queue Item #1 (Finish SonarQube Codebase Audit & Cleanup)** and **Queue Item #2 (Third-Party Mod Vanilla Item Variant Support)**, upload:
+1. **`Materials/State/CustomMaterialArmorVisualHelper.cs`**
+2. **`Materials/State/CustomMaterialItemTintHelper.cs`**
+`

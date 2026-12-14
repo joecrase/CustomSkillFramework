@@ -12,6 +12,13 @@ using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Temporarily substitutes higher-level custom guild rank skills into the player's lowest
+    /// vanilla guild skill slots while <see cref="DaggerfallGuildServicePopupWindow"/> (and its
+    /// join confirmation prompt) is open, then restores original vanilla skill levels on close.
+    /// </summary>
+    /// <seealso cref="CustomGuildRegistry"/>
+    /// <seealso cref="CustomGuildTrainingHook"/>
     public static class CustomGuildProgressionHook
     {
         private static bool isHooked = false;
@@ -24,6 +31,9 @@ namespace CustomSkillFramework
         private static readonly FieldInfo guildWindowGuildField =
             typeof(DaggerfallGuildServicePopupWindow).GetField("guild", BindingFlags.Instance | BindingFlags.NonPublic);
 
+        /// <summary>
+        /// Subscribes to <see cref="WindowRouter"/> window-change notifications once per session.
+        /// </summary>
         public static void Initialize()
         {
             CustomSkillFrameworkMod.LogTrace($"CustomGuildProgressionHook.Initialize: enter (alreadyHooked={isHooked}).");
@@ -65,6 +75,10 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Evaluates custom rank-eligible skills for the guild backing <paramref name="guildWindow"/>
+        /// and temporarily writes higher custom skill levels into the lowest-valued vanilla guild slots.
+        /// </summary>
         private static void ApplyCustomGuildSkillOverrides(DaggerfallGuildServicePopupWindow guildWindow)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomGuildProgressionHook.ApplyCustomGuildSkillOverrides: enter (hasWindow={guildWindow != null}).");
@@ -84,11 +98,8 @@ namespace CustomSkillFramework
             }
 
             int factionId = guild.GetFactionId();
-
             if (temporarySkillOverrides.Count > 0 && lastAppliedGuildFactionId != factionId)
-            {
                 RestoreTemporarySkillOverrides();
-            }
 
             List<GuildCustomSkillBinding> customRankSkills = CustomGuildRegistry.GetRankSkillsForGuild(guild);
             if (customRankSkills.Count == 0)
@@ -104,20 +115,44 @@ namespace CustomSkillFramework
                 return;
             }
 
+            List<short> customValues = CollectSortedCustomRankValues(player, customRankSkills);
+            List<KeyValuePair<DFCareer.Skills, short>> vanillaOrdered = CollectSortedVanillaGuildValues(player, vanillaGuildSkills);
+            int appliedCount = SwapHighestCustomIntoLowestVanilla(player, customValues, vanillaOrdered);
 
+            if (appliedCount > 0)
+                lastAppliedGuildFactionId = factionId;
 
-            List<short> customValues = new List<short>(customRankSkills.Count);
+            CustomSkillFrameworkMod.LogTrace($"CustomGuildProgressionHook.ApplyCustomGuildSkillOverrides: exit (guild='{guild.GetGuildName()}', factionId={factionId}, customRankSkills={customRankSkills.Count}, appliedCount={appliedCount}).");
+        }
+
+        /// <summary>
+        /// Collects effective custom skill levels for <paramref name="customRankSkills"/> sorted highest-first.
+        /// </summary>
+        private static List<short> CollectSortedCustomRankValues(PlayerEntity player, List<GuildCustomSkillBinding> customRankSkills)
+        {
+            bool useBaseLevel = player.Career != null && player.Career.AdvancementMultiplier > 0;
+            var customValues = new List<short>(customRankSkills.Count);
             for (int i = 0; i < customRankSkills.Count; i++)
             {
                 string skillId = customRankSkills[i].SkillId;
-                short val = player.Career != null && player.Career.AdvancementMultiplier > 0
+                short val = useBaseLevel
                     ? CustomSkillRegistry.GetSkillLevel(skillId)
                     : CustomSkillModifierSystem.GetLiveSkillLevel(skillId);
                 customValues.Add(val);
             }
             customValues.Sort((a, b) => b.CompareTo(a));
+            return customValues;
+        }
 
-            List<KeyValuePair<DFCareer.Skills, short>> vanillaOrdered = new List<KeyValuePair<DFCareer.Skills, short>>();
+        /// <summary>
+        /// Collects un-overridden vanilla guild skill values sorted lowest-first so the highest custom
+        /// skills replace the weakest vanilla guild skills during promotion/join checks.
+        /// </summary>
+        private static List<KeyValuePair<DFCareer.Skills, short>> CollectSortedVanillaGuildValues(
+            PlayerEntity player,
+            List<DFCareer.Skills> vanillaGuildSkills)
+        {
+            var vanillaOrdered = new List<KeyValuePair<DFCareer.Skills, short>>(vanillaGuildSkills.Count);
             for (int i = 0; i < vanillaGuildSkills.Count; i++)
             {
                 DFCareer.Skills vSkill = vanillaGuildSkills[i];
@@ -131,7 +166,18 @@ namespace CustomSkillFramework
                 vanillaOrdered.Add(new KeyValuePair<DFCareer.Skills, short>(vSkill, currentVal));
             }
             vanillaOrdered.Sort((a, b) => a.Value.CompareTo(b.Value));
+            return vanillaOrdered;
+        }
 
+        /// <summary>
+        /// Overwrites the lowest vanilla guild skill slots with higher custom skill values, recording
+        /// original values in <see cref="temporarySkillOverrides"/> for restoration when the window closes.
+        /// </summary>
+        private static int SwapHighestCustomIntoLowestVanilla(
+            PlayerEntity player,
+            List<short> customValues,
+            List<KeyValuePair<DFCareer.Skills, short>> vanillaOrdered)
+        {
             int swapSlots = Mathf.Min(customValues.Count, vanillaOrdered.Count);
             int appliedCount = 0;
 
@@ -144,19 +190,14 @@ namespace CustomSkillFramework
                 if (customVal > vanillaVal)
                 {
                     if (!temporarySkillOverrides.ContainsKey(targetVanillaSkill))
-                    {
                         temporarySkillOverrides[targetVanillaSkill] = vanillaVal;
-                    }
+
                     player.Skills.SetPermanentSkillValue(targetVanillaSkill, customVal);
                     appliedCount++;
                 }
             }
 
-            if (appliedCount > 0)
-            {
-                lastAppliedGuildFactionId = factionId;
-            }
-            CustomSkillFrameworkMod.LogTrace($"CustomGuildProgressionHook.ApplyCustomGuildSkillOverrides: exit (guild='{guild.GetGuildName()}', factionId={factionId}, customRankSkills={customRankSkills.Count}, appliedCount={appliedCount}).");
+            return appliedCount;
         }
 
 
@@ -185,6 +226,10 @@ namespace CustomSkillFramework
         private static readonly FieldInfo guildWindowGroupField =
             typeof(DaggerfallGuildServicePopupWindow).GetField("guildGroup", BindingFlags.Instance | BindingFlags.NonPublic);
 
+        /// <summary>
+        /// Safely retrieves <see cref="IGuild.GuildSkills"/>, falling back to a concrete guild
+        /// template when a base <c>Guild</c> stub throws <see cref="NotImplementedException"/>.
+        /// </summary>
         internal static List<DFCareer.Skills> ResolveGuildSkillsSafe(IGuild guild, DaggerfallGuildServicePopupWindow guildWindow = null)
         {
             if (guild == null)
@@ -202,7 +247,15 @@ namespace CustomSkillFramework
                     IGuild concrete = CustomGuildRegistry.CreateConcreteGuildTemplate(grp);
                     if (concrete != null)
                     {
-                        try { return concrete.GuildSkills; } catch { }
+                        try
+                        {
+                            return concrete.GuildSkills;
+                        }
+                        catch (NotImplementedException ex)
+                        {
+                            // Fallback template also lacked GuildSkills implementation; treat guild as having no skill list
+                            CustomSkillFrameworkMod.LogTrace($"CustomGuildProgressionHook.ResolveGuildSkillsSafe: concrete template for {grp} threw NotImplementedException ({ex.Message}).");
+                        }
                     }
                 }
                 return null;

@@ -381,6 +381,149 @@ namespace CustomSkillFramework
                         $"4F: Composite multiplier / Dictionary unregister / HasAnyPacifyTriggers mismatch (compUses={scaledCompUses}/6, pacify={pacifyBefore}->{pacifyDuring}->{pacifyAfterUnreg}, dictUnreg={dictUnregOneOk}/{dictUnregAllCustom}, vanillaDict={dictVUnregOneOk}/{dictVUnregAllCount})",
                         ref passed, ref total, failures);
                 }
+
+                // -----------------------------------------------------------------
+                // 4G. Regression: PlayerActivityAndVitalsTicker & Subordinate Pollers
+                // -----------------------------------------------------------------
+                if (player?.ItemEquipTable != null)
+                {
+                    CustomSkillFrameworkMod.LogTrace("[Suite04][4G] Testing PlayerActivityAndVitalsTicker, PlayerEquipmentAndWorldStatePoller & PlayerMinuteActivityPoller...");
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnItemEquipped", 2, 0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnEquipSlotFilled:RightHand", 3, 0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnItemUnequipped", 4, 0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnTavernEatOrDrink", 5, 0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnRestCompleted", 6, 0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnLoiterCompleted", 7, 0f);
+
+                    var origRightHand = player.ItemEquipTable.GetItem(DaggerfallWorkshop.Game.Items.EquipSlots.RightHand);
+                    uint origTavernTime = player.LastTimePlayerAteOrDrankAtTavern;
+                    bool origResting = player.IsResting;
+                    bool origLoitering = player.IsLoitering;
+                    var testDagger = DaggerfallWorkshop.Game.Items.ItemBuilder.CreateWeapon(
+                        DaggerfallWorkshop.Game.Items.Weapons.Dagger,
+                        DaggerfallWorkshop.Game.Items.WeaponMaterialTypes.Iron);
+
+                    try
+                    {
+                        if (origRightHand != null)
+                            player.ItemEquipTable.UnequipItem(origRightHand);
+                        player.IsResting = false;
+                        player.IsLoitering = false;
+
+                        // Reset + first TickUpdate captures initial baseline without firing spurious events
+                        PlayerActivityAndVitalsTicker.RegisterAll();
+                        PlayerActivityAndVitalsTicker.TickUpdate();
+                        short baselineUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        // Equipping RightHand dagger fires OnItemEquipped (+2) + OnEquipSlotFilled:RightHand (+3) = +5
+                        player.ItemEquipTable.EquipItem(testDagger, alwaysEquip: true, playEquipSounds: false);
+                        PlayerActivityAndVitalsTicker.TickUpdate();
+                        short afterEquipUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        // Unequipping dagger + advancing tavern timestamp + starting rest/loiter fires OnItemUnequipped (+4) + OnTavernEatOrDrink (+5) = +9 (total 14)
+                        player.ItemEquipTable.UnequipItem(testDagger);
+                        player.LastTimePlayerAteOrDrankAtTavern = origTavernTime + 120;
+                        player.IsResting = true;
+                        player.IsLoitering = true;
+                        PlayerActivityAndVitalsTicker.TickUpdate();
+                        short midRestUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        // Ending rest + loiter fires OnRestCompleted (+6) + OnLoiterCompleted (+7) = +13 (total 27)
+                        player.IsResting = false;
+                        player.IsLoitering = false;
+                        PlayerActivityAndVitalsTicker.TickUpdate();
+                        short finalTickerUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        bool tickerOk = baselineUses == 0 && afterEquipUses == 5 && midRestUses == 14 && finalTickerUses == 27;
+                        if (!tickerOk)
+                        {
+                            Debug.LogWarning($"[4G-Diag] PlayerActivityAndVitalsTicker mismatch: baseline={baselineUses}/0, afterEquip={afterEquipUses}/5, midRest={midRestUses}/14, final={finalTickerUses}/27");
+                        }
+
+                        CustomSkillTestHarness.Assert(
+                            tickerOk,
+                            $"4G: PlayerActivityAndVitalsTicker equipment/tavern/rest polling mismatch (baseline={baselineUses}/0, afterEquip={afterEquipUses}/5, midRest={midRestUses}/14, final={finalTickerUses}/27)",
+                            ref passed, ref total, failures);
+                    }
+                    finally
+                    {
+                        player.ItemEquipTable.UnequipItem(testDagger);
+                        if (origRightHand != null)
+                            player.ItemEquipTable.EquipItem(origRightHand, alwaysEquip: true, playEquipSounds: false);
+                        player.LastTimePlayerAteOrDrankAtTavern = origTavernTime;
+                        player.IsResting = origResting;
+                        player.IsLoitering = origLoitering;
+                        PlayerActivityAndVitalsTicker.RegisterAll();
+                    }
+                }
+
+                // -----------------------------------------------------------------
+                // 4H. Regression: ProgressionAndInventoryTicker & InventoryGuildAndBuildingPoller
+                // -----------------------------------------------------------------
+                if (player?.SkillUses != null)
+                {
+                    CustomSkillFrameworkMod.LogTrace("[Suite04][4H] Testing ProgressionAndInventoryTicker & InventoryGuildAndBuildingPoller...");
+                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnVanillaSkill:Stealth", 1, 1.0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnGoldGained", 1, 1.0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnIngredientCollected", 2, 0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnWagonStored", 4, 0f);
+
+                    short savedStealthUses = player.SkillUses[(int)DFCareer.Skills.Stealth];
+                    int savedGold = player.GoldPieces;
+                    var testIngredient = DaggerfallWorkshop.Game.Items.ItemBuilder.CreateRandomIngredient();
+                    var testWagonItem = DaggerfallWorkshop.Game.Items.ItemBuilder.CreateWeapon(
+                        DaggerfallWorkshop.Game.Items.Weapons.Dagger,
+                        DaggerfallWorkshop.Game.Items.WeaponMaterialTypes.Iron);
+
+                    try
+                    {
+                        // Reset + first TickFixedUpdate captures initial baseline without firing spurious events
+                        ProgressionAndInventoryTicker.RegisterAll();
+                        ProgressionAndInventoryTicker.TickFixedUpdate();
+                        short initUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        // NotifyProgrammaticVanillaTally suppresses redundant OnVanillaSkill event
+                        player.SkillUses[(int)DFCareer.Skills.Stealth] = (short)(savedStealthUses + 3);
+                        ProgressionAndInventoryTicker.NotifyProgrammaticVanillaTally(DFCareer.Skills.Stealth, 3);
+                        ProgressionAndInventoryTicker.TickFixedUpdate();
+                        short afterSuppressedUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        // Organic +2 Stealth uses + +5 gold fires OnVanillaSkill:Stealth (+3) and OnGoldGained (+6) -> total 9
+                        player.SkillUses[(int)DFCareer.Skills.Stealth] = (short)(savedStealthUses + 5);
+                        player.GoldPieces = savedGold + 5;
+                        ProgressionAndInventoryTicker.TickFixedUpdate();
+                        short afterProgUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        // Adding 1 ingredient to player.Items + 1 item to player.WagonItems and polling fires OnIngredientCollected (+2) + OnWagonStored (+4) -> total 15
+                        player.Items?.AddItem(testIngredient);
+                        player.WagonItems?.AddItem(testWagonItem);
+                        InventoryGuildAndBuildingPoller.Poll(player, null);
+                        short finalProgUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                        bool progTickerOk = initUses == 0 && afterSuppressedUses == 0 && afterProgUses == 9 && finalProgUses == 15;
+                        if (!progTickerOk)
+                        {
+                            Debug.LogWarning($"[4H-Diag] ProgressionAndInventoryTicker/Poller mismatch: init={initUses}/0, suppressed={afterSuppressedUses}/0, afterProg={afterProgUses}/9, final={finalProgUses}/15");
+                        }
+
+                        CustomSkillTestHarness.Assert(
+                            progTickerOk,
+                            $"4H: ProgressionAndInventoryTicker / InventoryGuildAndBuildingPoller mismatch (init={initUses}/0, suppressed={afterSuppressedUses}/0, afterProg={afterProgUses}/9, final={finalProgUses}/15)",
+                            ref passed, ref total, failures);
+                    }
+                    finally
+                    {
+                        player.Items?.RemoveItem(testIngredient);
+                        player.WagonItems?.RemoveItem(testWagonItem);
+                        player.SkillUses[(int)DFCareer.Skills.Stealth] = savedStealthUses;
+                        player.GoldPieces = savedGold;
+                        ProgressionAndInventoryTicker.RegisterAll();
+                    }
+                }
             }
             catch (Exception ex)
             {
