@@ -13,6 +13,10 @@ namespace CustomSkillFramework
 {
     internal static class CustomMaterialCombatHooks
     {
+        private const string LABEL_UNARMED_HAND_TO_HAND = "Unarmed (Hand-to-Hand)";
+        private const string LABEL_DEFAULT_TARGET = "Target";
+        private const string LABEL_DEFAULT_ENEMY = "Enemy";
+
         private static bool inCalculateAttackDamage = false;
         private static bool inCalculateSuccessfulHit = false;
 
@@ -111,7 +115,7 @@ namespace CustomSkillFramework
                                 HasAttack = true,
                                 IsIneffectiveMaterial = true,
                                 RequiredMaterialTier = target.MinMetalToHit.ToString(),
-                                TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? "Target",
+                                TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? LABEL_DEFAULT_TARGET,
                                 WeaponName = weapon.shortName,
                                 IsHit = false,
                                 DamageDealt = 0
@@ -153,7 +157,7 @@ namespace CustomSkillFramework
             if (player == null)
                 return;
 
-            string wepName = weapon != null ? weapon.shortName : "Unarmed (Hand-to-Hand)";
+            string wepName = weapon != null ? weapon.shortName : LABEL_UNARMED_HAND_TO_HAND;
             int strDmg = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
             int swingDmg = FormulaHelper.CalculateSwingModifiers(GameManager.Instance?.WeaponManager?.ScreenWeapon).damageMod;
             int profDmg = FormulaHelper.CalculateProficiencyModifiers(player, weapon).damageMod;
@@ -192,9 +196,8 @@ namespace CustomSkillFramework
             int maxNonBackstabDmg = Mathf.Max(1, maxSingleRoll + swingDmg + profDmg + raceDmg + strDmg + matDmg + careerEnemyDmg + customMatVsDmg - Mathf.Max(0, defBreakdown.TotalDamageReduction));
             bool backstabTriggered = isEnemyFacingAwayFromPlayer && backstabMod > 1 && finalDamage > maxNonBackstabDmg;
             string externalDmgProvider = lastExternalWeaponDamageDelta != 0
-                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponAttackDamage"))
+                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE))
                 : null;
-
             CombatToHitHudOverlay.UpdateLastPlayerDamage(
                 finalDamage,
                 wepName,
@@ -244,7 +247,7 @@ namespace CustomSkillFramework
             int careerVsPlayer = FormulaHelper.GetBonusOrPenaltyByEnemyType(enemy, player);
 
             existing.HasAttack = true;
-            existing.AttackerName = enemy.Name ?? "Enemy";
+            existing.AttackerName = enemy.Name ?? LABEL_DEFAULT_ENEMY;
             existing.AttackSourceName = effectiveWeapon != null ? effectiveWeapon.shortName : (isMonsterMulti ? "Monster Natural Attack" : "Unarmed");
             existing.EnemyWeaponMatSource = weaponMat?.DisplayName;
             existing.IsMonsterMultiAttack = isMonsterMulti;
@@ -268,7 +271,7 @@ namespace CustomSkillFramework
             existing.AdrenalineHitMod = FormulaHelper.CalculateAdrenalineRushToHit(enemy, player);
             existing.WeaponMaterialHitMod = effectiveWeapon != null ? FormulaHelper.CalculateWeaponToHit(effectiveWeapon) : 0;
             existing.PlayerArmorRollMod = armorRollMod;
-            existing.ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("CalculateArmorToHit");
+            existing.ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.CALCULATE_ARMOR_TO_HIT);
             existing.PlayerAvoidHitBioMod = player.BiographyAvoidHitMod;
             existing.ApplyPlayerDefenseBreakdown(defBreakdown);
             existing.AttackerStrengthDamageMod = effectiveWeapon != null ? FormulaHelper.DamageModifier(enemy.Stats.LiveStrength) : 0;
@@ -276,7 +279,7 @@ namespace CustomSkillFramework
             existing.EnemyCareerVsPlayerDamageMod = careerVsPlayer;
             existing.ExternalDamageDelta = lastExternalWeaponDamageDelta;
             existing.ExternalDamageProvider = lastExternalWeaponDamageDelta != 0
-                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponAttackDamage"))
+                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE))
                 : null;
             existing.DamageDealt = finalDamage;
             if (finalDamage > 0)
@@ -359,7 +362,7 @@ namespace CustomSkillFramework
                                 HasAttack = true,
                                 IsIneffectiveMaterial = true,
                                 RequiredMaterialTier = target.MinMetalToHit.ToString(),
-                                TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? "Target",
+                                TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? LABEL_DEFAULT_TARGET,
                                 WeaponName = weapon.shortName,
                                 IsHit = false,
                                 DamageDealt = 0
@@ -373,7 +376,7 @@ namespace CustomSkillFramework
                             HasAttack = true,
                             IsIneffectiveMaterial = true,
                             RequiredMaterialTier = target.MinMetalToHit.ToString(),
-                            AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? "Enemy",
+                            AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? LABEL_DEFAULT_ENEMY,
                             AttackSourceName = weapon.shortName,
                             EnemyWeaponMatSource = weaponMat?.DisplayName,
                             IsHit = false,
@@ -425,7 +428,7 @@ namespace CustomSkillFramework
                         swingDirLabel, swingToHitMod, 0, null, defBreakdown,
                         0, null, backstabChance, out snap);
                     if (attacker == player)
-                        snap.WeaponName = "Unarmed (Hand-to-Hand)";
+                        snap.WeaponName = LABEL_UNARMED_HAND_TO_HAND;
                     if (hitSuccess)
                     {
                         damage = FormulaHelper.CalculateHandToHandAttackDamage(attacker, target, damageModifiers, attacker == player);
@@ -452,8 +455,8 @@ namespace CustomSkillFramework
                         {
                             HasAttack = true,
                             IsIneffectiveMaterial = false,
-                            AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? "Enemy",
-                            AttackSourceName = "Unarmed (Hand-to-Hand)",
+                            AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? LABEL_DEFAULT_ENEMY,
+                            AttackSourceName = LABEL_UNARMED_HAND_TO_HAND,
                             IsMonsterMultiAttack = false,
                             BodyPart = struckBodyPart,
                             PreAcHitChance = prevHit.PreAcHitChance,
@@ -466,7 +469,7 @@ namespace CustomSkillFramework
                             BaseAdjustmentHitMod = -50 + player.BiographyAvoidHitMod,
                             AdrenalineHitMod = FormulaHelper.CalculateAdrenalineRushToHit(attacker, player),
                             PlayerArmorRollMod = FormulaHelper.CalculateArmorToHit(player, struckBodyPart),
-                            ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("CalculateArmorToHit"),
+                            ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.CALCULATE_ARMOR_TO_HIT),
                             PlayerAvoidHitBioMod = player.BiographyAvoidHitMod,
                             WeaponAdjHitDelta = prevHit.WeaponAdjHitDelta,
                             WeaponAdjHitProvider = prevHit.WeaponAdjHitProvider,
@@ -476,7 +479,7 @@ namespace CustomSkillFramework
                             EnemyCareerVsPlayerDamageMod = FormulaHelper.GetBonusOrPenaltyByEnemyType(attacker, target),
                             ExternalDamageDelta = lastExternalWeaponDamageDelta,
                             ExternalDamageProvider = lastExternalWeaponDamageDelta != 0
-                                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponAttackDamage"))
+                                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE))
                                 : null,
                             IsHit = hitSuccess,
                             DamageDealt = Mathf.Max(0, damage)
@@ -590,14 +593,14 @@ namespace CustomSkillFramework
                             BaseAdjustmentHitMod = -50 + player.BiographyAvoidHitMod,
                             AdrenalineHitMod = FormulaHelper.CalculateAdrenalineRushToHit(attacker, player),
                             PlayerArmorRollMod = FormulaHelper.CalculateArmorToHit(player, struckBodyPart),
-                            ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("CalculateArmorToHit"),
+                            ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.CALCULATE_ARMOR_TO_HIT),
                             PlayerAvoidHitBioMod = player.BiographyAvoidHitMod,
                             FinalClampedChance = prevHit.FinalClampedChance,
                             RolledValue = prevHit.RolledValue,
                             EnemyCareerVsPlayerDamageMod = FormulaHelper.GetBonusOrPenaltyByEnemyType(attacker, target),
                             ExternalDamageDelta = lastExternalWeaponDamageDelta,
                             ExternalDamageProvider = lastExternalWeaponDamageDelta != 0
-                                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponAttackDamage"))
+                                ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE))
                                 : null,
                             IsHit = hitsLanded > 0,
                             DamageDealt = Mathf.Max(0, damage)
@@ -634,7 +637,7 @@ namespace CustomSkillFramework
                 chanceToHitMod = FormulaHelper.AdjustWeaponHitChanceMod(attacker, target, chanceToHitMod, weaponAnimTime, weapon);
                 int weaponAdjHitDelta = chanceToHitMod - preAdjHitMod;
                 string weaponAdjHitProvider = weaponAdjHitDelta != 0
-                    ? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponHitChanceMod")
+                    ? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD)
                     : null;
 
                 bool hitSuccess = EvaluateAndRecordHit(
@@ -685,7 +688,7 @@ namespace CustomSkillFramework
                         snap.CustomPropsAwareness = CombatHudFormatter.FormatCustomPropertiesAwareness(weaponMat, target, struckBodyPart);
                         snap.ExternalDamageDelta = lastExternalWeaponDamageDelta;
                         snap.ExternalDamageProvider = lastExternalWeaponDamageDelta != 0
-                            ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponAttackDamage"))
+                            ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE))
                             : null;
                     }
                 }
@@ -722,7 +725,7 @@ namespace CustomSkillFramework
                 {
                     HasAttack = true,
                     IsIneffectiveMaterial = false,
-                    AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? "Enemy",
+                    AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? LABEL_DEFAULT_ENEMY,
                     AttackSourceName = weapon.shortName,
                     EnemyWeaponMatSource = weaponMat?.DisplayName,
                     IsMonsterMultiAttack = false,
@@ -739,7 +742,7 @@ namespace CustomSkillFramework
                     WeaponMaterialHitMod = wepMatHit,
                     EnemyWeaponVsTargetHitMod = wepVsTargetHit,
                     PlayerArmorRollMod = FormulaHelper.CalculateArmorToHit(player, struckBodyPart),
-                    ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("CalculateArmorToHit"),
+                    ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.CALCULATE_ARMOR_TO_HIT),
                     PlayerAvoidHitBioMod = player.BiographyAvoidHitMod,
                     WeaponAdjHitDelta = prevHit.WeaponAdjHitDelta,
                     WeaponAdjHitProvider = prevHit.WeaponAdjHitProvider,
@@ -753,7 +756,7 @@ namespace CustomSkillFramework
                     CustomPropsAwareness = CombatHudFormatter.FormatCustomPropertiesAwareness(weaponMat, player, struckBodyPart),
                     ExternalDamageDelta = lastExternalWeaponDamageDelta,
                     ExternalDamageProvider = lastExternalWeaponDamageDelta != 0
-                        ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponAttackDamage"))
+                        ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE))
                         : null,
                     DamageDealt = damage,
                     IsHit = damage > 0 || prevHit.IsHit
@@ -791,7 +794,7 @@ namespace CustomSkillFramework
                 FPSWeapon screenWep = GameManager.Instance?.WeaponManager?.ScreenWeapon;
                 string swingDirLabel = (attacker == player && screenWep != null) ? GetCachedWeaponStateName(screenWep.WeaponState) : "None";
                 int swingToHitMod = (attacker == player) ? FormulaHelper.CalculateSwingModifiers(screenWep).toHitMod : 0;
-                string externalAdjHitProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("AdjustWeaponHitChanceMod");
+                string externalAdjHitProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD);
                 bool isHit = EvaluateAndRecordHit(
                     attacker, target, chanceToHitMod, struckBodyPart,
                     swingDirLabel, swingToHitMod, 0, null, default(CustomMaterialDefenseResolver.PhysicalDefenseBreakdown),
@@ -848,7 +851,7 @@ namespace CustomSkillFramework
                     {
                         HasAttack = true,
                         IsIneffectiveMaterial = false,
-                        AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? "Enemy",
+                        AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? LABEL_DEFAULT_ENEMY,
                         BodyPart = struckBodyPart,
                         PreAcHitChance = npcRawUnclamped - npcArmorMod,
                         AttackerSkillValue = chanceToHitMod,
@@ -859,7 +862,7 @@ namespace CustomSkillFramework
                         BaseAdjustmentHitMod = npcAdjustmentsMod,
                         AdrenalineHitMod = npcAdrenalineMod,
                         PlayerArmorRollMod = npcArmorMod,
-                        ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("CalculateArmorToHit"),
+                        ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.CALCULATE_ARMOR_TO_HIT),
                         PlayerAvoidHitBioMod = player.BiographyAvoidHitMod,
                         WeaponAdjHitDelta = weaponAdjHitDelta,
                         WeaponAdjHitProvider = weaponAdjHitProvider,
@@ -903,13 +906,13 @@ namespace CustomSkillFramework
             snapshot = new LastPlayerAttackSnapshot
             {
                 HasAttack = true,
-                TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? "Target",
+                TargetName = (target as EnemyEntity)?.Name ?? target.Name ?? LABEL_DEFAULT_TARGET,
                 SwingDirection = swingDirection,
                 SwingToHitMod = swingToHitMod,
                 BodyPart = struckBodyPart,
                 PreSwingPreAcChance = preSwingPreAcChance,
                 TargetArmorMod = armorMod,
-                ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("CalculateArmorToHit"),
+                ArmorFormulaProvider = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.CALCULATE_ARMOR_TO_HIT),
                 MaterialTargetToHitMod = weaponVsTargetHitMod + defBreakdown.TotalToHitMod,
                 WeaponVsTargetHitMod = weaponVsTargetHitMod,
                 WeaponMatSource = weaponMatSource,

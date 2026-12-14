@@ -15,7 +15,7 @@ namespace CustomSkillFramework
             if (dict == null)
                 return null;
 
-            string materialId = ModPayloadMapper.GetString(dict, "MaterialId", null);
+            string materialId = ModPayloadMapper.GetString(dict, ModPayloadKeys.MATERIAL_ID, null);
             if (string.IsNullOrWhiteSpace(materialId))
                 return null;
 

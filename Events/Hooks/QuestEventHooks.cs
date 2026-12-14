@@ -6,6 +6,7 @@ namespace CustomSkillFramework
 {
     internal static class QuestEventHooks
     {
+
         private static readonly Dictionary<ulong, HashSet<string>> triggeredTasksByQuestUid =
             new Dictionary<ulong, HashSet<string>>();
         private static readonly HashSet<ulong> activeUidScratch = new HashSet<ulong>();
@@ -37,13 +38,13 @@ namespace CustomSkillFramework
             if (quest == null)
                 return;
 
-            SkillEventTriggerSystem.FireEvent("OnQuestStarted", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_QUEST_STARTED, 1);
 
             if (!string.IsNullOrWhiteSpace(quest.QuestName))
-                SkillEventTriggerSystem.FireEvent($"OnQuestStarted:{quest.QuestName}", 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_QUEST_STARTED}:{quest.QuestName}", 1);
 
             if (quest.FactionId > 0)
-                SkillEventTriggerSystem.FireEvent($"OnQuestFactionStarted:{quest.FactionId}", 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_QUEST_FACTION_STARTED}:{quest.FactionId}", 1);
 
             // Seed initial task states so startup tasks aren't treated as mid-quest transitions
             SeedInitialTaskStates(quest);
@@ -57,17 +58,17 @@ namespace CustomSkillFramework
             triggeredTasksByQuestUid.Remove(quest.UID);
 
             bool success = quest.QuestSuccess;
-            SkillEventTriggerSystem.FireEvent(success ? "OnQuestCompleted" : "OnQuestFailed", 1);
+            string prefix = success ? EventTriggerKeys.ON_QUEST_COMPLETED : EventTriggerKeys.ON_QUEST_FAILED;
+            SkillEventTriggerSystem.FireEvent(prefix, 1);
 
             if (!string.IsNullOrWhiteSpace(quest.QuestName))
             {
-                string prefix = success ? "OnQuestCompleted" : "OnQuestFailed";
                 SkillEventTriggerSystem.FireEvent($"{prefix}:{quest.QuestName}", 1);
             }
 
             if (quest.FactionId > 0)
             {
-                string factionPrefix = success ? "OnQuestFactionCompleted" : "OnQuestFactionFailed";
+                string factionPrefix = success ? EventTriggerKeys.ON_QUEST_FACTION_COMPLETED : EventTriggerKeys.ON_QUEST_FACTION_FAILED;
                 SkillEventTriggerSystem.FireEvent($"{factionPrefix}:{quest.FactionId}", 1);
             }
         }

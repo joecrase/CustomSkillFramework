@@ -53,6 +53,7 @@ namespace CustomSkillFramework
         private static void RunDfuCoreAndUiReflectionChecks(ref int passed, ref int total, List<string> failures)
         {
             const BindingFlags instNonPub = BindingFlags.Instance | BindingFlags.NonPublic;
+            const string FIELD_SKILLS_ROLLOUT = "skillsRollout";
 
             // PlayerEntity level-up & skill storage fields
             CustomSkillTestHarness.CheckField(typeof(PlayerEntity), "currentLevelUpSkillSum", instNonPub, ref passed, ref total, failures);
@@ -60,8 +61,8 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.CheckField(typeof(PlayerEntity), "skills", instNonPub, ref passed, ref total, failures);
 
             // Character creation summary, bonus skills & SkillsRollout fields
-            CustomSkillTestHarness.CheckField(typeof(CreateCharSummary), "skillsRollout", instNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharAddBonusSkills), "skillsRollout", instNonPub, ref passed, ref total, failures);
+            CustomSkillTestHarness.CheckField(typeof(CreateCharSummary), FIELD_SKILLS_ROLLOUT, instNonPub, ref passed, ref total, failures);
+            CustomSkillTestHarness.CheckField(typeof(CreateCharAddBonusSkills), FIELD_SKILLS_ROLLOUT, instNonPub, ref passed, ref total, failures);
             CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "primarySkills", instNonPub, ref passed, ref total, failures);
             CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "majorSkills", instNonPub, ref passed, ref total, failures);
             CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "minorSkills", instNonPub, ref passed, ref total, failures);

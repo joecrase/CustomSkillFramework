@@ -13,6 +13,10 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_EnemyVsPlayerLiveTests
     {
+        private const string MAT_EVP_WEP = "csf_s12_evp_wep";
+        private const string MAT_EVP_ARMOR = "csf_s12_evp_armor";
+        private const string MAT_EVP_SHIELD = "csf_s12_evp_shield";
+
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12B] Running Enemy -> Player live combat matrix (Melee, Ranged, Multi-Attack, Stacking, Shields, Broken Armor)...");
@@ -24,15 +28,15 @@ namespace CustomSkillFramework
             player.CurrentHealth = 1000;
 
             DaggerfallUnityItem playerCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(playerCuirass, "csf_s12_evp_armor");
+            CustomMaterialRegistry.ApplyMaterial(playerCuirass, MAT_EVP_ARMOR);
             DaggerfallUnityItem playerGreaves = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Greaves, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(playerGreaves, "csf_s12_evp_armor");
+            CustomMaterialRegistry.ApplyMaterial(playerGreaves, MAT_EVP_ARMOR);
             DaggerfallUnityItem playerShield = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(playerShield, "csf_s12_evp_shield");
+            CustomMaterialRegistry.ApplyMaterial(playerShield, MAT_EVP_SHIELD);
             DaggerfallUnityItem vanillaPlayerHelm = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Helm, ArmorMaterialTypes.Steel);
 
             DaggerfallUnityItem enemyCustomSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(enemyCustomSword, "csf_s12_evp_wep");
+            CustomMaterialRegistry.ApplyMaterial(enemyCustomSword, MAT_EVP_WEP);
             DaggerfallUnityItem enemyVanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem enemyVanillaHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem enemyVanillaBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
@@ -91,7 +95,7 @@ namespace CustomSkillFramework
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 // 1) Verify DefenseStackMode: PerPiece + Shield vs HighestOnly vs VanillaParity
-                CustomMaterialDefinition armorDef = CustomMaterialRegistry.GetById("csf_s12_evp_armor");
+                CustomMaterialDefinition armorDef = CustomMaterialRegistry.GetById(MAT_EVP_ARMOR);
                 armorDef.DefenseStackMode = DefenseStackMode.PerPiece;
                 // Chest: Cuirass (Flat 3 + Humanoid 4 + Slashing 5 = 12) + Greaves (12) + Shield (Flat 4, protects Chest) = 28 -> clamped at MaxStackBonus=20
                 int drPerPieceWithShield = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, knight, (int)BodyParts.Chest, enemyVanillaSword);
@@ -174,19 +178,19 @@ namespace CustomSkillFramework
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_evp_wep",
+                MaterialId = MAT_EVP_WEP,
                 DisplayName = "Reaversteel",
                 EquivalentTier = WeaponMaterialTypes.Ebony,
                 DamageModifier = 7,
                 ToHitModifier = 100,
                 DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Humanoid", 6 }
+                    { CombatDomainKeys.TARGET_HUMANOID, 6 }
                 }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_evp_armor",
+                MaterialId = MAT_EVP_ARMOR,
                 DisplayName = "Aegisplate",
                 ArmorRating = 12,
                 FlatDamageReduction = 3,
@@ -194,19 +198,19 @@ namespace CustomSkillFramework
                 MaxStackBonus = 20,
                 DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Humanoid", 4 },
-                    { "Undead", 5 }
+                    { CombatDomainKeys.TARGET_HUMANOID, 4 },
+                    { MonsterGroupNames.UNDEAD, 5 }
                 },
                 DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Slashing", 5 },
-                    { "Blunt", -6 },
-                    { "Unarmed", 4 }
+                    { CombatDomainKeys.WEAPON_SLASHING, 5 },
+                    { CombatDomainKeys.WEAPON_BLUNT, -6 },
+                    { CombatDomainKeys.WEAPON_UNARMED, 4 }
                 }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_evp_shield",
+                MaterialId = MAT_EVP_SHIELD,
                 DisplayName = "Bulwarkite",
                 ArmorRating = 6,
                 FlatDamageReduction = 4,

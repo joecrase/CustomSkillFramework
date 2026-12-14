@@ -25,8 +25,7 @@ namespace CustomSkillFramework
 
     public static class CustomCharacterSheetVspCompat
     {
-        private const string VspModTitle = "Viewable Skill Progress";
-        private const string VspModGuid = "b3c70fb9-8d3d-4361-a6e7-f21c3332db2a";
+
 
         private static bool detectionDone = false;
         private static bool isVspActive = false;
@@ -85,7 +84,11 @@ namespace CustomSkillFramework
             isVspActive = false;
             vspMainType = null;
 
-            Mod vspMod = ModCompatHelper.FindEnabledMod(VspModGuid, VspModTitle, "ViewableSkillProgress");
+            Mod vspMod = ModCompatHelper.FindEnabledMod(
+                ModCompatKeys.GUID_VIEWABLE_SKILL_PROGRESS,
+                ModCompatKeys.MOD_VIEWABLE_SKILL_PROGRESS,
+                "ViewableSkillProgress");
+
             if (vspMod == null)
             {
                 CustomSkillFrameworkMod.LogTrace("CustomCharacterSheetVspCompat.DetectViewableSkillProgress: early exit (Viewable Skill Progress mod not enabled).");

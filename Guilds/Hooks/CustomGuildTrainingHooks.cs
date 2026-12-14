@@ -42,7 +42,7 @@ namespace CustomSkillFramework
             typeof(DaggerfallGuildServiceTraining).GetProperty("Guild", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static readonly FieldInfo listBoxOnUseSelectedField =
-            typeof(ListBox).GetField("OnUseSelectedItem", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(ListBox).GetField(DfuReflectionKeys.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
 
         public static void Initialize()
         {
@@ -296,7 +296,7 @@ namespace CustomSkillFramework
                 entry.Definition,
                 entry.Binding
                 );
-                SkillEventTriggerSystem.FireEvent("OnGuildTrained", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GUILD_TRAINED, 1);
                 CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.ExecuteCustomSkillTraining: exit (delegated to TSO).");
                 return;
             }
@@ -342,7 +342,7 @@ namespace CustomSkillFramework
                 player.DecreaseFatigue(fatigueLoss);
             int tallyAward = UnityEngine.Random.Range(CustomGuildTrainingConfig.MinTallyAmount, CustomGuildTrainingConfig.MaxTallyAmount + 1);
             CustomSkillRegistry.TallySkill(entry.Definition.SkillId, (short)tallyAward);
-            SkillEventTriggerSystem.FireEvent("OnGuildTrained", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GUILD_TRAINED, 1);
             DaggerfallUI.Instance.PlayOneShot(SoundClips.ButtonClick);
             CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: exit (SkillId='{entry.Definition.SkillId}', +{tallyAward} uses, cost={trainingCost}g, cap={maxTrainingCap}, hours={trainingHours}).");
         }

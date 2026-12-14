@@ -12,7 +12,8 @@ namespace CustomSkillFramework
 {
     internal static class Suite09_ThirdPartyCompatibilitiesTests
     {
-        private const string TestMagicBookSkill = "CSF.SelfTest.MagicBookSkill";
+        private const string TEST_MAGIC_BOOK_SKILL = "CSF.SelfTest.MagicBookSkill";
+        private const string UCC_GLASS_NAME = "UccGlass";
 
         internal static SuiteOutcome Run()
         {
@@ -89,8 +90,8 @@ namespace CustomSkillFramework
         private static void CleanupAllSuite09Artifacts()
         {
             CustomSkillTestHarness.CleanupTestArtifacts();
-            SkillEventTriggerSystem.UnregisterAllTriggersForSkill(TestMagicBookSkill);
-            CustomSkillRegistry.Unregister(TestMagicBookSkill);
+            SkillEventTriggerSystem.UnregisterAllTriggersForSkill(TEST_MAGIC_BOOK_SKILL);
+            CustomSkillRegistry.Unregister(TEST_MAGIC_BOOK_SKILL);
             CustomCharacterSheetVspCompat.ResetCustomReadyNotifications();
         }
 
@@ -305,7 +306,7 @@ namespace CustomSkillFramework
             {
                 CustomSkillRegistry.Register(new CustomSkillDefinition
                 {
-                    SkillId = TestMagicBookSkill,
+                    SkillId = TEST_MAGIC_BOOK_SKILL,
                     DisplayName = "CSF SelfTest MagicBook",
                     StartingValueMisc = 20,
                     IsMagicSkill = true,
@@ -347,15 +348,15 @@ namespace CustomSkillFramework
                 StartingValueMisc = 15,
                 AllowSkillBook = true
             });
-            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillBook", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_BOOK, new Dictionary<string, object>
 {
-{ "SkillId", CustomSkillTestHarness.TestSkillA },
-{ "IsAdvanced", false }
+{ SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+{ ModPayloadKeys.IS_ADVANCED, false }
 }, out DaggerfallUnityItem basicBook);
-            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillBook", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_BOOK, new Dictionary<string, object>
 {
-{ "SkillId", CustomSkillTestHarness.TestSkillA },
-{ "IsAdvanced", true }
+{ SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+{ ModPayloadKeys.IS_ADVANCED, true }
 }, out DaggerfallUnityItem advBook);
             bool basicResolved = basicBook is CustomSkillBookBase b1 && CustomSkillBookService.ResolveSkillFromBook(b1)?.SkillId == CustomSkillTestHarness.TestSkillA;
             bool advResolved = advBook is CustomSkillBookBase b2 && CustomSkillBookService.ResolveSkillFromBook(b2)?.SkillId == CustomSkillTestHarness.TestSkillA;
@@ -387,15 +388,15 @@ namespace CustomSkillFramework
         private static void RunUccShopCompatTests(ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("Suite09: Testing CustomMaterialUccShopCompat shelf population modes...");
-            const string uccShopMatId = "csf_test_ucc_shop_mat";
-            const string uccNoShopMatId = "csf_test_ucc_noshop_mat";
+            const string UCC_SHOP_MAT_ID = "csf_test_ucc_shop_mat";
+            const string UCC_NO_SHOP_MAT_ID = "csf_test_ucc_noshop_mat";
 
             try
             {
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
-                    MaterialId = uccShopMatId,
-                    DisplayName = "UccGlass",
+                    MaterialId = UCC_SHOP_MAT_ID,
+                    DisplayName = UCC_GLASS_NAME,
                     ArmorRating = 8,
                     DamageModifier = 3,
                     EquivalentTier = WeaponMaterialTypes.Mithril,
@@ -404,7 +405,7 @@ namespace CustomSkillFramework
                 });
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
-                    MaterialId = uccNoShopMatId,
+                    MaterialId = UCC_NO_SHOP_MAT_ID,
                     DisplayName = "UccForbidden",
                     ArmorRating = 10,
                     DamageModifier = 5,
@@ -415,17 +416,17 @@ namespace CustomSkillFramework
 
                 // 1. Targeted custom-material query ("armor UccGlass", "weapons UccGlass", shorthand "UccGlass")
                 var targetedArmorShelf = new ItemCollection();
-                int addedTargetedArmor = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedArmorShelf, new[] { "armor", "UccGlass" });
+                int addedTargetedArmor = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedArmorShelf, new[] { "armor", UCC_GLASS_NAME });
                 bool allTargetedAreUccGlassArmor = addedTargetedArmor > 0 && targetedArmorShelf.Count == addedTargetedArmor;
                 for (int i = 0; i < targetedArmorShelf.Count && allTargetedAreUccGlassArmor; i++)
                 {
                     DaggerfallUnityItem it = targetedArmorShelf.GetItem(i);
-                    if (it.ItemGroup != ItemGroups.Armor || CustomMaterialRegistry.GetMaterialForItem(it)?.MaterialId != uccShopMatId)
+                    if (it.ItemGroup != ItemGroups.Armor || CustomMaterialRegistry.GetMaterialForItem(it)?.MaterialId != UCC_SHOP_MAT_ID)
                         allTargetedAreUccGlassArmor = false;
                 }
 
                 var targetedMixedShelf = new ItemCollection();
-                int addedTargetedMixed = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedMixedShelf, new[] { "UccGlass" });
+                int addedTargetedMixed = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedMixedShelf, new[] { UCC_GLASS_NAME });
 
                 // 2. Single-item all-materials catalog mode (10 distinct materials of Weapons.Longsword -> appends UccGlass, skips AllowShops=false)
                 var singleWeaponShelf = new ItemCollection();
@@ -440,8 +441,8 @@ namespace CustomSkillFramework
                 for (int i = 0; i < singleWeaponShelf.Count; i++)
                 {
                     string mId = CustomMaterialRegistry.GetMaterialForItem(singleWeaponShelf.GetItem(i))?.MaterialId;
-                    if (mId == uccShopMatId) foundUccGlassLongsword = true;
-                    if (mId == uccNoShopMatId) foundForbiddenLongsword = true;
+                    if (mId == UCC_SHOP_MAT_ID) foundUccGlassLongsword = true;
+                    if (mId == UCC_NO_SHOP_MAT_ID) foundForbiddenLongsword = true;
                 }
 
                 CustomSkillTestHarness.Assert(
@@ -456,8 +457,8 @@ namespace CustomSkillFramework
             }
             finally
             {
-                CustomMaterialRegistry.UnregisterMaterial(uccShopMatId);
-                CustomMaterialRegistry.UnregisterMaterial(uccNoShopMatId);
+                CustomMaterialRegistry.UnregisterMaterial(UCC_SHOP_MAT_ID);
+                CustomMaterialRegistry.UnregisterMaterial(UCC_NO_SHOP_MAT_ID);
                 CustomMaterialUccShopCompat.ClearProcessedCache();
             }
         }

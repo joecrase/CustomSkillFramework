@@ -13,13 +13,20 @@ using DaggerfallWorkshop.Game.UserInterfaceWindows;
 namespace CustomSkillFramework
 {
     /// <summary>
-    /// Compatibility bridge for UsefulConsoleCommands' UCCShopWindow ("openshop" console command).
+    /// Compatibility bridge for UsefulConsoleCommands' UCCShopWindow (ConsoleCommandNames.UCC_OPENSHOP console command).
     /// Supports targeted custom material queries ("openshop armor glass", "openshop weapons glass", "openshop glass"),
     /// appends registered custom materials to full catalog shelves ("openshop armor" / "openshop weapons")
     /// without mutating vanilla entries, and rolls custom materials onto randomized shop shelves.
     /// </summary>
     internal static class CustomMaterialUccShopCompat
     {
+        private const string UCC_SHOP_WINDOW_TYPE_NAME = "UCCShopWindow";
+        private const string UCC_SHOP_WINDOW_FULL_NAME = "DaggerfallWorkshop.Game.UserInterfaceWindows.UCCShopWindow";
+        private const string MERCHANT_ITEMS_PROPERTY = "MerchantItems";
+        private const string NO_ITEMS_FOUND_PREFIX = "Error - No items were found";
+        private const string NO_ITEMS_FOUND_ERROR = "Error - No items were found, check the usage notes.";
+        private const string SHOP_WINDOW_OPENED_MSG = "Shop Window has been opened.";
+
         private static readonly HashSet<int> processedWindowIds = new HashSet<int>();
         private static string[] lastOpenShopArgs = Array.Empty<string>();
         private static Wenzil.Console.ConsoleCommandCallback originalOpenShopCallback;
@@ -46,18 +53,18 @@ namespace CustomSkillFramework
 
         internal static void TryWrapOpenShopCommand()
         {
-            if (!Wenzil.Console.ConsoleCommandsDatabase.TryGetCommand("openshop", out Wenzil.Console.ConsoleCommand cmd))
+            if (!Wenzil.Console.ConsoleCommandsDatabase.TryGetCommand(ConsoleCommandNames.UCC_OPENSHOP, out Wenzil.Console.ConsoleCommand cmd))
                 return;
 
             if (cmd.callback == null || cmd.callback == ExecuteWrappedOpenShop)
                 return;
 
             originalOpenShopCallback = cmd.callback;
-            cachedUccShopWindowType = cmd.callback.Method?.DeclaringType?.Assembly?.GetType("DaggerfallWorkshop.Game.UserInterfaceWindows.UCCShopWindow")
+            cachedUccShopWindowType = cmd.callback.Method?.DeclaringType?.Assembly?.GetType(UCC_SHOP_WINDOW_FULL_NAME)
                 ?? FindUccShopWindowType();
 
             Wenzil.Console.ConsoleCommandsDatabase.RegisterCommand(
-                "openshop",
+                ConsoleCommandNames.UCC_OPENSHOP,
                 cmd.description,
                 cmd.usage,
                 ExecuteWrappedOpenShop);
@@ -71,7 +78,7 @@ namespace CustomSkillFramework
             Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
             for (int i = 0; i < assemblies.Length; i++)
             {
-                Type t = assemblies[i].GetType("DaggerfallWorkshop.Game.UserInterfaceWindows.UCCShopWindow", throwOnError: false);
+                Type t = assemblies[i].GetType(UCC_SHOP_WINDOW_FULL_NAME, throwOnError: false);
                 if (t != null)
                 {
                     cachedUccShopWindowType = t;
@@ -103,10 +110,10 @@ namespace CustomSkillFramework
         {
             string result = originalOpenShopCallback != null
                 ? originalOpenShopCallback(args)
-                : "Error - No items were found, check the usage notes.";
+                : NO_ITEMS_FOUND_ERROR;
 
             if (!string.IsNullOrEmpty(result) &&
-                result.StartsWith("Error - No items were found", StringComparison.OrdinalIgnoreCase) &&
+                result.StartsWith(NO_ITEMS_FOUND_PREFIX, StringComparison.OrdinalIgnoreCase) &&
                 args != null && args.Length > 0 &&
                 CustomMaterialRegistry.HasAnyMaterials)
             {
@@ -121,13 +128,13 @@ namespace CustomSkillFramework
                         if (winObj is DaggerfallInventoryWindow uccInvWin)
                         {
                             PropertyInfo merchantProp = uccType.GetProperty(
-                                "MerchantItems",
+                                MERCHANT_ITEMS_PROPERTY,
                                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                             merchantProp?.SetValue(uccInvWin, targetedShelf, null);
                             processedWindowIds.Add(uccInvWin.GetHashCode());
                             DaggerfallUI.UIManager.PushWindow(uccInvWin);
                             CustomSkillFrameworkMod.LogTrace($"CustomMaterialUccShopCompat: opened targeted UCCShopWindow with {added} item(s).");
-                            return "Shop Window has been opened.";
+                            return SHOP_WINDOW_OPENED_MSG;
                         }
                     }
                 }
@@ -143,7 +150,7 @@ namespace CustomSkillFramework
 
             string rawCmd = line.Substring(2).Trim();
             string[] tokens = rawCmd.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length == 0 || !string.Equals(tokens[0], "openshop", StringComparison.OrdinalIgnoreCase))
+            if (tokens.Length == 0 || !string.Equals(tokens[0], ConsoleCommandNames.UCC_OPENSHOP, StringComparison.OrdinalIgnoreCase))
                 return;
 
             // Ensure "openshop" is wrapped even if UsefulConsoleCommands loaded after CustomSkillFramework
@@ -157,7 +164,7 @@ namespace CustomSkillFramework
                 return;
 
             Type winType = window.GetType();
-            if (!string.Equals(winType.Name, "UCCShopWindow", StringComparison.Ordinal))
+            if (!string.Equals(winType.Name, UCC_SHOP_WINDOW_TYPE_NAME, StringComparison.Ordinal))
                 return;
 
             int winHash = window.GetHashCode();
@@ -165,7 +172,7 @@ namespace CustomSkillFramework
                 return;
 
             PropertyInfo merchantProp = winType.GetProperty(
-                "MerchantItems",
+                MERCHANT_ITEMS_PROPERTY,
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             if (!(merchantProp?.GetValue(window, null) is ItemCollection merchantItems))
                 return;
@@ -352,7 +359,7 @@ namespace CustomSkillFramework
             string materialQuery = null;
 
             string first = args[0].Trim();
-            if (string.Equals(first, "armor", StringComparison.OrdinalIgnoreCase) ||
+            if (string.Equals(first, ConsoleCommandNames.UCC_OPT_ARMOR, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(first, "armour", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(first, "armorer", StringComparison.OrdinalIgnoreCase))
             {
@@ -361,7 +368,7 @@ namespace CustomSkillFramework
                     materialQuery = string.Join(" ", args, 1, args.Length - 1).Trim();
             }
             else if (string.Equals(first, "weapon", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(first, "weapons", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(first, ConsoleCommandNames.UCC_OPT_WEAPONS, StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(first, "weaponsmith", StringComparison.OrdinalIgnoreCase))
             {
                 wantWeapons = true;

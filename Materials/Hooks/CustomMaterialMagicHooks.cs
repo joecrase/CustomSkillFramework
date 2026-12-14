@@ -53,10 +53,9 @@ namespace CustomSkillFramework
 
                 string propKey = sourceEffect.Properties.Key ?? string.Empty;
                 bool isHealthKey =
-                    propKey.IndexOf("Damage-Health", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    propKey.IndexOf("ContinuousDamage-Health", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    propKey.IndexOf("Drain-Health", StringComparison.OrdinalIgnoreCase) >= 0;
-
+                    propKey.IndexOf(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    propKey.IndexOf(CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    propKey.IndexOf(CombatDomainKeys.SPELL_EFFECT_DRAIN_HEALTH, StringComparison.OrdinalIgnoreCase) >= 0;
                 isDamage = isHealthType || isHealthKey;
                 isDamageEffectCache[effectType] = isDamage;
             }

@@ -19,7 +19,19 @@ namespace CustomSkillFramework
 {
     internal static class Suite10_EndToEndUiCoroutineTests
     {
-        private const int StressSlotCount = 12;
+        private const int STRESS_SLOT_COUNT = 12;
+        private const string SKILL_NAME_UI_A = "AaaSelfTestUiSkill";
+        private const string SKILL_NAME_UI_B = "BbbSelfTestMiscSkill";
+        private const string SKILL_NAME_HIDDEN = "EeeSelfTestHiddenSkill";
+        private const string SKILL_NAME_LOCKED_TRAIN = "ZzzLockedTrainSkill";
+        private const string MODIFIER_UI_BUFF = "CSF.SelfTest.UiBuff";
+        private const string MAT_UI_PAPERDOLL_ARMOR = "csf_test_ui_paperdoll_armor";
+        private const string VANILLA_SKILL_DESTRUCTION = "Destruction";
+        private const string VANILLA_SKILL_MYSTICISM = "Mysticism";
+        private const string VANILLA_SKILL_SHORT_BLADE = "Short Blade";
+        private const string FIELD_ON_USE_SELECTED_ITEM = "OnUseSelectedItem";
+        private const string FIELD_SKILLS_ROLLOUT = "skillsRollout";
+        private const string METHOD_RAISE_ITEM_HOVER = "RaiseOnItemHoverEvent";
 
         private static string GetStressSkillId(int idx) => $"CSF.SelfTest.ClassSlot{idx:D2}";
         private static string GetStressSkillName(int idx) => $"AaaClassSlot{idx:D2}";
@@ -54,7 +66,7 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.Register(new CustomSkillDefinition
                 {
                     SkillId = CustomSkillTestHarness.TestSkillA,
-                    DisplayName = "AaaSelfTestUiSkill",
+                    DisplayName = SKILL_NAME_UI_A,
                     GoverningStat = DFCareer.Stats.Intelligence,
                     StartingValuePrimary = 35
                 });
@@ -63,17 +75,17 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.Register(new CustomSkillDefinition
                 {
                     SkillId = CustomSkillTestHarness.TestSkillB,
-                    DisplayName = "BbbSelfTestMiscSkill",
+                    DisplayName = SKILL_NAME_UI_B,
                     GoverningStat = DFCareer.Stats.Agility,
                     StartingValueMisc = 22
                 });
                 CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillB, CustomSkillTier.Miscellaneous);
-                CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestSkillB, "CSF.SelfTest.UiBuff", 10, 0);
+                CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestSkillB, MODIFIER_UI_BUFF, 10, 0);
 
                 CustomSkillRegistry.Register(new CustomSkillDefinition
                 {
                     SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                    DisplayName = "EeeSelfTestHiddenSkill",
+                    DisplayName = SKILL_NAME_HIDDEN,
                     GoverningStat = DFCareer.Stats.Willpower,
                     StartHidden = true,
                     StartingValuePrimary = 40,
@@ -84,7 +96,7 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.Register(new CustomSkillDefinition
                 {
                     SkillId = CustomSkillTestHarness.TestChainedSkill,
-                    DisplayName = "ZzzLockedTrainSkill",
+                    DisplayName = SKILL_NAME_LOCKED_TRAIN,
                     GoverningStat = DFCareer.Stats.Intelligence,
                     StartHidden = true,
                     ShowInGuildTrainingWhileHidden = true,
@@ -154,19 +166,19 @@ namespace CustomSkillFramework
                             {
                                 string popupText = ExtractMessageBoxText(popup);
                                 // Locked hidden skill must NEVER appear in any tier popup while locked
-                                CustomSkillTestHarness.Assert(popupText.IndexOf("EeeSelfTestHiddenSkill", StringComparison.Ordinal) < 0,
+                                CustomSkillTestHarness.Assert(popupText.IndexOf(SKILL_NAME_HIDDEN, StringComparison.Ordinal) < 0,
                                     $"10A: Locked hidden skill leaked into {tierNames[t]} Skills popup",
                                     ref passed, ref total, failures);
 
                                 if (t == 0) // Primary
                                 {
-                                    CustomSkillTestHarness.Assert(popupText.IndexOf("AaaSelfTestUiSkill", StringComparison.Ordinal) >= 0,
+                                    CustomSkillTestHarness.Assert(popupText.IndexOf(SKILL_NAME_UI_A, StringComparison.Ordinal) >= 0,
                                         $"10A: Primary popup missing 'AaaSelfTestUiSkill' (text='{popupText}')",
                                         ref passed, ref total, failures);
                                 }
                                 else if (t == 3) // Miscellaneous (2-column layout + fortified +10 modifier)
                                 {
-                                    CustomSkillTestHarness.Assert(popupText.IndexOf("BbbSelfTestMiscSkill", StringComparison.Ordinal) >= 0,
+                                    CustomSkillTestHarness.Assert(popupText.IndexOf(SKILL_NAME_UI_B, StringComparison.Ordinal) >= 0,
                                         $"10A: Miscellaneous popup missing 'BbbSelfTestMiscSkill' (text='{popupText}')",
                                         ref passed, ref total, failures);
                                 }
@@ -187,7 +199,7 @@ namespace CustomSkillFramework
                         if (DaggerfallUI.UIManager?.TopWindow is DaggerfallMessageBox unlockedPopup)
                         {
                             string unlockedText = ExtractMessageBoxText(unlockedPopup);
-                            CustomSkillTestHarness.Assert(unlockedText.IndexOf("EeeSelfTestHiddenSkill", StringComparison.Ordinal) >= 0,
+                            CustomSkillTestHarness.Assert(unlockedText.IndexOf(SKILL_NAME_HIDDEN, StringComparison.Ordinal) >= 0,
                                 "10A: Newly unlocked skill 'EeeSelfTestHiddenSkill' did not appear in Primary popup",
                                 ref passed, ref total, failures);
                             unlockedPopup.CloseWindow();
@@ -211,18 +223,18 @@ namespace CustomSkillFramework
                     if (DaggerfallUI.UIManager.TopWindow is DaggerfallMessageBox)
                         DaggerfallUI.UIManager.PopWindow();
                     var trainPicker = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, trainingService);
-                    trainPicker.ListBox.AddItem("Destruction");
-                    trainPicker.ListBox.AddItem("Mysticism");
+                    trainPicker.ListBox.AddItem(VANILLA_SKILL_DESTRUCTION);
+                    trainPicker.ListBox.AddItem(VANILLA_SKILL_MYSTICISM);
                     DaggerfallUI.UIManager.PushWindow(trainPicker);
                     yield return null;
-                    int idxAaa = FindListBoxItemIndex(trainPicker.ListBox, "AaaSelfTestUiSkill");
-                    int idxDestruction = FindListBoxItemIndex(trainPicker.ListBox, "Destruction");
-                    int idxHiddenExcluded = FindListBoxItemIndex(trainPicker.ListBox, "EeeSelfTestHiddenSkill");
-                    int idxZzzLocked = FindListBoxItemIndex(trainPicker.ListBox, "ZzzLockedTrainSkill");
+                    int idxAaa = FindListBoxItemIndex(trainPicker.ListBox, SKILL_NAME_UI_A);
+                    int idxDestruction = FindListBoxItemIndex(trainPicker.ListBox, VANILLA_SKILL_DESTRUCTION);
+                    int idxHiddenExcluded = FindListBoxItemIndex(trainPicker.ListBox, SKILL_NAME_HIDDEN);
+                    int idxZzzLocked = FindListBoxItemIndex(trainPicker.ListBox, SKILL_NAME_LOCKED_TRAIN);
                     CustomSkillTestHarness.Assert(idxAaa == 0 && idxDestruction > idxAaa && idxHiddenExcluded < 0 && idxZzzLocked > idxDestruction,
                     $"10B: Guild training picker ordering/filtering failed (Aaa={idxAaa}, Destr={idxDestruction}, Hidden={idxHiddenExcluded}, ZzzLocked={idxZzzLocked})",
                     ref passed, ref total, failures);
-                    FieldInfo trainOnUseField = typeof(ListBox).GetField("OnUseSelectedItem", BindingFlags.Instance | BindingFlags.NonPublic);
+                    FieldInfo trainOnUseField = typeof(ListBox).GetField(FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
                     if (DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime() < 800)
                         DaggerfallUnity.Instance.WorldTime.Now.RaiseTime(14 * 3600);
                     player.GoldPieces = Math.Max(origGold, 500000);
@@ -252,11 +264,11 @@ namespace CustomSkillFramework
 
                     // Re-open a fresh training picker (since selecting ZzzLockedTrainSkill closed the previous picker)
                     var trainPicker2 = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, trainingService);
-                    trainPicker2.ListBox.AddItem("Destruction");
-                    trainPicker2.ListBox.AddItem("Mysticism");
+                    trainPicker2.ListBox.AddItem(VANILLA_SKILL_DESTRUCTION);
+                    trainPicker2.ListBox.AddItem(VANILLA_SKILL_MYSTICISM);
                     DaggerfallUI.UIManager.PushWindow(trainPicker2);
                     yield return null;
-                    int idxAaa2 = FindListBoxItemIndex(trainPicker2.ListBox, "AaaSelfTestUiSkill");
+                    int idxAaa2 = FindListBoxItemIndex(trainPicker2.ListBox, SKILL_NAME_UI_A);
 
                     // Insufficient gold rejection (GoldPieces = 0)
                     if (idxAaa2 >= 0)
@@ -277,11 +289,11 @@ namespace CustomSkillFramework
 
                     // Re-open a fresh training picker for valid training execution
                     var trainPicker3 = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, trainingService);
-                    trainPicker3.ListBox.AddItem("Destruction");
-                    trainPicker3.ListBox.AddItem("Mysticism");
+                    trainPicker3.ListBox.AddItem(VANILLA_SKILL_DESTRUCTION);
+                    trainPicker3.ListBox.AddItem(VANILLA_SKILL_MYSTICISM);
                     DaggerfallUI.UIManager.PushWindow(trainPicker3);
                     yield return null;
-                    int idxAaa3 = FindListBoxItemIndex(trainPicker3.ListBox, "AaaSelfTestUiSkill");
+                    int idxAaa3 = FindListBoxItemIndex(trainPicker3.ListBox, SKILL_NAME_UI_A);
 
                     // Clicking valid AaaSelfTestUiSkill awards 10-20 uses (which may immediately advance the skill level and reset Uses to 0)
                     if (idxAaa3 >= 0)
@@ -340,18 +352,18 @@ namespace CustomSkillFramework
                     if (secPicker != null)
                     {
                         secPicker.ListBox.ClearItems();
-                        secPicker.ListBox.AddItem("Short Blade", out ListBox.ListItem sampleItem);
+                        secPicker.ListBox.AddItem(VANILLA_SKILL_SHORT_BLADE, out ListBox.ListItem sampleItem);
                         sampleItem.tag = new EnchantmentSettings
                         {
                             EffectKey = "EnhancesSkill",
                             PrimaryDisplayName = "Enhance Skill",
-                            SecondaryDisplayName = "Short Blade",
+                            SecondaryDisplayName = VANILLA_SKILL_SHORT_BLADE,
                             EnchantCost = 900
                         };
                         DaggerfallUI.UIManager.PushWindow(secPicker);
                         yield return null;
-                        int makerAaaIdx = FindListBoxItemIndex(secPicker.ListBox, "AaaSelfTestUiSkill");
-                        int makerHiddenIdx = FindListBoxItemIndex(secPicker.ListBox, "EeeSelfTestHiddenSkill");
+                        int makerAaaIdx = FindListBoxItemIndex(secPicker.ListBox, SKILL_NAME_UI_A);
+                        int makerHiddenIdx = FindListBoxItemIndex(secPicker.ListBox, SKILL_NAME_HIDDEN);
                         CustomSkillTestHarness.Assert(makerAaaIdx >= 0 && makerHiddenIdx < 0,
                         $"10C: Item Maker picker expected AaaSelfTestUiSkill present ({makerAaaIdx}) and locked skill excluded ({makerHiddenIdx})",
                         ref passed, ref total, failures);
@@ -377,18 +389,18 @@ namespace CustomSkillFramework
 
                             // Re-opening secondary picker while 'Enhance Skill - AaaSelfTestUiSkill' is already in powersList must exclude duplicate
                             secPicker.ListBox.ClearItems();
-                            secPicker.ListBox.AddItem("Short Blade", out ListBox.ListItem sampleItem2);
+                            secPicker.ListBox.AddItem(VANILLA_SKILL_SHORT_BLADE, out ListBox.ListItem sampleItem2);
                             sampleItem2.tag = new EnchantmentSettings
                             {
                                 EffectKey = "EnhancesSkill",
                                 PrimaryDisplayName = "Enhance Skill",
-                                SecondaryDisplayName = "Short Blade",
+                                SecondaryDisplayName = VANILLA_SKILL_SHORT_BLADE,
                                 EnchantCost = 900
                             };
                             DaggerfallUI.UIManager.PushWindow(secPicker);
                             yield return null;
 
-                            int dupCheckIdx = FindListBoxItemIndex(secPicker.ListBox, "AaaSelfTestUiSkill");
+                            int dupCheckIdx = FindListBoxItemIndex(secPicker.ListBox, SKILL_NAME_UI_A);
                             CustomSkillTestHarness.Assert(dupCheckIdx < 0,
                             $"10C: Item Maker secondary picker must not offer already-added custom skill (idx={dupCheckIdx})",
                             ref passed, ref total, failures);
@@ -414,7 +426,7 @@ namespace CustomSkillFramework
                     CustomSkillEnchantmentRegistry.EnchantItem(amulet, CustomSkillTestHarness.TestSkillB, -5);
                     DaggerfallUI.UIManager.PushWindow(invWindow);
                     yield return null;
-                    MethodInfo raiseHover = typeof(DaggerfallInventoryWindow).GetMethod("RaiseOnItemHoverEvent", BindingFlags.Instance | BindingFlags.NonPublic);
+                    MethodInfo raiseHover = typeof(DaggerfallInventoryWindow).GetMethod(METHOD_RAISE_ITEM_HOVER, BindingFlags.Instance | BindingFlags.NonPublic);
                     MethodInfo showInfo = typeof(DaggerfallInventoryWindow).GetMethod("ShowInfoPopup", BindingFlags.Instance | BindingFlags.NonPublic);
                     FieldInfo nextBoxField = typeof(DaggerfallMessageBox).GetField("nextMessageBox", BindingFlags.Instance | BindingFlags.NonPublic);
                     // 1. Enchanted item with both +15 (Enhances) and -5 (Drains) orders Enhances before Drains
@@ -449,7 +461,7 @@ namespace CustomSkillFramework
                 // 10E & 10F. Custom Class Creation Stress Matrix (All 12 Custom, Category-Only, Interspersed, Swap-Back & OnStartGame)
                 // =========================================================
                 CustomSkillFrameworkMod.LogTrace("Suite10: Running 10E/10F (Custom Class Creation Stress Matrix & Bonus Rollout)...");
-                for (int i = 0; i < StressSlotCount; i++)
+                for (int i = 0; i < STRESS_SLOT_COUNT; i++)
                 {
                     CustomSkillRegistry.Register(new CustomSkillDefinition
                     {
@@ -520,11 +532,12 @@ namespace CustomSkillFramework
                 {
                     DaggerfallUnityItem origChest10G = player.ItemEquipTable.GetItem(EquipSlots.ChestArmor);
                     DaggerfallUnityItem testAstralCuirass = null;
+                    DaggerfallUnityItem testAstralSword = null;
                     try
                     {
                         CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                         {
-                            MaterialId = "csf_test_ui_paperdoll_armor",
+                            MaterialId = MAT_UI_PAPERDOLL_ARMOR,
                             DisplayName = "Astral Steel",
                             ArmorRating = 14,
                             DamageModifier = 4,
@@ -540,7 +553,7 @@ namespace CustomSkillFramework
                         FieldInfo paperDollField = typeof(DaggerfallInventoryWindow).GetField("paperDoll", BindingFlags.Instance | BindingFlags.NonPublic);
                         FieldInfo armourLabelsField = typeof(PaperDoll).GetField("armourLabels", BindingFlags.Instance | BindingFlags.NonPublic);
                         FieldInfo infoLabelField = typeof(DaggerfallInventoryWindow).GetField("itemInfoPanelLabel", BindingFlags.Instance | BindingFlags.NonPublic);
-                        MethodInfo raiseHover10G = typeof(DaggerfallInventoryWindow).GetMethod("RaiseOnItemHoverEvent", BindingFlags.Instance | BindingFlags.NonPublic);
+                        MethodInfo raiseHover10G = typeof(DaggerfallInventoryWindow).GetMethod(METHOD_RAISE_ITEM_HOVER, BindingFlags.Instance | BindingFlags.NonPublic);
 
                         PaperDoll doll = paperDollField?.GetValue(DaggerfallUI.Instance.InventoryWindow) as PaperDoll;
                         TextLabel[] dollLabels = doll != null ? armourLabelsField?.GetValue(doll) as TextLabel[] : null;
@@ -549,7 +562,7 @@ namespace CustomSkillFramework
                         string chestBeforeEquip = dollLabels?[(int)BodyParts.Chest]?.Text ?? "null";
 
                         testAstralCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Steel);
-                        CustomMaterialRegistry.ApplyMaterial(testAstralCuirass, "csf_test_ui_paperdoll_armor");
+                        CustomMaterialRegistry.ApplyMaterial(testAstralCuirass, MAT_UI_PAPERDOLL_ARMOR);
                         player.ItemEquipTable.EquipItem(testAstralCuirass, alwaysEquip: true);
                         yield return null;
 
@@ -565,8 +578,10 @@ namespace CustomSkillFramework
                                 infoPanelText += (infoPanelLabel.TextLabels[idx]?.Text ?? string.Empty) + " ";
                         }
 
-                        DaggerfallUnityItem testAstralSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-                        CustomMaterialRegistry.ApplyMaterial(testAstralSword, "csf_test_ui_paperdoll_armor");
+                        testAstralSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                        CustomMaterialRegistry.ApplyMaterial(testAstralSword, MAT_UI_PAPERDOLL_ARMOR);
+                        player.Items.AddItem(testAstralSword);
+                        DaggerfallUI.Instance.InventoryWindow.Refresh(false);
                         raiseHover10G?.Invoke(DaggerfallUI.Instance.InventoryWindow, new object[] { testAstralSword, DaggerfallInventoryWindow.ItemHoverLocation.LocalList });
                         yield return null;
 
@@ -603,11 +618,13 @@ namespace CustomSkillFramework
                     }
                     finally
                     {
+                        if (testAstralSword != null)
+                            player.Items.RemoveItem(testAstralSword);
                         if (testAstralCuirass != null)
                             player.ItemEquipTable.UnequipItem(testAstralCuirass);
                         if (origChest10G != null)
                             player.ItemEquipTable.EquipItem(origChest10G, alwaysEquip: true);
-                        CustomMaterialRegistry.UnregisterMaterial("csf_test_ui_paperdoll_armor");
+                        CustomMaterialRegistry.UnregisterMaterial(MAT_UI_PAPERDOLL_ARMOR);
                         CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                         DaggerfallUI.Instance.PopToHUD();
                     }
@@ -668,10 +685,10 @@ namespace CustomSkillFramework
             DaggerfallUI.UIManager.PushWindow(customClassWin);
             yield return null;
             FieldInfo skillButtonsField = typeof(CreateCharCustomClass).GetField("skillButtons", BindingFlags.Instance | BindingFlags.NonPublic);
-            FieldInfo onUseField = typeof(ListBox).GetField("OnUseSelectedItem", BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo onUseField = typeof(ListBox).GetField(FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
             FieldInfo exitBtnField = typeof(CreateCharCustomClass).GetField("exitButton", BindingFlags.Instance | BindingFlags.NonPublic);
             Button[] slotButtons = skillButtonsField?.GetValue(customClassWin) as Button[];
-            if (slotButtons == null || slotButtons.Length < StressSlotCount)
+            if (slotButtons == null || slotButtons.Length < STRESS_SLOT_COUNT)
             {
                 CustomSkillTestHarness.Assert(false, $"10E [{scenarioName}]: skillButtons missing", ref localPassed, ref localTotal, failures);
                 addCounts((localPassed, localTotal));
@@ -717,8 +734,8 @@ namespace CustomSkillFramework
                 }
             }
             // Apply desired customSlotMask across slots 0..11
-            var expectedSlotText = new string[StressSlotCount];
-            for (int slot = 0; slot < StressSlotCount; slot++)
+            var expectedSlotText = new string[STRESS_SLOT_COUNT];
+            for (int slot = 0; slot < STRESS_SLOT_COUNT; slot++)
             {
                 slotButtons[slot].TriggerMouseClick();
                 yield return null;
@@ -727,7 +744,7 @@ namespace CustomSkillFramework
                     continue;
                 if (slot == 0)
                 {
-                    int hiddenInClassPicker = FindListBoxItemIndex(picker.ListBox, "EeeSelfTestHiddenSkill");
+                    int hiddenInClassPicker = FindListBoxItemIndex(picker.ListBox, SKILL_NAME_HIDDEN);
                     CustomSkillTestHarness.Assert(hiddenInClassPicker < 0,
                     $"10E [{scenarioName}]: Locked hidden skill must not appear in Custom Class skill picker",
                     ref localPassed, ref localTotal, failures);
@@ -777,7 +794,7 @@ namespace CustomSkillFramework
             summaryWin.CharacterDocument = new CharacterDocument { career = customClassWin.CreatedClass };
             yield return null;
             yield return null;
-            FieldInfo sumRolloutField = typeof(CreateCharSummary).GetField("skillsRollout", BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo sumRolloutField = typeof(CreateCharSummary).GetField(FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
             SkillsRollout sumRollout = sumRolloutField?.GetValue(summaryWin) as SkillsRollout;
             bool summaryAllMatched = VerifyRolloutLabels(sumRollout, expectedSlotText, out string sumMismatchDetail);
             CustomSkillTestHarness.Assert(summaryAllMatched,
@@ -790,7 +807,7 @@ namespace CustomSkillFramework
             bonusWin.SetCharacterDocument(new CharacterDocument { career = customClassWin.CreatedClass }, false);
             yield return null;
             yield return null;
-            FieldInfo bonusRolloutField = typeof(CreateCharAddBonusSkills).GetField("skillsRollout", BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo bonusRolloutField = typeof(CreateCharAddBonusSkills).GetField(FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
             SkillsRollout bonusRollout = bonusRolloutField?.GetValue(bonusWin) as SkillsRollout;
             bool bonusAllMatched = VerifyRolloutLabels(bonusRollout, expectedSlotText, out string bonusMismatchDetail);
             CustomSkillTestHarness.Assert(bonusAllMatched,
@@ -816,7 +833,7 @@ namespace CustomSkillFramework
                     // - Slot 2 gets summary value 28 + ApplyCreationSkillBonus(+5) = 33
                     // - Remaining custom slots get (30 - slot)
                     var customPlaceholders = new List<DFCareer.Skills>();
-                    for (int slot = 0; slot < StressSlotCount; slot++)
+                    for (int slot = 0; slot < STRESS_SLOT_COUNT; slot++)
                     {
                         if (!customSlotMask[slot])
                             continue;
@@ -837,7 +854,7 @@ namespace CustomSkillFramework
                     CustomClassCreationHook.NeutralizeAndRestorePlaceholderSkills(tempPlayer);
 
                     bool tiersAndLevelsOk = true;
-                    for (int slot = 0; slot < StressSlotCount; slot++)
+                    for (int slot = 0; slot < STRESS_SLOT_COUNT; slot++)
                     {
                         if (!customSlotMask[slot])
                             continue;
@@ -854,7 +871,7 @@ namespace CustomSkillFramework
                     }
 
                     bool careerAndPlaceholdersZeroed = true;
-                    for (int slot = 0; slot < StressSlotCount; slot++)
+                    for (int slot = 0; slot < STRESS_SLOT_COUNT; slot++)
                     {
                         if (!customSlotMask[slot])
                             continue;
@@ -934,7 +951,7 @@ namespace CustomSkillFramework
                 mismatchDetail = "Missing primary/major/minor TextLabel arrays";
                 return false;
             }
-            for (int slot = 0; slot < StressSlotCount; slot++)
+            for (int slot = 0; slot < STRESS_SLOT_COUNT; slot++)
             {
                 if (string.IsNullOrEmpty(expectedSlotText[slot]))
                     continue;
@@ -1027,8 +1044,8 @@ namespace CustomSkillFramework
 
         private static void CleanupAllSuite10Artifacts()
         {
-            CustomSkillModifierSystem.RemoveModifier(CustomSkillTestHarness.TestSkillB, "CSF.SelfTest.UiBuff");
-            for (int i = 0; i < StressSlotCount; i++)
+            CustomSkillModifierSystem.RemoveModifier(CustomSkillTestHarness.TestSkillB, MODIFIER_UI_BUFF);
+            for (int i = 0; i < STRESS_SLOT_COUNT; i++)
             {
                 CustomSkillRegistry.Unregister(GetStressSkillId(i));
             }

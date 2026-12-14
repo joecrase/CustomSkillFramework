@@ -10,15 +10,15 @@ namespace CustomSkillFramework
     {
         public static void Register(Dictionary<string, Action<object, DFModMessageCallback>> table)
         {
-            table["RegisterTrigger"] = HandleRegisterTrigger;
-            table["UnregisterTrigger"] = HandleUnregisterTrigger;
-            table["UnregisterAllTriggersForSkill"] = HandleUnregisterAllTriggersForSkill;
-            table["RegisterVanillaTrigger"] = HandleRegisterVanillaTrigger;
-            table["UnregisterVanillaTrigger"] = HandleUnregisterVanillaTrigger;
-            table["UnregisterAllTriggersForVanillaSkill"] = HandleUnregisterAllTriggersForVanillaSkill;
-            table["FireEvent"] = HandleFireEvent;
-            table["RegisterAutoPacify"] = HandleRegisterAutoPacify;
-            table["UnregisterAutoPacify"] = HandleUnregisterAutoPacify;
+            table[ModMessageNames.REGISTER_TRIGGER] = HandleRegisterTrigger;
+            table[ModMessageNames.UNREGISTER_TRIGGER] = HandleUnregisterTrigger;
+            table[ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL] = HandleUnregisterAllTriggersForSkill;
+            table[ModMessageNames.REGISTER_VANILLA_TRIGGER] = HandleRegisterVanillaTrigger;
+            table[ModMessageNames.UNREGISTER_VANILLA_TRIGGER] = HandleUnregisterVanillaTrigger;
+            table[ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL] = HandleUnregisterAllTriggersForVanillaSkill;
+            table[ModMessageNames.FIRE_EVENT] = HandleFireEvent;
+            table[ModMessageNames.REGISTER_AUTO_PACIFY] = HandleRegisterAutoPacify;
+            table[ModMessageNames.UNREGISTER_AUTO_PACIFY] = HandleUnregisterAutoPacify;
         }
 
         private static void HandleRegisterTrigger(object data, DFModMessageCallback callBack)
@@ -37,11 +37,11 @@ namespace CustomSkillFramework
             {
                 Debug.LogWarning($"[CustomSkillFramework] RegisterTrigger received unsupported payload: {data?.GetType().FullName ?? "null"}");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleRegisterTrigger: early exit (unsupported payload).");
-                callBack?.Invoke("RegisterTrigger", false);
+                callBack?.Invoke(ModMessageNames.REGISTER_TRIGGER, false);
                 return;
             }
 
-            callBack?.Invoke("RegisterTrigger", bound);
+            callBack?.Invoke(ModMessageNames.REGISTER_TRIGGER, bound);
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterTrigger: exit (bound={bound}).");
         }
 
@@ -54,22 +54,22 @@ namespace CustomSkillFramework
                 unregArgs[0] is string unregSkillId && unregArgs[1] is string unregEventKey)
             {
                 removed = SkillEventTriggerSystem.UnregisterTrigger(unregSkillId, unregEventKey);
-                callBack?.Invoke("UnregisterTrigger", removed);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_TRIGGER, removed);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterTrigger: exit (SkillId='{unregSkillId}', EventKey='{unregEventKey}', removed={removed}).");
             }
             else if (data is Dictionary<string, object> unregDict &&
-                     unregDict.TryGetValue("SkillId", out object uSkillObj) && uSkillObj is string dictSkillId &&
-                     unregDict.TryGetValue("EventKey", out object uEventObj) && uEventObj is string dictEventKey)
+                     unregDict.TryGetValue(ModPayloadKeys.SKILL_ID, out object uSkillObj) && uSkillObj is string dictSkillId &&
+                     unregDict.TryGetValue(ModPayloadKeys.EVENT_KEY, out object uEventObj) && uEventObj is string dictEventKey)
             {
                 removed = SkillEventTriggerSystem.UnregisterTrigger(dictSkillId, dictEventKey);
-                callBack?.Invoke("UnregisterTrigger", removed);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_TRIGGER, removed);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterTrigger: exit (SkillId='{dictSkillId}', EventKey='{dictEventKey}', removed={removed}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] UnregisterTrigger expected object[] { skillId, eventKey } or Dictionary with SkillId and EventKey.");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleUnregisterTrigger: early exit (invalid payload).");
-                callBack?.Invoke("UnregisterTrigger", false);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_TRIGGER, false);
             }
         }
 
@@ -80,21 +80,21 @@ namespace CustomSkillFramework
             if (data is string targetSkillId)
             {
                 removedCount = SkillEventTriggerSystem.UnregisterAllTriggersForSkill(targetSkillId);
-                callBack?.Invoke("UnregisterAllTriggersForSkill", removedCount);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL, removedCount);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAllTriggersForSkill: exit (SkillId='{targetSkillId}', removedCount={removedCount}).");
             }
             else if (data is Dictionary<string, object> unregAllDict &&
-                     unregAllDict.TryGetValue("SkillId", out object allSkillObj) && allSkillObj is string dictAllSkillId)
+                     unregAllDict.TryGetValue(ModPayloadKeys.SKILL_ID, out object allSkillObj) && allSkillObj is string dictAllSkillId)
             {
                 removedCount = SkillEventTriggerSystem.UnregisterAllTriggersForSkill(dictAllSkillId);
-                callBack?.Invoke("UnregisterAllTriggersForSkill", removedCount);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL, removedCount);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAllTriggersForSkill: exit (SkillId='{dictAllSkillId}', removedCount={removedCount}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] UnregisterAllTriggersForSkill expected string SkillId or Dictionary with SkillId.");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleUnregisterAllTriggersForSkill: early exit (invalid payload).");
-                callBack?.Invoke("UnregisterAllTriggersForSkill", 0);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL, 0);
             }
         }
         private static void HandleRegisterVanillaTrigger(object data, DFModMessageCallback callBack)
@@ -113,11 +113,11 @@ namespace CustomSkillFramework
             {
                 Debug.LogWarning($"[CustomSkillFramework] RegisterVanillaTrigger received unsupported payload: {data?.GetType().FullName ?? "null"}");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleRegisterVanillaTrigger: early exit (unsupported payload).");
-                callBack?.Invoke("RegisterVanillaTrigger", false);
+                callBack?.Invoke(ModMessageNames.REGISTER_VANILLA_TRIGGER, false);
                 return;
             }
 
-            callBack?.Invoke("RegisterVanillaTrigger", vBound);
+            callBack?.Invoke(ModMessageNames.REGISTER_VANILLA_TRIGGER, vBound);
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterVanillaTrigger: exit (bound={vBound}).");
         }
 
@@ -130,23 +130,23 @@ namespace CustomSkillFramework
             {
                 DFCareer.Skills vSkill = SkillEventTriggerSystem.ParseVanillaSkillObject(vUnregArgs[0]);
                 vRemoved = SkillEventTriggerSystem.UnregisterVanillaTrigger(vSkill, vEventKey);
-                callBack?.Invoke("UnregisterVanillaTrigger", vRemoved);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_VANILLA_TRIGGER, vRemoved);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterVanillaTrigger: exit (VanillaSkill={vSkill}, EventKey='{vEventKey}', removed={vRemoved}).");
             }
             else if (data is Dictionary<string, object> vUnregDict &&
-                     vUnregDict.TryGetValue("VanillaSkill", out object vSkillObj) &&
-                     vUnregDict.TryGetValue("EventKey", out object vEvtObj) && vEvtObj is string dictVEventKey)
+                     vUnregDict.TryGetValue(ModPayloadKeys.VANILLA_SKILL, out object vSkillObj) &&
+                     vUnregDict.TryGetValue(ModPayloadKeys.EVENT_KEY, out object vEvtObj) && vEvtObj is string dictVEventKey)
             {
                 DFCareer.Skills vSkill = SkillEventTriggerSystem.ParseVanillaSkillObject(vSkillObj);
                 vRemoved = SkillEventTriggerSystem.UnregisterVanillaTrigger(vSkill, dictVEventKey);
-                callBack?.Invoke("UnregisterVanillaTrigger", vRemoved);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_VANILLA_TRIGGER, vRemoved);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterVanillaTrigger: exit (VanillaSkill={vSkill}, EventKey='{dictVEventKey}', removed={vRemoved}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] UnregisterVanillaTrigger expected object[] { vanillaSkill, eventKey } or Dictionary with VanillaSkill and EventKey.");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleUnregisterVanillaTrigger: early exit (invalid payload).");
-                callBack?.Invoke("UnregisterVanillaTrigger", false);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_VANILLA_TRIGGER, false);
             }
         }
 
@@ -156,7 +156,7 @@ namespace CustomSkillFramework
             int vRemovedCount = 0;
             DFCareer.Skills targetVSkill = DFCareer.Skills.None;
             if (data is Dictionary<string, object> vUnregAllDict &&
-                vUnregAllDict.TryGetValue("VanillaSkill", out object vAllObj))
+                vUnregAllDict.TryGetValue(ModPayloadKeys.VANILLA_SKILL, out object vAllObj))
             {
                 targetVSkill = SkillEventTriggerSystem.ParseVanillaSkillObject(vAllObj);
             }
@@ -168,14 +168,14 @@ namespace CustomSkillFramework
             if (targetVSkill != DFCareer.Skills.None && targetVSkill != DFCareer.Skills.Count)
             {
                 vRemovedCount = SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill(targetVSkill);
-                callBack?.Invoke("UnregisterAllTriggersForVanillaSkill", vRemovedCount);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, vRemovedCount);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAllTriggersForVanillaSkill: exit (VanillaSkill={targetVSkill}, removedCount={vRemovedCount}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] UnregisterAllTriggersForVanillaSkill expected DFCareer.Skills, string skill name, or Dictionary with VanillaSkill.");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleUnregisterAllTriggersForVanillaSkill: early exit (invalid VanillaSkill).");
-                callBack?.Invoke("UnregisterAllTriggersForVanillaSkill", 0);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, 0);
             }
         }
         private static void HandleFireEvent(object data, DFModMessageCallback callBack)
@@ -194,10 +194,10 @@ namespace CustomSkillFramework
             }
             else if (data is Dictionary<string, object> fireDict)
             {
-                string dictKey = ModPayloadMapper.GetString(fireDict, "EventKey", null);
+                string dictKey = ModPayloadMapper.GetString(fireDict, ModPayloadKeys.EVENT_KEY, null);
                 if (!string.IsNullOrWhiteSpace(dictKey))
                 {
-                    short dictVal = ModPayloadMapper.GetShort(fireDict, "Amount", 1);
+                    short dictVal = ModPayloadMapper.GetShort(fireDict, ModPayloadKeys.AMOUNT, 1);
                     SkillEventTriggerSystem.FireEvent(dictKey, dictVal);
                     CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleFireEvent: exit (EventKey='{dictKey}', amount={dictVal}).");
                 }
@@ -220,20 +220,20 @@ namespace CustomSkillFramework
             if (data is AutoPacifyRule apRule)
             {
                 bool ok = CustomSkillAutoPacifySystem.RegisterRule(apRule);
-                callBack?.Invoke("RegisterAutoPacify", ok);
+                callBack?.Invoke(ModMessageNames.REGISTER_AUTO_PACIFY, ok);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterAutoPacify: exit (RuleId='{apRule?.RuleId ?? "null"}', result={ok}).");
             }
             else if (data is Dictionary<string, object> apDict)
             {
                 bool ok = CustomSkillAutoPacifySystem.RegisterRuleFromDictionary(apDict);
-                callBack?.Invoke("RegisterAutoPacify", ok);
+                callBack?.Invoke(ModMessageNames.REGISTER_AUTO_PACIFY, ok);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterAutoPacify: exit (result={ok}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] RegisterAutoPacify expected Dictionary<string, object> or AutoPacifyRule.");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleRegisterAutoPacify: early exit (invalid payload).");
-                callBack?.Invoke("RegisterAutoPacify", false);
+                callBack?.Invoke(ModMessageNames.REGISTER_AUTO_PACIFY, false);
             }
         }
 
@@ -243,14 +243,14 @@ namespace CustomSkillFramework
             if (data is string unregRuleId && !string.IsNullOrWhiteSpace(unregRuleId))
             {
                 bool ok = CustomSkillAutoPacifySystem.UnregisterRule(unregRuleId);
-                callBack?.Invoke("UnregisterAutoPacify", ok);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_AUTO_PACIFY, ok);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAutoPacify: exit (RuleId='{unregRuleId}', result={ok}).");
             }
             else
             {
                 Debug.LogWarning($"[CustomSkillFramework] UnregisterAutoPacify expected non-empty string RuleId, got: {data?.GetType().FullName ?? "null"}");
                 CustomSkillFrameworkMod.LogTrace("TriggerApiHandlers.HandleUnregisterAutoPacify: early exit (invalid RuleId).");
-                callBack?.Invoke("UnregisterAutoPacify", false);
+                callBack?.Invoke(ModMessageNames.UNREGISTER_AUTO_PACIFY, false);
             }
         }
     }

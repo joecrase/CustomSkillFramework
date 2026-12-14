@@ -494,7 +494,7 @@ namespace CustomSkillFramework
                 : (playerBaseSum + targetOnlyPreAdj);
             int wepAdjDelta = postAdjFull - (playerBaseSum + targetOnlyPreAdj);
             string wepAdjProvider = wepAdjDelta != 0
-                ? GetFormulaOverrideProviderTitle("AdjustWeaponHitChanceMod")
+                ? GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD)
                 : null;
 
             int targetModSum = targetOnlyPreAdj + wepAdjDelta;
@@ -627,18 +627,18 @@ namespace CustomSkillFramework
         }
         private static readonly string[] CombatFormulaKeys =
         {
-            "CalculateAttackDamage",
-            "CalculateSuccessfulHit",
-            "CalculateWeaponToHit",
-            "AdjustWeaponHitChanceMod",
-            "CalculateArmorToHit",
-            "CalculateStatDiffsToHit",
-            "CalculateSkillsToHit",
-            "CalculateAdjustmentsToHit",
-            "CalculateSwingModifiers",
-            "CalculateProficiencyModifiers",
-            "CalculateRacialModifiers",
-            "CalculateAdrenalineRushToHit"
+            FormulaHookNames.CALCULATE_ATTACK_DAMAGE,
+            FormulaHookNames.CALCULATE_SUCCESSFUL_HIT,
+            FormulaHookNames.CALCULATE_WEAPON_TO_HIT,
+            FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD,
+            FormulaHookNames.CALCULATE_ARMOR_TO_HIT,
+            FormulaHookNames.CALCULATE_STAT_DIFFS_TO_HIT,
+            FormulaHookNames.CALCULATE_SKILLS_TO_HIT,
+            FormulaHookNames.CALCULATE_ADJUSTMENTS_TO_HIT,
+            FormulaHookNames.CALCULATE_SWING_MODIFIERS,
+            FormulaHookNames.CALCULATE_PROFICIENCY_MODIFIERS,
+            FormulaHookNames.CALCULATE_RACIAL_MODIFIERS,
+            FormulaHookNames.CALCULATE_ADRENALINE_RUSH_TO_HIT
         };
 
         private static void RefreshFormulaPanelCache()
@@ -670,17 +670,17 @@ namespace CustomSkillFramework
                     continue;
                 }
 
-                if ((key == "CalculateAttackDamage" || key == "CalculateSuccessfulHit" || key == "AdjustWeaponAttackDamage") &&
+                if ((key == FormulaHookNames.CALCULATE_ATTACK_DAMAGE || key == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT || key == FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE) &&
                     string.Equals(title, CustomSkillFrameworkMod.ModTitle, StringComparison.OrdinalIgnoreCase))
                 {
-                    string underlying = key == "CalculateAttackDamage"
+                    string underlying = key == FormulaHookNames.CALCULATE_ATTACK_DAMAGE
                         ? CustomMaterialCombatHooks.chainedAttackDamageProviderTitle
-                        : (key == "CalculateSuccessfulHit"
+                        : (key == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT
                             ? CustomMaterialCombatHooks.chainedSuccessfulHitProviderTitle
                             : CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle);
                     string baseOwner = !string.IsNullOrEmpty(underlying) ? underlying : "Vanilla (DFU)";
 
-                    if (key == "CalculateSuccessfulHit" || key == "AdjustWeaponAttackDamage" || !CustomMaterialRegistry.HasAnyMaterials)
+                    if (key == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT || key == FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE || !CustomMaterialRegistry.HasAnyMaterials)
                     {
                         cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>{baseOwner}</color> <color=#88FF88>[HUD spy]</color>");
                         continue;

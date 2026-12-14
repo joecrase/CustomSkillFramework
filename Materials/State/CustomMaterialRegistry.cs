@@ -228,12 +228,12 @@ namespace CustomSkillFramework
                 return false;
             }
             CustomMaterialDefinition def = null;
-            string idQuery = ModPayloadMapper.GetString(dict, "MaterialId", null);
+            string idQuery = ModPayloadMapper.GetString(dict, ModPayloadKeys.MATERIAL_ID, null);
             if (!string.IsNullOrWhiteSpace(idQuery))
             {
                 byId.TryGetValue(idQuery.Trim(), out def);
             }
-            else if (dict.TryGetValue("MaterialValue", out object valObj) && valObj != null)
+            else if (dict.TryGetValue(ModPayloadKeys.MATERIAL_VALUE, out object valObj) && valObj != null)
             {
                 byValue.TryGetValue(Convert.ToInt32(valObj), out def);
             }

@@ -237,49 +237,7 @@ namespace CustomSkillFramework
             if (token.StartsWith("!", StringComparison.Ordinal))
                 token = token.Substring(1).Trim();
 
-            switch (token.ToLowerInvariant())
-            {
-                case "ismounted":
-                case "mounted":
-                case "isonship":
-                case "onship":
-                case "isinwilderness":
-                case "inwilderness":
-                case "wilderness":
-                case "isindungeon":
-                case "indungeon":
-                case "dungeon":
-                case "isintown":
-                case "intown":
-                case "town":
-                case "isnight":
-                case "night":
-                case "iswinter":
-                case "winter":
-                case "isfullmoon":
-                case "fullmoon":
-                case "isharshweather":
-                case "harshweather":
-                case "isoffroad":
-                case "offroad":
-                case "isunderwater":
-                case "underwater":
-                case "iscrouching":
-                case "crouching":
-                case "sneaking":
-                case "islowhealth":
-                case "lowhealth":
-                case "isunarmored":
-                case "unarmored":
-                case "hasnolightsource":
-                case "nolight":
-                case "indarkness":
-                case "incombat":
-                case "enemyalert":
-                    return true;
-                default:
-                    return false;
-            }
+            return TryEvaluateLowerConditionToken(token.ToLowerInvariant(), evaluateValue: false, out _);
         }
 
         internal static bool EvaluateSingleCondition(string condition)
@@ -308,61 +266,84 @@ namespace CustomSkillFramework
 
         private static bool EvaluateLowerConditionToken(string lowerToken)
         {
+            TryEvaluateLowerConditionToken(lowerToken, evaluateValue: true, out bool result);
+            return result;
+        }
+
+        private static bool TryEvaluateLowerConditionToken(string lowerToken, bool evaluateValue, out bool result)
+        {
+            result = false;
             switch (lowerToken)
             {
                 case "ismounted":
                 case "mounted":
-                    return CompositeContextHelper.IsMounted();
+                    if (evaluateValue) result = CompositeContextHelper.IsMounted();
+                    return true;
                 case "isonship":
                 case "onship":
-                    return CompositeContextHelper.IsOnShip();
+                    if (evaluateValue) result = CompositeContextHelper.IsOnShip();
+                    return true;
                 case "isinwilderness":
                 case "inwilderness":
                 case "wilderness":
-                    return CompositeContextHelper.IsInWilderness();
+                    if (evaluateValue) result = CompositeContextHelper.IsInWilderness();
+                    return true;
                 case "isindungeon":
                 case "indungeon":
                 case "dungeon":
-                    return CompositeContextHelper.IsInDungeon();
+                    if (evaluateValue) result = CompositeContextHelper.IsInDungeon();
+                    return true;
                 case "isintown":
                 case "intown":
                 case "town":
-                    return CompositeContextHelper.IsInTownExterior();
+                    if (evaluateValue) result = CompositeContextHelper.IsInTownExterior();
+                    return true;
                 case "isnight":
                 case "night":
-                    return CompositeContextHelper.IsNight();
+                    if (evaluateValue) result = CompositeContextHelper.IsNight();
+                    return true;
                 case "iswinter":
                 case "winter":
-                    return CompositeContextHelper.IsWinter();
+                    if (evaluateValue) result = CompositeContextHelper.IsWinter();
+                    return true;
                 case "isfullmoon":
                 case "fullmoon":
-                    return CompositeContextHelper.IsFullMoon();
+                    if (evaluateValue) result = CompositeContextHelper.IsFullMoon();
+                    return true;
                 case "isharshweather":
                 case "harshweather":
-                    return CompositeContextHelper.IsHarshWeather();
+                    if (evaluateValue) result = CompositeContextHelper.IsHarshWeather();
+                    return true;
                 case "isoffroad":
                 case "offroad":
-                    return CompositeContextHelper.IsOffRoad();
+                    if (evaluateValue) result = CompositeContextHelper.IsOffRoad();
+                    return true;
                 case "isunderwater":
                 case "underwater":
-                    return CompositeContextHelper.IsUnderwater();
+                    if (evaluateValue) result = CompositeContextHelper.IsUnderwater();
+                    return true;
                 case "iscrouching":
                 case "crouching":
                 case "sneaking":
-                    return CompositeContextHelper.IsCrouching();
+                    if (evaluateValue) result = CompositeContextHelper.IsCrouching();
+                    return true;
                 case "islowhealth":
                 case "lowhealth":
-                    return CompositeContextHelper.IsLowHealth();
+                    if (evaluateValue) result = CompositeContextHelper.IsLowHealth();
+                    return true;
                 case "isunarmored":
                 case "unarmored":
-                    return CompositeContextHelper.IsUnarmored();
+                    if (evaluateValue) result = CompositeContextHelper.IsUnarmored();
+                    return true;
                 case "hasnolightsource":
                 case "nolight":
                 case "indarkness":
-                    return CompositeContextHelper.HasNoLightSource();
+                    if (evaluateValue) result = CompositeContextHelper.HasNoLightSource();
+                    return true;
                 case "incombat":
                 case "enemyalert":
-                    return GameManager.Instance?.PlayerEntity?.EnemyAlertActive ?? false;
+                    if (evaluateValue) result = GameManager.Instance?.PlayerEntity?.EnemyAlertActive ?? false;
+                    return true;
                 default:
                     return false;
             }

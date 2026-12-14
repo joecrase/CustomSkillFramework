@@ -127,13 +127,13 @@ namespace CustomSkillFramework
                     : enemy.GetEnemyGroup();
                 if (dict.TryGetValue(GetCachedEnemyGroupName(group), out int byGroup))
                     total += byGroup;
-                else if (group == DFCareer.EnemyGroups.Animals && dict.TryGetValue("Animal", out int byAnimalSingular))
+                else if (group == DFCareer.EnemyGroups.Animals && dict.TryGetValue(MonsterGroupNames.ANIMAL, out int byAnimalSingular))
                     total += byAnimalSingular;
 
-                if (group == DFCareer.EnemyGroups.None && IsAtronach(enemy.CareerIndex) && dict.TryGetValue("Atronachs", out int byAtronach))
+                if (group == DFCareer.EnemyGroups.None && IsAtronach(enemy.CareerIndex) && dict.TryGetValue(MonsterGroupNames.ATRONACHS, out int byAtronach))
                     total += byAtronach;
 
-                if (IsFey(enemy.CareerIndex) && dict.TryGetValue("Fey", out int byFey))
+                if (IsFey(enemy.CareerIndex) && dict.TryGetValue(MonsterGroupNames.FEY, out int byFey))
                     total += byFey;
             }
             else if (entity is PlayerEntity)
@@ -185,14 +185,15 @@ namespace CustomSkillFramework
                     : enemy.GetEnemyGroup();
                 if (string.Equals(GetCachedEnemyGroupName(group), key, StringComparison.OrdinalIgnoreCase))
                     return true;
-                if (group == DFCareer.EnemyGroups.Animals && string.Equals(key, "Animal", StringComparison.OrdinalIgnoreCase))
+                if (group == DFCareer.EnemyGroups.Animals && string.Equals(key, MonsterGroupNames.ANIMAL, StringComparison.OrdinalIgnoreCase))
                     return true;
 
-                if (string.Equals(key, "Atronachs", StringComparison.OrdinalIgnoreCase) && IsAtronach(enemy.CareerIndex))
+                if (string.Equals(key, MonsterGroupNames.ATRONACHS, StringComparison.OrdinalIgnoreCase) && IsAtronach(enemy.CareerIndex))
                     return true;
 
-                if (string.Equals(key, "Fey", StringComparison.OrdinalIgnoreCase) && IsFey(enemy.CareerIndex))
+                if (string.Equals(key, MonsterGroupNames.FEY, StringComparison.OrdinalIgnoreCase) && IsFey(enemy.CareerIndex))
                     return true;
+
             }
             else if (entity is PlayerEntity)
             {

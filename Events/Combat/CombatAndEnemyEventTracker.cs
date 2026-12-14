@@ -11,6 +11,7 @@ namespace CustomSkillFramework
 {
     internal static class CombatAndEnemyEventTracker
     {
+
         private static readonly FieldInfo missileImpactDetectedField =
             typeof(DaggerfallMissile).GetField("impactDetected", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo missileImpactAssignedField =
@@ -228,23 +229,23 @@ namespace CustomSkillFramework
         private static void FireEnemyPacifiedEvents(int instanceId, EnemyEntity enemy)
         {
             CustomSkillFrameworkMod.LogTrace($"Enemy pacified: instanceId={instanceId}, type={(MobileTypes)enemy.MobileEnemy.ID}, group={enemy.GetEnemyGroup()}");
-            SkillEventTriggerSystem.FireEvent("OnEnemyPacified", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ENEMY_PACIFIED, 1);
 
             DFCareer.EnemyGroups group = enemy.GetEnemyGroup();
-            SkillEventTriggerSystem.FireEvent($"OnEnemyPacified:{group}", 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_PACIFIED}:{group}", 1);
 
             MobileTypes mobileType = (MobileTypes)enemy.MobileEnemy.ID;
-            SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedType:{mobileType}", 1);
-            SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedId:{enemy.MobileEnemy.ID}", 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_PACIFIED}Type:{mobileType}", 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_PACIFIED}Id:{enemy.MobileEnemy.ID}", 1);
 
             string localizedName = TextManager.Instance.GetLocalizedEnemyName(enemy.MobileEnemy.ID);
             if (!string.IsNullOrWhiteSpace(localizedName))
-                SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedName:{localizedName}", 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_PACIFIED}Name:{localizedName}", 1);
 
             if (!string.IsNullOrWhiteSpace(enemy.Name) &&
                 !string.Equals(enemy.Name, localizedName, StringComparison.OrdinalIgnoreCase))
             {
-                SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedName:{enemy.Name}", 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_PACIFIED}Name:{enemy.Name}", 1);
             }
         }
 
@@ -274,31 +275,32 @@ namespace CustomSkillFramework
             }
 
             CustomSkillFrameworkMod.LogTrace($"CombatAndEnemyEventTracker.HandleEnemyDeath: player-attributed kill '{enemy.Name}' (type={(MobileTypes)enemy.MobileEnemy.ID}, group={enemy.GetEnemyGroup()}).");
-            SkillEventTriggerSystem.FireEvent("OnEnemyKilled", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ENEMY_KILLED, 1);
 
             DFCareer.EnemyGroups group = enemy.GetEnemyGroup();
-            SkillEventTriggerSystem.FireEvent($"OnEnemyKilled:{group}", 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_KILLED}:{group}", 1);
 
             MobileTypes mobileType = (MobileTypes)enemy.MobileEnemy.ID;
-            SkillEventTriggerSystem.FireEvent($"OnEnemyKilledType:{mobileType}", 1);
-            SkillEventTriggerSystem.FireEvent($"OnEnemyKilledId:{enemy.MobileEnemy.ID}", 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_KILLED}Type:{mobileType}", 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_KILLED}Id:{enemy.MobileEnemy.ID}", 1);
 
             string localizedName = TextManager.Instance.GetLocalizedEnemyName(enemy.MobileEnemy.ID);
             if (!string.IsNullOrWhiteSpace(localizedName))
-                SkillEventTriggerSystem.FireEvent($"OnEnemyKilledName:{localizedName}", 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_KILLED}Name:{localizedName}", 1);
 
             if (!string.IsNullOrWhiteSpace(enemy.Name) &&
                 !string.Equals(enemy.Name, localizedName, StringComparison.OrdinalIgnoreCase))
             {
-                SkillEventTriggerSystem.FireEvent($"OnEnemyKilledName:{enemy.Name}", 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ENEMY_KILLED}Name:{enemy.Name}", 1);
             }
 
             string killingMaterialId = CustomMaterialHitEffects.ConsumeKillingMaterialIdForEnemy(behaviour.GetInstanceID());
             if (!string.IsNullOrEmpty(killingMaterialId))
             {
-                SkillEventTriggerSystem.FireEvent("OnMaterialKill", 1);
-                SkillEventTriggerSystem.FireEvent($"OnMaterialKill:{killingMaterialId}", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MATERIAL_KILL, 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_MATERIAL_KILL}:{killingMaterialId}", 1);
             }
+
         }
 
 

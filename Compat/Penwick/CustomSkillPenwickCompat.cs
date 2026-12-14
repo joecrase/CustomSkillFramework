@@ -8,7 +8,8 @@ namespace CustomSkillFramework
 {
     public static class CustomSkillPenwickCompat
     {
-        private const string PenwickModTitle = "The-Penwick-Papers";
+        private const string SETTINGS_SECTION_ADVANCEMENT = "Advancement";
+
         private const int DefaultSkillPerLevel = 15;
 
         private static bool detectionDone = false;
@@ -46,7 +47,7 @@ namespace CustomSkillFramework
             isGoverningAttributesActive = false;
             skillPerLevel = DefaultSkillPerLevel;
 
-            Mod penwickMod = ModCompatHelper.FindEnabledMod(null, PenwickModTitle, "Penwick");
+            Mod penwickMod = ModCompatHelper.FindEnabledMod(null, ModCompatKeys.MOD_PENWICK_PAPERS, "Penwick");
             if (penwickMod == null)
             {
                 CustomSkillFrameworkMod.LogTrace("CustomSkillPenwickCompat.DetectPenwickPapers: early exit (The Penwick Papers not enabled).");
@@ -57,10 +58,10 @@ namespace CustomSkillFramework
             {
                 if (ModCompatHelper.TryGetSettings(penwickMod, out var settings))
                 {
-                    isGoverningAttributesActive = settings.GetBool("Advancement", "GoverningAttributes");
+                    isGoverningAttributesActive = settings.GetBool(SETTINGS_SECTION_ADVANCEMENT, "GoverningAttributes");
                     if (isGoverningAttributesActive)
                     {
-                        int configuredSkillPerLevel = settings.GetInt("Advancement", "SkillPerLevel");
+                        int configuredSkillPerLevel = settings.GetInt(SETTINGS_SECTION_ADVANCEMENT, "SkillPerLevel");
                         if (configuredSkillPerLevel > 0)
                             skillPerLevel = configuredSkillPerLevel;
                     }

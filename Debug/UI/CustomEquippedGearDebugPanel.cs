@@ -13,6 +13,8 @@ namespace CustomSkillFramework
 {
     internal static class CustomEquippedGearDebugPanel
     {
+        private const string LABEL_NONE = "None";
+
         private static Vector2 scrollPos = Vector2.zero;
 
         public static int CountEquippedGear(PlayerEntity player)
@@ -239,7 +241,7 @@ namespace CustomSkillFramework
                 }
 
                 GUILayout.Label(primaryStat, CreateColoredLabelStyle(11, Color.white), GUILayout.Width(135f));
-                string effStr = details.Count > 0 ? string.Join(" | ", details) : "None";
+                string effStr = details.Count > 0 ? string.Join(" | ", details) : LABEL_NONE;
                 GUILayout.Label(effStr, CreateColoredLabelStyle(11, new Color(0.75f, 0.92f, 1.0f), wrap: true), GUILayout.ExpandWidth(true));
             }
             else
@@ -252,7 +254,7 @@ namespace CustomSkillFramework
                         : DaggerfallUnity.Instance.TextProvider.GetArmorMaterialName((ArmorMaterialTypes)item.NativeMaterialValue);
                     GUILayout.Label(matLabel, CreateColoredLabelStyle(11, new Color(0.95f, 0.85f, 0.55f)), GUILayout.Width(115f));
                     GUILayout.Label($"AR +{ar}", CreateColoredLabelStyle(11, Color.white), GUILayout.Width(135f));
-                    GUILayout.Label("None", CreateColoredLabelStyle(11, new Color(0.72f, 0.86f, 1.0f), wrap: true), GUILayout.ExpandWidth(true));
+                    GUILayout.Label(LABEL_NONE, CreateColoredLabelStyle(11, new Color(0.72f, 0.86f, 1.0f), wrap: true), GUILayout.ExpandWidth(true));
                 }
                 else
                 {
@@ -261,7 +263,7 @@ namespace CustomSkillFramework
                     string matLabel = DaggerfallUnity.Instance.TextProvider.GetWeaponMaterialName((WeaponMaterialTypes)item.NativeMaterialValue);
                     GUILayout.Label(matLabel, CreateColoredLabelStyle(11, new Color(0.95f, 0.85f, 0.55f)), GUILayout.Width(115f));
                     GUILayout.Label($"Dmg {dmg:+#;-#;0}, Hit {hit:+#;-#;0}%", CreateColoredLabelStyle(11, Color.white), GUILayout.Width(135f));
-                    GUILayout.Label("None", CreateColoredLabelStyle(11, new Color(0.72f, 0.86f, 1.0f), wrap: true), GUILayout.ExpandWidth(true));
+                    GUILayout.Label(LABEL_NONE, CreateColoredLabelStyle(11, new Color(0.72f, 0.86f, 1.0f), wrap: true), GUILayout.ExpandWidth(true));
                 }
             }
 

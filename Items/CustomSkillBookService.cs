@@ -39,7 +39,7 @@ namespace CustomSkillFramework
             isSkillBooksActive = false;
             readingPromptEnabled = false;
 
-            Mod sbMod = ModCompatHelper.FindEnabledMod(SkillBooksGuid, "Skill Books", "SkillBooks");
+            Mod sbMod = ModCompatHelper.FindEnabledMod(SkillBooksGuid, ModCompatKeys.MOD_SKILL_BOOKS, "SkillBooks");
             if (sbMod == null)
             {
                 CustomSkillFrameworkMod.LogTrace("CustomSkillBookService.Initialize: early exit (Skill Books mod not active).");

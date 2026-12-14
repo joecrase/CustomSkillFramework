@@ -22,6 +22,11 @@ namespace CustomSkillFramework
         private const int CommonersFactionId = 510;
         private const int UnderworldFactionId = 514;
 
+        private const string DEFAULT_TEST_SKILL_ID = "TestMod.Foraging";
+        private const string DEFAULT_TEST_SKILL_NAME = "Foraging";
+        private const string DEFAULT_TEST_GUILD_NAME = "Mages Guild";
+        private const string MSG_NO_PLAYER_ENTITY = "No active PlayerEntity found.";
+
         private static readonly FieldInfo guildLastRankChangeField =
             typeof(Guild).GetField("lastRankChange", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -209,7 +214,7 @@ namespace CustomSkillFramework
             string[] args = NormalizeArgs(rawArgs);
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player == null)
-                return "No active PlayerEntity found.";
+                return MSG_NO_PLAYER_ENTITY;
 
             var eligible = CustomSkillLootHook.GetLootEligibleSkills();
             if (eligible.Count == 0)
@@ -421,7 +426,7 @@ namespace CustomSkillFramework
         }
         public static void RegisterDefaultTestSkill()
         {
-            TestRegisterSkill("TestMod.Foraging", "Foraging");
+            TestRegisterSkill(DEFAULT_TEST_SKILL_ID, DEFAULT_TEST_SKILL_NAME);
             TestRegisterHiddenSkill(
             "TestMod.Astrology",
             "Astrology",
@@ -433,18 +438,18 @@ namespace CustomSkillFramework
         private static string TestRegisterSkill(params string[] rawArgs)
         {
             string[] args = NormalizeArgs(rawArgs);
-            string id = args.Length > 0 ? args[0] : "TestMod.Foraging";
-            string name = args.Length > 1 ? JoinSlice(args, 1, args.Length - 1) : "Foraging";
+            string id = args.Length > 0 ? args[0] : DEFAULT_TEST_SKILL_ID;
+            string name = args.Length > 1 ? JoinSlice(args, 1, args.Length - 1) : DEFAULT_TEST_SKILL_NAME;
             var payload = new Dictionary<string, object>
-{
-{ "SkillId", id },
-{ "DisplayName", name },
-{ "GoverningStat", DFCareer.Stats.Intelligence },
-{ "AdvancementMultiplier", 1.0f }
-};
+            {
+                { SkillDefinitionKeys.SKILL_ID, id },
+                { SkillDefinitionKeys.DISPLAY_NAME, name },
+                { SkillDefinitionKeys.GOVERNING_STAT, DFCareer.Stats.Intelligence },
+                { SkillDefinitionKeys.ADVANCEMENT_MULTIPLIER, 1.0f }
+            };
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "RegisterSkill",
+            ModMessageNames.REGISTER_SKILL,
             payload
             );
             CustomSkillFrameworkMod.LogTrace($"Console csf_test_register: id='{id}', name='{name}'.");
@@ -460,7 +465,7 @@ namespace CustomSkillFramework
             string targetId = matchedDef != null ? matchedDef.SkillId : query;
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "TallySkill",
+            ModMessageNames.TALLY_SKILL,
             new object[] { targetId, amount }
             );
             CustomSkillFrameworkMod.LogTrace($"Console csf_tally: target='{targetId}', amount={amount}.");
@@ -469,20 +474,20 @@ namespace CustomSkillFramework
         private static string TestRegisterTrigger(params string[] rawArgs)
         {
             string[] args = NormalizeArgs(rawArgs);
-            string skillId = args.Length > 0 ? args[0] : "TestMod.Foraging";
+            string skillId = args.Length > 0 ? args[0] : DEFAULT_TEST_SKILL_ID;
             string eventKey = args.Length > 1 ? args[1] : "OnVanillaSkill:Running";
             short flatAmount = (args.Length > 2 && short.TryParse(args[2], out short parsed)) ? parsed : (short)3;
             var payload = new Dictionary<string, object>
-{
-{ "SkillId", skillId },
-{ "EventKey", eventKey },
-{ "FlatAmount", flatAmount },
-{ "Multiplier", 0.0f }
-};
+            {
+                { SkillDefinitionKeys.SKILL_ID, skillId },
+                { SkillDefinitionKeys.EVENT_KEY, eventKey },
+                { SkillDefinitionKeys.FLAT_AMOUNT, flatAmount },
+                { SkillDefinitionKeys.MULTIPLIER, 0.0f }
+            };
             ModManager.Instance.SendModMessage(
-            CustomSkillFrameworkMod.ModTitle,
-            "RegisterTrigger",
-            payload
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_TRIGGER,
+                payload
             );
             CustomSkillFrameworkMod.LogTrace($"Console csf_test_trigger: skillId='{skillId}', eventKey='{eventKey}', flatAmount={flatAmount}.");
             return $"Bound trigger '{eventKey}' -> '{skillId}' (+{flatAmount} uses).";
@@ -490,8 +495,8 @@ namespace CustomSkillFramework
         private static string TestRegisterGuildSkill(params string[] rawArgs)
         {
             string[] args = NormalizeArgs(rawArgs);
-            string queryName = "Foraging";
-            string guildName = "Mages Guild";
+            string queryName = DEFAULT_TEST_SKILL_NAME;
+            string guildName = DEFAULT_TEST_GUILD_NAME;
             if (args.Length == 1)
             {
                 queryName = args[0];
@@ -515,16 +520,16 @@ namespace CustomSkillFramework
             if (matchedDef == null)
                 return $"No custom skill found matching '{queryName}'. Run csf_test_register first.";
             var payload = new Dictionary<string, object>
-{
-{ "SkillId", matchedDef.SkillId },
-{ "GuildName", guildName },
-{ "AvailableForTraining", true },
-{ "CountsForRank", true }
-};
+            {
+                { SkillDefinitionKeys.SKILL_ID, matchedDef.SkillId },
+                { SkillDefinitionKeys.GUILD_NAME, guildName },
+                { SkillDefinitionKeys.AVAILABLE_FOR_TRAINING, true },
+                { SkillDefinitionKeys.COUNTS_FOR_RANK, true }
+            };
             ModManager.Instance.SendModMessage(
-            CustomSkillFrameworkMod.ModTitle,
-            "RegisterGuildSkill",
-            payload
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_GUILD_SKILL,
+                payload
             );
             CustomSkillFrameworkMod.LogTrace($"Console csf_test_guild: skill='{matchedDef.SkillId}', guild='{guildName}'.");
             return $"Bound guild skill '{matchedDef.DisplayName}' ({matchedDef.SkillId}) -> '{guildName}' (Training & Rank enabled).";
@@ -537,7 +542,8 @@ namespace CustomSkillFramework
             if (player == null || guildManager == null)
                 return "No active PlayerEntity or GuildManager found.";
             int targetRep = (args.Length > 0 && int.TryParse(args[0], out int parsedRep)) ? parsedRep : 50;
-            string guildNameInput = args.Length > 1 ? JoinSlice(args, 1, args.Length - 1) : "Mages Guild";
+            string guildNameInput = args.Length > 1 ? JoinSlice(args, 1, args.Length - 1) : DEFAULT_TEST_GUILD_NAME;
+
             if (!TryResolveGuildGroup(guildNameInput, out FactionFile.GuildGroups guildGroup))
                 return $"Unknown guild '{guildNameInput}'. Try e.g. 'Mages Guild', 'Fighters Guild', 'Thieves Guild', or 'Dark Brotherhood'.";
             IGuild guild = guildManager.GetGuild(guildGroup);
@@ -630,7 +636,7 @@ namespace CustomSkillFramework
             string[] args = NormalizeArgs(rawArgs);
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player == null)
-                return "No active PlayerEntity found.";
+                return MSG_NO_PLAYER_ENTITY;
             if (args.Length > 0)
             {
                 string targetName = JoinSlice(args, 0, args.Length);
@@ -675,13 +681,13 @@ namespace CustomSkillFramework
             ? JoinSlice(args, amountIdx + 2, args.Length - (amountIdx + 2))
             : "ConsoleDebugBuff";
             var payload = new Dictionary<string, object>
-{
-{ "SkillId", matchedDef.SkillId },
-{ "SourceId", sourceId },
-{ "Amount", amount },
-{ "DurationSeconds", duration }
-};
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "ModifySkill", payload);
+            {
+                { SkillDefinitionKeys.SKILL_ID, matchedDef.SkillId },
+                { ModPayloadKeys.SOURCE_ID, sourceId },
+                { ModPayloadKeys.AMOUNT, amount },
+                { ModPayloadKeys.DURATION_SECONDS, duration }
+            };
+            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.MODIFY_SKILL, payload);
             short baseVal = CustomSkillRegistry.GetSkillLevel(matchedDef.SkillId);
             short liveVal = CustomSkillModifierSystem.GetLiveSkillLevel(matchedDef.SkillId);
             string durText = duration > 0 ? $" for {duration}s" : " (until cleared with amount 0)";
@@ -690,7 +696,7 @@ namespace CustomSkillFramework
         private static string RollSkillCheckCommand(params string[] rawArgs)
         {
             string[] args = NormalizeArgs(rawArgs);
-            string queryName = "Foraging";
+            string queryName = DEFAULT_TEST_SKILL_NAME;
             int difficulty = 0;
             if (args.Length >= 2 && int.TryParse(args[args.Length - 1], out int parsedDiff))
             {
@@ -705,26 +711,26 @@ namespace CustomSkillFramework
             if (matchedDef == null)
                 return $"No custom skill found matching '{queryName}'.";
             var request = new Dictionary<string, object>
-{
-{ "SkillId", matchedDef.SkillId },
-{ "Difficulty", difficulty },
-{ "TallyOnSuccess", (short)3 },
-{ "TallyOnFail", (short)1 }
-};
+            {
+                { SkillDefinitionKeys.SKILL_ID, matchedDef.SkillId },
+                { ModPayloadKeys.DIFFICULTY, difficulty },
+                { ModPayloadKeys.TALLY_ON_SUCCESS, (short)3 },
+                { ModPayloadKeys.TALLY_ON_FAIL, (short)1 }
+            };
             string summary = "RollSkillCheck failed to return a result.";
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "RollSkillCheck",
+            ModMessageNames.ROLL_SKILL_CHECK,
             request,
             (msg, data) =>
             {
                 if (data is Dictionary<string, object> res)
                 {
-                    bool success = (bool)res["Success"];
-                    int roll = (int)res["Roll"];
-                    int chance = (int)res["Chance"];
-                    short eff = (short)res["EffectiveSkill"];
-                    short baseVal = (short)res["BaseSkill"];
+                    bool success = (bool)res[ModPayloadKeys.SUCCESS];
+                    int roll = (int)res[ModPayloadKeys.ROLL];
+                    int chance = (int)res[ModPayloadKeys.CHANCE];
+                    short eff = (short)res[ModPayloadKeys.EFFECTIVE_SKILL];
+                    short baseVal = (short)res[ModPayloadKeys.BASE_SKILL];
                     summary = $"[{matchedDef.DisplayName}] Roll={roll} vs Chance={chance}% (Diff={difficulty}, Live={eff}%, Base={baseVal}%) -> {(success ? "SUCCESS (+3 uses)" : "FAILURE (+1 use)")}";
                 }
             }
@@ -754,8 +760,8 @@ namespace CustomSkillFramework
             string[] args = NormalizeArgs(rawArgs);
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player == null)
-                return "No active PlayerEntity found.";
-            string queryName = "Foraging";
+                return MSG_NO_PLAYER_ENTITY;
+            string queryName = DEFAULT_TEST_SKILL_NAME;
             int amount = 15;
             if (args.Length >= 2 && int.TryParse(args[args.Length - 1], out int parsedAmt))
             {
@@ -802,7 +808,7 @@ namespace CustomSkillFramework
             }
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player == null)
-                return "No active PlayerEntity found.";
+                return MSG_NO_PLAYER_ENTITY;
             string[] args = NormalizeArgs(rawArgs);
             if (args.Length == 0)
             {
@@ -896,7 +902,7 @@ namespace CustomSkillFramework
             bool removed = false;
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "UnregisterTrigger",
+            ModMessageNames.UNREGISTER_TRIGGER,
             new object[] { targetId, eventKey },
             (msg, data) =>
             {
@@ -920,7 +926,7 @@ namespace CustomSkillFramework
             int removedCount = 0;
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "UnregisterAllTriggersForSkill",
+            ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL,
             targetId,
             (msg, data) =>
             {
@@ -942,7 +948,7 @@ namespace CustomSkillFramework
             bool unlocked = false;
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "UnlockSkill",
+            ModMessageNames.UNLOCK_SKILL,
             targetId,
             (msg, data) =>
             {
@@ -973,21 +979,21 @@ namespace CustomSkillFramework
                 }
             }
             var payload = new Dictionary<string, object>
-{
-{ "SkillId", id },
-{ "DisplayName", name },
-{ "GoverningStat", DFCareer.Stats.Intelligence },
-{ "StartHidden", true },
-{ "UnlockEventKeys", unlockKeys },
-{ "ShowInGuildTrainingWhileHidden", showInGuild },
-{ "LockedGuildTrainingMessage", lockedMsg },
-{ "AllowLootWhileHidden", false },
-{ "AllowBookWhileHidden", false }
-};
+            {
+                { SkillDefinitionKeys.SKILL_ID, id },
+                { SkillDefinitionKeys.DISPLAY_NAME, name },
+                { SkillDefinitionKeys.GOVERNING_STAT, DFCareer.Stats.Intelligence },
+                { SkillDefinitionKeys.START_HIDDEN, true },
+                { SkillDefinitionKeys.UNLOCK_EVENT_KEYS, unlockKeys },
+                { SkillDefinitionKeys.SHOW_IN_GUILD_TRAINING_WHILE_HIDDEN, showInGuild },
+                { SkillDefinitionKeys.LOCKED_GUILD_TRAINING_MESSAGE, lockedMsg },
+                { SkillDefinitionKeys.ALLOW_LOOT_WHILE_HIDDEN, false },
+                { SkillDefinitionKeys.ALLOW_BOOK_WHILE_HIDDEN, false }
+            };
             ModManager.Instance.SendModMessage(
-            CustomSkillFrameworkMod.ModTitle,
-            "RegisterSkill",
-            payload
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_SKILL,
+                payload
             );
             return $"Registered hidden skill '{name}' ({id}) [UnlockEventKeys='{string.Join(", ", unlockKeys)}', LockedMsg='{lockedMsg}'].";
         }
@@ -1001,17 +1007,17 @@ namespace CustomSkillFramework
             if (parsedSkill == DFCareer.Skills.None || parsedSkill == DFCareer.Skills.Count)
                 return $"Unknown vanilla skill '{skillInput}'. Use a DFCareer.Skills name (e.g. Stealth, Running, Medical).";
             var payload = new Dictionary<string, object>
-{
-{ "VanillaSkill", parsedSkill },
-{ "EventKey", eventKey },
-{ "FlatAmount", flatAmount },
-{ "Multiplier", 0.0f }
-};
+            {
+                { SkillDefinitionKeys.VANILLA_SKILL, parsedSkill },
+                { SkillDefinitionKeys.EVENT_KEY, eventKey },
+                { SkillDefinitionKeys.FLAT_AMOUNT, flatAmount },
+                { SkillDefinitionKeys.MULTIPLIER, 0.0f }
+            };
             bool ok = false;
             ModManager.Instance.SendModMessage(
-            CustomSkillFrameworkMod.ModTitle,
-            "RegisterVanillaTrigger",
-            payload,
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_VANILLA_TRIGGER,
+                payload,
             (msg, data) =>
             {
                 if (data is bool res)
@@ -1034,7 +1040,7 @@ namespace CustomSkillFramework
             bool removed = false;
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "UnregisterVanillaTrigger",
+            ModMessageNames.UNREGISTER_VANILLA_TRIGGER,
             new object[] { parsedSkill, eventKey },
             (msg, data) =>
             {

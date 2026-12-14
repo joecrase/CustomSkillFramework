@@ -46,6 +46,8 @@ namespace CustomSkillFramework
 
         }
 
+        private const string LABEL_NONE = "None";
+
         private static Vector2 scrollPos = Vector2.zero;
         private static string filterText = string.Empty;
         private static bool showVanillaMaterials = true;
@@ -377,8 +379,8 @@ namespace CustomSkillFramework
             GUILayout.Label($"{row.WeaponEnchMult:+#0%;-#0%;0%} / {row.ArmorEnchMult:+#0%;-#0%;0%}", CreateColoredLabelStyle(11, Color.white), GUILayout.Width(84f));
             GUILayout.Label($"{row.ValueMult:F1}x / {row.WeightMult:F1}x", CreateColoredLabelStyle(11, Color.white), GUILayout.Width(74f));
 
-            string effectsText = row.IsCustom ? BuildEffectsColumnText(row.CustomDef) : "None";
-            Color effectsColor = row.IsCustom && effectsText != "None"
+            string effectsText = row.IsCustom ? BuildEffectsColumnText(row.CustomDef) : LABEL_NONE;
+            Color effectsColor = row.IsCustom && effectsText != LABEL_NONE
                 ? new Color(0.75f, 0.92f, 1.0f)
                 : new Color(0.72f, 0.86f, 1.0f);
             GUILayout.Label(effectsText, CreateColoredLabelStyle(11, effectsColor, wrap: true), GUILayout.ExpandWidth(true));
@@ -389,7 +391,7 @@ namespace CustomSkillFramework
         private static string BuildEffectsColumnText(CustomMaterialDefinition mat)
         {
             if (mat == null)
-                return "None";
+                return LABEL_NONE;
 
             var parts = new List<string>();
             if (mat.IgnoreMaterialCheck)
@@ -432,7 +434,7 @@ namespace CustomSkillFramework
             if (!Mathf.Approximately(mat.ConditionLossMultiplier, 1.0f))
                 parts.Add($"Wear {mat.ConditionLossMultiplier:F2}x");
 
-            return parts.Count > 0 ? string.Join(" | ", parts) : "None";
+            return parts.Count > 0 ? string.Join(" | ", parts) : LABEL_NONE;
         }
 
         private static void DrawSelectedMaterialDrawer(MaterialRowData row, PlayerEntity player)

@@ -13,7 +13,18 @@ namespace CustomSkillFramework
 {
     internal static class Suite04_TriggersCompositesAndVanillaTests
     {
+        private const string EVENT_DUP = "CSF.SelfTest.DupEvt";
+        private const string EVENT_PAYLOAD_FMT = "CSF.SelfTest.PayloadFmt";
+        private const string EVENT_MULTI_COMP = "CSF.SelfTest.MultiComp";
+        private const string EVENT_BAD_VANILLA = "CSF.SelfTest.BadVanilla";
+        private const string EVENT_FAN_OUT = "CSF.SelfTest.FanOut";
+        private const string EVENT_DICT_V1 = "CSF.SelfTest.DictV1";
+        private const string EVENT_ON_ENEMY_PACIFIED = "OnEnemyPacified";
+        private const string COND_LOW_HEALTH = "LowHealth";
+        private const string SKILL_STEALTH = "Stealth";
+
         internal static SuiteOutcome Run()
+
         {
             int passed = 0, total = 0;
             var failures = new List<string>();
@@ -32,20 +43,20 @@ namespace CustomSkillFramework
                 // -----------------------------------------------------------------
                 CustomSkillFrameworkMod.LogTrace("[Suite04][4A] Testing trigger validation guards and duplicate update/replacement...");
 
-                CustomSkillTestHarness.SendModMessageSync("RegisterTrigger", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_TRIGGER, new Dictionary<string, object>
                 {
-                    { "SkillId", "CSF.Unregistered.Skill" },
-                    { "EventKey", "CSF.SelfTest.Evt" },
-                    { "FlatAmount", (short)2 }
+                    { SkillDefinitionKeys.SKILL_ID, "CSF.Unregistered.Skill" },
+                    { SkillDefinitionKeys.EVENT_KEY, "CSF.SelfTest.Evt" },
+                    { SkillDefinitionKeys.FLAT_AMOUNT, (short)2 }
                 }, out bool unregTrigOk);
                 CustomSkillTestHarness.Assert(!unregTrigOk,
                     "4A: RegisterTrigger for unregistered skill should fail", ref passed, ref total, failures);
 
-                CustomSkillTestHarness.SendModMessageSync("RegisterTrigger", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_TRIGGER, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "EventKey", "   " },
-                    { "FlatAmount", (short)2 }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.EVENT_KEY, "   " },
+                    { SkillDefinitionKeys.FLAT_AMOUNT, (short)2 }
                 }, out bool emptyEvtOk);
                 CustomSkillTestHarness.Assert(!emptyEvtOk,
                     "4A: RegisterTrigger with whitespace EventKey should fail", ref passed, ref total, failures);
@@ -64,9 +75,9 @@ namespace CustomSkillFramework
                 });
 
                 // Registering same (SkillId, EventKey) twice should replace (+2 -> +5), NOT stack (+7)
-                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.DupEvt", 2, 0f);
-                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.DupEvt", 5, 0f);
-                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.DupEvt", 1);
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_DUP, 2, 0f);
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_DUP, 5, 0f);
+                SkillEventTriggerSystem.FireEvent(EVENT_DUP, 1);
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 5,
                     $"4A: Duplicate (SkillId, EventKey) expected replaced to +5, got Uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
                     ref passed, ref total, failures);
@@ -111,26 +122,27 @@ namespace CustomSkillFramework
                 // -----------------------------------------------------------------
                 CustomSkillFrameworkMod.LogTrace("[Suite04][4C] Testing all 3 FireEvent payload formats...");
 
-                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.PayloadFmt", 1, 2.0f);
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_PAYLOAD_FMT, 1, 2.0f);
 
                 // Format 1: plain string (defaults eventAmount = 1 -> 1 + 1*2 = 3)
-                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "FireEvent", "CSF.SelfTest.PayloadFmt");
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.FIRE_EVENT, EVENT_PAYLOAD_FMT);
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 3,
                     $"4C: FireEvent(string) expected Uses=3, got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
                     ref passed, ref total, failures);
 
                 // Format 2: object[] { eventKey, amount } (amount = 2 -> 1 + 2*2 = +5 -> 8)
-                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "FireEvent", new object[] { "CSF.SelfTest.PayloadFmt", (short)2 });
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.FIRE_EVENT, new object[] { EVENT_PAYLOAD_FMT, (short)2 });
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 8,
                     $"4C: FireEvent(object[]) expected Uses=8, got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
                     ref passed, ref total, failures);
 
                 // Format 3: Dictionary { EventKey, Amount } (amount = 3 -> 1 + 3*2 = +7 -> 15)
-                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "FireEvent", new Dictionary<string, object>
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.FIRE_EVENT, new Dictionary<string, object>
                 {
-                    { "EventKey", "CSF.SelfTest.PayloadFmt" },
-                    { "Amount", (short)3 }
+                    { SkillDefinitionKeys.EVENT_KEY, EVENT_PAYLOAD_FMT },
+                    { ModPayloadKeys.AMOUNT, (short)3 }
                 });
+
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 15,
                     $"4C: FireEvent(Dictionary) expected Uses=15, got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
                     ref passed, ref total, failures);
@@ -195,23 +207,23 @@ namespace CustomSkillFramework
                 if (player != null && player.MaxHealth >= 10)
                 {
                     player.CurrentHealth = 1;
-                    CustomSkillTestHarness.Assert(CompositeEventEvaluator.EvaluateSingleCondition("LowHealth") &&
+                    CustomSkillTestHarness.Assert(CompositeEventEvaluator.EvaluateSingleCondition(COND_LOW_HEALTH) &&
                     CompositeEventEvaluator.EvaluateSingleCondition("IsLowHealth") &&
-                    !CompositeEventEvaluator.EvaluateSingleCondition("!LowHealth"),
+                    !CompositeEventEvaluator.EvaluateSingleCondition($"!{COND_LOW_HEALTH}"),
                     "4D: LowHealth predicate did not evaluate true when CurrentHealth=1", ref passed, ref total, failures);
                     player.CurrentHealth = player.MaxHealth;
-                    CustomSkillTestHarness.Assert(!CompositeEventEvaluator.EvaluateSingleCondition("LowHealth") &&
-                    CompositeEventEvaluator.EvaluateSingleCondition("!LowHealth"),
+                    CustomSkillTestHarness.Assert(!CompositeEventEvaluator.EvaluateSingleCondition(COND_LOW_HEALTH) &&
+                    CompositeEventEvaluator.EvaluateSingleCondition($"!{COND_LOW_HEALTH}"),
                     "4D: LowHealth predicate did not evaluate false when CurrentHealth=MaxHealth", ref passed, ref total, failures);
                 }
                 bool inCombat = player?.EnemyAlertActive ?? false;
                 bool isCrouching = GameManager.Instance?.PlayerMotor?.IsCrouching ?? false;
                 string cond1 = inCombat ? "InCombat" : "!InCombat";
                 string cond2 = isCrouching ? "Crouching" : "!Crouching";
-                string multiCompExpr = $"CSF.SelfTest.MultiComp + {cond1} + {cond2}";
+                string multiCompExpr = $"{EVENT_MULTI_COMP} + {cond1} + {cond2}";
                 SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, multiCompExpr, 2, 0f);
                 SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, multiCompExpr, 4, 0f);
-                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.MultiComp", 1);
+                SkillEventTriggerSystem.FireEvent(EVENT_MULTI_COMP, 1);
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 4,
                 $"4D: Multi-condition composite expected +4 (after replacement), got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}",
                 ref passed, ref total, failures);
@@ -219,11 +231,11 @@ namespace CustomSkillFramework
                 SkillEventTriggerSystem.FireEvent("CSF.SelfTest.UnknownComp", 1);
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 4,
                 "4D: Composite with unknown condition token should never fire", ref passed, ref total, failures);
-                CustomSkillTestHarness.SendModMessageSync("UnregisterTrigger", new object[] { CustomSkillTestHarness.TestSkillA, multiCompExpr }, out bool unregCompOk);
-                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.MultiComp", 1);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_TRIGGER, new object[] { CustomSkillTestHarness.TestSkillA, multiCompExpr }, out bool unregCompOk);
+                SkillEventTriggerSystem.FireEvent(EVENT_MULTI_COMP, 1);
                 CustomSkillTestHarness.Assert(unregCompOk && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 4,
                 "4D: UnregisterTrigger did not remove composite trigger", ref passed, ref total, failures);
-                CustomSkillTestHarness.SendModMessageSync("UnregisterAllTriggersForSkill", CustomSkillTestHarness.TestSkillA, out int removedAllCount);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL, CustomSkillTestHarness.TestSkillA, out int removedAllCount);
                 CustomSkillTestHarness.Assert(removedAllCount >= 5,
                 $"4D: UnregisterAllTriggersForSkill expected >=5 removed, got {removedAllCount}", ref passed, ref total, failures);
                 // -----------------------------------------------------------------
@@ -232,48 +244,48 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace("[Suite04][4E] Testing vanilla skill coercion, multi-listener fan-out, and vanilla unregistration...");
                 if (player?.SkillUses != null)
                 {
-                    CustomSkillTestHarness.SendModMessageSync("RegisterVanillaTrigger", new Dictionary<string, object>
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
 {
-{ "VanillaSkill", DFCareer.Skills.None },
-{ "EventKey", "CSF.SelfTest.BadVanilla" }
+{ SkillDefinitionKeys.VANILLA_SKILL, DFCareer.Skills.None },
+{ SkillDefinitionKeys.EVENT_KEY, EVENT_BAD_VANILLA }
 }, out bool badVanillaNone);
-                    CustomSkillTestHarness.SendModMessageSync("RegisterVanillaTrigger", new Dictionary<string, object>
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
 {
-{ "VanillaSkill", "NotAVanillaSkill" },
-{ "EventKey", "CSF.SelfTest.BadVanilla" }
+{ SkillDefinitionKeys.VANILLA_SKILL, "NotAVanillaSkill" },
+{ SkillDefinitionKeys.EVENT_KEY, EVENT_BAD_VANILLA }
 }, out bool badVanillaStr);
-                    CustomSkillTestHarness.SendModMessageSync("RegisterVanillaTrigger", new Dictionary<string, object>
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
 {
-{ "VanillaSkill", 999 },
-{ "EventKey", "CSF.SelfTest.BadVanilla" }
+{ SkillDefinitionKeys.VANILLA_SKILL, 999 },
+{ SkillDefinitionKeys.EVENT_KEY, EVENT_BAD_VANILLA }
 }, out bool badVanillaInt);
                     CustomSkillTestHarness.Assert(!badVanillaNone && !badVanillaStr && !badVanillaInt,
                     "4E: Invalid VanillaSkill inputs (None, unknown string, out-of-range int) should fail", ref passed, ref total, failures);
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillB].Uses = 0;
-                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.FanOut", 3, 0f);
-                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillB, "CSF.SelfTest.FanOut", 5, 0f);
-                    CustomSkillTestHarness.SendModMessageSync("RegisterVanillaTrigger", new Dictionary<string, object>
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_FAN_OUT, 3, 0f);
+                    SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillB, EVENT_FAN_OUT, 5, 0f);
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
 {
-{ "VanillaSkill", (int)DFCareer.Skills.Stealth },
-{ "EventKey", "CSF.SelfTest.FanOut" },
-{ "FlatAmount", (short)4 }
+{ SkillDefinitionKeys.VANILLA_SKILL, (int)DFCareer.Skills.Stealth },
+{ SkillDefinitionKeys.EVENT_KEY, EVENT_FAN_OUT },
+{ SkillDefinitionKeys.FLAT_AMOUNT, (short)4 }
 }, out bool vIntOk);
-                    CustomSkillTestHarness.SendModMessageSync("RegisterVanillaTrigger", new Dictionary<string, object>
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
 {
-{ "VanillaSkill", "Short Blade" },
-{ "EventKey", "CSF.SelfTest.FanOut" },
-{ "FlatAmount", (short)6 }
+{ SkillDefinitionKeys.VANILLA_SKILL, "Short Blade" },
+{ SkillDefinitionKeys.EVENT_KEY, EVENT_FAN_OUT },
+{ SkillDefinitionKeys.FLAT_AMOUNT, (short)6 }
 }, out bool vStrOk);
-                    CustomSkillTestHarness.SendModMessageSync("RegisterVanillaTrigger", new Dictionary<string, object>
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
 {
-{ "VanillaSkill", DFCareer.Skills.ShortBlade },
-{ "EventKey", "CSF.SelfTest.FanOut" },
-{ "FlatAmount", (short)7 }
+{ SkillDefinitionKeys.VANILLA_SKILL, DFCareer.Skills.ShortBlade },
+{ SkillDefinitionKeys.EVENT_KEY, EVENT_FAN_OUT },
+{ SkillDefinitionKeys.FLAT_AMOUNT, (short)7 }
 }, out bool vDupReplaceOk);
                     CustomSkillTestHarness.Assert(vIntOk && vStrOk && vDupReplaceOk,
                     "4E: RegisterVanillaTrigger (int, spaced string, duplicate replace) failed", ref passed, ref total, failures);
-                    SkillEventTriggerSystem.FireEvent("CSF.SelfTest.FanOut", 1);
+                    SkillEventTriggerSystem.FireEvent(EVENT_FAN_OUT, 1);
                     short fanA = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
                     short fanB = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillB].Uses;
                     short fanStealth = player.SkillUses[(int)DFCareer.Skills.Stealth];
@@ -284,8 +296,8 @@ namespace CustomSkillFramework
                     $"4E: Fan-out expected A=3, B=5, Stealth=+{4}, ShortBlade=+{7}; got A={fanA}, B={fanB}, Stealth={fanStealth - origStealthUses}, ShortBlade={fanShortBlade - origShortBladeUses}",
                     ref passed, ref total, failures);
                     SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, $"CSF.SelfTest.VanillaComp + {cond1}", 2, 0f);
-                    CustomSkillTestHarness.SendModMessageSync("UnregisterVanillaTrigger", new object[] { DFCareer.Skills.Stealth, "CSF.SelfTest.FanOut" }, out bool vUnregOne);
-                    CustomSkillTestHarness.SendModMessageSync("UnregisterAllTriggersForVanillaSkill", DFCareer.Skills.Stealth, out int vUnregAll);
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_VANILLA_TRIGGER, new object[] { DFCareer.Skills.Stealth, EVENT_FAN_OUT }, out bool vUnregOne);
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, DFCareer.Skills.Stealth, out int vUnregAll);
                     CustomSkillTestHarness.Assert(vUnregOne && vUnregAll >= 1,
                     "4E: UnregisterVanillaTrigger / UnregisterAllTriggersForVanillaSkill failed", ref passed, ref total, failures);
                 }
@@ -332,36 +344,35 @@ namespace CustomSkillFramework
                 short scaledCompUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
 
                 bool pacifyBefore = SkillEventTriggerSystem.HasAnyPacifyTriggers;
-                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnEnemyPacified", 1, 0f);
-                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "OnEnemyPacified", 2, 0f); // update must not double-increment
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_ON_ENEMY_PACIFIED, 1, 0f);
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_ON_ENEMY_PACIFIED, 2, 0f); // update must not double-increment
                 bool pacifyDuring = SkillEventTriggerSystem.HasAnyPacifyTriggers;
 
-                CustomSkillTestHarness.SendModMessageSync("UnregisterTrigger", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_TRIGGER, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "EventKey", "OnEnemyPacified" }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.EVENT_KEY, EVENT_ON_ENEMY_PACIFIED }
                 }, out bool dictUnregOneOk);
                 bool pacifyAfterUnreg = SkillEventTriggerSystem.HasAnyPacifyTriggers;
 
-                CustomSkillTestHarness.SendModMessageSync("UnregisterAllTriggersForSkill", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA }
                 }, out int dictUnregAllCustom);
 
                 if (player?.SkillUses != null)
                 {
-                    SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, "CSF.SelfTest.DictV1", 1, 0f);
+                    SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, EVENT_DICT_V1, 1, 0f);
                     SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, "CSF.SelfTest.DictV2", 1, 0f);
-                    CustomSkillTestHarness.SendModMessageSync("UnregisterVanillaTrigger", new Dictionary<string, object>
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
                     {
-                        { "VanillaSkill", "Stealth" },
-                        { "EventKey", "CSF.SelfTest.DictV1" }
+                        { SkillDefinitionKeys.VANILLA_SKILL, SKILL_STEALTH },
+                        { SkillDefinitionKeys.EVENT_KEY, EVENT_DICT_V1 }
                     }, out bool dictVUnregOneOk);
-                    CustomSkillTestHarness.SendModMessageSync("UnregisterAllTriggersForVanillaSkill", new Dictionary<string, object>
+                    CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, new Dictionary<string, object>
                     {
-                        { "VanillaSkill", "Stealth" }
+                        { SkillDefinitionKeys.VANILLA_SKILL, SKILL_STEALTH }
                     }, out int dictVUnregAllCount);
-
                     CustomSkillTestHarness.Assert(
                         scaledCompUses == 6 &&
                         !pacifyBefore && pacifyDuring && !pacifyAfterUnreg &&

@@ -14,21 +14,10 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_PoisonAndEffectLiveTests
     {
-        private static readonly Poisons[] AllVanillaPoisons =
-        {
-            Poisons.Nux_Vomica,
-            Poisons.Arsenic,
-            Poisons.Moonseed,
-            Poisons.Drothweed,
-            Poisons.Somnalius,
-            Poisons.Pyrrhic_Acid,
-            Poisons.Magebane,
-            Poisons.Thyrwort,
-            Poisons.Indulcet,
-            Poisons.Sursum,
-            Poisons.Quaesto_Vil,
-            Poisons.Aegrotat
-        };
+        private const string MAT_POISON_WEP = "csf_s12_poison_wep";
+        private const string MAT_NOPOISON_WEP = "csf_s12_nopoison_wep";
+        private const string MAT_ANTIVENOM_ARMOR = "csf_s12_antivenom_armor";
+        private const string MAT_SPELLBLADE_WEP = "csf_s12_spellblade_wep";
 
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
@@ -39,14 +28,14 @@ namespace CustomSkillFramework
 
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_poison_wep",
+                MaterialId = MAT_POISON_WEP,
                 DisplayName = "Viperfang",
                 DamageModifier = 4,
                 ToHitModifier = 100,
                 ApplyPoisonOnHit = Poisons.Nux_Vomica,
                 PoisonChance = 100,
                 BypassPoisonResistance = true,
-                ApplyEffectOnHit = "ContinuousDamage-Health",
+                ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH,
                 EffectChance = 100,
                 EffectMagnitude = 10,
                 EffectDuration = 3
@@ -54,7 +43,7 @@ namespace CustomSkillFramework
 
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_nopoison_wep",
+                MaterialId = MAT_NOPOISON_WEP,
                 DisplayName = "Purelight",
                 DamageModifier = 4,
                 AllowPoison = false
@@ -62,13 +51,13 @@ namespace CustomSkillFramework
 
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_antivenom_armor",
+                MaterialId = MAT_ANTIVENOM_ARMOR,
                 DisplayName = "Venomward",
                 ArmorRating = 10,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Poison", -100 }
+                    { CombatDomainKeys.ELEMENT_POISON, -100 }
                 },
                 PoisonDurationMultiplier = 0.5f
             });
@@ -76,16 +65,16 @@ namespace CustomSkillFramework
             // 1) Exhaustive loop over ALL 12 vanilla Poisons: verify both infection AND exact physiological effect after advancing 15 game minutes
             int poisonsVerified = 0;
             var failedPoisons = new List<string>();
-            CustomMaterialDefinition poisonWepDef = CustomMaterialRegistry.GetById("csf_s12_poison_wep");
+            CustomMaterialDefinition poisonWepDef = CustomMaterialRegistry.GetById(MAT_POISON_WEP);
             DaggerfallUnityItem viperDagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(viperDagger, "csf_s12_poison_wep");
+            CustomMaterialRegistry.ApplyMaterial(viperDagger, MAT_POISON_WEP);
 
             uint savedClassicTime = DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.ToClassicDaggerfallTime();
             try
             {
-                for (int pIdx = 0; pIdx != AllVanillaPoisons.Length; pIdx++)
+                for (int pIdx = 0; pIdx != CombatDomainKeys.ALL_VANILLA_POISONS.Length; pIdx++)
                 {
-                    Poisons poison = AllVanillaPoisons[pIdx];
+                    Poisons poison = CombatDomainKeys.ALL_VANILLA_POISONS[pIdx];
                     poisonWepDef.ApplyPoisonOnHit = poison;
 
                     GameObject targetGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
@@ -109,8 +98,8 @@ namespace CustomSkillFramework
 
                         // Advance 15 game minutes so minutesToStart (max 12) elapses and poison ticks active rounds
                         DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(15 * 60);
-                        effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
-                        effMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
+                        effMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
+                        effMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
 
                         bool infected = dmg > 0 && effMgr != null && effMgr.PoisonCount == 1;
                         bool effectApplied = VerifyPoisonPhysiologicalEffect(poison, target, hpAfterHit, 250, 250);
@@ -133,7 +122,7 @@ namespace CustomSkillFramework
             // 2) AllowPoison = false strips pre-coated vanilla poison on ApplyMaterial and prevents poison infliction
             DaggerfallUnityItem pureSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             pureSword.poisonType = Poisons.Nux_Vomica;
-            CustomMaterialRegistry.ApplyMaterial(pureSword, "csf_s12_nopoison_wep");
+            CustomMaterialRegistry.ApplyMaterial(pureSword, MAT_NOPOISON_WEP);
             bool allowPoisonBlocked = pureSword.poisonType == Poisons.None;
 
             // 3) Live ContinuousDamage-Health magic-round HP tick & PoisonDurationMultiplier (0.5x)
@@ -156,9 +145,9 @@ namespace CustomSkillFramework
                 {
                     // Round 1 flushes pendingBundles into active instancedBundles; Round 2 executes ContinuousDamage-Health MagicRound tick
                     DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
-                    dotEffMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                    dotEffMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
                     DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
-                    dotEffMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                    dotEffMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
                 }
                 finally
                 {
@@ -172,7 +161,7 @@ namespace CustomSkillFramework
                 // Verify PoisonDurationMultiplier = 0.5f halves saving-throw duration percentage on Player wearing Venomward
                 Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
                 DaggerfallUnityItem venomCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(venomCuirass, "csf_s12_antivenom_armor");
+                CustomMaterialRegistry.ApplyMaterial(venomCuirass, MAT_ANTIVENOM_ARMOR);
                 player.ItemEquipTable.EquipItem(venomCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
@@ -185,8 +174,8 @@ namespace CustomSkillFramework
                 bool onHitSchoolsOk = VerifyMultiSchoolOnHitWeaponMatrix(player, out string onHitDetail);
 
                 CustomSkillTestHarness.Assert(
-                    poisonsVerified == AllVanillaPoisons.Length && allowPoisonBlocked && dotTickedHp && poisonDurationHalved && onHitSchoolsOk,
-                    $"12D: Exhaustive poison/effect live check failed (poisons={poisonsVerified}/{AllVanillaPoisons.Length} [{string.Join(", ", failedPoisons)}], allowPoison={allowPoisonBlocked}, dotTick={dotTickedHp} [{hpAfterImpact}->{hpAfterRound}], durationPct={poisonPctWithHalfMult}/50, onHitSchools={onHitSchoolsOk} [{onHitDetail}])",
+                    poisonsVerified == CombatDomainKeys.ALL_VANILLA_POISONS.Length && allowPoisonBlocked && dotTickedHp && poisonDurationHalved && onHitSchoolsOk,
+                    $"12D: Exhaustive poison/effect live check failed (poisons={poisonsVerified}/{CombatDomainKeys.ALL_VANILLA_POISONS.Length} [{string.Join(", ", failedPoisons)}], allowPoison={allowPoisonBlocked}, dotTick={dotTickedHp} [{hpAfterImpact}->{hpAfterRound}], durationPct={poisonPctWithHalfMult}/50, onHitSchools={onHitSchoolsOk} [{onHitDetail}])",
                     ref passed, ref total, failures);
             }
             finally
@@ -200,31 +189,31 @@ namespace CustomSkillFramework
             detail = "OK";
             string[] schoolEffectKeys =
             {
-                "Paralyze",
-                "Silence",
-                "SoulTrap",
-                "Drain-Strength",
-                "Damage-Fatigue",
-                "Damage-SpellPoints",
-                "Chameleon-True",
-                "Shield"
+                CombatDomainKeys.HIT_EFFECT_PARALYZE,
+                CombatDomainKeys.HIT_EFFECT_SILENCE,
+                CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP,
+                CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH,
+                CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE,
+                CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS,
+                CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE,
+                CombatDomainKeys.SPELL_EFFECT_SHIELD
             };
 
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_spellblade_wep",
+                MaterialId = MAT_SPELLBLADE_WEP,
                 DisplayName = "Spellblade",
                 DamageModifier = 4,
                 ToHitModifier = 100,
-                ApplyEffectOnHit = "Paralyze",
+                ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE,
                 EffectChance = 100,
                 EffectMagnitude = 100,
                 EffectDuration = 3
             });
 
-            CustomMaterialDefinition def = CustomMaterialRegistry.GetById("csf_s12_spellblade_wep");
+            CustomMaterialDefinition def = CustomMaterialRegistry.GetById(MAT_SPELLBLADE_WEP);
             DaggerfallUnityItem spellSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(spellSword, "csf_s12_spellblade_wep");
+            CustomMaterialRegistry.ApplyMaterial(spellSword, MAT_SPELLBLADE_WEP);
 
             Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
@@ -259,19 +248,19 @@ namespace CustomSkillFramework
                 for (int i = 0; i != schoolEffectKeys.Length; i++)
                 {
                     string key = schoolEffectKeys[i];
-                    if (key == "SoulTrap")
+                    if (key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP)
                         continue;
 
                     def.ApplyEffectOnHit = key;
 
-                    bool requiresHpLoss = key != "Shield";
+                    bool requiresHpLoss = key != CombatDomainKeys.SPELL_EFFECT_SHIELD;
 
                     // Case A: Player -> Enemy
                     ResetCombatantForOnHitCheck(enemyDef, enemyDefEffMgr);
                     int dmgPe = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, enemyDefBeh, spellSword);
-                    enemyDefEffMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
-                    enemyDefEffMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
-                    enemyDefEffMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
+                    enemyDefEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
+                    enemyDefEffMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
+                    enemyDefEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
                     if ((requiresHpLoss && dmgPe <= 0) || !VerifyOnHitApplied(key, enemyDef, enemyDefEffMgr))
                     {
                         detail = $"P->E failed for {key} (dmg={dmgPe})";
@@ -284,9 +273,9 @@ namespace CustomSkillFramework
                     // Case B: Enemy -> Enemy
                     ResetCombatantForOnHitCheck(enemyDef, enemyDefEffMgr);
                     int dmgEe = Suite12_CombatTestFixtures.ExecuteLiveSwing(enemyAtt, enemyDefBeh, spellSword);
-                    enemyDefEffMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
-                    enemyDefEffMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
-                    enemyDefEffMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
+                    enemyDefEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
+                    enemyDefEffMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
+                    enemyDefEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
                     if ((requiresHpLoss && dmgEe <= 0) || !VerifyOnHitApplied(key, enemyDef, enemyDefEffMgr))
                     {
                         detail = $"E->E failed for {key} (dmg={dmgEe})";
@@ -297,13 +286,13 @@ namespace CustomSkillFramework
                     enemyDefEffMgr.ClearSpellBundles();
 
                     // Case C: Enemy -> Player (skip SoulTrap which DFU restricts to EnemyMonster only)
-                    if (key != "SoulTrap")
+                    if (key != CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP)
                     {
                         ResetCombatantForOnHitCheck(player, playerEffMgr);
                         int dmgEp = Suite12_CombatTestFixtures.ExecuteLiveSwing(enemyAtt, player.EntityBehaviour, spellSword);
-                        playerEffMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
-                        playerEffMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
-                        playerEffMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
+                        playerEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
+                        playerEffMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
+                        playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
                         if ((requiresHpLoss && dmgEp <= 0) || !VerifyOnHitApplied(key, player, playerEffMgr))
                         {
                             detail = $"E->P failed for {key} (dmg={dmgEp})";
@@ -355,20 +344,20 @@ namespace CustomSkillFramework
         {
             switch (effectKey)
             {
-                case "Paralyze":
+                case CombatDomainKeys.HIT_EFFECT_PARALYZE:
                     return target.IsParalyzed;
-                case "Silence":
+                case CombatDomainKeys.HIT_EFFECT_SILENCE:
                     return target.IsSilenced;
-                case "SoulTrap":
+                case CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP:
                     return target is EnemyEntity enemy && enemy.SoulTrapActive;
-                case "Drain-Strength":
+                case CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH:
                     return target.Stats.GetLiveStatValue(DFCareer.Stats.Strength) != 50;
-                case "Damage-Fatigue":
+                case CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE:
                     return target.CurrentFatigue != 300;
-                case "Damage-SpellPoints":
+                case CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS:
                     return target.CurrentMagicka != 300;
-                case "Chameleon-True":
-                case "Shield":
+                case CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE:
+                case CombatDomainKeys.SPELL_EFFECT_SHIELD:
                     return targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0;
                 default:
                     return false;

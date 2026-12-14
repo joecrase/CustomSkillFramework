@@ -128,15 +128,15 @@ namespace CustomSkillFramework
                     int drHammer = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, null, (int)BodyParts.Chest, testHammer);
                     int drSword = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, null, (int)BodyParts.Chest, testSword);
 
-                    if (mat.DamageReductionVsWeaponType.TryGetValue("Blunt", out int bluntDr) &&
-                        !mat.DamageReductionVsWeaponType.ContainsKey("Warhammer") &&
+                    if (mat.DamageReductionVsWeaponType.TryGetValue(CombatDomainKeys.WEAPON_BLUNT, out int bluntDr) &&
+                        !mat.DamageReductionVsWeaponType.ContainsKey(CombatDomainKeys.WEAPON_WARHAMMER) &&
                         drHammer != mat.FlatDamageReduction + bluntDr)
                     {
                         detail = $"Blunt DR mismatch (got {drHammer}, expected {mat.FlatDamageReduction + bluntDr})";
                         return false;
                     }
 
-                    if (mat.DamageReductionVsWeaponType.TryGetValue("Slashing", out int slashDr) &&
+                    if (mat.DamageReductionVsWeaponType.TryGetValue(CombatDomainKeys.WEAPON_SLASHING, out int slashDr) &&
                         drSword != mat.FlatDamageReduction + slashDr)
                     {
                         detail = $"Slashing DR mismatch (got {drSword}, expected {mat.FlatDamageReduction + slashDr})";

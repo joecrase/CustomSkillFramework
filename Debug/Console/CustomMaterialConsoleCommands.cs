@@ -15,6 +15,11 @@ namespace CustomSkillFramework
 {
     public static class CustomMaterialConsoleCommands
     {
+        private const string PRESET_HYBRID = "hybrid";
+        private const string PRESET_ARMOR = "armor";
+        private const string PRESET_WEAPON = "weapon";
+        private const string PRESET_POISON = "poison";
+
         public static void RegisterCommands()
         {
             ConsoleCommandsDatabase.RegisterCommand(
@@ -170,19 +175,19 @@ namespace CustomSkillFramework
         private static string TestRegisterMaterialCommand(params string[] rawArgs)
         {
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
-            string preset = "hybrid";
+            string preset = PRESET_HYBRID;
             int effectiveLen = args.Length;
 
             if (effectiveLen > 0)
             {
                 string last = args[effectiveLen - 1];
-                if (string.Equals(last, "hybrid", StringComparison.OrdinalIgnoreCase) ||
+                if (string.Equals(last, PRESET_HYBRID, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(last, "both", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(last, "weapon", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(last, "armor", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(last, "poison", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(last, PRESET_WEAPON, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(last, PRESET_ARMOR, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(last, PRESET_POISON, StringComparison.OrdinalIgnoreCase))
                 {
-                    preset = string.Equals(last, "both", StringComparison.OrdinalIgnoreCase) ? "hybrid" : last.ToLowerInvariant();
+                    preset = string.Equals(last, "both", StringComparison.OrdinalIgnoreCase) ? PRESET_HYBRID : last.ToLowerInvariant();
                     effectiveLen--;
                 }
             }
@@ -191,23 +196,23 @@ namespace CustomSkillFramework
             Dictionary<string, object> payload = BuildPresetPayload(preset);
 
             if (effectiveLen >= 1)
-                payload["MaterialId"] = args[0];
+                payload[MaterialDefinitionKeys.MATERIAL_ID] = args[0];
 
             if (effectiveLen >= 2)
-                payload["DisplayName"] = CustomSkillConsoleCommands.JoinSlice(args, 1, effectiveLen - 1);
+                payload[MaterialDefinitionKeys.DISPLAY_NAME] = CustomSkillConsoleCommands.JoinSlice(args, 1, effectiveLen - 1);
             else if (effectiveLen == 1)
-                payload["DisplayName"] = args[0];
+                payload[MaterialDefinitionKeys.DISPLAY_NAME] = args[0];
 
             bool success = false;
             ModManager.Instance.SendModMessage(
                 CustomSkillFrameworkMod.ModTitle,
-                "RegisterMaterial",
+                ModMessageNames.REGISTER_MATERIAL,
                 payload,
                 (_, data) => { if (data is bool ok) success = ok; }
             );
 
-            string id = payload["MaterialId"] as string;
-            string displayName = payload["DisplayName"] as string;
+            string id = payload[MaterialDefinitionKeys.MATERIAL_ID] as string;
+            string displayName = payload[MaterialDefinitionKeys.DISPLAY_NAME] as string;
             CustomMaterialDefinition registered = CustomMaterialRegistry.GetById(id);
             CustomSkillFrameworkMod.LogTrace($"Console csf_test_material: preset='{preset}', id='{id}', success={success}.");
 
@@ -218,100 +223,100 @@ namespace CustomSkillFramework
 
         private static Dictionary<string, object> BuildPresetPayload(string preset)
         {
-            if (preset == "armor")
+            if (preset == PRESET_ARMOR)
             {
                 return new Dictionary<string, object>
                 {
-                    { "MaterialId", "TestMod.Wardplate" },
-                    { "DisplayName", "Wardplate" },
-                    { "TooltipDescription", "Runed alloy that turns aside undead blows and elemental fire." },
-                    { "EquivalentTier", WeaponMaterialTypes.Ebony },
-                    { "VisualMetalType", MetalTypes.Silver },
-                    { "DyeColor", DyeColors.Blue },
-                    { "ArmorRating", 12 },
-                    { "FlatDamageReduction", 3 },
-                    { "DamageReductionVsTarget", new Dictionary<string, int> { { "Undead", 4 } } },
-                    { "DefenseToHitVsTarget", new Dictionary<string, int> { { "Undead", 10 } } },
-                    { "SavingThrowModifiers", new Dictionary<string, int> { { "Fire", 30 }, { "Poison", 20 } } },
-                    { "ElementalDamageReduction", new Dictionary<string, int> { { "Fire", 10 } } },
-                    { "PoisonDurationMultiplier", 0.5f },
-                    { "DefenseStackMode", "PerPiece" },
-                    { "MaxStackBonus", 15 },
-                    { "ArmorEnchantmentMultiplier", 1.0f },
-                    { "ValueMultiplier", 2.5f },
-                    { "WeightMultiplier", 0.85f },
-                    { "ConditionMultiplier", 1.5f }
+                    { MaterialDefinitionKeys.MATERIAL_ID, "TestMod.Wardplate" },
+                    { MaterialDefinitionKeys.DISPLAY_NAME, "Wardplate" },
+                    { MaterialDefinitionKeys.TOOLTIP_DESCRIPTION, "Runed alloy that turns aside undead blows and elemental fire." },
+                    { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Ebony },
+                    { MaterialDefinitionKeys.VISUAL_METAL_TYPE, MetalTypes.Silver },
+                    { MaterialDefinitionKeys.DYE_COLOR, DyeColors.Blue },
+                    { MaterialDefinitionKeys.ARMOR_RATING, 12 },
+                    { MaterialDefinitionKeys.FLAT_DAMAGE_REDUCTION, 3 },
+                    { MaterialDefinitionKeys.DAMAGE_REDUCTION_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.UNDEAD, 4 } } },
+                    { MaterialDefinitionKeys.DEFENSE_TO_HIT_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.UNDEAD, 10 } } },
+                    { MaterialDefinitionKeys.SAVING_THROW_MODIFIERS, new Dictionary<string, int> { { CombatDomainKeys.ELEMENT_FIRE, 30 }, { CombatDomainKeys.ELEMENT_POISON, 20 } } },
+                    { MaterialDefinitionKeys.ELEMENTAL_DAMAGE_REDUCTION, new Dictionary<string, int> { { CombatDomainKeys.ELEMENT_FIRE, 10 } } },
+                    { MaterialDefinitionKeys.POISON_DURATION_MULTIPLIER, 0.5f },
+                    { MaterialDefinitionKeys.DEFENSE_STACK_MODE, CombatDomainKeys.STACK_MODE_PER_PIECE },
+                    { MaterialDefinitionKeys.MAX_STACK_BONUS, 15 },
+                    { MaterialDefinitionKeys.ARMOR_ENCHANTMENT_MULTIPLIER, 1.0f },
+                    { MaterialDefinitionKeys.VALUE_MULTIPLIER, 2.5f },
+                    { MaterialDefinitionKeys.WEIGHT_MULTIPLIER, 0.85f },
+                    { MaterialDefinitionKeys.CONDITION_MULTIPLIER, 1.5f }
                 };
             }
 
-            if (preset == "poison")
+            if (preset == PRESET_POISON)
             {
                 return new Dictionary<string, object>
                 {
-                    { "MaterialId", "TestMod.Venomsteel" },
-                    { "DisplayName", "Venomsteel" },
-                    { "TooltipDescription", "Sickly green blade that injects serpent venom on hit." },
-                    { "EquivalentTier", WeaponMaterialTypes.Elven },
-                    { "VisualMetalType", MetalTypes.Orcish },
-                    { "DyeColor", DyeColors.Green },
-                    { "DamageModifier", 2 },
-                    { "ToHitModifier", 15 },
-                    { "ApplyPoisonOnHit", (Poisons)1 },
-                    { "PoisonChance", 50 },
-                    { "ValueMultiplier", 1.8f },
-                    { "ConditionLossMultiplier", 1.25f }
+                    { MaterialDefinitionKeys.MATERIAL_ID, "TestMod.Venomsteel" },
+                    { MaterialDefinitionKeys.DISPLAY_NAME, "Venomsteel" },
+                    { MaterialDefinitionKeys.TOOLTIP_DESCRIPTION, "Sickly green blade that injects serpent venom on hit." },
+                    { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Elven },
+                    { MaterialDefinitionKeys.VISUAL_METAL_TYPE, MetalTypes.Orcish },
+                    { MaterialDefinitionKeys.DYE_COLOR, DyeColors.Green },
+                    { MaterialDefinitionKeys.DAMAGE_MODIFIER, 2 },
+                    { MaterialDefinitionKeys.TO_HIT_MODIFIER, 15 },
+                    { MaterialDefinitionKeys.APPLY_POISON_ON_HIT, (Poisons)1 },
+                    { MaterialDefinitionKeys.POISON_CHANCE, 50 },
+                    { MaterialDefinitionKeys.VALUE_MULTIPLIER, 1.8f },
+                    { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER, 1.25f }
                 };
             }
 
-            if (preset == "weapon")
+            if (preset == PRESET_WEAPON)
             {
                 return new Dictionary<string, object>
                 {
-                    { "MaterialId", "TestMod.Daedrabane" },
-                    { "DisplayName", "Daedrabane" },
-                    { "TooltipDescription", "Crimson-tempered silver alloy lethal to Daedra." },
-                    { "EquivalentTier", WeaponMaterialTypes.Silver },
-                    { "VisualMetalType", MetalTypes.Silver },
-                    { "DyeColor", DyeColors.Red },
-                    { "DamageModifier", 4 },
-                    { "ToHitModifier", 20 },
-                    { "CanHitTargets", new List<string> { "Daedra" } },
-                    { "DamageVsTarget", new Dictionary<string, int> { { "Daedra", 8 } } },
-                    { "ToHitVsTarget", new Dictionary<string, int> { { "Daedra", 15 } } },
-                    { "WeaponEnchantmentMultiplier", 0.75f },
-                    { "ValueMultiplier", 2.0f },
-                    { "WeightMultiplier", 0.9f },
-                    { "ConditionMultiplier", 1.25f }
+                    { MaterialDefinitionKeys.MATERIAL_ID, "TestMod.Daedrabane" },
+                    { MaterialDefinitionKeys.DISPLAY_NAME, "Daedrabane" },
+                    { MaterialDefinitionKeys.TOOLTIP_DESCRIPTION, "Crimson-tempered silver alloy lethal to Daedra." },
+                    { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Silver },
+                    { MaterialDefinitionKeys.VISUAL_METAL_TYPE, MetalTypes.Silver },
+                    { MaterialDefinitionKeys.DYE_COLOR, DyeColors.Red },
+                    { MaterialDefinitionKeys.DAMAGE_MODIFIER, 4 },
+                    { MaterialDefinitionKeys.TO_HIT_MODIFIER, 20 },
+                    { MaterialDefinitionKeys.CAN_HIT_TARGETS, new List<string> { MonsterGroupNames.DAEDRA } },
+                    { MaterialDefinitionKeys.DAMAGE_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.DAEDRA, 8 } } },
+                    { MaterialDefinitionKeys.TO_HIT_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.DAEDRA, 15 } } },
+                    { MaterialDefinitionKeys.WEAPON_ENCHANTMENT_MULTIPLIER, 0.75f },
+                    { MaterialDefinitionKeys.VALUE_MULTIPLIER, 2.0f },
+                    { MaterialDefinitionKeys.WEIGHT_MULTIPLIER, 0.9f },
+                    { MaterialDefinitionKeys.CONDITION_MULTIPLIER, 1.25f }
                 };
             }
 
             return new Dictionary<string, object>
             {
-                { "MaterialId", "TestMod.AstralSteel" },
-                { "DisplayName", "Astral Steel" },
-                { "TooltipDescription", "Star-forged alloy suited for both lethal blades and warded plate armor." },
-                { "EquivalentTier", WeaponMaterialTypes.Ebony },
-                { "VisualMetalType", MetalTypes.Mithril },
-                { "DyeColor", DyeColors.Aquamarine },
-                { "DamageModifier", 4 },
-                { "ToHitModifier", 20 },
-                { "CanHitTargets", new List<string> { "Daedra" } },
-                { "DamageVsTarget", new Dictionary<string, int> { { "Daedra", 6 }, { "Undead", 4 } } },
-                { "ToHitVsTarget", new Dictionary<string, int> { { "Daedra", 15 } } },
-                { "ArmorRating", 14 },
-                { "FlatDamageReduction", 3 },
-                { "DamageReductionVsTarget", new Dictionary<string, int> { { "Undead", 4 } } },
-                { "DefenseToHitVsTarget", new Dictionary<string, int> { { "Undead", 10 } } },
-                { "SavingThrowModifiers", new Dictionary<string, int> { { "Fire", 25 }, { "Magic", 15 } } },
-                { "ElementalDamageReduction", new Dictionary<string, int> { { "Fire", 8 } } },
-                { "PoisonDurationMultiplier", 0.75f },
-                { "DefenseStackMode", "PerPiece" },
-                { "MaxStackBonus", 15 },
-                { "WeaponEnchantmentMultiplier", 0.85f },
-                { "ArmorEnchantmentMultiplier", 0.85f },
-                { "ValueMultiplier", 2.25f },
-                { "WeightMultiplier", 0.85f },
-                { "ConditionMultiplier", 1.4f }
+                { MaterialDefinitionKeys.MATERIAL_ID, "TestMod.AstralSteel" },
+                { MaterialDefinitionKeys.DISPLAY_NAME, "Astral Steel" },
+                { MaterialDefinitionKeys.TOOLTIP_DESCRIPTION, "Star-forged alloy suited for both lethal blades and warded plate armor." },
+                { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Ebony },
+                { MaterialDefinitionKeys.VISUAL_METAL_TYPE, MetalTypes.Mithril },
+                { MaterialDefinitionKeys.DYE_COLOR, DyeColors.Aquamarine },
+                { MaterialDefinitionKeys.DAMAGE_MODIFIER, 4 },
+                { MaterialDefinitionKeys.TO_HIT_MODIFIER, 20 },
+                { MaterialDefinitionKeys.CAN_HIT_TARGETS, new List<string> { MonsterGroupNames.DAEDRA } },
+                { MaterialDefinitionKeys.DAMAGE_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.DAEDRA, 6 }, { MonsterGroupNames.UNDEAD, 4 } } },
+                { MaterialDefinitionKeys.TO_HIT_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.DAEDRA, 15 } } },
+                { MaterialDefinitionKeys.ARMOR_RATING, 14 },
+                { MaterialDefinitionKeys.FLAT_DAMAGE_REDUCTION, 3 },
+                { MaterialDefinitionKeys.DAMAGE_REDUCTION_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.UNDEAD, 4 } } },
+                { MaterialDefinitionKeys.DEFENSE_TO_HIT_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.UNDEAD, 10 } } },
+                { MaterialDefinitionKeys.SAVING_THROW_MODIFIERS, new Dictionary<string, int> { { CombatDomainKeys.ELEMENT_FIRE, 25 }, { CombatDomainKeys.ELEMENT_MAGIC, 15 } } },
+                { MaterialDefinitionKeys.ELEMENTAL_DAMAGE_REDUCTION, new Dictionary<string, int> { { CombatDomainKeys.ELEMENT_FIRE, 8 } } },
+                { MaterialDefinitionKeys.POISON_DURATION_MULTIPLIER, 0.75f },
+                { MaterialDefinitionKeys.DEFENSE_STACK_MODE, CombatDomainKeys.STACK_MODE_PER_PIECE },
+                { MaterialDefinitionKeys.MAX_STACK_BONUS, 15 },
+                { MaterialDefinitionKeys.WEAPON_ENCHANTMENT_MULTIPLIER, 0.85f },
+                { MaterialDefinitionKeys.ARMOR_ENCHANTMENT_MULTIPLIER, 0.85f },
+                { MaterialDefinitionKeys.VALUE_MULTIPLIER, 2.25f },
+                { MaterialDefinitionKeys.WEIGHT_MULTIPLIER, 0.85f },
+                { MaterialDefinitionKeys.CONDITION_MULTIPLIER, 1.4f }
             };
         }
 
@@ -381,11 +386,11 @@ namespace CustomSkillFramework
             bool applied = false;
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "ApplyMaterial",
+            ModMessageNames.APPLY_MATERIAL,
             new Dictionary<string, object>
             {
-{ "Item", targetItem },
-{ "MaterialId", matchedMat.MaterialId }
+                { ModPayloadKeys.ITEM, targetItem },
+                { MaterialDefinitionKeys.MATERIAL_ID, matchedMat.MaterialId }
             },
             (_, data) => { if (data is bool ok) applied = ok; }
             );
@@ -481,7 +486,7 @@ namespace CustomSkillFramework
             bool removed = false;
             ModManager.Instance.SendModMessage(
             CustomSkillFrameworkMod.ModTitle,
-            "UnregisterMaterial",
+            ModMessageNames.UNREGISTER_MATERIAL,
             targetId,
             (_, data) => { if (data is bool ok) removed = ok; }
             );

@@ -19,9 +19,9 @@ namespace CustomSkillFramework
     {
         // Verified against CreateCharSummary.cs line 42 & CreateCharAddBonusSkills.cs line 34
         private static readonly FieldInfo summarySkillsRolloutField =
-            typeof(CreateCharSummary).GetField("skillsRollout", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(CreateCharSummary).GetField(DfuReflectionKeys.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo bonusSkillsRolloutField =
-            typeof(CreateCharAddBonusSkills).GetField("skillsRollout", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(CreateCharAddBonusSkills).GetField(DfuReflectionKeys.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
 
         // Verified against SkillsRollout.cs lines 46-52
         private static readonly FieldInfo rolloutPrimarySkillsField =
@@ -38,7 +38,7 @@ namespace CustomSkillFramework
             typeof(SkillsRollout).GetField("minorSkillLabels", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static readonly FieldInfo playerEntitySkillsField =
-            typeof(PlayerEntity).GetField("skills", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(PlayerEntity).GetField(DfuReflectionKeys.FIELD_SKILLS, BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static bool isHooked = false;
 

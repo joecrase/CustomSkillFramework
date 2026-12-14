@@ -1,5 +1,5 @@
 ## Session Overview
-We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`647/647` synchronous checks + `41/41` UI coroutine checks + `5/5` 3D physics coroutine checks = `693/693` total checks passing across `Suites 01–12`, plus `GlassMaterialMod` standalone companion mod).
+We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`669/669` synchronous checks + `41/41` UI coroutine checks + `5/5` 3D physics coroutine checks = `715/715` total checks passing across `Suites 01–12`, plus `GlassMaterialMod` standalone companion mod).
 
 ## Strict Session Rules
 1. **EXHAUSTIVE Test Coverage & Mandatory Regression Tests for Every Bug, Issue, and Feature (CRITICAL):**
@@ -34,9 +34,15 @@ We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in
     * When registering `FormulaHelper` overrides, chain onto any existing override delegate (preserving its `Provider` if a higher-`LoadPriority` mod already registered the formula) so CSF and third-party mods cooperate cleanly.
     * In DFU, armor rating updates on `ArmorValues` scale by `effectiveRating * 5` (matching `DaggerfallEntity.UpdateEquippedArmorValues` and `PaperDoll.RefreshArmourValues`), and armor visual creation must sync `PlayerTextureArchive` to the active `PlayerEntity.Gender` and `PlayerEntity.Race`.
 11. **Workflow:** Discuss expected behavior -> wait for explicit go-ahead -> apply per-function Before/After code updates -> add/run exhaustive automated regression test suite & confirm all checklist gaps are closed -> provide updated Markdown documentation (`TEST_GUIDE.md`, `MaterialAPI.md`, `CONSOLE_COMMANDS.md`, `README.md`, etc.).
+12. **Centralized Constants & Zero Magic Strings (`Const/`):**
+    * Never duplicate string literals (3+ occurrences) or hardcode ModMessage names, payload keys, schema field names, combat elements/weapons/poisons/diseases/spell keys, monster groups/careers, event trigger keys/conditions, DFU reflection field/method names, console commands, or third-party mod titles/GUIDs.
+    * Always reuse `UPPER_SNAKE_CASE` constants from the central `Const/` folder (`ModMessageNames`, `ModPayloadKeys`, `SkillDefinitionKeys`, `MaterialDefinitionKeys`, `FormulaHookNames`, `CombatDomainKeys`, `MonsterGroupNames`, `EventTriggerKeys`, `DfuReflectionKeys`, `ConsoleCommandNames`, `ModCompatKeys`) or file-local `private const string` constants for test-specific IDs.
 
 ## Completed Recently
-* **Queue Item #1 (Suite 12 Live Combat, Magic, Physics, Isolation & Exhaustive Edge Matrices + `TEST_GUIDE.md`):** Completed (`647/647` synchronous checks + `41/41` UI coroutine checks + `5/5` 3D physics coroutine checks = `693/693` passing across `Suites 01–12`).
+* **Centralized `Const/` Refactor & Full Codebase String-Literal Audit (`715/715` Passing):**
+  * Consolidated all ModMessage names, payload keys (`ModPayloadKeys` merged with `CustomSkillPayloadKeys`), skill/guild/pacify schema fields (`SkillDefinitionKeys`), material schema fields & aliases (`MaterialDefinitionKeys`), formula hook names (`FormulaHookNames`), combat elements/weapons/poisons/diseases/spells (`CombatDomainKeys`), monster groups & careers (`MonsterGroupNames`), event keys & pre-made composite condition tokens (`EventTriggerKeys`), DFU reflection names (`DfuReflectionKeys`), console commands (`ConsoleCommandNames`), and third-party mod titles/GUIDs (`ModCompatKeys`) into `Const/` using `UPPER_SNAKE_CASE`.
+  * Audited and updated every production file (`API/`, `Compat/`, `Core/`, `Events/`, `Guilds/`, `Items/`, `Magic/`, `Materials/`, `UI/`, `Debug/`) and all 12 test suites (`Suite01`–`Suite12`), plus resolved `Suite10` (`10G`), `Suite12` (`12I.1`/`12I.2`, `12L.1`), and `CustomMaterialEquipmentTracker` unequip event sync (`715/715` total checks passing).
+* **Suite 12 Live Combat, Magic, Physics, Isolation & Exhaustive Edge Matrices + `TEST_GUIDE.md`:** Completed across `Suites 01–12`.
 * **Production Fixes Uncovered During Live Combat/Magic/Loot Testing:**
   * `CustomMaterialTargetResolver.cs`: Added singular `"Animal"` alias alongside DFU's plural `DFCareer.EnemyGroups.Animals` (`"Animals"`).
   * `CustomMaterialDefenseResolver.cs`: Added `"Cold"` alias alongside DFU's `"Frost"`, plus `"Elemental"` (Fire/Frost/Shock) and `"All"` wildcard catch-all dictionary keys.
@@ -76,4 +82,4 @@ We are continuing our audit and enhancement of **CustomSkillFramework (CSF)** in
     * Refactor oversized debug menu scripts and organize earlier test suites into focused `Debug/Tests/SuiteXX/` subfolders matching the `Suite12/` baseline.
 
 ## Next Action
-To kick off **Queue Item #1 (Third-Party Mod Vanilla Item Variant Support)**, upload **`CustomMaterialArmorVisualHelper.cs`** and **`CustomMaterialItemTintHelper.cs`** so we can inspect current variant clamping/validation and discuss how third-party mods add extra variants to vanilla items before writing any code!
+To kick off **Queue Item #1 (Third-Party Mod Vanilla Item Variant Support)**, upload **`CustomMaterialArmorVisualHelper.cs`** and **`CustomMaterialItemTintHelper.cs`** (or let me know if you want to use the copies from earlier in context) so we can inspect current variant clamping/validation and discuss how third-party mods add extra variants to vanilla items before writing any code!

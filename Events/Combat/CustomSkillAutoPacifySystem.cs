@@ -10,6 +10,7 @@ namespace CustomSkillFramework
 {
     public static class CustomSkillAutoPacifySystem
     {
+
         private static readonly Dictionary<string, AutoPacifyRule> rules =
             new Dictionary<string, AutoPacifyRule>(StringComparer.OrdinalIgnoreCase);
 
@@ -17,11 +18,11 @@ namespace CustomSkillFramework
         private static readonly Dictionary<string, object> reusableSkillCheckRequest =
             new Dictionary<string, object>(5)
             {
-                { "SkillId", string.Empty },
-                { "Difficulty", 0 },
-                { "TallyOnSuccess", (short)0 },
-                { "TallyOnFail", (short)0 },
-                { "IncludeStats", false }
+                { ModPayloadKeys.SKILL_ID, string.Empty },
+                { ModPayloadKeys.DIFFICULTY, 0 },
+                { ModPayloadKeys.TALLY_ON_SUCCESS, (short)0 },
+                { ModPayloadKeys.TALLY_ON_FAIL, (short)0 },
+                { ModPayloadKeys.INCLUDE_STATS, false }
             };
         private static bool isInitialized = false;
 
@@ -135,7 +136,7 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            if (!dict.ContainsKey("MinSkillLevel") && rule.CanPacifyPredicate != null)
+            if (!dict.ContainsKey(SkillDefinitionKeys.MIN_SKILL_LEVEL) && rule.CanPacifyPredicate != null)
                 rule.MinSkillLevel = 0;
 
             return RegisterRule(rule);
@@ -221,10 +222,10 @@ namespace CustomSkillFramework
                 }
                 else if (rule.UseSkillCheckRoll && isCustomRule)
                 {
-                    reusableSkillCheckRequest["SkillId"] = rule.SkillId;
-                    reusableSkillCheckRequest["Difficulty"] = rule.Difficulty;
+                    reusableSkillCheckRequest[ModPayloadKeys.SKILL_ID] = rule.SkillId;
+                    reusableSkillCheckRequest[ModPayloadKeys.DIFFICULTY] = rule.Difficulty;
                     var res = CustomSkillCheckHelper.RollSkillCheck(reusableSkillCheckRequest);
-                    pacified = res.TryGetValue("Success", out object sObj) && sObj is bool b && b;
+                    pacified = res.TryGetValue(ModPayloadKeys.SUCCESS, out object sObj) && sObj is bool b && b;
                 }
                 else
                 {
@@ -332,7 +333,7 @@ namespace CustomSkillFramework
                 case MonsterCareers.Spider:
                 case MonsterCareers.GiantScorpion:
                 case MonsterCareers.Slaughterfish:
-                    return "Animals";
+                    return MonsterGroupNames.ANIMALS;
 
                 case MonsterCareers.Centaur:
                 case MonsterCareers.Nymph:
@@ -340,7 +341,7 @@ namespace CustomSkillFramework
                 case MonsterCareers.Harpy:
                 case MonsterCareers.Dragonling:
                 case MonsterCareers.Dragonling_Alternate:
-                    return "Fey";
+                    return MonsterGroupNames.FEY;
 
                 case MonsterCareers.Imp:
                 case MonsterCareers.Gargoyle:
@@ -349,12 +350,12 @@ namespace CustomSkillFramework
                 case MonsterCareers.OrcSergeant:
                 case MonsterCareers.OrcShaman:
                 case MonsterCareers.OrcWarlord:
-                    return "Monsters";
+                    return MonsterGroupNames.MONSTERS;
                 case MonsterCareers.FireAtronach:
                 case MonsterCareers.IronAtronach:
                 case MonsterCareers.FleshAtronach:
                 case MonsterCareers.IceAtronach:
-                    return "Atronachs";
+                    return MonsterGroupNames.ATRONACHS;
                 case MonsterCareers.SkeletalWarrior:
                 case MonsterCareers.Zombie:
                 case MonsterCareers.Ghost:
@@ -364,13 +365,15 @@ namespace CustomSkillFramework
                 case MonsterCareers.VampireAncient:
                 case MonsterCareers.Lich:
                 case MonsterCareers.AncientLich:
-                    return "Undead";
+                    return MonsterGroupNames.UNDEAD;
                 case MonsterCareers.FireDaedra:
                 case MonsterCareers.FrostDaedra:
                 case MonsterCareers.Daedroth:
                 case MonsterCareers.DaedraSeducer:
                 case MonsterCareers.DaedraLord:
-                    return "Daedra";
+                    return MonsterGroupNames.DAEDRA;
+
+
                 default:
                     return string.Empty;
             }

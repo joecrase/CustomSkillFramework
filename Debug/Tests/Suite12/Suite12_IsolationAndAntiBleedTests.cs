@@ -14,6 +14,13 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_IsolationAndAntiBleedTests
     {
+        private const string MAT_ISO_DUAL_ELEM = "csf_s12_iso_dual_elem";
+        private const string MAT_ISO_ELEM_ONLY = "csf_s12_iso_elem_only";
+        private const string MAT_ISO_UNDEAD_WEP = "csf_s12_iso_undead_wep";
+        private const string MAT_ISO_BLUNT_SILVER_ARMOR = "csf_s12_iso_blunt_silver_armor";
+        private const string MAT_ISO_CALLBACKS = "csf_s12_iso_callbacks";
+        private const string MAT_ISO_ENCH_REPAIR = "csf_s12_iso_ench_repair";
+
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12J] Running 100% Live Anti-Bleed & Isolation tests (Live Spells, Live Combat Swings, Enchant/Repair/Callbacks/LevelGate)...");
@@ -39,54 +46,54 @@ namespace CustomSkillFramework
             //   - Cold, Poison & Magic lose full 40 HP (0 bleed from Fire or Shock!)
             // -------------------------------------------------------------
             DaggerfallUnityItem dualWardCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(dualWardCuirass, "csf_s12_iso_dual_elem");
+            CustomMaterialRegistry.ApplyMaterial(dualWardCuirass, MAT_ISO_DUAL_ELEM);
             player.ItemEquipTable.EquipItem(dualWardCuirass, alwaysEquip: true, playEquipSounds: false);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
             try
             {
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Fire, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int fireLoss = 1000 - player.CurrentHealth;
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int shockLoss = 1000 - player.CurrentHealth;
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Cold, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Cold, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int coldLoss = 1000 - player.CurrentHealth;
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Poison, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Poison, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int poisonLoss = 1000 - player.CurrentHealth;
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int magicLoss = 1000 - player.CurrentHealth;
 
                 // Swap to "Elemental" catch-all armor (Save -100, DR +12 for Fire/Cold/Shock only)
                 // -> Fire, Cold (unless Nord racial Frost immunity), Shock lose ~28 HP; Poison & Magic MUST still lose full 40 HP (zero bleed!)
                 Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
                 DaggerfallUnityItem elemOnlyCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(elemOnlyCuirass, "csf_s12_iso_elem_only");
+                CustomMaterialRegistry.ApplyMaterial(elemOnlyCuirass, MAT_ISO_ELEM_ONLY);
                 player.ItemEquipTable.EquipItem(elemOnlyCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Fire, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int elemFireLoss = 1000 - player.CurrentHealth;
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Cold, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Cold, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int elemColdLoss = 1000 - player.CurrentHealth;
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Poison, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Poison, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int elemPoisonLoss = 1000 - player.CurrentHealth;
 
                 player.CurrentHealth = 1000;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int elemMagicLoss = 1000 - player.CurrentHealth;
 
                 // Clamped saving throw (5% floor) can prorate unwarded rolls to 32..40; Nord racial Frost resistance can prorate Cold to 0..40
@@ -122,10 +129,10 @@ namespace CustomSkillFramework
             // 12J.2: Live Combat Swings for Target, WeaponType & Material Non-Bleed Isolation
             // -------------------------------------------------------------
             DaggerfallUnityItem undeadWep = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(undeadWep, "csf_s12_iso_undead_wep");
+            CustomMaterialRegistry.ApplyMaterial(undeadWep, MAT_ISO_UNDEAD_WEP);
 
             DaggerfallUnityItem bluntSilverArmor = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(bluntSilverArmor, "csf_s12_iso_blunt_silver_armor");
+            CustomMaterialRegistry.ApplyMaterial(bluntSilverArmor, MAT_ISO_BLUNT_SILVER_ARMOR);
 
             GameObject knightGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_IsoKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 3f),
@@ -203,7 +210,7 @@ namespace CustomSkillFramework
             int unequipCalls = 0;
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_iso_callbacks",
+                MaterialId = MAT_ISO_CALLBACKS,
                 DisplayName = "Callbacksteel",
                 ArmorRating = 6,
                 CanBeEnchanted = false,
@@ -212,12 +219,12 @@ namespace CustomSkillFramework
                 OnUnequipCallback = _ => unequipCalls++
             });
             DaggerfallUnityItem lockedCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(lockedCuirass, "csf_s12_iso_callbacks");
+            CustomMaterialRegistry.ApplyMaterial(lockedCuirass, MAT_ISO_CALLBACKS);
             lockedCuirass.currentCondition = Math.Max(1, lockedCuirass.maxCondition / 2);
             int enchPowerBlocked = FormulaHelper.GetItemEnchantmentPower(lockedCuirass);
             int repairCostBlocked = CustomMaterialItemHooks.GetEffectiveRepairCost(lockedCuirass, 50);
             DaggerfallUnityItem multSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(multSword, "csf_s12_iso_ench_repair");
+            CustomMaterialRegistry.ApplyMaterial(multSword, MAT_ISO_ENCH_REPAIR);
             multSword.currentCondition = Math.Max(1, multSword.maxCondition / 2);
             int baseEnch = multSword.ItemTemplate.enchantmentPoints;
             int expectedEnch = baseEnch + Mathf.FloorToInt(baseEnch * 2.0f);
@@ -232,13 +239,13 @@ namespace CustomSkillFramework
             DaggerfallUnityItem lowItem = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             lowLevelBag.AddItem(lowItem);
             CustomMaterialLootHook.ProcessItemCollection(lowLevelBag, forShop: false, overrideConversionChance: 1.0f, overridePlayerLevel: 5);
-            int lowLevelConverted = CustomMaterialRegistry.GetMaterialForItem(lowItem)?.MaterialId == "csf_s12_iso_ench_repair" ? 1 : 0;
+            int lowLevelConverted = CustomMaterialRegistry.GetMaterialForItem(lowItem)?.MaterialId == MAT_ISO_ENCH_REPAIR ? 1 : 0;
 
             var highLevelBag = new ItemCollection();
             DaggerfallUnityItem highItem = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             highLevelBag.AddItem(highItem);
             CustomMaterialLootHook.ProcessItemCollection(highLevelBag, forShop: false, overrideConversionChance: 1.0f, overridePlayerLevel: 25);
-            int highLevelConverted = CustomMaterialRegistry.GetMaterialForItem(highItem)?.MaterialId == "csf_s12_iso_ench_repair" ? 1 : 0;
+            int highLevelConverted = CustomMaterialRegistry.GetMaterialForItem(highItem)?.MaterialId == MAT_ISO_ENCH_REPAIR ? 1 : 0;
             CustomMaterialLootHook.ClearProcessedCache();
 
             bool restrictionsAndCallbacksOk =
@@ -270,7 +277,18 @@ namespace CustomSkillFramework
         private static bool VerifyAllEnemyGroupsLiveMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
-            string[] groupNames = { "Undead", "Daedra", "Humanoid", "Humanoid", "Animal", "Animals", "Atronachs", "Fey" };
+            string[] groupNames =
+            {
+                MonsterGroupNames.UNDEAD,
+                MonsterGroupNames.DAEDRA,
+                CombatDomainKeys.TARGET_HUMANOID,
+                CombatDomainKeys.TARGET_HUMANOID,
+                MonsterGroupNames.ANIMAL,
+                MonsterGroupNames.ANIMALS,
+                MonsterGroupNames.ATRONACHS,
+                MonsterGroupNames.FEY
+            };
+
             MobileTypes[] groupMobiles =
             {
                 MobileTypes.SkeletalWarrior,
@@ -507,84 +525,84 @@ namespace CustomSkillFramework
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_iso_dual_elem",
+                MaterialId = MAT_ISO_DUAL_ELEM,
                 DisplayName = "Pyrovolt",
                 ArmorRating = 8,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Fire", -200 },
-                    { "Shock", -200 },
-                    { "Cold", -200 },
-                    { "Poison", -200 },
-                    { "Magic", -200 }
+                    { CombatDomainKeys.ELEMENT_FIRE, -200 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 },
+                    { CombatDomainKeys.ELEMENT_COLD, -200 },
+                    { CombatDomainKeys.ELEMENT_POISON, -200 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, -200 }
                 },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Fire", 10 },
-                    { "Shock", 20 }
+                    { CombatDomainKeys.ELEMENT_FIRE, 10 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, 20 }
                 }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_iso_elem_only",
+                MaterialId = MAT_ISO_ELEM_ONLY,
                 DisplayName = "Triward",
                 ArmorRating = 8,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Fire", -200 },
-                    { "Shock", -200 },
-                    { "Cold", -200 },
-                    { "Poison", -200 },
-                    { "Magic", -200 }
+                    { CombatDomainKeys.ELEMENT_FIRE, -200 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 },
+                    { CombatDomainKeys.ELEMENT_COLD, -200 },
+                    { CombatDomainKeys.ELEMENT_POISON, -200 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, -200 }
                 },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Elemental", 12 }
+                    { CombatDomainKeys.ELEMENT_ELEMENTAL, 12 }
                 }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_iso_undead_wep",
+                MaterialId = MAT_ISO_UNDEAD_WEP,
                 DisplayName = "Sunsteel",
                 EquivalentTier = WeaponMaterialTypes.Iron,
-                CanHitTargets = new List<string> { "Undead" },
+                CanHitTargets = new List<string> { MonsterGroupNames.UNDEAD },
                 DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Undead", 25 }
-},
+                {
+                    { MonsterGroupNames.UNDEAD, 25 }
+                },
                 ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Undead", 25 }
-}
+                {
+                    { MonsterGroupNames.UNDEAD, 25 }
+                }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_iso_blunt_silver_armor",
+                MaterialId = MAT_ISO_BLUNT_SILVER_ARMOR,
                 DisplayName = "Maceward",
                 ArmorRating = 6,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Blunt", 25 }
-},
+                {
+                    { CombatDomainKeys.WEAPON_BLUNT, 25 }
+                },
                 DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Blunt", 25 }
-},
+                {
+                    { CombatDomainKeys.WEAPON_BLUNT, 25 }
+                },
                 DamageReductionVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Silver", 25 }
-},
+                {
+                    { CombatDomainKeys.MATERIAL_SILVER, 25 }
+                },
                 DefenseToHitVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Silver", 25 }
-}
+                {
+                    { CombatDomainKeys.MATERIAL_SILVER, 25 }
+                }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_iso_ench_repair",
+                MaterialId = MAT_ISO_ENCH_REPAIR,
                 DisplayName = "Arcanite",
                 WeaponEnchantmentMultiplier = 2.0f,
                 ArmorEnchantmentMultiplier = 1.5f,
@@ -594,5 +612,6 @@ namespace CustomSkillFramework
                 AllowLoot = true
             });
         }
+
     }
 }

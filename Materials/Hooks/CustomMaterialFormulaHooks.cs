@@ -12,6 +12,8 @@ namespace CustomSkillFramework
 {
     public static class CustomMaterialFormulaHooks
     {
+        private const string FIELD_PROVIDER = "Provider";
+
         private static readonly FieldInfo formulaOverridesField =
             typeof(FormulaHelper).GetField("overrides", BindingFlags.Static | BindingFlags.NonPublic);
 
@@ -49,28 +51,28 @@ namespace CustomSkillFramework
                 return;
 
             InstallOrChainFormula<Func<DaggerfallEntity, DaggerfallEntity, bool, int, DaggerfallUnityItem, int>>(
-                mod, "CalculateAttackDamage", CustomMaterialCombatHooks.OnCalculateAttackDamage, ref CustomMaterialCombatHooks.prevCalculateAttackDamage);
+                mod, FormulaHookNames.CALCULATE_ATTACK_DAMAGE, CustomMaterialCombatHooks.OnCalculateAttackDamage, ref CustomMaterialCombatHooks.prevCalculateAttackDamage);
 
             InstallOrChainFormula<Func<DaggerfallEntity, DaggerfallEntity, int, int, bool>>(
-                mod, "CalculateSuccessfulHit", CustomMaterialCombatHooks.OnCalculateSuccessfulHit, ref CustomMaterialCombatHooks.prevCalculateSuccessfulHit);
+                mod, FormulaHookNames.CALCULATE_SUCCESSFUL_HIT, CustomMaterialCombatHooks.OnCalculateSuccessfulHit, ref CustomMaterialCombatHooks.prevCalculateSuccessfulHit);
 
             InstallOrChainFormula<Func<DaggerfallUnityItem, int>>(
-                mod, "GetItemEnchantmentPower", CustomMaterialItemHooks.OnGetItemEnchantmentPower, ref CustomMaterialItemHooks.prevGetItemEnchantmentPower);
+                mod, FormulaHookNames.GET_ITEM_ENCHANTMENT_POWER, CustomMaterialItemHooks.OnGetItemEnchantmentPower, ref CustomMaterialItemHooks.prevGetItemEnchantmentPower);
 
             InstallOrChainFormula<Func<DaggerfallUnityItem, DaggerfallEntity, int, bool>>(
-                mod, "ApplyConditionDamageThroughPhysicalHit", CustomMaterialItemHooks.OnApplyConditionDamageThroughPhysicalHit, ref CustomMaterialItemHooks.prevApplyConditionDamage);
+                mod, FormulaHookNames.APPLY_CONDITION_DAMAGE_THROUGH_PHYSICAL_HIT, CustomMaterialItemHooks.OnApplyConditionDamageThroughPhysicalHit, ref CustomMaterialItemHooks.prevApplyConditionDamage);
 
             InstallOrChainFormula<Func<DFCareer.Elements, DFCareer.EffectFlags, DaggerfallEntity, int, int>>(
-                mod, "SavingThrow", CustomMaterialMagicHooks.OnSavingThrow, ref CustomMaterialMagicHooks.prevSavingThrow);
+                mod, FormulaHookNames.SAVING_THROW, CustomMaterialMagicHooks.OnSavingThrow, ref CustomMaterialMagicHooks.prevSavingThrow);
 
             InstallOrChainFormula<Func<IEntityEffect, DaggerfallEntity, int>>(
-                mod, "SavingThrowSpellEffect", CustomMaterialMagicHooks.OnSavingThrowSpellEffect, ref CustomMaterialMagicHooks.prevSavingThrowSpellEffect);
+                mod, FormulaHookNames.SAVING_THROW_SPELL_EFFECT, CustomMaterialMagicHooks.OnSavingThrowSpellEffect, ref CustomMaterialMagicHooks.prevSavingThrowSpellEffect);
 
             InstallOrChainFormula<Func<int, int, int, int, IGuild, int>>(
-                mod, "CalculateItemRepairCost", CustomMaterialItemHooks.OnCalculateItemRepairCost, ref CustomMaterialItemHooks.prevCalculateItemRepairCost);
+                mod, FormulaHookNames.CALCULATE_ITEM_REPAIR_COST, CustomMaterialItemHooks.OnCalculateItemRepairCost, ref CustomMaterialItemHooks.prevCalculateItemRepairCost);
 
             InstallOrChainFormula<Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>>(
-                mod, "AdjustWeaponAttackDamage", CustomMaterialCombatHooks.OnAdjustWeaponAttackDamageSpy, ref CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage);
+                mod, FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE, CustomMaterialCombatHooks.OnAdjustWeaponAttackDamageSpy, ref CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage);
 
             overridesInstalled = true;
             CustomSkillFrameworkMod.LogTrace("CustomMaterialFormulaHooks.InstallOrWrapAll: FormulaHelper overrides installed/verified.");
@@ -92,13 +94,13 @@ namespace CustomSkillFramework
             if (currentDel != null && (ourDel == null || currentDel.Method != ourDel.Method))
             {
                 string upstreamTitle = GetCurrentOverrideProviderTitle(formulaName);
-                if (formulaName == "CalculateAttackDamage")
+                if (formulaName == FormulaHookNames.CALCULATE_ATTACK_DAMAGE)
                     CustomMaterialCombatHooks.chainedAttackDamageProviderTitle = upstreamTitle;
-                else if (formulaName == "CalculateSuccessfulHit")
+                else if (formulaName == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT)
                     CustomMaterialCombatHooks.chainedSuccessfulHitProviderTitle = upstreamTitle;
-                else if (formulaName == "AdjustWeaponAttackDamage")
+                else if (formulaName == FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE)
                     CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = upstreamTitle;
-                else if (formulaName == "SavingThrow" || formulaName == "SavingThrowSpellEffect")
+                else if (formulaName == FormulaHookNames.SAVING_THROW || formulaName == FormulaHookNames.SAVING_THROW_SPELL_EFFECT)
                     UnityEngine.Debug.LogWarning($"[CSF-FormulaChain] Chaining '{formulaName}' onto upstream mod '{upstreamTitle ?? "unknown"}' ({currentDel.Method.DeclaringType?.FullName}.{currentDel.Method.Name})");
 
                 prevDelegate = current;
@@ -118,7 +120,7 @@ namespace CustomSkillFramework
                     if (existingEntry != null)
                     {
                         Type entryType = existingEntry.GetType();
-                        FieldInfo providerField = entryType.GetField("Provider", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                        FieldInfo providerField = entryType.GetField(FIELD_PROVIDER, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                         object existingProvider = providerField?.GetValue(existingEntry);
                         object wrappedEntry = Activator.CreateInstance(
                             entryType,
@@ -158,7 +160,7 @@ namespace CustomSkillFramework
                 object entry = dict[formulaName];
                 if (entry != null)
                 {
-                    FieldInfo providerField = entry.GetType().GetField("Provider", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    FieldInfo providerField = entry.GetType().GetField(FIELD_PROVIDER, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                     var provider = providerField?.GetValue(entry) as DaggerfallWorkshop.Game.Utility.ModSupport.Mod;
                     return provider?.Title;
                 }

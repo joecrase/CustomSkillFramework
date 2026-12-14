@@ -341,16 +341,16 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (null dictionary).");
                 return false;
             }
-            string eventKey = ModPayloadMapper.GetString(dict, "EventKey", null);
+            string eventKey = ModPayloadMapper.GetString(dict, ModPayloadKeys.EVENT_KEY, null);
             if (string.IsNullOrWhiteSpace(eventKey))
             {
                 CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (missing or empty 'EventKey').");
                 return false;
             }
-            DFCareer.Skills vanillaSkill = dict.TryGetValue("VanillaSkill", out object vanillaSkillObj)
+            DFCareer.Skills vanillaSkill = dict.TryGetValue(ModPayloadKeys.VANILLA_SKILL, out object vanillaSkillObj)
             ? ParseVanillaSkillObject(vanillaSkillObj)
             : DFCareer.Skills.None;
-            string skillId = ModPayloadMapper.GetString(dict, "SkillId", null);
+            string skillId = ModPayloadMapper.GetString(dict, ModPayloadKeys.SKILL_ID, null);
             if (vanillaSkill == DFCareer.Skills.None && string.IsNullOrWhiteSpace(skillId))
             {
                 CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (missing valid SkillId or VanillaSkill for EventKey='{eventKey}').");

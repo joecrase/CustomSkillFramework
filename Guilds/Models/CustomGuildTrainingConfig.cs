@@ -23,7 +23,7 @@ namespace CustomSkillFramework
                 return;
             }
 
-            int hours = ModPayloadMapper.GetInt(dict, "TrainingHours", TrainingHours);
+            int hours = ModPayloadMapper.GetInt(dict, SkillDefinitionKeys.TRAINING_HOURS, TrainingHours);
             if (hours < 0)
             {
                 Debug.LogWarning($"[CustomSkillFramework] SetTrainingConfig clamped negative TrainingHours ({hours}) to 0.");
@@ -31,7 +31,7 @@ namespace CustomSkillFramework
             }
             TrainingHours = hours;
 
-            int costPerLvl = ModPayloadMapper.GetInt(dict, "BaseGoldCostPerLevel", BaseGoldCostPerLevel);
+            int costPerLvl = ModPayloadMapper.GetInt(dict, SkillDefinitionKeys.BASE_GOLD_COST_PER_LEVEL, BaseGoldCostPerLevel);
             if (costPerLvl < 0)
             {
                 Debug.LogWarning($"[CustomSkillFramework] SetTrainingConfig clamped negative BaseGoldCostPerLevel ({costPerLvl}) to 0.");
@@ -39,7 +39,7 @@ namespace CustomSkillFramework
             }
             BaseGoldCostPerLevel = costPerLvl;
 
-            int minTally = ModPayloadMapper.GetInt(dict, "MinTallyAmount", MinTallyAmount);
+            int minTally = ModPayloadMapper.GetInt(dict, SkillDefinitionKeys.MIN_TALLY_AMOUNT, MinTallyAmount);
             if (minTally < 0)
             {
                 Debug.LogWarning($"[CustomSkillFramework] SetTrainingConfig clamped negative MinTallyAmount ({minTally}) to 0.");
@@ -47,7 +47,7 @@ namespace CustomSkillFramework
             }
             MinTallyAmount = minTally;
 
-            int maxTally = ModPayloadMapper.GetInt(dict, "MaxTallyAmount", MaxTallyAmount);
+            int maxTally = ModPayloadMapper.GetInt(dict, SkillDefinitionKeys.MAX_TALLY_AMOUNT, MaxTallyAmount);
             if (maxTally < MinTallyAmount)
             {
                 Debug.LogWarning($"[CustomSkillFramework] SetTrainingConfig clamped MaxTallyAmount ({maxTally}) to MinTallyAmount ({MinTallyAmount}).");
@@ -55,7 +55,7 @@ namespace CustomSkillFramework
             }
             MaxTallyAmount = maxTally;
 
-            float priceMult = ModPayloadMapper.GetFloat(dict, "GlobalPriceMultiplier", GlobalPriceMultiplier);
+            float priceMult = ModPayloadMapper.GetFloat(dict, SkillDefinitionKeys.GLOBAL_PRICE_MULTIPLIER, GlobalPriceMultiplier);
             if (priceMult < 0f)
             {
                 Debug.LogWarning($"[CustomSkillFramework] SetTrainingConfig clamped negative GlobalPriceMultiplier ({priceMult}) to 0.");
@@ -63,7 +63,7 @@ namespace CustomSkillFramework
             }
             GlobalPriceMultiplier = priceMult;
 
-            if (dict.TryGetValue("GlobalTrainingMax", out object maxObj))
+            if (dict.TryGetValue(SkillDefinitionKeys.GLOBAL_TRAINING_MAX, out object maxObj))
             {
                 if (maxObj == null)
                 {

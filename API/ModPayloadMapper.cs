@@ -13,7 +13,7 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace($"ModPayloadMapper.RegisterSkillFromDictionary: enter (keys={dict?.Count ?? 0}).");
 
-            if (dict == null || !dict.TryGetValue("SkillId", out object idObj) || !(idObj is string skillId) || string.IsNullOrWhiteSpace(skillId))
+            if (dict == null || !dict.TryGetValue(ModPayloadKeys.SKILL_ID, out object idObj) || !(idObj is string skillId) || string.IsNullOrWhiteSpace(skillId))
             {
                 Debug.LogWarning("[CustomSkillFramework] RegisterSkill rejected: missing or empty 'SkillId'.");
                 CustomSkillFrameworkMod.LogTrace("ModPayloadMapper.RegisterSkillFromDictionary: early exit (missing or invalid 'SkillId').");
@@ -34,7 +34,7 @@ namespace CustomSkillFramework
                 def.UnlockMessage = "You have unlocked the %s skill!";
             if (def.LockedGuildTrainingMessage == null)
                 def.LockedGuildTrainingMessage = "You haven't even learned the basics to begin serious training.";
-            if (dict.TryGetValue("UnlockConditionGroups", out object groupsObj) &&
+            if (dict.TryGetValue(ModPayloadKeys.UNLOCK_CONDITION_GROUPS, out object groupsObj) &&
                 groupsObj is System.Collections.IEnumerable outerEnum)
             {
                 foreach (object groupItem in outerEnum)
@@ -60,14 +60,14 @@ namespace CustomSkillFramework
             }
 
             int triggersBound = 0;
-            if (dict.TryGetValue("Triggers", out object triggersObj))
+            if (dict.TryGetValue(ModPayloadKeys.TRIGGERS, out object triggersObj))
             {
                 if (triggersObj is IEnumerable<Dictionary<string, object>> triggerList)
                 {
                     foreach (var triggerDict in triggerList)
                     {
-                        if (!triggerDict.ContainsKey("SkillId"))
-                            triggerDict["SkillId"] = skillId;
+                        if (!triggerDict.ContainsKey(ModPayloadKeys.SKILL_ID))
+                            triggerDict[ModPayloadKeys.SKILL_ID] = skillId;
                         if (SkillEventTriggerSystem.RegisterTriggerFromDictionary(triggerDict))
                             triggersBound++;
                     }
@@ -79,7 +79,7 @@ namespace CustomSkillFramework
             }
 
             int guildsBound = 0;
-            if (dict.TryGetValue("Guilds", out object guildsObj))
+            if (dict.TryGetValue(ModPayloadKeys.GUILDS, out object guildsObj))
             {
                 if (guildsObj is IEnumerable<string> guildNames)
                 {
@@ -99,8 +99,8 @@ namespace CustomSkillFramework
                 {
                     foreach (var gDict in guildDicts)
                     {
-                        if (!gDict.ContainsKey("SkillId"))
-                            gDict["SkillId"] = skillId;
+                        if (!gDict.ContainsKey(ModPayloadKeys.SKILL_ID))
+                            gDict[ModPayloadKeys.SKILL_ID] = skillId;
                         if (CustomGuildRegistry.RegisterGuildSkillFromDictionary(gDict))
                             guildsBound++;
                     }
@@ -118,13 +118,13 @@ namespace CustomSkillFramework
 
         private static DFCareer.Stats ResolveGoverningStat(Dictionary<string, object> dict, string skillId)
         {
-            if (!dict.TryGetValue("GoverningStat", out object val) || val == null)
+            if (!dict.TryGetValue(ModPayloadKeys.GOVERNING_STAT, out object val) || val == null)
             {
                 Debug.LogWarning($"[CustomSkillFramework] Skill '{skillId}' did not specify GoverningStat; defaulting to Intelligence.");
                 return DFCareer.Stats.Intelligence;
             }
 
-            DFCareer.Stats parsed = ParseEnum(dict, "GoverningStat", DFCareer.Stats.None);
+            DFCareer.Stats parsed = ParseEnum(dict, ModPayloadKeys.GOVERNING_STAT, DFCareer.Stats.None);
             if (parsed == DFCareer.Stats.None || !Enum.IsDefined(typeof(DFCareer.Stats), parsed))
             {
                 Debug.LogWarning($"[CustomSkillFramework] Skill '{skillId}' had invalid GoverningStat '{val}'; defaulting to Intelligence.");

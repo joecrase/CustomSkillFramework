@@ -150,6 +150,8 @@ namespace CustomSkillFramework
 
     internal static class CombatHudFormatter
     {
+        private const string RICH_NONE = "<color=#AAAAAA>None</color>";
+
         internal static string BuildAccuracySpecialEffectsText(LastPlayerAttackSnapshot snap)
         {
             var effects = new List<string>(8);
@@ -195,7 +197,7 @@ namespace CustomSkillFramework
             else if (snap.CritStrikeRolled)
                 effects.Add("CritStrike (Failed)");
 
-            return effects.Count > 0 ? string.Join(" | ", effects) : "<color=#AAAAAA>None</color>";
+            return effects.Count > 0 ? string.Join(" | ", effects) : RICH_NONE;
         }
 
         internal static int ReconstructWeaponBaseRoll(LastPlayerAttackSnapshot snap)
@@ -283,8 +285,9 @@ namespace CustomSkillFramework
             }
             if (!string.IsNullOrEmpty(snap.CustomPropsAwareness))
                 effects.Add($"<color=#DDA0DD>{snap.CustomPropsAwareness}</color>");
-            return effects.Count > 0 ? string.Join(", ", effects) : "<color=#AAAAAA>None</color>";
+            return effects.Count > 0 ? string.Join(", ", effects) : RICH_NONE;
         }
+
 
 
         internal static string BuildIncomingAccuracySpecialEffectsText(LastEnemyAttackSnapshot snap)
@@ -316,7 +319,7 @@ namespace CustomSkillFramework
                 string src = !string.IsNullOrEmpty(snap.WeaponAdjHitProvider) ? $" <color=#FFD27F>[{snap.WeaponAdjHitProvider}]</color>" : string.Empty;
                 effects.Add($"WeaponHitAdj {snap.WeaponAdjHitDelta:+#;-#;0}%{src}");
             }
-            return effects.Count > 0 ? string.Join(" | ", effects) : "<color=#AAAAAA>None</color>";
+            return effects.Count > 0 ? string.Join(" | ", effects) : RICH_NONE;
         }
 
         internal static int ReconstructEnemyBaseRoll(LastEnemyAttackSnapshot snap)
@@ -366,7 +369,7 @@ namespace CustomSkillFramework
             }
             if (!string.IsNullOrEmpty(snap.CustomPropsAwareness))
                 effects.Add($"<color=#DDA0DD>{snap.CustomPropsAwareness}</color>");
-            return effects.Count > 0 ? string.Join(", ", effects) : "<color=#AAAAAA>None</color>";
+            return effects.Count > 0 ? string.Join(", ", effects) : RICH_NONE;
         }
 
         internal static string FormatCustomPropertiesAwareness(CustomMaterialDefinition weaponMat, DaggerfallEntity defender, int struckBodyPart)

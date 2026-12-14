@@ -14,6 +14,10 @@ namespace CustomSkillFramework
 {
     internal static class Suite01_RegistryCreationAndSaveTests
     {
+        private const string EVENT_INLINE_TRIG = "CSF.SelfTest.InlineTrig";
+        private const string EVENT_SHOULD_NOT_EXIST = "CSF.SelfTest.ShouldNotExist";
+        private const string SOURCE_API_MOD = "CSF.SelfTest.ApiMod";
+
         internal static SuiteOutcome Run()
         {
             int passed = 0, total = 0;
@@ -52,7 +56,7 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.Assert(!CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = "   ", DisplayName = "WhitespaceId" }),
                     "1A: Register with whitespace SkillId should fail", ref passed, ref total, failures);
 
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", 12345, out bool badPayloadOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, 12345, out bool badPayloadOk);
                 CustomSkillTestHarness.Assert(!badPayloadOk,
                     "1A: RegisterSkill with non-dictionary/non-definition payload should fail", ref passed, ref total, failures);
 
@@ -69,11 +73,11 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestSkillA);
 
                 // Invalid GoverningStat string in dict should warn, default to Intelligence, and succeed
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "DisplayName", "Bogus Stat Skill" },
-                    { "GoverningStat", "NotARealStat" }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.DISPLAY_NAME, "Bogus Stat Skill" },
+                    { SkillDefinitionKeys.GOVERNING_STAT, "NotARealStat" }
                 }, out bool bogusStatOk);
                 CustomSkillTestHarness.Assert(bogusStatOk &&
                     CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA].GoverningStat == DFCareer.Stats.Intelligence,
@@ -81,10 +85,10 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestSkillA);
 
                 // Omitting GoverningStat in dict should warn, default to Intelligence, and succeed
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "DisplayName", "Default Stat Skill" }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.DISPLAY_NAME, "Default Stat Skill" }
                 }, out bool omittedStatOk);
                 CustomSkillTestHarness.Assert(omittedStatOk &&
                     CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA].GoverningStat == DFCareer.Stats.Intelligence,
@@ -99,44 +103,44 @@ namespace CustomSkillFramework
 
                 var fullPayloadA = new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "DisplayName", "CSF SelfTest Skill A" },
-                    { "GoverningStat", "agility" },
-                    { "AdvancementMultiplier", 1.5f },
-                    { "StartingValueMisc", (short)7 },
-                    { "StartingValueMinor", (short)16 },
-                    { "StartingValueMajor", (short)24 },
-                    { "StartingValuePrimary", (short)33 },
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.DISPLAY_NAME, "CSF SelfTest Skill A" },
+                    { SkillDefinitionKeys.GOVERNING_STAT, "agility" },
+                    { SkillDefinitionKeys.ADVANCEMENT_MULTIPLIER, 1.5f },
+                    { SkillDefinitionKeys.STARTING_VALUE_MISC, (short)7 },
+                    { SkillDefinitionKeys.STARTING_VALUE_MINOR, (short)16 },
+                    { SkillDefinitionKeys.STARTING_VALUE_MAJOR, (short)24 },
+                    { SkillDefinitionKeys.STARTING_VALUE_PRIMARY, (short)33 },
                     {
-                        "Triggers", new List<Dictionary<string, object>>
+                        SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
                         {
                             new Dictionary<string, object>
                             {
-                                { "EventKey", "CSF.SelfTest.InlineTrig" },
-                                { "FlatAmount", (short)3 }
+                                { SkillDefinitionKeys.EVENT_KEY, EVENT_INLINE_TRIG },
+                                { SkillDefinitionKeys.FLAT_AMOUNT, (short)3 }
                             }
                         }
                     },
                     {
-                        "Guilds", new List<Dictionary<string, object>>
+                        SkillDefinitionKeys.GUILDS, new List<Dictionary<string, object>>
                         {
                             new Dictionary<string, object>
                             {
-                                { "GuildGroup", FactionFile.GuildGroups.MagesGuild },
-                                { "AvailableForTraining", true },
-                                { "CountsForRank", true }
+                                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild },
+                                { SkillDefinitionKeys.AVAILABLE_FOR_TRAINING, true },
+                                { SkillDefinitionKeys.COUNTS_FOR_RANK, true }
                             }
                         }
                     }
                 };
 
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", fullPayloadA, out bool regOkA);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, fullPayloadA, out bool regOkA);
                 CustomSkillTestHarness.Assert(regOkA,
                     "1B: RegisterSkill ModMessage failed for valid full payload", ref passed, ref total, failures);
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA].GoverningStat == DFCareer.Stats.Agility,
                     "1B: String GoverningStat ('agility') did not parse to DFCareer.Stats.Agility", ref passed, ref total, failures);
 
-                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.InlineTrig", 1);
+                SkillEventTriggerSystem.FireEvent(EVENT_INLINE_TRIG, 1);
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 3,
                     $"1B: Inline trigger did not fire (+3 uses expected, got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses})", ref passed, ref total, failures);
                 CustomSkillTestHarness.Assert(CustomGuildRegistry.Bindings.Count > 0 && CustomGuildRegistry.UnregisterAllForSkill(CustomSkillTestHarness.TestSkillA) == 1,
@@ -145,11 +149,11 @@ namespace CustomSkillFramework
                 // Integer GoverningStat coercion + omitted DisplayName fallback to SkillId + string list Guilds
                 var payloadB = new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillB },
-                    { "GoverningStat", (int)DFCareer.Stats.Endurance },
-                    { "Guilds", new List<string> { "Fighters Guild" } }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillB },
+                    { SkillDefinitionKeys.GOVERNING_STAT, (int)DFCareer.Stats.Endurance },
+                    { SkillDefinitionKeys.GUILDS, new List<string> { "Fighters Guild" } }
                 };
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", payloadB, out bool regOkB);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, payloadB, out bool regOkB);
                 CustomSkillTestHarness.Assert(regOkB &&
                     CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillB].GoverningStat == DFCareer.Stats.Endurance &&
                     CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillB].DisplayName == CustomSkillTestHarness.TestSkillB,
@@ -158,31 +162,31 @@ namespace CustomSkillFramework
                     "1B: Inline string list Guilds did not register Fighters Guild binding", ref passed, ref total, failures);
 
                 // Duplicate SkillId (case-insensitive) & Duplicate DisplayName rejection + atomic non-registration of child triggers/guilds
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA.ToLowerInvariant() },
-                    { "DisplayName", "Unique Name But Dup Id" },
-                    { "GoverningStat", DFCareer.Stats.Luck },
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA.ToLowerInvariant() },
+                    { SkillDefinitionKeys.DISPLAY_NAME, "Unique Name But Dup Id" },
+                    { SkillDefinitionKeys.GOVERNING_STAT, DFCareer.Stats.Luck },
                     {
-                        "Triggers", new List<Dictionary<string, object>>
+                        SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
                         {
-                            new Dictionary<string, object> { { "EventKey", "CSF.SelfTest.ShouldNotExist" }, { "FlatAmount", (short)99 } }
+                            new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, EVENT_SHOULD_NOT_EXIST }, { SkillDefinitionKeys.FLAT_AMOUNT, (short)99 } }
                         }
                     },
-                    { "Guilds", new List<string> { "Mages Guild" } }
+                    { SkillDefinitionKeys.GUILDS, new List<string> { "Mages Guild" } }
                 }, out bool dupIdOk);
                 CustomSkillTestHarness.Assert(!dupIdOk,
 "1B: Duplicate SkillId (case-insensitive) should fail", ref passed, ref total, failures);
                 short usesBeforeRejectedFire = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-                SkillEventTriggerSystem.FireEvent("CSF.SelfTest.ShouldNotExist", 1);
+                SkillEventTriggerSystem.FireEvent(EVENT_SHOULD_NOT_EXIST, 1);
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == usesBeforeRejectedFire &&
                 CustomGuildRegistry.UnregisterAllForSkill(CustomSkillTestHarness.TestSkillA) == 0,
                 "1B: Failed RegisterSkill must not register nested Triggers or Guilds", ref passed, ref total, failures);
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
 {
-{ "SkillId", CustomSkillTestHarness.TestHiddenSkill },
-{ "DisplayName", "csf selftest skill a" },
-{ "GoverningStat", DFCareer.Stats.Personality }
+{ SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestHiddenSkill },
+{ SkillDefinitionKeys.DISPLAY_NAME, "csf selftest skill a" },
+{ SkillDefinitionKeys.GOVERNING_STAT, DFCareer.Stats.Personality }
 }, out bool dupNameOk);
                 CustomSkillTestHarness.Assert(!dupNameOk,
                 "1B: Duplicate DisplayName (case-insensitive) across different SkillId should fail", ref passed, ref total, failures);
@@ -211,14 +215,14 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA) == 33 &&
                 CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
                 "1C: Primary tier starting value expected 33 and Uses reset to 0", ref passed, ref total, failures);
-                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "TallySkill", new object[] { CustomSkillTestHarness.TestSkillA, (short)0 });
-                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "TallySkill", new object[] { CustomSkillTestHarness.TestSkillA, (short)-10 });
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, (short)0 });
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, (short)-10 });
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
                 "1C: TallySkill with 0 or negative amount should be ignored", ref passed, ref total, failures);
-                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "TallySkill", new object[] { CustomSkillTestHarness.TestSkillA, (short)12 });
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, (short)12 });
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 12,
                 "1C: TallySkill(+12) did not set Uses to 12", ref passed, ref total, failures);
-                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, "TallySkill", new object[] { CustomSkillTestHarness.TestSkillA, short.MaxValue });
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, short.MaxValue });
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == short.MaxValue,
                 $"1C: TallySkill overflow expected clamped to {short.MaxValue}, got {CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}", ref passed, ref total, failures);
                 CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 12;
@@ -227,24 +231,24 @@ namespace CustomSkillFramework
                 // -----------------------------------------------------------------
                 CustomSkillFrameworkMod.LogTrace("[Suite01][1D] Testing Character Creation staging, bonus clamping (1..100), and biography delta...");
                 CharacterCreationStaging.SetPendingCreationSkill(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Primary, DFCareer.Skills.None);
-                CustomSkillTestHarness.SendModMessageSync("ApplyCreationSkillBonus", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new Dictionary<string, object>
 {
-{ "SkillId", CustomSkillTestHarness.TestSkillA },
-{ "Amount", (short)4 }
+{ SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+{ ModPayloadKeys.AMOUNT, (short)4 }
 }, out bool bonusDictOk);
-                CustomSkillTestHarness.SendModMessageSync("GetPendingCreationSkills", null, out Dictionary<string, int> pendingTiers);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_PENDING_CREATION_SKILLS, null, out Dictionary<string, int> pendingTiers);
                 CustomSkillTestHarness.Assert(bonusDictOk && pendingTiers != null && pendingTiers.TryGetValue(CustomSkillTestHarness.TestSkillA, out int tVal) && tVal == (int)CustomSkillTier.Primary,
                 "1D: ApplyCreationSkillBonus (dict) / GetPendingCreationSkills failed", ref passed, ref total, failures);
                 CharacterCreationStaging.ApplyPendingCreationTiers();
                 CustomSkillTestHarness.Assert(CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA) == 37,
                 $"1D: Expected Primary(33) + CreationBonus(4) = 37, got {CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA)}", ref passed, ref total, failures);
-                CustomSkillTestHarness.SendModMessageSync("ApplyCreationSkillBonus", new object[] { CustomSkillTestHarness.TestSkillA, (short)500 }, out bool highClampOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new object[] { CustomSkillTestHarness.TestSkillA, (short)500 }, out bool highClampOk);
                 CustomSkillTestHarness.Assert(highClampOk && CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA) == 100,
                 $"1D: Creation bonus +500 expected clamped to 100, got {CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA)}", ref passed, ref total, failures);
-                CustomSkillTestHarness.SendModMessageSync("ApplyCreationSkillBonus", new object[] { CustomSkillTestHarness.TestSkillA, (short)-500 }, out bool lowClampOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new object[] { CustomSkillTestHarness.TestSkillA, (short)-500 }, out bool lowClampOk);
                 CustomSkillTestHarness.Assert(lowClampOk && CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA) == 1,
                 $"1D: Creation bonus -500 expected clamped to 1, got {CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA)}", ref passed, ref total, failures);
-                CustomSkillTestHarness.SendModMessageSync("ApplyCreationSkillBonus", new object[] { "CSF.NonExistent", (short)5 }, out bool unregBonusOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new object[] { "CSF.NonExistent", (short)5 }, out bool unregBonusOk);
                 CustomSkillTestHarness.Assert(!unregBonusOk,
                 "1D: ApplyCreationSkillBonus for unregistered skill should fail", ref passed, ref total, failures);
                 CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 37;
@@ -331,58 +335,58 @@ namespace CustomSkillFramework
 
                 var schemaSkillPayload = new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "DisplayName", "Schema Skill A" },
-                    { "Description", "Mapped via DefinitionFieldMapper" },
-                    { "GoverningStat", "Willpower" },
-                    { "AdvancementMultiplier", 1.75f },
-                    { "StartingValueMisc", (short)6 },
-                    { "StartingValueMinor", (short)14 },
-                    { "StartingValueMajor", (short)22 },
-                    { "StartingValuePrimary", (short)31 },
-                    { "AllowLootEnchantments", false },
-                    { "AllowSkillBook", false },
-                    { "BasicBookTitle", "Schema Primer" },
-                    { "AdvancedBookTitle", "Schema Codex" },
-                    { "IsMagicSkill", true },
-                    { "StartHidden", true },
-                    { "UnlockEventKey", "CSF.SelfTest.PrimaryUnlock" },
-                    { "UnlockEventKeys", new List<string> { "CSF.SelfTest.SecondaryUnlock" } },
-                    { "UnlockMessage", "Unlocked %s via schema!" },
-                    { "LockedGuildTrainingMessage", "Schema locked training!" },
-                    { "AllowLootWhileHidden", true },
-                    { "AllowBookWhileHidden", true },
-                    { "ShowInGuildTrainingWhileHidden", true },
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.DISPLAY_NAME, "Schema Skill A" },
+                    { SkillDefinitionKeys.DESCRIPTION, "Mapped via DefinitionFieldMapper" },
+                    { SkillDefinitionKeys.GOVERNING_STAT, "Willpower" },
+                    { SkillDefinitionKeys.ADVANCEMENT_MULTIPLIER, 1.75f },
+                    { SkillDefinitionKeys.STARTING_VALUE_MISC, (short)6 },
+                    { SkillDefinitionKeys.STARTING_VALUE_MINOR, (short)14 },
+                    { SkillDefinitionKeys.STARTING_VALUE_MAJOR, (short)22 },
+                    { SkillDefinitionKeys.STARTING_VALUE_PRIMARY, (short)31 },
+                    { SkillDefinitionKeys.ALLOW_LOOT_ENCHANTMENTS, false },
+                    { SkillDefinitionKeys.ALLOW_SKILL_BOOK, false },
+                    { SkillDefinitionKeys.BASIC_BOOK_TITLE, "Schema Primer" },
+                    { SkillDefinitionKeys.ADVANCED_BOOK_TITLE, "Schema Codex" },
+                    { SkillDefinitionKeys.IS_MAGIC_SKILL, true },
+                    { SkillDefinitionKeys.START_HIDDEN, true },
+                    { SkillDefinitionKeys.UNLOCK_EVENT_KEY, "CSF.SelfTest.PrimaryUnlock" },
+                    { SkillDefinitionKeys.UNLOCK_EVENT_KEYS, new List<string> { "CSF.SelfTest.SecondaryUnlock" } },
+                    { SkillDefinitionKeys.UNLOCK_MESSAGE, "Unlocked %s via schema!" },
+                    { SkillDefinitionKeys.LOCKED_GUILD_TRAINING_MESSAGE, "Schema locked training!" },
+                    { SkillDefinitionKeys.ALLOW_LOOT_WHILE_HIDDEN, true },
+                    { SkillDefinitionKeys.ALLOW_BOOK_WHILE_HIDDEN, true },
+                    { SkillDefinitionKeys.SHOW_IN_GUILD_TRAINING_WHILE_HIDDEN, true },
                     {
-                        "Guilds", new List<Dictionary<string, object>>
+                        SkillDefinitionKeys.GUILDS, new List<Dictionary<string, object>>
                         {
                             new Dictionary<string, object>
                             {
-                                { "GuildGroup", FactionFile.GuildGroups.MagesGuild },
-                                { "AvailableForTraining", true },
-                                { "CountsForRank", false },
-                                { "MaxTrainingSkill", 65 },
-                                { "TrainingPriceOverride", 250 },
-                                { "TrainingMaxOverride", 70 },
-                                { "HoursPassedOverride", 2.5f },
-                                { "FatigueCostOverride", 15 }
+                                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild },
+                                { SkillDefinitionKeys.AVAILABLE_FOR_TRAINING, true },
+                                { SkillDefinitionKeys.COUNTS_FOR_RANK, false },
+                                { SkillDefinitionKeys.MAX_TRAINING_SKILL, 65 },
+                                { SkillDefinitionKeys.TRAINING_PRICE_OVERRIDE, 250 },
+                                { SkillDefinitionKeys.TRAINING_MAX_OVERRIDE, 70 },
+                                { SkillDefinitionKeys.HOURS_PASSED_OVERRIDE, 2.5f },
+                                { SkillDefinitionKeys.FATIGUE_COST_OVERRIDE, 15 }
                             }
                         }
                     },
                     {
-                        "Triggers", new List<Dictionary<string, object>>
+                        SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
                         {
                             new Dictionary<string, object>
                             {
-                                { "EventKey", "CSF.SelfTest.SchemaTrig" },
-                                { "FlatAmount", (short)2 },
-                                { "Multiplier", 1.5f }
+                                { SkillDefinitionKeys.EVENT_KEY, "CSF.SelfTest.SchemaTrig" },
+                                { SkillDefinitionKeys.FLAT_AMOUNT, (short)2 },
+                                { SkillDefinitionKeys.MULTIPLIER, 1.5f }
                             }
                         }
                     }
                 };
 
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkill", schemaSkillPayload, out bool schemaSkillOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, schemaSkillPayload, out bool schemaSkillOk);
                 CustomSkillDefinition mappedSkill = schemaSkillOk ? CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA] : null;
                 GuildCustomSkillBinding mappedGuild = null;
                 for (int bIdx = 0; bIdx < CustomGuildRegistry.Bindings.Count; bIdx++)
@@ -429,29 +433,29 @@ namespace CustomSkillFramework
 
                 // Verify ModMessage query & modifier endpoints (GetSkillLevel, ModifySkill, GetLiveSkillLevel, GetSkillTier, RemoveSkillModifier, RollSkillCheck)
                 CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Major);
-                CustomSkillTestHarness.SendModMessageSync("GetSkillLevel", CustomSkillTestHarness.TestSkillA, out short baseLvlMsg);
-                CustomSkillTestHarness.SendModMessageSync("GetSkillTier", CustomSkillTestHarness.TestSkillA, out int tierMsg);
-                CustomSkillTestHarness.SendModMessageSync("ModifySkill", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_SKILL_LEVEL, CustomSkillTestHarness.TestSkillA, out short baseLvlMsg);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_SKILL_TIER, CustomSkillTestHarness.TestSkillA, out int tierMsg);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.MODIFY_SKILL, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "SourceId", "CSF.SelfTest.ApiMod" },
-                    { "Amount", 10 }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { ModPayloadKeys.SOURCE_ID, SOURCE_API_MOD },
+                    { ModPayloadKeys.AMOUNT, 10 }
                 }, out bool modAddMsgOk);
-                CustomSkillTestHarness.SendModMessageSync("GetLiveSkillLevel", CustomSkillTestHarness.TestSkillA, out short liveLvlMsg);
-                CustomSkillTestHarness.SendModMessageSync("RollSkillCheck", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_LIVE_SKILL_LEVEL, CustomSkillTestHarness.TestSkillA, out short liveLvlMsg);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_SKILL_CHECK, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "Difficulty", -100 },
-                    { "IncludeStats", false }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { ModPayloadKeys.DIFFICULTY, -100 },
+                    { ModPayloadKeys.INCLUDE_STATS, false }
                 }, out Dictionary<string, object> checkMsgRes);
-                CustomSkillTestHarness.SendModMessageSync("RemoveSkillModifier", new object[] { CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.ApiMod" }, out bool modRemMsgOk);
-                CustomSkillTestHarness.SendModMessageSync("GetLiveSkillLevel", CustomSkillTestHarness.TestSkillA, out short restoredLiveLvlMsg);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REMOVE_SKILL_MODIFIER, new object[] { CustomSkillTestHarness.TestSkillA, SOURCE_API_MOD }, out bool modRemMsgOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_LIVE_SKILL_LEVEL, CustomSkillTestHarness.TestSkillA, out short restoredLiveLvlMsg);
 
                 CustomSkillTestHarness.Assert(
                     baseLvlMsg == 22 &&
                     tierMsg == (int)CustomSkillTier.Major &&
                     modAddMsgOk && liveLvlMsg == 32 &&
-                    checkMsgRes != null && checkMsgRes.TryGetValue("Success", out object chkSuccess) && chkSuccess is bool &&
+                    checkMsgRes != null && checkMsgRes.TryGetValue(ModPayloadKeys.SUCCESS, out object chkSuccess) && chkSuccess is bool &&
                     modRemMsgOk && restoredLiveLvlMsg == 22,
                     $"1F: Skill ModMessage query/modifier round-trip failed (base={baseLvlMsg}/22, tier={tierMsg}, live={liveLvlMsg}/32, restored={restoredLiveLvlMsg}/22)",
                     ref passed, ref total, failures);

@@ -15,7 +15,11 @@ namespace CustomSkillFramework
 {
     internal static class Suite06_GuildRegistryAndPromotionTests
     {
-        private const string TestExtraGuildSkill = "CSF.SelfTest.ExtraGuildSkill";
+        private const string TEST_EXTRA_GUILD_SKILL = "CSF.SelfTest.ExtraGuildSkill";
+        private const string FIELD_BINDING = "Binding";
+        private const string FIELD_DEFINITION = "Definition";
+        private const string FIELD_GUILD = "Guild";
+        private const string FIELD_TRAINING_WINDOW = "TrainingWindow";
 
         internal static SuiteOutcome Run()
         {
@@ -87,28 +91,28 @@ namespace CustomSkillFramework
         private static void CleanupAllSuite06Artifacts()
         {
             CustomSkillTestHarness.CleanupTestArtifacts();
-            CustomGuildRegistry.UnregisterAllForSkill(TestExtraGuildSkill);
-            SkillEventTriggerSystem.UnregisterAllTriggersForSkill(TestExtraGuildSkill);
-            CustomSkillRegistry.Unregister(TestExtraGuildSkill);
+            CustomGuildRegistry.UnregisterAllForSkill(TEST_EXTRA_GUILD_SKILL);
+            SkillEventTriggerSystem.UnregisterAllTriggersForSkill(TEST_EXTRA_GUILD_SKILL);
+            CustomSkillRegistry.Unregister(TEST_EXTRA_GUILD_SKILL);
         }
 
         private static void RunRegistrationAndMatchingTests(ref int passed, ref int total, List<string> failures)
         {
             // 1. Invalid RegisterGuildSkill payloads
-            CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", null, out bool nullRegOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, null, out bool nullRegOk);
             CustomSkillTestHarness.Assert(!nullRegOk, "RegisterGuildSkill(null) should return false", ref passed, ref total, failures);
 
-            CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", "" },
-                { "GuildGroup", FactionFile.GuildGroups.MagesGuild }
+                { SkillDefinitionKeys.SKILL_ID, "" },
+                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild }
             }, out bool emptySkillOk);
             CustomSkillTestHarness.Assert(!emptySkillOk, "RegisterGuildSkill(empty SkillId) should return false", ref passed, ref total, failures);
 
-            CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", "CSF.SelfTest.UnregisteredGuildSkill" },
-                { "GuildGroup", FactionFile.GuildGroups.MagesGuild }
+                { SkillDefinitionKeys.SKILL_ID, "CSF.SelfTest.UnregisteredGuildSkill" },
+                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild }
             }, out bool unregSkillOk);
             CustomSkillTestHarness.Assert(!unregSkillOk, "RegisterGuildSkill(unregistered SkillId) should return false", ref passed, ref total, failures);
 
@@ -120,31 +124,31 @@ namespace CustomSkillFramework
                 StartingValueMisc = 65
             });
 
-            CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", CustomSkillTestHarness.TestSkillA },
-                { "GuildGroup", FactionFile.GuildGroups.None },
-                { "GuildName", "" }
+                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.None },
+                { SkillDefinitionKeys.GUILD_NAME, "" }
             }, out bool noGuildOk);
             CustomSkillTestHarness.Assert(!noGuildOk, "RegisterGuildSkill(no GuildGroup or GuildName) should return false", ref passed, ref total, failures);
 
             // 2. Duplicate (SkillId, Guild) binding replaces in-place without duplicating
-            CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", CustomSkillTestHarness.TestSkillA },
-                { "GuildGroup", FactionFile.GuildGroups.MagesGuild },
-                { "AvailableForTraining", true },
-                { "CountsForRank", false },
-                { "MaxTrainingSkill", 40 }
+                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild },
+                { SkillDefinitionKeys.AVAILABLE_FOR_TRAINING, true },
+                { SkillDefinitionKeys.COUNTS_FOR_RANK, false },
+                { SkillDefinitionKeys.MAX_TRAINING_SKILL, 40 }
             }, out bool bind1Ok);
 
-            CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", CustomSkillTestHarness.TestSkillA },
-                { "GuildGroup", FactionFile.GuildGroups.MagesGuild },
-                { "AvailableForTraining", true },
-                { "CountsForRank", true },
-                { "MaxTrainingSkill", 55 }
+                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild },
+                { SkillDefinitionKeys.AVAILABLE_FOR_TRAINING, true },
+                { SkillDefinitionKeys.COUNTS_FOR_RANK, true },
+                { SkillDefinitionKeys.MAX_TRAINING_SKILL, 55 }
             }, out bool bind2Ok);
 
             IGuild magesGuild = new MagesGuild();
@@ -161,13 +165,13 @@ namespace CustomSkillFramework
             for (int i = 0; i < guildNameVariants.Length; i++)
             {
                 CustomGuildRegistry.UnregisterAllForSkill(CustomSkillTestHarness.TestSkillA);
-                CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "GuildGroup", FactionFile.GuildGroups.None },
-                    { "GuildName", guildNameVariants[i] },
-                    { "AvailableForTraining", false },
-                    { "CountsForRank", true }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.None },
+                    { SkillDefinitionKeys.GUILD_NAME, guildNameVariants[i] },
+                    { SkillDefinitionKeys.AVAILABLE_FOR_TRAINING, false },
+                    { SkillDefinitionKeys.COUNTS_FOR_RANK, true }
                 }, out bool variantOk);
 
                 if (magesGuild != null)
@@ -182,13 +186,13 @@ namespace CustomSkillFramework
                 }
             }
 
-            CustomSkillTestHarness.SendModMessageSync("RegisterGuildSkill", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", CustomSkillTestHarness.TestSkillA },
-                { "GuildGroup", FactionFile.GuildGroups.None },
-                { "GuildName", "The Fighters Guild" },
-                { "AvailableForTraining", true },
-                { "CountsForRank", false }
+                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.None },
+                { SkillDefinitionKeys.GUILD_NAME, "The Fighters Guild" },
+                { SkillDefinitionKeys.AVAILABLE_FOR_TRAINING, true },
+                { SkillDefinitionKeys.COUNTS_FOR_RANK, false }
             }, out bool fightersNameOk);
 
             IGuild fightersGuild = new FightersGuild();
@@ -209,18 +213,19 @@ namespace CustomSkillFramework
         private static void RunTrainingConfigAndCapPrecedenceTests(ref int passed, ref int total, List<string> failures)
         {
             // 1. SetTrainingConfig validation & clamping of negative / inverted values
-            CustomSkillTestHarness.SendModMessageSync("SetTrainingConfig", null, out bool nullCfgOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.SET_TRAINING_CONFIG, null, out bool nullCfgOk);
             CustomSkillTestHarness.Assert(!nullCfgOk, "SetTrainingConfig(null) should return false", ref passed, ref total, failures);
 
-            CustomSkillTestHarness.SendModMessageSync("SetTrainingConfig", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.SET_TRAINING_CONFIG, new Dictionary<string, object>
             {
-                { "TrainingHours", -5 },
-                { "BaseGoldCostPerLevel", -20 },
-                { "MinTallyAmount", -10 },
-                { "MaxTallyAmount", -25 },
-                { "GlobalPriceMultiplier", -1.5f },
-                { "GlobalTrainingMax", -50 }
+                { SkillDefinitionKeys.TRAINING_HOURS, -5 },
+                { SkillDefinitionKeys.BASE_GOLD_COST_PER_LEVEL, -20 },
+                { SkillDefinitionKeys.MIN_TALLY_AMOUNT, -10 },
+                { SkillDefinitionKeys.MAX_TALLY_AMOUNT, -25 },
+                { SkillDefinitionKeys.GLOBAL_PRICE_MULTIPLIER, -1.5f },
+                { SkillDefinitionKeys.GLOBAL_TRAINING_MAX, -50 }
             }, out bool clampCfgOk);
+
 
             CustomSkillTestHarness.Assert(clampCfgOk &&
                 CustomGuildTrainingConfig.TrainingHours == 0 &&
@@ -312,10 +317,10 @@ namespace CustomSkillFramework
                 object BuildEntry()
                 {
                     object e = Activator.CreateInstance(entryType);
-                    entryType.GetField("Binding").SetValue(e, binding);
-                    entryType.GetField("Definition").SetValue(e, CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA]);
-                    entryType.GetField("Guild").SetValue(e, magesGuild);
-                    entryType.GetField("TrainingWindow").SetValue(e, null);
+                    entryType.GetField(FIELD_BINDING).SetValue(e, binding);
+                    entryType.GetField(FIELD_DEFINITION).SetValue(e, CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA]);
+                    entryType.GetField(FIELD_GUILD).SetValue(e, magesGuild);
+                    entryType.GetField(FIELD_TRAINING_WINDOW).SetValue(e, null);
                     return e;
                 }
                 // 1. Cooldown rejection (< 720 classic minutes since last training)
@@ -411,10 +416,10 @@ namespace CustomSkillFramework
                     .Exists(b => b.SkillId == CustomSkillTestHarness.TestHiddenSkill);
 
                 object lockedEntry = Activator.CreateInstance(entryType);
-                entryType.GetField("Binding").SetValue(lockedEntry, lockedBinding);
-                entryType.GetField("Definition").SetValue(lockedEntry, CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestHiddenSkill]);
-                entryType.GetField("Guild").SetValue(lockedEntry, magesGuild);
-                entryType.GetField("TrainingWindow").SetValue(lockedEntry, null);
+                entryType.GetField(FIELD_BINDING).SetValue(lockedEntry, lockedBinding);
+                entryType.GetField(FIELD_DEFINITION).SetValue(lockedEntry, CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestHiddenSkill]);
+                entryType.GetField(FIELD_GUILD).SetValue(lockedEntry, magesGuild);
+                entryType.GetField(FIELD_TRAINING_WINDOW).SetValue(lockedEntry, null);
 
                 int goldBeforeLocked = player.GoldPieces;
                 execMethod.Invoke(null, new object[] { lockedEntry });
@@ -442,7 +447,7 @@ namespace CustomSkillFramework
             IGuild magesGuild = new MagesGuild();
             if (player == null || magesGuild.GuildSkills == null || magesGuild.GuildSkills.Count < 2)
                 return;
-            // Register 2 custom skills for Mages Guild: TestSkillA (CountsForRank=true, Level=75) and TestExtraGuildSkill (CountsForRank=true, Level=42)
+            // Register 2 custom skills for Mages Guild: TestSkillA (CountsForRank=true, Level=75) and TEST_EXTRA_GUILD_SKILL (CountsForRank=true, Level=42)
             // Plus TestSkillB (CountsForRank=false, Level=95 -> must NOT be used for promotion!)
             CustomSkillRegistry.Register(new CustomSkillDefinition
             {
@@ -453,7 +458,7 @@ namespace CustomSkillFramework
             });
             CustomSkillRegistry.Register(new CustomSkillDefinition
             {
-                SkillId = TestExtraGuildSkill,
+                SkillId = TEST_EXTRA_GUILD_SKILL,
                 DisplayName = "CSF SelfTest RankLow",
                 GoverningStat = DFCareer.Stats.Willpower,
                 StartingValueMisc = 42
@@ -473,7 +478,7 @@ namespace CustomSkillFramework
             });
             CustomGuildRegistry.RegisterGuildSkill(new GuildCustomSkillBinding
             {
-                SkillId = TestExtraGuildSkill,
+                SkillId = TEST_EXTRA_GUILD_SKILL,
                 GuildGroup = FactionFile.GuildGroups.MagesGuild,
                 CountsForRank = true
             });

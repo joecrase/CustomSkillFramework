@@ -25,7 +25,7 @@ namespace CustomSkillFramework
             typeof(DaggerfallItemMakerWindow).GetMethod("Refresh", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static readonly FieldInfo listBoxOnUseSelectedField =
-            typeof(ListBox).GetField("OnUseSelectedItem", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(ListBox).GetField(DfuReflectionKeys.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static bool isHooked = false;
 

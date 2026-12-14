@@ -13,23 +13,8 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_MagicDestructionTests
     {
-        private static readonly string[] AllDrainKeys =
-        {
-            "Drain-Strength", "Drain-Intelligence", "Drain-Willpower", "Drain-Agility",
-            "Drain-Endurance", "Drain-Personality", "Drain-Speed", "Drain-Luck"
-        };
-
-        private static readonly DFCareer.Stats[] AllStats =
-        {
-            DFCareer.Stats.Strength, DFCareer.Stats.Intelligence, DFCareer.Stats.Willpower, DFCareer.Stats.Agility,
-            DFCareer.Stats.Endurance, DFCareer.Stats.Personality, DFCareer.Stats.Speed, DFCareer.Stats.Luck
-        };
-
-        private static readonly string[] AllTransferStatKeys =
-        {
-            "Transfer-Strength", "Transfer-Intelligence", "Transfer-Willpower", "Transfer-Agility",
-            "Transfer-Endurance", "Transfer-Personality", "Transfer-Speed", "Transfer-Luck"
-        };
+        private const string MAT_DEST_WARD = "csf_s12_dest_ward";
+        private const string MAT_DEST_VULN = "csf_s12_dest_vuln";
 
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
@@ -48,8 +33,8 @@ namespace CustomSkillFramework
             player.CurrentFatigue = 500;
             player.MaxMagicka = Math.Max(player.MaxMagicka, 1000);
             player.CurrentMagicka = 500;
-            for (int s = 0; s != AllStats.Length; s++)
-                player.Stats.SetPermanentStatValue(AllStats[s], 60);
+            for (int s = 0; s != SkillDefinitionKeys.ALL_STATS.Length; s++)
+                player.Stats.SetPermanentStatValue(SkillDefinitionKeys.ALL_STATS[s], 60);
 
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
 
@@ -68,13 +53,13 @@ namespace CustomSkillFramework
             try
             {
                 DaggerfallUnityItem wardCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(wardCuirass, "csf_s12_dest_ward");
+                CustomMaterialRegistry.ApplyMaterial(wardCuirass, MAT_DEST_WARD);
                 enemyNearA.ItemEquipTable.Clear();
                 enemyNearA.ItemEquipTable.EquipItem(wardCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(enemyNearA);
 
                 DaggerfallUnityItem vulnCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(vulnCuirass, "csf_s12_dest_vuln");
+                CustomMaterialRegistry.ApplyMaterial(vulnCuirass, MAT_DEST_VULN);
                 enemyNearB.ItemEquipTable.Clear();
                 enemyNearB.ItemEquipTable.EquipItem(vulnCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(enemyNearB);
@@ -89,8 +74,8 @@ namespace CustomSkillFramework
                 // 1) All 4 Targeting Types x Damage-Health & ContinuousDamage-Health across Fire, Cold, Shock, Poison, Magic
                 int hpA0 = enemyNearA.CurrentHealth;
                 int hpB0 = enemyNearB.CurrentHealth;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearABeh, TargetTypes.ByTouch, ElementTypes.Fire, "Damage-Health", 40);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearBBeh, TargetTypes.ByTouch, ElementTypes.Fire, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearABeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearBBeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int fireLossA = hpA0 - enemyNearA.CurrentHealth;
                 int fireLossB = hpB0 - enemyNearB.CurrentHealth;
                 bool touchFireOk = fireLossA == 0 && fireLossB >= 30 && fireLossB <= 40;
@@ -99,8 +84,8 @@ namespace CustomSkillFramework
 
                 int hpA1 = enemyNearA.CurrentHealth;
                 int hpB1 = enemyNearB.CurrentHealth;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearABeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, "Damage-Health", 40);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearBBeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, "Damage-Health", 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearABeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearBBeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int shockLossA = hpA1 - enemyNearA.CurrentHealth;
                 int shockLossB = hpB1 - enemyNearB.CurrentHealth;
                 bool rangedShockOk = shockLossA >= 15 && shockLossA <= 30 && shockLossB >= 45 && shockLossB <= 60;
@@ -110,7 +95,7 @@ namespace CustomSkillFramework
                 int hpA2 = enemyNearA.CurrentHealth;
                 int hpB2 = enemyNearB.CurrentHealth;
                 int hpFar0 = enemyFar.CurrentHealth;
-                int aoeHits = Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearABeh, TargetTypes.AreaAtRange, ElementTypes.Magic, "ContinuousDamage-Health", 40, durationRounds: 2);
+                int aoeHits = Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, enemyNearABeh, TargetTypes.AreaAtRange, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 40, durationRounds: 2);
                 EntityEffectManager effMgrA = enemyNearAGo.GetComponent<EntityEffectManager>();
                 EntityEffectManager effMgrB = enemyNearBGo.GetComponent<EntityEffectManager>();
                 effMgrA.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
@@ -128,7 +113,7 @@ namespace CustomSkillFramework
 
                 int hpA3 = enemyNearA.CurrentHealth;
                 int hpB3 = enemyNearB.CurrentHealth;
-                int selfAoeHits = Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, null, TargetTypes.AreaAroundCaster, ElementTypes.Magic, "Damage-Health", 40);
+                int selfAoeHits = Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, null, TargetTypes.AreaAroundCaster, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 bool aroundCasterOk = enemyNearA.CurrentHealth == hpA3 && enemyNearB.CurrentHealth != hpB3;
                 if (!aroundCasterOk)
                     Debug.LogWarning($"[12E-SelfAoeDiag] selfAoeHits={selfAoeHits}, posA={enemyNearAGo.transform.position}, posB={enemyNearBGo.transform.position}, distAB={Vector3.Distance(enemyNearAGo.transform.position, enemyNearBGo.transform.position):F2}, activeB={enemyNearBGo.activeInHierarchy}, behEnabledB={enemyNearBBeh.enabled}, effCountB={effMgrB.EffectCount}, magicTolB={enemyNearB.Career?.Magic}, hpA={hpA3}->{enemyNearA.CurrentHealth}, hpB={hpB3}->{enemyNearB.CurrentHealth}");
@@ -138,55 +123,55 @@ namespace CustomSkillFramework
 
                 // 2) Damage-Fatigue, ContinuousDamage-Fatigue, Damage-SpellPoints, ContinuousDamage-SpellPoints
                 DaggerfallUnityItem playerWardCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(playerWardCuirass, "csf_s12_dest_ward");
+                CustomMaterialRegistry.ApplyMaterial(playerWardCuirass, MAT_DEST_WARD);
                 player.ItemEquipTable.EquipItem(playerWardCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 player.CurrentFatigue = 500;
                 player.CurrentMagicka = 500;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, "Damage-Fatigue", 30);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, "ContinuousDamage-Fatigue", 15, durationRounds: 2);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, "Damage-SpellPoints", 30);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, "ContinuousDamage-SpellPoints", 15, durationRounds: 2);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE, 30);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_FATIGUE, 15, durationRounds: 2);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS, 30);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_SPELL_POINTS, 15, durationRounds: 2);
                 bool fatigueAndMagickaDrained = player.CurrentFatigue != 500 && player.CurrentMagicka != 500;
                 playerEffMgr.ClearSpellBundles();
 
                 // 3) All 8 Drain-Attribute effects + All 11 Transfer effects (Health, Fatigue, SpellPoints, 8 Stats)
                 int drainsVerified = 0;
-                for (int i = 0; i != AllDrainKeys.Length; i++)
+                for (int i = 0; i != CombatDomainKeys.ALL_DRAIN_STAT_KEYS.Length; i++)
                 {
-                    DFCareer.Stats stat = AllStats[i];
-                    Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, AllDrainKeys[i], 100, durationRounds: 2);
+                    DFCareer.Stats stat = SkillDefinitionKeys.ALL_STATS[i];
+                    Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.ALL_DRAIN_STAT_KEYS[i], 100, durationRounds: 2);
                     playerEffMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
                     int liveStat = player.Stats.GetLiveStatValue(stat);
                     if (liveStat != 60)
                         drainsVerified++;
                     else
-                        Debug.LogWarning($"[12E-DrainDiag] {AllDrainKeys[i]} failed: liveStat={liveStat}/60, effectCount={playerEffMgr.EffectCount}");
+                        Debug.LogWarning($"[12E-DrainDiag] {CombatDomainKeys.ALL_DRAIN_STAT_KEYS[i]} failed: liveStat={liveStat}/60, effectCount={playerEffMgr.EffectCount}");
                     playerEffMgr.CureAllAttributes();
                     playerEffMgr.ClearSpellBundles();
                 }
 
                 int transfersVerified = 0;
-                for (int i = 0; i != AllTransferStatKeys.Length; i++)
+                for (int i = 0; i != CombatDomainKeys.ALL_TRANSFER_STAT_KEYS.Length; i++)
                 {
-                    DFCareer.Stats stat = AllStats[i];
-                    Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, AllTransferStatKeys[i], 100, durationRounds: 2);
+                    DFCareer.Stats stat = SkillDefinitionKeys.ALL_STATS[i];
+                    Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.ALL_TRANSFER_STAT_KEYS[i], 100, durationRounds: 2);
                     playerEffMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
                     int liveStat = player.Stats.GetLiveStatValue(stat);
                     if (liveStat != 60)
                         transfersVerified++;
                     else
-                        Debug.LogWarning($"[12E-TransferDiag] {AllTransferStatKeys[i]} failed: liveStat={liveStat}/60, effectCount={playerEffMgr.EffectCount}");
+                        Debug.LogWarning($"[12E-TransferDiag] {CombatDomainKeys.ALL_TRANSFER_STAT_KEYS[i]} failed: liveStat={liveStat}/60, effectCount={playerEffMgr.EffectCount}");
                     playerEffMgr.CureAllAttributes();
                     playerEffMgr.ClearSpellBundles();
                 }
                 player.CurrentHealth = 500;
                 player.CurrentFatigue = 500;
                 player.CurrentMagicka = 500;
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, "Transfer-Health", 100);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, "Transfer-Fatigue", 100);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, "Transfer-SpellPoints", 100);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH, 100);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_FATIGUE, 100);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyNearABeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_SPELL_POINTS, 100);
                 if (player.CurrentHealth != 500) transfersVerified++;
                 else Debug.LogWarning($"[12E-TransferDiag] Transfer-Health failed: hp={player.CurrentHealth}/500");
                 if (player.CurrentFatigue != 500) transfersVerified++;
@@ -200,12 +185,12 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour disintBeh, out EnemyEntity disintTarget);
                 try
                 {
-                    Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, disintBeh, TargetTypes.ByTouch, ElementTypes.Magic, "Disintegrate", 10);
+                    Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, disintBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_DISINTEGRATE, 10);
                     bool disintegrateOk = disintTarget.CurrentHealth == 0;
                     CustomSkillTestHarness.Assert(
                     touchFireOk && rangedShockOk && aoeContinuousOk && aroundCasterOk &&
                     fatigueAndMagickaDrained &&
-                    drainsVerified == AllDrainKeys.Length &&
+                    drainsVerified == CombatDomainKeys.ALL_DRAIN_STAT_KEYS.Length &&
                     transfersVerified == 11 &&
                     disintegrateOk,
                     $"12E-Destruction failed (touch={touchFireOk}, shock={rangedShockOk}, aoe={aoeContinuousOk}, selfAoe={aroundCasterOk}, fatMag={fatigueAndMagickaDrained}, drains={drainsVerified}/8, transfers={transfersVerified}/11, disint={disintegrateOk})",
@@ -220,8 +205,8 @@ namespace CustomSkillFramework
             {
                 if (player.Career != null)
                     player.Career.Magic = savedPlayerMagicTol;
-                for (int s = 0; s != AllStats.Length; s++)
-                    player.Stats.SetPermanentStatValue(AllStats[s], 60);
+                for (int s = 0; s != SkillDefinitionKeys.ALL_STATS.Length; s++)
+                    player.Stats.SetPermanentStatValue(SkillDefinitionKeys.ALL_STATS[s], 60);
                 playerEffMgr?.CureAllAttributes();
                 playerEffMgr?.ClearSpellBundles();
                 Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
@@ -234,37 +219,37 @@ namespace CustomSkillFramework
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_dest_ward",
+                MaterialId = MAT_DEST_WARD,
                 DisplayName = "Aetherward",
                 ArmorRating = 10,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Fire", 100 },
-                    { "Shock", -200 },
-                    { "Cold", -200 }
+                    { CombatDomainKeys.ELEMENT_FIRE, 100 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 },
+                    { CombatDomainKeys.ELEMENT_COLD, -200 }
                 },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Shock", 15 },
-                    { "Cold", 10 }
+                    { CombatDomainKeys.ELEMENT_SHOCK, 15 },
+                    { CombatDomainKeys.ELEMENT_COLD, 10 }
                 }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_dest_vuln",
+                MaterialId = MAT_DEST_VULN,
                 DisplayName = "Hexglass",
                 ArmorRating = 10,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Fire", -200 },
-                    { "Shock", -200 },
-                    { "Cold", -200 }
+                    { CombatDomainKeys.ELEMENT_FIRE, -200 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 },
+                    { CombatDomainKeys.ELEMENT_COLD, -200 }
                 },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Shock", -15 }
+                    { CombatDomainKeys.ELEMENT_SHOCK, -15 }
                 }
             });
         }

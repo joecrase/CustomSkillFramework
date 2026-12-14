@@ -8,6 +8,7 @@ namespace CustomSkillFramework
 {
     public static class SkillUnlockManager
     {
+
         private static readonly Dictionary<string, List<string>> unlockSkillsByEvent =
             new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -78,8 +79,8 @@ namespace CustomSkillFramework
             }
 
             SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum(GameManager.Instance?.PlayerEntity);
-            SkillEventTriggerSystem.FireEvent("OnSkillUnlocked", 1);
-            SkillEventTriggerSystem.FireEvent($"OnSkillUnlocked:{def.SkillId}", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SKILL_UNLOCKED, 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_SKILL_UNLOCKED}:{def.SkillId}", 1);
 
             CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: exit (SkillId='{def.SkillId}', DisplayName='{def.DisplayName}', result=true).");
             return true;

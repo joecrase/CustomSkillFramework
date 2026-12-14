@@ -262,7 +262,7 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.ConfigureSkillBookFromDictionary: enter (keys={dict?.Count ?? 0}).");
 
-            if (dict == null || !dict.TryGetValue("SkillId", out object idObj) || !(idObj is string skillId) || string.IsNullOrWhiteSpace(skillId))
+            if (dict == null || !dict.TryGetValue(ModPayloadKeys.SKILL_ID, out object idObj) || !(idObj is string skillId) || string.IsNullOrWhiteSpace(skillId))
             {
                 CustomSkillFrameworkMod.LogTrace("CustomSkillRegistry.ConfigureSkillBookFromDictionary: early exit (missing or invalid 'SkillId').");
                 return false;

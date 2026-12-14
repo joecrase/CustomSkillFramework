@@ -13,6 +13,12 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_PlayerVsEnemyLiveTests
     {
+        private const string KILL_SKILL_ID = "CSF.S12.KillListener";
+        private const string MAT_PVE_WEP = "csf_s12_pve_wep";
+        private const string MAT_PVE_ARMOR = "csf_s12_pve_armor";
+        private const string MAT_PVE_BRITTLE = "csf_s12_pve_brittle";
+        private const string MAT_PVE_ETERNAL = "csf_s12_pve_eternal";
+
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12A] Running Player -> Enemy live combat matrix (Melee, Ranged, Unarmed, Backstab, Condition, Kills)...");
@@ -27,10 +33,10 @@ namespace CustomSkillFramework
             RegisterPlayerVsEnemyMaterials();
 
             DaggerfallUnityItem customSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(customSword, "csf_s12_pve_wep");
+            CustomMaterialRegistry.ApplyMaterial(customSword, MAT_PVE_WEP);
 
             DaggerfallUnityItem customBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(customBow, "csf_s12_pve_wep");
+            CustomMaterialRegistry.ApplyMaterial(customBow, MAT_PVE_WEP);
 
             DaggerfallUnityItem vanillaIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem vanillaSilverHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Silver);
@@ -66,7 +72,7 @@ namespace CustomSkillFramework
             try
             {
                 DaggerfallUnityItem enemyCustomCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(enemyCustomCuirass, "csf_s12_pve_armor");
+                CustomMaterialRegistry.ApplyMaterial(enemyCustomCuirass, MAT_PVE_ARMOR);
                 knight.ItemEquipTable.Clear();
                 knight.ItemEquipTable.EquipItem(enemyCustomCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knight);
@@ -150,25 +156,24 @@ ref passed, ref total, failures);
                 UnityEngine.Object.DestroyImmediate(knightGo);
             }
             // 3) ConditionLossMultiplier (Brittle 3x vs Eternal 0x) & OnMaterialHit / OnMaterialKill Live Attribution
-            const string killSkillId = "CSF.S12.KillListener";
-            CustomSkillRegistry.Unregister(killSkillId);
-            CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+            CustomSkillRegistry.Unregister(KILL_SKILL_ID);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", killSkillId },
-                { "DisplayName", "S12 Kill Listener" },
-                { "GoverningStat", "Strength" },
+                { SkillDefinitionKeys.SKILL_ID, KILL_SKILL_ID },
+                { SkillDefinitionKeys.DISPLAY_NAME, "S12 Kill Listener" },
+                { SkillDefinitionKeys.GOVERNING_STAT, "Strength" },
                 {
-            "Triggers", new List<Dictionary<string, object>>
+            SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
             {
-                new Dictionary<string, object> { { "EventKey", "OnMaterialHit:csf_s12_pve_brittle" }, { "FlatAmount", 2 } },
-                new Dictionary<string, object> { { "EventKey", "OnMaterialKill:csf_s12_pve_brittle" }, { "FlatAmount", 5 } }
+                new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_HIT}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 2 } },
+                new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_KILL}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } }
             }
         }
     }, out bool _);
             DaggerfallUnityItem brittleSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(brittleSword, "csf_s12_pve_brittle");
+            CustomMaterialRegistry.ApplyMaterial(brittleSword, MAT_PVE_BRITTLE);
             DaggerfallUnityItem eternalSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(eternalSword, "csf_s12_pve_eternal");
+            CustomMaterialRegistry.ApplyMaterial(eternalSword, MAT_PVE_ETERNAL);
             GameObject ratGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_FragileRat", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 1, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
@@ -184,7 +189,7 @@ ref passed, ref total, failures);
                 ratGo.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
                 int lethalDmg = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, ratBeh, brittleSword);
                 ratGo.SendMessage("Update", SendMessageOptions.DontRequireReceiver);
-                int recordedUses = CustomSkillRegistry.ActiveStates.TryGetValue(killSkillId, out CustomSkillState st) ? st.Uses : 0;
+                int recordedUses = CustomSkillRegistry.ActiveStates.TryGetValue(KILL_SKILL_ID, out CustomSkillState st) ? st.Uses : 0;
 
                 CustomSkillTestHarness.Assert(
                     wearOk && lethalDmg > 0 && rat.CurrentHealth <= 0 && recordedUses == 7,
@@ -193,7 +198,7 @@ ref passed, ref total, failures);
             }
             finally
             {
-                CustomSkillRegistry.Unregister(killSkillId);
+                CustomSkillRegistry.Unregister(KILL_SKILL_ID);
                 if (ratBeh != null && ratBeh.CorpseLootContainer != null)
                     UnityEngine.Object.DestroyImmediate(ratBeh.CorpseLootContainer.gameObject);
                 UnityEngine.Object.DestroyImmediate(ratGo);
@@ -204,46 +209,46 @@ ref passed, ref total, failures);
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_pve_wep",
+                MaterialId = MAT_PVE_WEP,
                 DisplayName = "Aetherblade",
                 EquivalentTier = WeaponMaterialTypes.Silver,
-                CanHitTargets = new List<string> { "Daedra" },
+                CanHitTargets = new List<string> { MonsterGroupNames.DAEDRA },
                 DamageModifier = 6,
                 ToHitModifier = 100,
                 DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
 {
-{ "Daedra", 8 },
-{ "Humanoid", 8 }
+{ MonsterGroupNames.DAEDRA, 8 },
+{ CombatDomainKeys.TARGET_HUMANOID, 8 }
 }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_pve_armor",
+                MaterialId = MAT_PVE_ARMOR,
                 DisplayName = "Prismplate",
                 ArmorRating = 10,
                 FlatDamageReduction = 3,
                 DefenseStackMode = DefenseStackMode.PerPiece,
                 DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Humanoid", 4 }
+                    { CombatDomainKeys.TARGET_HUMANOID, 4 }
                 },
                 DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Warhammer", -12 },
-                    { "Blunt", -6 },
-                    { "Slashing", 6 },
-                    { "Piercing", 4 },
-                    { "Unarmed", 5 }
+                    { CombatDomainKeys.WEAPON_WARHAMMER, -12 },
+                    { CombatDomainKeys.WEAPON_BLUNT, -6 },
+                    { CombatDomainKeys.WEAPON_SLASHING, 6 },
+                    { CombatDomainKeys.WEAPON_PIERCING, 4 },
+                    { CombatDomainKeys.WEAPON_UNARMED, 5 }
                 },
                 DamageReductionVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "Silver", -5 },
-                    { "Daedric", 30 }
+                    { CombatDomainKeys.MATERIAL_SILVER, -5 },
+                    { CombatDomainKeys.MATERIAL_DAEDRIC, 30 }
                 }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_pve_brittle",
+                MaterialId = MAT_PVE_BRITTLE,
                 DisplayName = "Glassedge",
                 DamageModifier = 12,
                 ToHitModifier = 100,
@@ -251,7 +256,7 @@ ref passed, ref total, failures);
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_pve_eternal",
+                MaterialId = MAT_PVE_ETERNAL,
                 DisplayName = "Stariron",
                 ConditionLossMultiplier = 0.0f
             });

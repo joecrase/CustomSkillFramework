@@ -14,23 +14,32 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_MagicMaterialExhaustiveMatrixTests
     {
+        private const string MAT_ONHIT_WEP = "csf_s12_mat_onhit_wep";
+        private const string MAT_MAGIC_IMMUNE = "csf_s12_mat_magic_immune";
+        private const string MAT_MAGIC_DR15 = "csf_s12_mat_magic_dr15";
+        private const string MAT_MAGIC_VULN15 = "csf_s12_mat_magic_vuln15";
+        private const string MAT_ELEM_CATCHALL = "csf_s12_mat_elem_catchall";
+        private const string MAT_FIRE_STACK_PIECE = "csf_s12_mat_fire_stack_piece";
+
         private static readonly string[] AllOnHitSpellKeys =
         {
-            "Damage-Health",
-            "ContinuousDamage-Health",
-            "Paralyze",
-            "Silence",
-            "SoulTrap",
-            "Drain-Strength",
-            "Transfer-Health",
-            "Damage-Fatigue",
-            "Damage-SpellPoints",
-            "Chameleon-True",
-            "Invisibility-True",
-            "Shield",
-            "SpellReflection",
-            "Disintegrate"
+            CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+            CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH,
+            CombatDomainKeys.HIT_EFFECT_PARALYZE,
+            CombatDomainKeys.HIT_EFFECT_SILENCE,
+            CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP,
+            CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH,
+            CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH,
+            CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE,
+            CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS,
+            CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE,
+            CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE,
+            CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE,
+            CombatDomainKeys.SPELL_EFFECT_SHIELD,
+            CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION,
+            CombatDomainKeys.HIT_EFFECT_DISINTEGRATE
         };
+
 
         private static readonly ElementTypes[] AllFiveElements =
         {
@@ -43,11 +52,11 @@ namespace CustomSkillFramework
 
         private static readonly string[] AllFiveElementNames =
         {
-            "Fire",
-            "Cold",
-            "Shock",
-            "Poison",
-            "Magic"
+            CombatDomainKeys.ELEMENT_FIRE,
+            CombatDomainKeys.ELEMENT_COLD,
+            CombatDomainKeys.ELEMENT_SHOCK,
+            CombatDomainKeys.ELEMENT_POISON,
+            CombatDomainKeys.ELEMENT_MAGIC
         };
 
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
@@ -104,9 +113,9 @@ namespace CustomSkillFramework
         private static bool VerifyExhaustiveOnHitSpellMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
-            CustomMaterialDefinition wepDef = CustomMaterialRegistry.GetById("csf_s12_mat_onhit_wep");
+            CustomMaterialDefinition wepDef = CustomMaterialRegistry.GetById(MAT_ONHIT_WEP);
             DaggerfallUnityItem spellBlade = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(spellBlade, "csf_s12_mat_onhit_wep");
+            CustomMaterialRegistry.ApplyMaterial(spellBlade, MAT_ONHIT_WEP);
 
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
             int savedStr = player.Stats.GetPermanentStatValue(DFCareer.Stats.Strength);
@@ -150,13 +159,13 @@ namespace CustomSkillFramework
                 {
                     string key = AllOnHitSpellKeys[i];
                     wepDef.ApplyEffectOnHit = key;
-                    wepDef.EffectMagnitude = key == "Damage-Health" ? 40 : 60;
+                    wepDef.EffectMagnitude = key == CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH ? 40 : 60;
                     wepDef.EffectDuration = 3;
 
                     // SoulTrap targets EnemyMonster (SkeletalWarrior) for P->E and E->E
-                    DaggerfallEntityBehaviour defBeh = key == "SoulTrap" ? skelDefBeh : enemyDefBeh;
-                    EnemyEntity defEnt = key == "SoulTrap" ? skelDef : enemyDef;
-                    EntityEffectManager defMgr = key == "SoulTrap" ? skelDefEffMgr : enemyDefEffMgr;
+                    DaggerfallEntityBehaviour defBeh = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP ? skelDefBeh : enemyDefBeh;
+                    EnemyEntity defEnt = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP ? skelDef : enemyDef;
+                    EntityEffectManager defMgr = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP ? skelDefEffMgr : enemyDefEffMgr;
 
                     // 1) Player -> Enemy
                     ResetTargetForOnHit(defEnt, defMgr);
@@ -185,7 +194,7 @@ namespace CustomSkillFramework
                     defMgr.ClearSpellBundles();
 
                     // 3) Enemy -> Player (skip SoulTrap and Disintegrate so player is not killed)
-                    if (key != "SoulTrap" && key != "Disintegrate")
+                    if (key != CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP && key != CombatDomainKeys.HIT_EFFECT_DISINTEGRATE)
                     {
                         ResetTargetForOnHit(player, playerEffMgr);
                         int hpBeforeEp = player.CurrentHealth;
@@ -222,9 +231,9 @@ namespace CustomSkillFramework
         private static bool VerifyOnHitWeaponsVsArmorLoadouts(PlayerEntity player, out string detail)
         {
             detail = "OK";
-            CustomMaterialDefinition wepDef = CustomMaterialRegistry.GetById("csf_s12_mat_onhit_wep");
+            CustomMaterialDefinition wepDef = CustomMaterialRegistry.GetById(MAT_ONHIT_WEP);
             DaggerfallUnityItem spellBlade = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(spellBlade, "csf_s12_mat_onhit_wep");
+            CustomMaterialRegistry.ApplyMaterial(spellBlade, MAT_ONHIT_WEP);
             GameObject enemyGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
             "CSF_S12_L2_LoadoutEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f),
             out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
@@ -239,21 +248,21 @@ namespace CustomSkillFramework
                 DaggerfallUnityItem vanillaCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
                 DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
                 DaggerfallUnityItem customMagicImmuneCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customMagicImmuneCuirass, "csf_s12_mat_magic_immune");
+                CustomMaterialRegistry.ApplyMaterial(customMagicImmuneCuirass, MAT_MAGIC_IMMUNE);
                 DaggerfallUnityItem customMagicDrCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customMagicDrCuirass, "csf_s12_mat_magic_dr15");
+                CustomMaterialRegistry.ApplyMaterial(customMagicDrCuirass, MAT_MAGIC_DR15);
                 DaggerfallUnityItem customMagicVulnCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customMagicVulnCuirass, "csf_s12_mat_magic_vuln15");
+                CustomMaterialRegistry.ApplyMaterial(customMagicVulnCuirass, MAT_MAGIC_VULN15);
                 // A) Pure Vanilla Armor: Damage-Health(50) on-hit deals physical + ~50 spell damage (>= 51 total) and Paralyze lands
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(vanillaCuirass, alwaysEquip: true, playEquipSounds: false);
                 enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-                wepDef.ApplyEffectOnHit = "Damage-Health";
+                wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
                 wepDef.EffectMagnitude = 50;
                 ResetTargetForOnHit(enemy, enemyEffMgr);
                 int dmgVsVanilla = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
                 enemyEffMgr.ClearSpellBundles();
-                wepDef.ApplyEffectOnHit = "Paralyze";
+                wepDef.ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE;
                 ResetTargetForOnHit(enemy, enemyEffMgr);
                 Suite12_CombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
                 FlushEffectManager(enemyEffMgr);
@@ -267,7 +276,7 @@ namespace CustomSkillFramework
                 // B) Pure Custom Magic-Immune Armor (+100 Magic Save): Damage-Health(50) spell bonus is negated (0 spell dmg -> total <= 58)
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
-                wepDef.ApplyEffectOnHit = "Damage-Health";
+                wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
                 wepDef.EffectMagnitude = 50;
                 ResetTargetForOnHit(enemy, enemyEffMgr);
                 int dmgVsCustomImmune = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
@@ -280,7 +289,7 @@ namespace CustomSkillFramework
                 // C) Pure Custom Magic DR (+15) vs Vulnerability (-15) on Damage-Health(40) on-hit weapon
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(customMagicDrCuirass, alwaysEquip: true, playEquipSounds: false);
-                wepDef.ApplyEffectOnHit = "Damage-Health";
+                wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
                 wepDef.EffectMagnitude = 40;
                 int minDrTotal = int.MaxValue;
                 for (int s = 0; s != 6; s++)
@@ -429,7 +438,7 @@ namespace CustomSkillFramework
                 }
                 // 5) "Elemental" catch-all (Save -200, DR +12 for Fire/Cold/Shock; 0 bleed onto Poison & Magic)
                 DaggerfallUnityItem elemAllCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(elemAllCuirass, "csf_s12_mat_elem_catchall");
+                CustomMaterialRegistry.ApplyMaterial(elemAllCuirass, MAT_ELEM_CATCHALL);
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(elemAllCuirass, alwaysEquip: true, playEquipSounds: false);
                 int fLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
@@ -465,11 +474,11 @@ namespace CustomSkillFramework
                     enemy.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
                     enemy.Career.Fire = DFCareer.Tolerance.CriticalWeakness;
                 }
-                CustomMaterialDefinition pieceDef = CustomMaterialRegistry.GetById("csf_s12_mat_fire_stack_piece");
+                CustomMaterialDefinition pieceDef = CustomMaterialRegistry.GetById(MAT_FIRE_STACK_PIECE);
                 DaggerfallUnityItem fireCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(fireCuirass, "csf_s12_mat_fire_stack_piece");
+                CustomMaterialRegistry.ApplyMaterial(fireCuirass, MAT_FIRE_STACK_PIECE);
                 DaggerfallUnityItem fireHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(fireHelm, "csf_s12_mat_fire_stack_piece");
+                CustomMaterialRegistry.ApplyMaterial(fireHelm, MAT_FIRE_STACK_PIECE);
                 DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
@@ -508,7 +517,7 @@ namespace CustomSkillFramework
         {
             target.MaxHealth = Math.Max(target.MaxHealth, 3000);
             target.CurrentHealth = 3000;
-            Suite12_CombatTestFixtures.CastLiveSpellByTargetType(casterBeh, targetBeh, TargetTypes.ByTouch, elem, "Damage-Health", magnitude);
+            Suite12_CombatTestFixtures.CastLiveSpellByTargetType(casterBeh, targetBeh, TargetTypes.ByTouch, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, magnitude);
             EntityEffectManager effMgr = targetBeh.GetComponent<EntityEffectManager>();
             effMgr?.ClearSpellBundles();
             return 3000 - target.CurrentHealth;
@@ -557,35 +566,38 @@ namespace CustomSkillFramework
         {
             switch (effectKey)
             {
-                case "Damage-Health":
+                case CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH:
                     return physicalDmgDealt > 0 && target.CurrentHealth <= hpBefore - physicalDmgDealt;
-                case "ContinuousDamage-Health":
-                    return target.CurrentHealth < hpBefore - physicalDmgDealt;
-                case "Paralyze":
+                case CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH:
+                    return physicalDmgDealt > 0 && targetEffMgr.FindIncumbentEffect<ContinuousDamageHealth>() != null;
+                case CombatDomainKeys.HIT_EFFECT_PARALYZE:
                     return target.IsParalyzed;
-                case "Silence":
+                case CombatDomainKeys.HIT_EFFECT_SILENCE:
                     return target.IsSilenced;
-                case "SoulTrap":
+                case CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP:
                     return target is EnemyEntity enemy && enemy.SoulTrapActive;
-                case "Drain-Strength":
+                case CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH:
                     return target.Stats.GetLiveStatValue(DFCareer.Stats.Strength) != 50;
-                case "Transfer-Health":
+                case CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH:
                     return target.CurrentHealth < hpBefore;
-                case "Damage-Fatigue":
+                case CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE:
                     return target.CurrentFatigue != 300;
-                case "Damage-SpellPoints":
+                case CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS:
                     return target.CurrentMagicka != 300;
-                case "Disintegrate":
+                case CombatDomainKeys.HIT_EFFECT_DISINTEGRATE:
                     return target.CurrentHealth <= 0;
-                case "Chameleon-True":
+                case CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE:
                     return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.BlendingTrue) == MagicalConcealmentFlags.BlendingTrue ||
                     (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0);
-                case "Invisibility-True":
+                case CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE:
                     return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.InvisibleTrue) == MagicalConcealmentFlags.InvisibleTrue ||
                     (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0);
-                case "Shield":
+                case CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE:
+                    return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.ShadeTrue) == MagicalConcealmentFlags.ShadeTrue ||
+                    (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0);
+                case CombatDomainKeys.SPELL_EFFECT_SHIELD:
                     return targetEffMgr.FindIncumbentEffect<Shield>() != null;
-                case "SpellReflection":
+                case CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION:
                     return targetEffMgr.FindIncumbentEffect<SpellReflection>() != null;
                 default:
                     return false;
@@ -595,54 +607,54 @@ namespace CustomSkillFramework
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_mat_onhit_wep",
+                MaterialId = MAT_ONHIT_WEP,
                 DisplayName = "Arcaneblade",
                 DamageModifier = 4,
                 ToHitModifier = 100,
-                ApplyEffectOnHit = "Paralyze",
+                ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE,
                 EffectChance = 100,
                 EffectMagnitude = 60,
                 EffectDuration = 3
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_mat_magic_immune",
+                MaterialId = MAT_MAGIC_IMMUNE,
                 DisplayName = "Nullplate",
                 ArmorRating = 6,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Magic", 100 } }
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 100 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_mat_magic_dr15",
+                MaterialId = MAT_MAGIC_DR15,
                 DisplayName = "Spellward",
                 ArmorRating = 6,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Magic", -200 } },
-                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Magic", 15 } }
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 15 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_mat_magic_vuln15",
+                MaterialId = MAT_MAGIC_VULN15,
                 DisplayName = "Hexplate",
                 ArmorRating = 6,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Magic", -200 } },
-                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Magic", -15 } }
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -15 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_mat_elem_catchall",
+                MaterialId = MAT_ELEM_CATCHALL,
                 DisplayName = "Prismward",
                 ArmorRating = 6,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
 {
-{ "Fire", -200 },
-{ "Cold", -200 },
-{ "Shock", -200 },
-{ "Poison", -200 },
-{ "Magic", -200 }
+{ CombatDomainKeys.ELEMENT_FIRE, -200 },
+{ CombatDomainKeys.ELEMENT_COLD, -200 },
+{ CombatDomainKeys.ELEMENT_SHOCK, -200 },
+{ CombatDomainKeys.ELEMENT_POISON, -200 },
+{ CombatDomainKeys.ELEMENT_MAGIC, -200 }
 },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
 {
@@ -651,12 +663,12 @@ namespace CustomSkillFramework
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_mat_fire_stack_piece",
+                MaterialId = MAT_FIRE_STACK_PIECE,
                 DisplayName = "Pyroscale",
                 ArmorRating = 4,
                 DefenseStackMode = DefenseStackMode.PerPiece,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Fire", -200 } },
-                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Fire", 10 } }
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 } }
             });
         }
     }

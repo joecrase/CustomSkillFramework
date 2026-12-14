@@ -14,7 +14,10 @@ namespace CustomSkillFramework
 {
     internal static class Suite07_EnchantmentsLootAndBooksTests
     {
+        private const string BOOK_TITLE_PRIMER = "SelfTest Primer";
+
         internal static SuiteOutcome Run()
+
         {
             int passed = 0, total = 0;
             var failures = new List<string>();
@@ -100,54 +103,55 @@ namespace CustomSkillFramework
                 ringA = ItemBuilder.CreateItem(ItemGroups.Jewellery, (int)Jewellery.Ring);
 
                 // 1. Invalid EnchantItem & GetItemEnchantments payloads
-                CustomSkillTestHarness.SendModMessageSync("EnchantItem", null, out bool nullEnchOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, null, out bool nullEnchOk);
                 CustomSkillTestHarness.Assert(!nullEnchOk, "EnchantItem(null) should return false", ref passed, ref total, failures);
 
-                CustomSkillTestHarness.SendModMessageSync("EnchantItem", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
                 {
-                    { "Item", ringA },
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "Amount", 0 }
+                    { ModPayloadKeys.ITEM, ringA },
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { ModPayloadKeys.AMOUNT, 0 }
                 }, out bool zeroAmtOk);
                 CustomSkillTestHarness.Assert(!zeroAmtOk, "EnchantItem(Amount=0) should return false", ref passed, ref total, failures);
 
-                CustomSkillTestHarness.SendModMessageSync("EnchantItem", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
                 {
-                    { "Item", ringA },
-                    { "SkillId", "CSF.SelfTest.UnregisteredEnchantSkill" },
-                    { "Amount", 10 }
+                    { ModPayloadKeys.ITEM, ringA },
+                    { SkillDefinitionKeys.SKILL_ID, "CSF.SelfTest.UnregisteredEnchantSkill" },
+                    { ModPayloadKeys.AMOUNT, 10 }
                 }, out bool unregEnchOk);
                 CustomSkillTestHarness.Assert(!unregEnchOk, "EnchantItem(unregistered SkillId) should return false", ref passed, ref total, failures);
 
-                CustomSkillTestHarness.SendModMessageSync("GetItemEnchantments", "InvalidPayload", out List<Dictionary<string, object>> badQuery);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_ITEM_ENCHANTMENTS, "InvalidPayload", out List<Dictionary<string, object>> badQuery);
                 CustomSkillTestHarness.Assert(badQuery == null, "GetItemEnchantments(invalid payload) should return null", ref passed, ref total, failures);
 
                 // 2. Multi-skill enchantment on same item (+15 SkillA, -8 SkillB) & in-place update (+15 -> +25)
-                CustomSkillTestHarness.SendModMessageSync("EnchantItem", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
                 {
-                    { "Item", ringA },
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "Amount", 15 }
+                    { ModPayloadKeys.ITEM, ringA },
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { ModPayloadKeys.AMOUNT, 15 }
                 }, out bool enchA1);
-                CustomSkillTestHarness.SendModMessageSync("EnchantItem", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
                 {
-                    { "Item", ringA },
-                    { "SkillId", CustomSkillTestHarness.TestSkillB },
-                    { "Amount", -8 }
+                    { ModPayloadKeys.ITEM, ringA },
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillB },
+                    { ModPayloadKeys.AMOUNT, -8 }
                 }, out bool enchB1);
                 // Update SkillA in-place to +25
-                CustomSkillTestHarness.SendModMessageSync("EnchantItem", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
                 {
-                    { "Item", ringA },
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "Amount", 25 }
+                    { ModPayloadKeys.ITEM, ringA },
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { ModPayloadKeys.AMOUNT, 25 }
                 }, out bool enchA2);
 
-                CustomSkillTestHarness.SendModMessageSync("GetItemEnchantments", ringA, out List<Dictionary<string, object>> enchList);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_ITEM_ENCHANTMENTS, ringA, out List<Dictionary<string, object>> enchList);
                 bool foundUpdatedA = enchList != null && enchList.Exists(e =>
-                    (string)e["SkillId"] == CustomSkillTestHarness.TestSkillA && Convert.ToInt32(e["Amount"]) == 25);
+                    (string)e[SkillDefinitionKeys.SKILL_ID] == CustomSkillTestHarness.TestSkillA && Convert.ToInt32(e[ModPayloadKeys.AMOUNT]) == 25);
                 bool foundDrainB = enchList != null && enchList.Exists(e =>
-                    (string)e["SkillId"] == CustomSkillTestHarness.TestSkillB && Convert.ToInt32(e["Amount"]) == -8);
+                    (string)e[SkillDefinitionKeys.SKILL_ID] == CustomSkillTestHarness.TestSkillB && Convert.ToInt32(e[ModPayloadKeys.AMOUNT]) == -8);
+
                 CustomSkillTestHarness.Assert(enchA1 && enchB1 && enchA2 && ringA.IsEnchanted && enchList != null && enchList.Count == 2 && foundUpdatedA && foundDrainB,
                     "Multi-skill enchantment (+25 SkillA, -8 SkillB) and in-place update failed", ref passed, ref total, failures);
 
@@ -282,10 +286,10 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(pZero == 0f && pOne > 0f && pOne < 1f,
             $"ComputeVanillaParityConversionProbability bounds failed (p0={pZero}, p1={pOne})", ref passed, ref total, failures);
             // 2. CreateCustomSkillMagicItem: explicit SkillId (even if AllowLootEnchantments=false), invalid SkillId, and random eligible
-            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillMagicItem", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, new Dictionary<string, object>
 {
-{ "SkillId", CustomSkillTestHarness.TestSkillB },
-{ "Amount", 18 }
+{ SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillB },
+{ ModPayloadKeys.AMOUNT, 18 }
 }, out DaggerfallUnityItem explicitItem);
             bool explicitValid = explicitItem != null &&
             CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(explicitItem)
@@ -294,19 +298,19 @@ namespace CustomSkillFramework
             "CreateCustomSkillMagicItem with explicit SkillId and Amount=18 failed", ref passed, ref total, failures);
             if (explicitItem != null)
                 CustomSkillEnchantmentRegistry.RemoveItemEnchantments(explicitItem.UID);
-            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillMagicItem", CustomSkillTestHarness.TestSkillA, out DaggerfallUnityItem stringSkillItem);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, CustomSkillTestHarness.TestSkillA, out DaggerfallUnityItem stringSkillItem);
             bool stringSkillValid = stringSkillItem != null &&
                 CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(stringSkillItem)
                 .Exists(e => e.SkillId == CustomSkillTestHarness.TestSkillA && e.FortifyAmount == CustomSkillLootHook.DefaultLootFortifyAmount);
             if (stringSkillItem != null)
                 CustomSkillEnchantmentRegistry.RemoveItemEnchantments(stringSkillItem.UID);
 
-            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillMagicItem", null, out DaggerfallUnityItem randomLootItem);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, null, out DaggerfallUnityItem randomLootItem);
             bool randomLootValid = randomLootItem != null && CustomSkillEnchantmentRegistry.HasCustomEnchantments(randomLootItem);
             if (randomLootItem != null)
                 CustomSkillEnchantmentRegistry.RemoveItemEnchantments(randomLootItem.UID);
 
-            CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillMagicItem", "CSF.SelfTest.DoesNotExist", out DaggerfallUnityItem badLootItem);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, "CSF.SelfTest.DoesNotExist", out DaggerfallUnityItem badLootItem);
             CustomSkillTestHarness.Assert(stringSkillValid && randomLootValid && badLootItem == null,
             $"CreateCustomSkillMagicItem string/null/unknown overloads failed (str={stringSkillValid}, rnd={randomLootValid}, badNull={badLootItem == null})", ref passed, ref total, failures);
             // 3. RollCustomSkillLoot: ConversionChance=0.0f, protection of non-magic items, artifacts, already-custom-enchanted items, and UID deduplication
@@ -323,21 +327,21 @@ namespace CustomSkillFramework
             collection.AddItem(regMagic2);
 
             CustomSkillLootHook.ClearProcessedCache();
-            CustomSkillTestHarness.SendModMessageSync("RollCustomSkillLoot", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, new Dictionary<string, object>
             {
-                { "Items", collection },
-                { "ConversionChance", 0.0f }
+                { ModPayloadKeys.ITEMS, collection },
+                { ModPayloadKeys.CONVERSION_CHANCE, 0.0f }
             }, out int convertedZeroChance);
 
             CustomSkillLootHook.ClearProcessedCache();
-            CustomSkillTestHarness.SendModMessageSync("RollCustomSkillLoot", new Dictionary<string, object>
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, new Dictionary<string, object>
             {
-                { "Items", collection },
-                { "ConversionChance", 1.0f }
+                { ModPayloadKeys.ITEMS, collection },
+                { ModPayloadKeys.CONVERSION_CHANCE, 1.0f }
             }, out int convertedFirstPass);
 
             // Second pass on same collection must convert 0 due to processedItemUids deduplication
-            CustomSkillTestHarness.SendModMessageSync("RollCustomSkillLoot", collection, out int convertedSecondPass);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, collection, out int convertedSecondPass);
             CustomSkillTestHarness.Assert(convertedZeroChance == 0 &&
             convertedFirstPass == 1 &&
             convertedSecondPass == 0 &&
@@ -360,7 +364,7 @@ namespace CustomSkillFramework
             try
             {
                 // 1. RegisterSkillBook validation & custom vs default titles
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkillBook", null, out bool nullSbOk);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL_BOOK, null, out bool nullSbOk);
                 CustomSkillTestHarness.Assert(!nullSbOk, "RegisterSkillBook(null) should return false", ref passed, ref total, failures);
                 CustomSkillRegistry.Register(new CustomSkillDefinition
                 {
@@ -370,13 +374,13 @@ namespace CustomSkillFramework
                     IsMagicSkill = true,
                     AllowSkillBook = false
                 });
-                CustomSkillTestHarness.SendModMessageSync("RegisterSkillBook", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL_BOOK, new Dictionary<string, object>
                 {
-                    { "SkillId", CustomSkillTestHarness.TestSkillA },
-                    { "AllowSkillBook", "true" },
-                    { "AllowBookWhileHidden", "false" },
-                    { "BasicBookTitle", "SelfTest Primer" },
-                    { "AdvancedBookTitle", "SelfTest Treatise" }
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { SkillDefinitionKeys.ALLOW_SKILL_BOOK, "true" },
+                    { SkillDefinitionKeys.ALLOW_BOOK_WHILE_HIDDEN, "false" },
+                    { SkillDefinitionKeys.BASIC_BOOK_TITLE, BOOK_TITLE_PRIMER },
+                    { SkillDefinitionKeys.ADVANCED_BOOK_TITLE, "SelfTest Treatise" }
                 }, out bool sbRegOk);
                 CustomSkillDefinition defA = CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA];
                 string basicTitle = CustomSkillBookService.GetBookTitle(defA, isAdvanced: false);
@@ -384,7 +388,7 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.Assert(sbRegOk &&
                     defA.AllowSkillBook &&
                     !defA.AllowBookWhileHidden &&
-                    basicTitle == "SelfTest Primer" &&
+                    basicTitle == BOOK_TITLE_PRIMER &&
                     advTitle == "SelfTest Treatise",
                     $"RegisterSkillBook / GetBookTitle failed (basic='{basicTitle}', adv='{advTitle}')",
                     ref passed, ref total, failures);
@@ -400,14 +404,14 @@ namespace CustomSkillFramework
                 CustomSkillTestHarness.Assert(hashA != 0 && hashA == hashCaseInsensitive,
                 "ComputeDeterministicSkillHash should be non-zero and case/whitespace-insensitive", ref passed, ref total, failures);
                 // 3. CreateCustomSkillBook ModMessage (respects whether Skill Books mod is active in load order)
-                CustomSkillTestHarness.SendModMessageSync("CreateCustomSkillBook", new Dictionary<string, object>
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_BOOK, new Dictionary<string, object>
 {
-{ "SkillId", CustomSkillTestHarness.TestSkillA },
-{ "IsAdvanced", false }
+{ SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+{ ModPayloadKeys.IS_ADVANCED, false }
 }, out DaggerfallUnityItem createdBook);
                 if (CustomSkillBookService.IsSkillBooksActive)
                 {
-                    CustomSkillTestHarness.Assert(createdBook is CustomBasicSkillBook && createdBook.shortName == "SelfTest Primer",
+                    CustomSkillTestHarness.Assert(createdBook is CustomBasicSkillBook && createdBook.shortName == BOOK_TITLE_PRIMER,
                     "CreateCustomSkillBook should return CustomBasicSkillBook when Skill Books mod is active",
                     ref passed, ref total, failures);
                 }

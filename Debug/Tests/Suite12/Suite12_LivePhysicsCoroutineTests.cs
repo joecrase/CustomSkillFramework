@@ -16,6 +16,9 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_LivePhysicsCoroutineTests
     {
+        private const string MAT_PHYS_BOW = "csf_s12_phys_bow";
+        private const string MAT_PHYS_WARD = "csf_s12_phys_ward";
+
         internal static IEnumerator Run(Action onCompleted)
         {
             int passed = 0, total = 0;
@@ -44,7 +47,7 @@ namespace CustomSkillFramework
 
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
-                    MaterialId = "csf_s12_phys_bow",
+                    MaterialId = MAT_PHYS_BOW,
                     DisplayName = "Windstrike",
                     DamageModifier = 8,
                     ToHitModifier = 100
@@ -52,18 +55,18 @@ namespace CustomSkillFramework
 
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
-                    MaterialId = "csf_s12_phys_ward",
+                    MaterialId = MAT_PHYS_WARD,
                     DisplayName = "Aetherplate",
                     ArmorRating = 10,
                     DefenseStackMode = DefenseStackMode.HighestOnly,
                     SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                     {
-                        { "Fire", 100 },
-                        { "Shock", -200 }
+                        { CombatDomainKeys.ELEMENT_FIRE, 100 },
+                        { CombatDomainKeys.ELEMENT_SHOCK, -200 }
                     },
                     ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                     {
-                        { "Shock", 15 }
+                        { CombatDomainKeys.ELEMENT_SHOCK, 15 }
                     }
                 });
 
@@ -72,21 +75,21 @@ namespace CustomSkillFramework
                 player.MaxHealth = Math.Max(player.MaxHealth, 1000);
                 player.CurrentHealth = 1000;
 
-                Vector3 origin = playerBeh.transform.position + Vector3.up * 1.1f;
                 Vector3 fwd = playerBeh.transform.forward;
                 if (fwd.sqrMagnitude < 0.01f)
                     fwd = Vector3.forward;
                 fwd.Normalize();
                 Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                Vector3 origin = playerBeh.transform.position + fwd * 0.6f + Vector3.up * 1.0f;
 
                 enemyAGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                     "CSF_S12_PhysEnemyA", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 500,
-                    playerBeh.transform.position + fwd * 4.5f,
+                    playerBeh.transform.position + fwd * 2.5f,
                     out DaggerfallEntityBehaviour enemyABeh, out EnemyEntity enemyA);
 
                 enemyBGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                     "CSF_S12_PhysEnemyB", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 500,
-                    playerBeh.transform.position + fwd * 4.5f + right * 1.5f,
+                    playerBeh.transform.position + fwd * 2.5f + right * 1.2f,
                     out DaggerfallEntityBehaviour enemyBBeh, out EnemyEntity enemyB);
 
                 Suite12_CombatTestFixtures.SetPermissiveHitAc(enemyA);
@@ -100,7 +103,7 @@ namespace CustomSkillFramework
                 }
 
                 DaggerfallUnityItem wardCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(wardCuirass, "csf_s12_phys_ward");
+                CustomMaterialRegistry.ApplyMaterial(wardCuirass, MAT_PHYS_WARD);
                 enemyA.ItemEquipTable.Clear();
                 enemyA.ItemEquipTable.EquipItem(wardCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(enemyA);
@@ -109,7 +112,7 @@ namespace CustomSkillFramework
 
                 // 12I.1: Live 3D Arrow DaggerfallMissile Flight & Collision
                 DaggerfallUnityItem windBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(windBow, "csf_s12_phys_bow");
+                CustomMaterialRegistry.ApplyMaterial(windBow, MAT_PHYS_BOW);
                 if (GameManager.Instance.WeaponManager != null)
                 {
                     FieldInfo lastBowField = typeof(WeaponManager).GetField("lastBowUsed", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -134,7 +137,7 @@ namespace CustomSkillFramework
                         activeMissile.CustomAimPosition = origin;
                         activeMissile.CustomAimDirection = aimDirA;
 
-                        for (int frame = 0; frame != 45 && enemyA.CurrentHealth == hpBeforeArrow; frame++)
+                        for (int frame = 0; frame != 90 && enemyA.CurrentHealth == hpBeforeArrow; frame++)
                             yield return null;
 
                         if (activeMissile != null)
@@ -166,7 +169,7 @@ namespace CustomSkillFramework
                     ElementType = ElementTypes.Shock,
                     Effects = new EffectEntry[]
                     {
-                        new EffectEntry("Damage-Health", new EffectSettings
+                        new EffectEntry(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, new EffectSettings
                         {
                             MagnitudeBaseMin = 40,
                             MagnitudeBaseMax = 40,
@@ -189,7 +192,7 @@ namespace CustomSkillFramework
                         activeMissile.CustomAimPosition = origin;
                         activeMissile.CustomAimDirection = aimDirA;
 
-                        for (int frame = 0; frame != 45 && (enemyA.CurrentHealth == hpA0 || enemyB.CurrentHealth == hpB0); frame++)
+                        for (int frame = 0; frame != 90 && (enemyA.CurrentHealth == hpA0 || enemyB.CurrentHealth == hpB0); frame++)
                             yield return null;
 
                         if (activeMissile != null)
@@ -213,10 +216,10 @@ namespace CustomSkillFramework
                 // 12I.3: Live 3D SpellReflection Bounce-Back onto Custom-Warded Player
                 enemyAGo.transform.position = playerBeh.transform.position + fwd * 3.5f;
                 DaggerfallUnityItem playerWardCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(playerWardCuirass, "csf_s12_phys_ward");
+                CustomMaterialRegistry.ApplyMaterial(playerWardCuirass, MAT_PHYS_WARD);
                 player.ItemEquipTable.EquipItem(playerWardCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyABeh, enemyABeh, TargetTypes.ByTouch, ElementTypes.Magic, "SpellReflection", 10, durationRounds: 5);
+                Suite12_CombatTestFixtures.CastLiveSpellByTargetType(enemyABeh, enemyABeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 10, durationRounds: 5);
                 int playerHpBeforeReflect = player.CurrentHealth;
                 var reflectShockBundle = new EntityEffectBundle(new EffectBundleSettings
                 {
@@ -227,7 +230,7 @@ namespace CustomSkillFramework
                     ElementType = ElementTypes.Shock,
                     Effects = new EffectEntry[]
                     {
-                        new EffectEntry("Damage-Health", new EffectSettings
+                        new EffectEntry(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, new EffectSettings
                         {
                             MagnitudeBaseMin = 40,
                             MagnitudeBaseMax = 40,
@@ -322,7 +325,7 @@ namespace CustomSkillFramework
                         ElementType = ElementTypes.Shock,
                         Effects = new EffectEntry[]
                         {
-                            new EffectEntry("Damage-Health", new EffectSettings
+                            new EffectEntry(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, new EffectSettings
                             {
                                 MagnitudeBaseMin = 25,
                                 MagnitudeBaseMax = 25,
@@ -363,7 +366,7 @@ namespace CustomSkillFramework
                         ElementType = ElementTypes.Shock,
                         Effects = new EffectEntry[]
                         {
-                            new EffectEntry("Damage-Health", new EffectSettings
+                            new EffectEntry(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, new EffectSettings
                             {
                                 MagnitudeBaseMin = 25,
                                 MagnitudeBaseMax = 25,

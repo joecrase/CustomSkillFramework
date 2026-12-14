@@ -365,34 +365,34 @@ namespace CustomSkillFramework
             targetList.Clear();
             bool isElemental = false;
             if ((effectFlags & DFCareer.EffectFlags.Paralysis) != 0)
-                targetList.Add("Paralysis");
+                targetList.Add(CombatDomainKeys.ELEMENT_PARALYSIS);
             if ((effectFlags & DFCareer.EffectFlags.Disease) != 0)
-                targetList.Add("Disease");
+                targetList.Add(CombatDomainKeys.ELEMENT_DISEASE);
             if ((effectFlags & DFCareer.EffectFlags.Poison) != 0 || elementType == DFCareer.Elements.DiseaseOrPoison)
-                targetList.Add("Poison");
+                targetList.Add(CombatDomainKeys.ELEMENT_POISON);
             if ((effectFlags & DFCareer.EffectFlags.Fire) != 0 || elementType == DFCareer.Elements.Fire)
             {
-                targetList.Add("Fire");
+                targetList.Add(CombatDomainKeys.ELEMENT_FIRE);
                 isElemental = true;
             }
             if ((effectFlags & DFCareer.EffectFlags.Frost) != 0 || elementType == DFCareer.Elements.Frost)
             {
-                targetList.Add("Frost");
-                targetList.Add("Cold");
+                targetList.Add(CombatDomainKeys.ELEMENT_FROST);
+                targetList.Add(CombatDomainKeys.ELEMENT_COLD);
                 isElemental = true;
             }
             if ((effectFlags & DFCareer.EffectFlags.Shock) != 0 || elementType == DFCareer.Elements.Shock)
             {
-                targetList.Add("Shock");
+                targetList.Add(CombatDomainKeys.ELEMENT_SHOCK);
                 isElemental = true;
             }
             if ((effectFlags & DFCareer.EffectFlags.Magic) != 0 || elementType == DFCareer.Elements.Magic)
-                targetList.Add("Magic");
+                targetList.Add(CombatDomainKeys.ELEMENT_MAGIC);
 
             if (isElemental)
-                targetList.Add("Elemental");
+                targetList.Add(CombatDomainKeys.ELEMENT_ELEMENTAL);
             if (targetList.Count > 0)
-                targetList.Add("All");
+                targetList.Add(CombatDomainKeys.ELEMENT_ALL);
         }
 
         private static int LookupBestElementValue(Dictionary<string, int> dict, List<string> keys)

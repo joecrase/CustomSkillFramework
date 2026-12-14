@@ -11,8 +11,10 @@ namespace CustomSkillFramework
 {
     internal static class Suite02_AdvancementAndLevelSyncTests
     {
-        private const string TestSkillC = "CSF.SelfTest.SkillC";
-        private const string TestSkillD = "CSF.SelfTest.SkillD";
+        private const string TEST_SKILL_C = "CSF.SelfTest.SkillC";
+        private const string TEST_SKILL_D = "CSF.SelfTest.SkillD";
+        private const string TEST_MID_SAVE_PRIM = "CSF.SelfTest.MidSavePrim";
+        private const string TEST_MATRIX_SKILL = "CSF.SelfTest.MatrixSkill";
 
         internal static SuiteOutcome Run()
         {
@@ -307,8 +309,8 @@ namespace CustomSkillFramework
                     for (int i = 0; i < DaggerfallSkills.Count; i++)
                         isoPlayer.Skills.SetPermanentSkillValue(i, 10);
 
-                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = TestSkillC, DisplayName = "CSF SelfTest PoolC", GoverningStat = DFCareer.Stats.Speed });
-                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = TestSkillD, DisplayName = "CSF SelfTest PoolD", GoverningStat = DFCareer.Stats.Luck });
+                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = TEST_SKILL_C, DisplayName = "CSF SelfTest PoolC", GoverningStat = DFCareer.Stats.Speed });
+                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = TEST_SKILL_D, DisplayName = "CSF SelfTest PoolD", GoverningStat = DFCareer.Stats.Luck });
 
                     // 4 Primary skills at 80, 70, 60, 50 -> Top 3 = 80 + 70 + 60 = 210 (50 excluded)
                     // Plus 3 vanilla Major skills at 10 -> Top 2 Major = 10 + 10 = 20
@@ -316,12 +318,12 @@ namespace CustomSkillFramework
                     // Expected total = 210 + 20 + 10 = 240
                     CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Primary);
                     CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillB, CustomSkillTier.Primary);
-                    CustomSkillRegistry.SetSkillTier(TestSkillC, CustomSkillTier.Primary);
-                    CustomSkillRegistry.SetSkillTier(TestSkillD, CustomSkillTier.Primary);
+                    CustomSkillRegistry.SetSkillTier(TEST_SKILL_C, CustomSkillTier.Primary);
+                    CustomSkillRegistry.SetSkillTier(TEST_SKILL_D, CustomSkillTier.Primary);
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 80;
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillB].Level = 70;
-                    CustomSkillRegistry.ActiveStates[TestSkillC].Level = 60;
-                    CustomSkillRegistry.ActiveStates[TestSkillD].Level = 50;
+                    CustomSkillRegistry.ActiveStates[TEST_SKILL_C].Level = 60;
+                    CustomSkillRegistry.ActiveStates[TEST_SKILL_D].Level = 50;
                     int pooledPrimarySum = SkillAdvancementFormulas.ComputeCombinedLevelUpSkillSum(isoPlayer);
                     CustomSkillTestHarness.Assert(pooledPrimarySum == 240,
                         $"2F: Pooling 4 Primary skills (80,70,60,50) + Major(10,10) + Minor(10) expected sum=240, got {pooledPrimarySum}",
@@ -331,13 +333,13 @@ namespace CustomSkillFramework
                     // Top 3 Primary (vanilla 10*3 = 30) + Top 2 Major (50+40 = 90, 30 excluded) + Top 1 Minor (25, 15 excluded) + Misc(99 ignored) = 145
                     CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Major);
                     CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillB, CustomSkillTier.Major);
-                    CustomSkillRegistry.SetSkillTier(TestSkillC, CustomSkillTier.Major);
-                    CustomSkillRegistry.SetSkillTier(TestSkillD, CustomSkillTier.Minor);
+                    CustomSkillRegistry.SetSkillTier(TEST_SKILL_C, CustomSkillTier.Major);
+                    CustomSkillRegistry.SetSkillTier(TEST_SKILL_D, CustomSkillTier.Minor);
                     CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestHiddenSkill, CustomSkillTier.Minor);
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 50;
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillB].Level = 40;
-                    CustomSkillRegistry.ActiveStates[TestSkillC].Level = 30;
-                    CustomSkillRegistry.ActiveStates[TestSkillD].Level = 25;
+                    CustomSkillRegistry.ActiveStates[TEST_SKILL_C].Level = 30;
+                    CustomSkillRegistry.ActiveStates[TEST_SKILL_D].Level = 25;
                     CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 15;
                     int pooledMajorMinorSum = SkillAdvancementFormulas.ComputeCombinedLevelUpSkillSum(isoPlayer);
                     CustomSkillTestHarness.Assert(pooledMajorMinorSum == 145,
@@ -356,25 +358,25 @@ namespace CustomSkillFramework
                         ref passed, ref total, failures);
 
                     // Verify Minor tier also advances via EvaluateAllSkills (completing all 4 tiers: Primary, Major, Minor, Misc)
-                    CustomSkillRegistry.ActiveStates[TestSkillD].Uses = short.MaxValue;
+                    CustomSkillRegistry.ActiveStates[TEST_SKILL_D].Uses = short.MaxValue;
                     CustomSkillAdvancementSystem.EvaluateAllSkills(isoPlayer);
-                    CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[TestSkillD].Level == 26 &&
-                        CustomSkillRegistry.ActiveStates[TestSkillD].Uses == 0,
-                        $"2F: Minor skill expected to advance 25->26, got {CustomSkillRegistry.ActiveStates[TestSkillD].Level}",
+                    CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[TEST_SKILL_D].Level == 26 &&
+                        CustomSkillRegistry.ActiveStates[TEST_SKILL_D].Uses == 0,
+                        $"2F: Minor skill expected to advance 25->26, got {CustomSkillRegistry.ActiveStates[TEST_SKILL_D].Level}",
                         ref passed, ref total, failures);
 
                     // Verify mid-save skill registration reconciles StartingLevelUpSkillSum so unearned levels are not granted
                     (int preRegCur, int preRegStart) = SkillAdvancementFormulas.GetLevelUpSkillSums(isoPlayer);
                     CustomSkillRegistry.Register(new CustomSkillDefinition
                     {
-                        SkillId = "CSF.SelfTest.MidSavePrim",
+                        SkillId = TEST_MID_SAVE_PRIM,
                         DisplayName = "CSF SelfTest MidSavePrim",
                         GoverningStat = DFCareer.Stats.Intelligence,
                         StartingValuePrimary = 90
                     });
                     try
                     {
-                        CustomSkillRegistry.SetSkillTier("CSF.SelfTest.MidSavePrim", CustomSkillTier.Primary);
+                        CustomSkillRegistry.SetSkillTier(TEST_MID_SAVE_PRIM, CustomSkillTier.Primary);
                         SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum(isoPlayer, isSkillAdvancement: false);
                         (int postRegCur, int postRegStart) = SkillAdvancementFormulas.GetLevelUpSkillSums(isoPlayer);
                         int regDelta = postRegCur - preRegCur;
@@ -384,7 +386,7 @@ namespace CustomSkillFramework
                     }
                     finally
                     {
-                        CustomSkillRegistry.Unregister("CSF.SelfTest.MidSavePrim");
+                        CustomSkillRegistry.Unregister(TEST_MID_SAVE_PRIM);
                         SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum(isoPlayer, isSkillAdvancement: false);
                     }
                 }
@@ -452,7 +454,7 @@ namespace CustomSkillFramework
 
                 var matrixDef = new CustomSkillDefinition
                 {
-                    SkillId = "CSF.SelfTest.MatrixSkill",
+                    SkillId = TEST_MATRIX_SKILL,
                     DisplayName = "CSF SelfTest MatrixSkill",
                     GoverningStat = DFCareer.Stats.Agility,
                     AdvancementMultiplier = 1.0f,
@@ -626,15 +628,15 @@ SkillAdvancementFormulas.GetEffectiveSkillUses(minRawToAdvance, isoPlayer) < nee
             }
             finally
             {
-                CustomSkillRegistry.Unregister("CSF.SelfTest.MatrixSkill");
+                CustomSkillRegistry.Unregister(TEST_MATRIX_SKILL);
                 CustomSkillPenwickCompat.ForceGoverningAttributesForTest = prevForcePenwick;
             }
         }
         private static void CleanupLocalTestSkills()
         {
             CustomSkillTestHarness.CleanupTestArtifacts();
-            CustomSkillRegistry.Unregister(TestSkillC);
-            CustomSkillRegistry.Unregister(TestSkillD);
+            CustomSkillRegistry.Unregister(TEST_SKILL_C);
+            CustomSkillRegistry.Unregister(TEST_SKILL_D);
         }
     }
 }

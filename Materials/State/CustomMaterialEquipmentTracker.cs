@@ -113,8 +113,8 @@ namespace CustomSkillFramework
                     };
                     reusableActiveRecords[item.UID] = record;
 
-                    SkillEventTriggerSystem.FireEvent("OnMaterialEquip", 1);
-                    SkillEventTriggerSystem.FireEvent($"OnMaterialEquip:{mat.MaterialId}", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MATERIAL_EQUIP, 1);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_MATERIAL_EQUIP}:{mat.MaterialId}", 1);
 
                     if (mat.OnEquipCallback != null)
                     {
@@ -123,9 +123,9 @@ namespace CustomSkillFramework
                             mat.OnEquipCallback(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
                             {
                                 { "Player", player },
-                                { "Item", item },
-                                { "MaterialId", mat.MaterialId },
-                                { "MaterialValue", mat.MaterialValue }
+                                { ModPayloadKeys.ITEM, item },
+                                { ModPayloadKeys.MATERIAL_ID, mat.MaterialId },
+                                { ModPayloadKeys.MATERIAL_VALUE, mat.MaterialValue }
                             });
                         }
                         catch (Exception ex)
@@ -150,8 +150,8 @@ namespace CustomSkillFramework
                     ulong staleUid = reusableStaleUids[i];
                     EquippedMaterialRecord oldRec = equippedCustomMaterials[staleUid];
                     RevertCustomArmorRating(player, oldRec.AppliedArmorDeltas);
-                    SkillEventTriggerSystem.FireEvent("OnMaterialUnequip", 1);
-                    SkillEventTriggerSystem.FireEvent($"OnMaterialUnequip:{oldRec.MaterialId}", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MATERIAL_UNEQUIP, 1);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_MATERIAL_UNEQUIP}:{oldRec.MaterialId}", 1);
 
                     CustomMaterialDefinition oldMat = CustomMaterialRegistry.GetById(oldRec.MaterialId);
                     if (oldMat?.OnUnequipCallback != null)
@@ -161,9 +161,9 @@ namespace CustomSkillFramework
                             oldMat.OnUnequipCallback(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
                             {
                                 { "Player", player },
-                                { "Item", oldRec.Item },
-                                { "MaterialId", oldRec.MaterialId },
-                                { "MaterialValue", oldRec.MaterialValue }
+                                { ModPayloadKeys.ITEM, oldRec.Item },
+                                { ModPayloadKeys.MATERIAL_ID, oldRec.MaterialId },
+                                { ModPayloadKeys.MATERIAL_VALUE, oldRec.MaterialValue }
                             });
                         }
                         catch (Exception ex)

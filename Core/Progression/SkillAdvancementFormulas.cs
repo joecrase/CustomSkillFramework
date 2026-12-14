@@ -11,9 +11,9 @@ namespace CustomSkillFramework
     public static class SkillAdvancementFormulas
     {
         private static readonly FieldInfo currentLevelUpSumField =
-            typeof(PlayerEntity).GetField("currentLevelUpSkillSum", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(PlayerEntity).GetField(DfuReflectionKeys.FIELD_CURRENT_LEVEL_UP_SKILL_SUM, BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo startingLevelUpSumField =
-            typeof(PlayerEntity).GetField("startingLevelUpSkillSum", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(PlayerEntity).GetField(DfuReflectionKeys.FIELD_STARTING_LEVEL_UP_SKILL_SUM, BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static readonly List<short> reusablePrimaryVals = new List<short>(8);
         private static readonly List<short> reusableMajorVals = new List<short>(8);

@@ -13,6 +13,13 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_HitChanceAndRemainingFieldsTests
     {
+        private const string MAT_HIT_ACC_WEP = "csf_s12_hit_acc_wep";
+        private const string MAT_HIT_EVADE_ARMOR = "csf_s12_hit_evade_armor";
+        private const string MAT_HIT_TIER_WEP = "csf_s12_hit_tier_wep";
+        private const string MAT_HIT_IGNORE_WEP = "csf_s12_hit_ignore_wep";
+        private const string MAT_HIT_STATS_WEP = "csf_s12_hit_stats_wep";
+        private const string MAT_HIT_TAG_ARMOR = "csf_s12_hit_tag_armor";
+
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12H] Running HitChance (ToHitVsTarget / DefenseToHitVs*), CanHitTiers, IgnoreMaterialCheck, ItemStats, TargetWeaponTags & EnemyBowDamage tests...");
@@ -23,7 +30,7 @@ namespace CustomSkillFramework
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.BluntWeapon, 50);
 
             DaggerfallUnityItem accSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(accSword, "csf_s12_hit_acc_wep");
+            CustomMaterialRegistry.ApplyMaterial(accSword, MAT_HIT_ACC_WEP);
 
             DaggerfallUnityItem vanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem vanillaSilverHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Silver);
@@ -52,7 +59,7 @@ namespace CustomSkillFramework
 
                 // Equip Evasive Armor (+45 DefenseToHitVsTarget Humanoid, +45 DefenseToHitVsWeaponType Slashing, +45 DefenseToHitVsMaterial Silver)
                 DaggerfallUnityItem evadeCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(evadeCuirass, "csf_s12_hit_evade_armor");
+                CustomMaterialRegistry.ApplyMaterial(evadeCuirass, MAT_HIT_EVADE_ARMOR);
                 knight.ItemEquipTable.EquipItem(evadeCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knight);
 
@@ -95,10 +102,10 @@ namespace CustomSkillFramework
 
             // 2) CanHitTiers & IgnoreMaterialCheck against Daedroth (MinMetalToHit = Daedric)
             DaggerfallUnityItem tierBypassSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(tierBypassSword, "csf_s12_hit_tier_wep");
+            CustomMaterialRegistry.ApplyMaterial(tierBypassSword, MAT_HIT_TIER_WEP);
 
             DaggerfallUnityItem ignoreCheckSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(ignoreCheckSword, "csf_s12_hit_ignore_wep");
+            CustomMaterialRegistry.ApplyMaterial(ignoreCheckSword, MAT_HIT_IGNORE_WEP);
 
             GameObject daedrothGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_TierDaedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Daedric, 500, new Vector3(0f, 0f, 3f),
@@ -128,7 +135,7 @@ namespace CustomSkillFramework
             // 3) Item Stat, Economy, Durability, Enchantment & Visual Fields (ConditionMultiplier, WeightMultiplier, ValueMultiplier, WeaponEnchantmentMultiplier, CanBeRepaired, CanBeEnchanted, DyeColor, WeaponTintColor)
             DaggerfallUnityItem baseSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem customStatSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(customStatSword, "csf_s12_hit_stats_wep");
+            CustomMaterialRegistry.ApplyMaterial(customStatSword, MAT_HIT_STATS_WEP);
 
             int expectedCond = Mathf.Max(1, Mathf.RoundToInt(baseSword.maxCondition * 2.0f));
             int basePrice = baseSword.ItemTemplate.basePrice > 0 ? baseSword.ItemTemplate.basePrice : baseSword.value;
@@ -151,7 +158,7 @@ namespace CustomSkillFramework
             // 4) TargetWeaponTags = ["Armor"] on Live Enemy Spawn converts ONLY armor with csf_s12_hit_tag_armor, never weapons
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_hit_tag_armor",
+                MaterialId = MAT_HIT_TAG_ARMOR,
                 DisplayName = "TaggedPlate",
                 ArmorRating = 9,
                 DropWeight = 100000f,
@@ -181,7 +188,7 @@ namespace CustomSkillFramework
                         if (eqMat != null)
                         {
                             convertedDetails.Add($"{eq.shortName}({eq.ItemGroup})->{eqMat.MaterialId}");
-                            if (eqMat.MaterialId == "csf_s12_hit_tag_armor")
+                            if (eqMat.MaterialId == MAT_HIT_TAG_ARMOR)
                             {
                                 if (eq.ItemGroup == ItemGroups.Weapons)
                                     convertedWeapons++;
@@ -217,7 +224,7 @@ namespace CustomSkillFramework
             {
                 archer.Skills.SetPermanentSkillValue(DFCareer.Skills.Archery, 100);
                 DaggerfallUnityItem enemyBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(enemyBow, "csf_s12_hit_acc_wep");
+                CustomMaterialRegistry.ApplyMaterial(enemyBow, MAT_HIT_ACC_WEP);
                 archer.ItemEquipTable.Clear();
                 archer.ItemEquipTable.EquipItem(enemyBow, alwaysEquip: true, playEquipSounds: false);
                 EnemySenses archerSenses = (EnemySenses)archerGo.GetComponent(typeof(EnemySenses));
@@ -242,37 +249,37 @@ namespace CustomSkillFramework
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_hit_acc_wep",
+                MaterialId = MAT_HIT_ACC_WEP,
                 DisplayName = "Truestrike",
                 DamageModifier = 6,
                 ToHitModifier = 45,
                 ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Humanoid", 45 }
-}
+                {
+                    { CombatDomainKeys.TARGET_HUMANOID, 45 }
+                }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_hit_evade_armor",
+                MaterialId = MAT_HIT_EVADE_ARMOR,
                 DisplayName = "Mirageweave",
                 ArmorRating = 4,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Humanoid", 45 }
-},
+                {
+                    { CombatDomainKeys.TARGET_HUMANOID, 45 }
+                },
                 DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Slashing", 45 }
-},
+                {
+                    { CombatDomainKeys.WEAPON_SLASHING, 45 }
+                },
                 DefenseToHitVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Silver", 45 }
-}
+                {
+                    { CombatDomainKeys.MATERIAL_SILVER, 45 }
+                }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_hit_tier_wep",
+                MaterialId = MAT_HIT_TIER_WEP,
                 DisplayName = "Daedrabane",
                 EquivalentTier = WeaponMaterialTypes.Iron,
                 CanHitTiers = new List<WeaponMaterialTypes> { WeaponMaterialTypes.Daedric },
@@ -281,7 +288,7 @@ namespace CustomSkillFramework
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_hit_ignore_wep",
+                MaterialId = MAT_HIT_IGNORE_WEP,
                 DisplayName = "Voidpiercer",
                 EquivalentTier = WeaponMaterialTypes.Iron,
                 IgnoreMaterialCheck = true,
@@ -290,7 +297,7 @@ namespace CustomSkillFramework
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_hit_stats_wep",
+                MaterialId = MAT_HIT_STATS_WEP,
                 DisplayName = "Runegold",
                 ConditionMultiplier = 2.0f,
                 WeightMultiplier = 0.5f,
@@ -302,5 +309,6 @@ namespace CustomSkillFramework
                 WeaponTintColor = "#3366FF"
             });
         }
+
     }
 }

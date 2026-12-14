@@ -67,9 +67,10 @@ namespace CustomSkillFramework
                     lastHitCustomMaterialId = weaponMat.MaterialId;
                     lastHitTargetInstanceId = target.EntityBehaviour.GetInstanceID();
                 }
-                SkillEventTriggerSystem.FireEvent("OnMaterialHit", 1);
-                SkillEventTriggerSystem.FireEvent($"OnMaterialHit:{weaponMat.MaterialId}", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MATERIAL_HIT, 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_MATERIAL_HIT}:{weaponMat.MaterialId}", 1);
             }
+
         }
 
         private static void ApplyOnHitSpellEffect(

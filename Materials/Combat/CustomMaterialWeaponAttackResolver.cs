@@ -43,11 +43,11 @@ namespace CustomSkillFramework
             if (weapon == null)
             {
                 // Tier 2: Unarmed / monster natural melee (does not fall back to Blunt)
-                if (dict.TryGetValue("Unarmed", out int byUnarmed))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_UNARMED, out int byUnarmed))
                     return byUnarmed;
 
                 // Tier 3: Broad delivery class
-                if (dict.TryGetValue("Melee", out int byMelee))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_MELEE, out int byMelee))
                     return byMelee;
 
                 return 0;
@@ -73,7 +73,7 @@ namespace CustomSkillFramework
             if (weaponMat != null)
             {
                 if (weaponMat.CustomProperties != null &&
-                    weaponMat.CustomProperties.TryGetValue("DamageTags", out object rawDamageTags) &&
+                    weaponMat.CustomProperties.TryGetValue(CombatDomainKeys.CUSTOM_PROP_DAMAGE_TAGS, out object rawDamageTags) &&
                     rawDamageTags is IEnumerable<string> damageTags)
                 {
                     foreach (string tag in damageTags)
@@ -98,19 +98,19 @@ namespace CustomSkillFramework
             bool isBlunt = weapon.ItemTemplate.isBluntWeapon;
             if (isBlunt)
             {
-                if (dict.TryGetValue("Blunt", out int byBlunt))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_BLUNT, out int byBlunt))
                     return byBlunt;
-                if (dict.TryGetValue("Crushing", out int byCrushing))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_CRUSHING, out int byCrushing))
                     return byCrushing;
             }
             else if (IsPiercingWeapon(weapon))
             {
-                if (dict.TryGetValue("Piercing", out int byPiercing))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_PIERCING, out int byPiercing))
                     return byPiercing;
             }
             else
             {
-                if (dict.TryGetValue("Slashing", out int bySlashing))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_SLASHING, out int bySlashing))
                     return bySlashing;
             }
 
@@ -118,16 +118,16 @@ namespace CustomSkillFramework
             bool isRanged = IsRangedWeapon(weapon);
             if (isRanged)
             {
-                if (dict.TryGetValue("Ranged", out int byRanged))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_RANGED, out int byRanged))
                     return byRanged;
             }
             else
             {
-                if (dict.TryGetValue("Melee", out int byMelee))
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_MELEE, out int byMelee))
                     return byMelee;
             }
 
-            if (!isBlunt && dict.TryGetValue("Edged", out int byEdged))
+            if (!isBlunt && dict.TryGetValue(CombatDomainKeys.WEAPON_EDGED, out int byEdged))
                 return byEdged;
 
             return 0;

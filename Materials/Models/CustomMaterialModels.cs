@@ -40,16 +40,21 @@ namespace CustomSkillFramework
         [DefinitionField(SaveFallback = true)]
         public string WeaponTintColor = string.Empty;
 
-        [DefinitionField(SaveFallback = true, AliasKeys = new[] { "ArmorTintColor" })]
+        [DefinitionField(SaveFallback = true, AliasKeys = new[] { MaterialDefinitionKeys.ARMOR_TINT_COLOR })]
         public string ItemTintColor = string.Empty;
 
-        [DefinitionField(AliasKeys = new[] { "ArmorMaterialTypes", "VisualArmorType", "ArmorMaterialType" })]
+        [DefinitionField(AliasKeys = new[]
+        {
+            MaterialDefinitionKeys.ALIAS_ARMOR_MATERIAL_TYPES,
+            MaterialDefinitionKeys.ALIAS_VISUAL_ARMOR_TYPE,
+            MaterialDefinitionKeys.ALIAS_ARMOR_MATERIAL_TYPE
+        })]
         public List<string> VisualArmorTypes = new List<string>();
 
         [DefinitionField(SaveFallback = true)]
         public int ArmorVariant = -1;
 
-        [DefinitionField(AliasKeys = new[] { "ArmorVariantList" })]
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.ALIAS_ARMOR_VARIANT_LIST })]
         public List<int> ArmorVariants = new List<int>();
 
         [DefinitionField(SaveFallback = true)]
@@ -145,22 +150,22 @@ namespace CustomSkillFramework
         [DefinitionField]
         public List<string> CanHitTargets = new List<string>();
 
-        [DefinitionField(AliasKeys = new[] { "DamageVsGroup" })]
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.ALIAS_DAMAGE_VS_GROUP })]
         public Dictionary<string, int> DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        [DefinitionField(AliasKeys = new[] { "ToHitVsGroup" })]
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.ALIAS_TO_HIT_VS_GROUP })]
         public Dictionary<string, int> ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        [DefinitionField(AliasKeys = new[] { "DefenseToHitVsGroup" })]
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.ALIAS_DEFENSE_TO_HIT_VS_GROUP })]
         public Dictionary<string, int> DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        [DefinitionField(AliasKeys = new[] { "DamageReductionVsGroup" })]
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.ALIAS_DAMAGE_REDUCTION_VS_GROUP })]
         public Dictionary<string, int> DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        [DefinitionField(AliasKeys = new[] { "DefenseToHitVsDamageType" })]
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.ALIAS_DEFENSE_TO_HIT_VS_DAMAGE_TYPE })]
         public Dictionary<string, int> DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        [DefinitionField(AliasKeys = new[] { "DamageReductionVsDamageType" })]
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.ALIAS_DAMAGE_REDUCTION_VS_DAMAGE_TYPE })]
         public Dictionary<string, int> DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         [DefinitionField]

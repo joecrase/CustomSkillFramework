@@ -14,6 +14,8 @@ namespace CustomSkillFramework
 
     public static class CustomSkillModifierSystem
     {
+        private const string DEFAULT_SOURCE_ID = "GenericMod";
+
         private static readonly Dictionary<string, List<SkillModifierEntry>> activeModifiers =
             new Dictionary<string, List<SkillModifierEntry>>(StringComparer.OrdinalIgnoreCase);
 
@@ -28,7 +30,7 @@ namespace CustomSkillFramework
             }
 
             if (string.IsNullOrWhiteSpace(sourceId))
-                sourceId = "GenericMod";
+                sourceId = DEFAULT_SOURCE_ID;
 
             if (amount == 0)
             {
@@ -82,7 +84,7 @@ namespace CustomSkillFramework
             }
 
             if (string.IsNullOrWhiteSpace(sourceId))
-                sourceId = "GenericMod";
+                sourceId = DEFAULT_SOURCE_ID;
 
             if (!activeModifiers.TryGetValue(skillId, out List<SkillModifierEntry> list))
             {

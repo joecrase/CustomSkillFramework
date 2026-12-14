@@ -15,8 +15,8 @@ namespace CustomSkillFramework
 {
     public static class CustomGuildTsoCompat
     {
-        private const string TsoWindowFullName = "DaggerfallWorkshop.Game.UserInterfaceWindows.TrainingServiceOverhaulWindow";
-        private const string TsoMainFullName = "TrainingServiceOverhaul.TrainingServiceOverhaulMain";
+        private const string TSO_WINDOW_FULL_NAME = "DaggerfallWorkshop.Game.UserInterfaceWindows.TrainingServiceOverhaulWindow";
+        private const string TSO_MAIN_FULL_NAME = "TrainingServiceOverhaul.TrainingServiceOverhaulMain";
 
         private static bool reflectionResolved = false;
         private static Type tsoWindowType;
@@ -48,14 +48,14 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace($"CustomGuildTsoCompat.ResolveReflection: enter (runtimeWindowType='{runtimeWindowType?.FullName ?? "null"}').");
             reflectionResolved = true;
-            if (runtimeWindowType == null || !string.Equals(runtimeWindowType.FullName, TsoWindowFullName, StringComparison.Ordinal))
+            if (runtimeWindowType == null || !string.Equals(runtimeWindowType.FullName, TSO_WINDOW_FULL_NAME, StringComparison.Ordinal))
             {
                 CustomSkillFrameworkMod.LogTrace("CustomGuildTsoCompat.ResolveReflection: early exit (not TrainingServiceOverhaulWindow).");
                 return;
             }
 
             tsoWindowType = runtimeWindowType;
-            tsoMainType = runtimeWindowType.Assembly.GetType(TsoMainFullName);
+            tsoMainType = runtimeWindowType.Assembly.GetType(TSO_MAIN_FULL_NAME);
 
             skillToTrainProp = tsoWindowType.GetProperty("SkillToTrain", BindingFlags.Public | BindingFlags.Static);
             calcPriceMethod = tsoWindowType.GetMethod("CalculateTrainingPrice", BindingFlags.Public | BindingFlags.Instance);

@@ -10,12 +10,12 @@ namespace CustomSkillFramework
         private static readonly HashSet<string> highFrequencyQueries =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "GetLiveSkillLevel",
-                "GetSkillLevel",
-                "GetSkillTier",
-                "IsSkillUnlocked",
-                "GetMaterial",
-                "GetEquippedCustomMaterials"
+                ModMessageNames.GET_LIVE_SKILL_LEVEL,
+                ModMessageNames.GET_SKILL_LEVEL,
+                ModMessageNames.GET_SKILL_TIER,
+                ModMessageNames.IS_SKILL_UNLOCKED,
+                ModMessageNames.GET_MATERIAL,
+                ModMessageNames.GET_EQUIPPED_CUSTOM_MATERIALS
             };
 
 
@@ -44,7 +44,7 @@ namespace CustomSkillFramework
 
             bool shouldTrace = CustomSkillFrameworkMod.VerboseLogging &&
                                !highFrequencyQueries.Contains(message) &&
-                               !string.Equals(message, "GetItemEnchantments", StringComparison.OrdinalIgnoreCase);
+                               !string.Equals(message, ModMessageNames.GET_ITEM_ENCHANTMENTS, StringComparison.OrdinalIgnoreCase);
 
             if (shouldTrace)
             {

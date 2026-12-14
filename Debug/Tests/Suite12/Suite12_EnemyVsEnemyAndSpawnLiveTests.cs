@@ -13,24 +13,28 @@ namespace CustomSkillFramework
 {
     internal static class Suite12_EnemyVsEnemyAndSpawnLiveTests
     {
+        private const string LEAK_SKILL_ID = "CSF.S12.EveLeakGuard";
+        private const string MAT_EVE_WEP = "csf_s12_eve_wep";
+        private const string MAT_EVE_ARMOR = "csf_s12_eve_armor";
+        private const string MAT_EVE_NATURAL_SPAWN = "csf_s12_eve_natural_spawn";
+
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12C] Running Enemy -> Enemy & Spawned Equipment (All-Custom, All-Vanilla, Mixed) live tests...");
 
             RegisterEnemyVsEnemyMaterials();
 
-            const string leakSkillId = "CSF.S12.EveLeakGuard";
-            CustomSkillRegistry.Unregister(leakSkillId);
-            CustomSkillTestHarness.SendModMessageSync("RegisterSkill", new Dictionary<string, object>
+            CustomSkillRegistry.Unregister(LEAK_SKILL_ID);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
             {
-                { "SkillId", leakSkillId },
-                { "DisplayName", "S12 EvE Leak Guard" },
-                { "GoverningStat", "Agility" },
+                { SkillDefinitionKeys.SKILL_ID, LEAK_SKILL_ID },
+                { SkillDefinitionKeys.DISPLAY_NAME, "S12 EvE Leak Guard" },
+                { SkillDefinitionKeys.GOVERNING_STAT, "Agility" },
                 {
-                    "Triggers", new List<Dictionary<string, object>>
+                    SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
                     {
-                        new Dictionary<string, object> { { "EventKey", "OnMaterialHit" }, { "FlatAmount", 5 } },
-                        new Dictionary<string, object> { { "EventKey", "OnMaterialHit:csf_s12_eve_wep" }, { "FlatAmount", 5 } }
+                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, CombatDomainKeys.EVENT_ON_MATERIAL_HIT }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } },
+                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{CombatDomainKeys.EVENT_ON_MATERIAL_HIT}:{MAT_EVE_WEP}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } }
                     }
                 }
             }, out bool _);
@@ -72,20 +76,20 @@ namespace CustomSkillFramework
                 }, EntityTypes.EnemyMonster);
 
                 DaggerfallUnityItem customSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customSword, "csf_s12_eve_wep");
+                CustomMaterialRegistry.ApplyMaterial(customSword, MAT_EVE_WEP);
                 DaggerfallUnityItem customBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customBow, "csf_s12_eve_wep");
+                CustomMaterialRegistry.ApplyMaterial(customBow, MAT_EVE_WEP);
                 DaggerfallUnityItem vanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                 DaggerfallUnityItem vanillaHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);
 
                 // 1) Spawned Enemy Loadout A: ALL-CUSTOM Equipment (Cuirass + Greaves + Helm + Sword)
                 humDef.ItemEquipTable.Clear();
                 DaggerfallUnityItem customCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customCuirass, "csf_s12_eve_armor");
+                CustomMaterialRegistry.ApplyMaterial(customCuirass, MAT_EVE_ARMOR);
                 DaggerfallUnityItem customGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customGreaves, "csf_s12_eve_armor");
+                CustomMaterialRegistry.ApplyMaterial(customGreaves, MAT_EVE_ARMOR);
                 DaggerfallUnityItem customHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(customHelm, "csf_s12_eve_armor");
+                CustomMaterialRegistry.ApplyMaterial(customHelm, MAT_EVE_ARMOR);
 
                 for (int i = 0; i != humDef.ArmorValues.Length; i++)
                     humDef.ArmorValues[i] = 60;
@@ -137,7 +141,7 @@ namespace CustomSkillFramework
                 int hp5 = humDef.CurrentHealth;
                 int dmgVanillaVsVanilla = Suite12_CombatTestFixtures.ExecuteLiveSwing(humAtt, humDefBeh, vanillaSword);
 
-                int leakedUses = CustomSkillRegistry.ActiveStates.TryGetValue(leakSkillId, out CustomSkillState st) ? st.Uses : 0;
+                int leakedUses = CustomSkillRegistry.ActiveStates.TryGetValue(LEAK_SKILL_ID, out CustomSkillState st) ? st.Uses : 0;
                 bool noPlayerLeak = !CombatToHitHudOverlay.GetLastAttackSnapshotForTest().HasAttack &&
                                     !CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest().HasAttack &&
                                     leakedUses == 0;
@@ -158,7 +162,7 @@ noPlayerLeak;
                 // 4) Natural Real DFU Spawn Equipment Conversion via GameObjectHelper.CreateEnemy -> SetEnemyEquipment -> OnLootSpawned
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
-                    MaterialId = "csf_s12_eve_natural_spawn",
+                    MaterialId = MAT_EVE_NATURAL_SPAWN,
                     DisplayName = "Spawnforged",
                     ArmorRating = 8,
                     DamageModifier = 5,
@@ -198,7 +202,7 @@ noPlayerLeak;
             }
             finally
             {
-                CustomSkillRegistry.Unregister(leakSkillId);
+                CustomSkillRegistry.Unregister(LEAK_SKILL_ID);
                 CombatToHitHudOverlay.ResetLastAttackForTest();
                 CombatIncomingHudOverlay.ResetLastEnemyAttackForTest();
                 UnityEngine.Object.DestroyImmediate(humAttGo);
@@ -210,32 +214,32 @@ noPlayerLeak;
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_eve_wep",
+                MaterialId = MAT_EVE_WEP,
                 DisplayName = "Dusksteel",
                 EquivalentTier = WeaponMaterialTypes.Ebony,
                 DamageModifier = 6,
                 ToHitModifier = 100,
                 DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Humanoid", 5 }
-}
+                {
+                    { CombatDomainKeys.TARGET_HUMANOID, 5 }
+                }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
-                MaterialId = "csf_s12_eve_armor",
+                MaterialId = MAT_EVE_ARMOR,
                 DisplayName = "Ironbark",
                 ArmorRating = 10,
                 FlatDamageReduction = 3,
                 DefenseStackMode = DefenseStackMode.VanillaParity,
                 DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Humanoid", 3 }
-},
+                {
+                    { CombatDomainKeys.TARGET_HUMANOID, 3 }
+                },
                 DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Slashing", 4 },
-{ "Blunt", -5 }
-}
+                {
+                    { CombatDomainKeys.WEAPON_SLASHING, 4 },
+                    { CombatDomainKeys.WEAPON_BLUNT, -5 }
+                }
             });
         }
     }

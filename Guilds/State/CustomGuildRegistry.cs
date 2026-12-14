@@ -94,7 +94,7 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            string skillId = ModPayloadMapper.GetString(dict, "SkillId", null);
+            string skillId = ModPayloadMapper.GetString(dict, ModPayloadKeys.SKILL_ID, null);
             if (string.IsNullOrWhiteSpace(skillId))
             {
                 Debug.LogWarning("[CustomSkillFramework] RegisterGuildSkill ignored: missing SkillId.");
