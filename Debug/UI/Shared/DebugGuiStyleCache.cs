@@ -3,6 +3,11 @@ using UnityEngine;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Caches reusable <see cref="GUIStyle"/> instances across <c>OnGUI</c> frames to eliminate
+    /// per-frame style allocations in the debug inspector and combat HUD overlays.
+    /// </summary>
+    /// <seealso cref="DebugTableGuiHelper"/>
     internal static class DebugGuiStyleCache
     {
         private struct ColoredStyleKey : System.IEquatable<ColoredStyleKey>

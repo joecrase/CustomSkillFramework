@@ -1,13 +1,34 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Globalization;
 using UnityEngine;
 
 namespace CustomSkillFramework
 {
     internal static class DefinitionFieldMapper<T> where T : class, new()
     {
+        /// <summary>
+        /// Populates or updates fields on <paramref name="target"/> from <paramref name="dict"/> using
+        /// the cached <see cref="DefinitionFieldAttribute"/> schema for <typeparamref name="T"/>.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Supports primary field names and <see cref="DefinitionFieldAttribute.AliasKeys"/>. When
+        /// <paramref name="isPartialUpdate"/> is <see langword="true"/>, existing collections are
+        /// cleared prior to repopulation and numeric fields enforce configured attribute bounds.
+        /// </para>
+        /// </remarks>
+        /// <param name="target">
+        /// The definition instance to populate or update.
+        /// </param>
+        /// <param name="dict">
+        /// The incoming payload dictionary containing field keys and values.
+        /// </param>
+        /// <param name="isPartialUpdate">
+        /// <see langword="true"/> when applying an incremental update to an existing definition;
+        /// <see langword="false"/> when initializing a new definition.
+        /// </param>
+        /// <seealso cref="ApplyFieldFromDictionary"/>
         public static void ApplyFromDictionary(T target, Dictionary<string, object> dict, bool isPartialUpdate)
         {
             if (target == null || dict == null)
@@ -15,251 +36,369 @@ namespace CustomSkillFramework
 
             List<DefinitionFieldDescriptor> descriptors = DefinitionFieldSchemaCache<T>.Descriptors;
             for (int i = 0; i < descriptors.Count; i++)
-            {
-                DefinitionFieldDescriptor desc = descriptors[i];
-                string primaryKey = desc.Field.Name;
-                string[] aliases = desc.Attr.AliasKeys;
-
-                bool hasPrimary = dict.ContainsKey(primaryKey);
-                bool hasAnyAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(dict, aliases) != null;
-                if (!hasPrimary && !hasAnyAlias)
-                    continue;
-
-                if (desc.IsArray)
-                {
-                    string arrayKey = hasPrimary ? primaryKey : DefinitionCollectionHelpers.FindFirstPresentAlias(dict, aliases);
-                    if (arrayKey != null)
-                    {
-                        Array built = DefinitionCollectionHelpers.BuildArrayFromDictionary(dict, arrayKey, desc.ArrayElementType);
-                        desc.Field.SetValue(target, built);
-                    }
-                    continue;
-                }
-
-                if (desc.IsGenericList)
-                {
-                    if (desc.Field.GetValue(target) is IList listObj)
-                    {
-                        if (isPartialUpdate)
-                            listObj.Clear();
-                        if (hasPrimary)
-                            DefinitionCollectionHelpers.PopulateList(dict, primaryKey, listObj, desc.ListElementType);
-                        if (aliases != null)
-                        {
-                            for (int a = 0; a < aliases.Length; a++)
-                            {
-                                if (dict.ContainsKey(aliases[a]))
-                                    DefinitionCollectionHelpers.PopulateList(dict, aliases[a], listObj, desc.ListElementType);
-                            }
-                        }
-                    }
-                    continue;
-                }
-
-                if (desc.IsStringIntDict)
-                {
-                    if (desc.Field.GetValue(target) is Dictionary<string, int> intDict)
-                    {
-                        if (isPartialUpdate)
-                            intDict.Clear();
-                        if (hasPrimary)
-                            DefinitionCollectionHelpers.PopulateIntDict(dict, primaryKey, intDict);
-                        if (aliases != null)
-                        {
-                            for (int a = 0; a < aliases.Length; a++)
-                            {
-                                if (dict.ContainsKey(aliases[a]))
-                                    DefinitionCollectionHelpers.PopulateIntDict(dict, aliases[a], intDict);
-                            }
-                        }
-                    }
-                    continue;
-                }
-
-                if (desc.IsStringObjectDict)
-                {
-                    if (desc.Field.GetValue(target) is Dictionary<string, object> objDict &&
-                        hasPrimary && dict[primaryKey] is Dictionary<string, object> srcProps)
-                    {
-                        foreach (var kvp in srcProps)
-                            objDict[kvp.Key] = kvp.Value;
-                    }
-                    continue;
-                }
-
-                string activeKey = hasPrimary ? primaryKey : DefinitionCollectionHelpers.FindFirstPresentAlias(dict, aliases);
-                if (activeKey == null)
-                    continue;
-
-                object rawVal = dict[activeKey];
-                desc.ExplicitFlagField?.SetValue(target, rawVal != null);
-
-                if (desc.IsDelegate)
-                {
-                    if (rawVal == null || desc.FieldType.IsInstanceOfType(rawVal))
-                        desc.Field.SetValue(target, rawVal);
-                }
-                else if (desc.FieldType == typeof(string))
-                {
-                    string current = desc.Field.GetValue(target) as string;
-                    string parsedStr = ModPayloadMapper.GetString(dict, activeKey, isPartialUpdate ? current : null);
-                    if (!desc.Attr.RequireNonEmptyString || !string.IsNullOrWhiteSpace(parsedStr))
-                        desc.Field.SetValue(target, parsedStr);
-                }
-                else if (desc.FieldType == typeof(int))
-                {
-                    int current = (int)desc.Field.GetValue(target);
-                    int val = ModPayloadMapper.GetInt(dict, activeKey, current);
-                    if (isPartialUpdate && (desc.Attr.MinInt != int.MinValue || desc.Attr.MaxInt != int.MaxValue))
-                        val = Mathf.Clamp(val, desc.Attr.MinInt, desc.Attr.MaxInt);
-                    desc.Field.SetValue(target, val);
-                }
-                else if (desc.FieldType == typeof(short))
-                {
-                    short current = (short)desc.Field.GetValue(target);
-                    short val = ModPayloadMapper.GetShort(dict, activeKey, current);
-                    if (isPartialUpdate && (desc.Attr.MinInt != int.MinValue || desc.Attr.MaxInt != int.MaxValue))
-                        val = (short)Mathf.Clamp(val, desc.Attr.MinInt, desc.Attr.MaxInt);
-                    desc.Field.SetValue(target, val);
-                }
-                else if (desc.FieldType == typeof(float))
-                {
-                    float current = (float)desc.Field.GetValue(target);
-                    float val = ModPayloadMapper.GetFloat(dict, activeKey, current);
-                    if (isPartialUpdate)
-                    {
-                        if (!float.IsNaN(desc.Attr.MinFloat) && val < desc.Attr.MinFloat)
-                            val = desc.Attr.MinFloat;
-                        if (!float.IsNaN(desc.Attr.MaxFloat) && val > desc.Attr.MaxFloat)
-                            val = desc.Attr.MaxFloat;
-                    }
-                    desc.Field.SetValue(target, val);
-                }
-                else if (desc.FieldType == typeof(bool))
-                {
-                    bool current = (bool)desc.Field.GetValue(target);
-                    desc.Field.SetValue(target, ModPayloadMapper.GetBool(dict, activeKey, current));
-                }
-                else if (desc.IsEnum)
-                {
-                    object current = desc.Field.GetValue(target);
-                    desc.Field.SetValue(target, DefinitionCollectionHelpers.ParseEnumUntyped(rawVal, desc.FieldType, current));
-                }
-            }
+                ApplyFieldFromDictionary(target, descriptors[i], dict, isPartialUpdate);
         }
 
-        public static Dictionary<string, object> ExportToDictionary(T source)
+        /// <summary>
+        /// Resolves whether a single field descriptor has a matching primary key or alias in
+        /// <paramref name="dict"/> and dispatches to collection or scalar field application.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The cached field descriptor to apply.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="isPartialUpdate">Whether this operation is a partial update.</param>
+        /// <seealso cref="TryApplyCollectionField"/>
+        /// <seealso cref="ApplyScalarField"/>
+        private static void ApplyFieldFromDictionary(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            bool isPartialUpdate)
         {
-            if (source == null)
-                return null;
+            string primaryKey = desc.Field.Name;
+            string[] aliases = desc.Attr.AliasKeys;
 
-            List<DefinitionFieldDescriptor> descriptors = DefinitionFieldSchemaCache<T>.Descriptors;
-            var result = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-
-            for (int i = 0; i < descriptors.Count; i++)
-            {
-                DefinitionFieldDescriptor desc = descriptors[i];
-                if (desc.IsDelegate)
-                    continue;
-
-                object val = desc.ExportGetterProp != null
-                    ? desc.ExportGetterProp.GetValue(source)
-                    : desc.Field.GetValue(source);
-
-                if (desc.Attr.ExportAsString && val != null)
-                {
-                    result[desc.Field.Name] = val.ToString();
-                }
-                else if (desc.IsGenericList && val is IList srcList)
-                {
-                    var copyList = (IList)Activator.CreateInstance(desc.FieldType);
-                    for (int j = 0; j < srcList.Count; j++)
-                        copyList.Add(srcList[j]);
-                    result[desc.Field.Name] = copyList;
-                }
-                else if (desc.IsStringIntDict && val is Dictionary<string, int> srcIntDict)
-                {
-                    result[desc.Field.Name] = new Dictionary<string, int>(srcIntDict, StringComparer.OrdinalIgnoreCase);
-                }
-                else if (desc.IsStringObjectDict && val is Dictionary<string, object> srcObjDict)
-                {
-                    result[desc.Field.Name] = new Dictionary<string, object>(srcObjDict, StringComparer.OrdinalIgnoreCase);
-                }
-                else
-                {
-                    result[desc.Field.Name] = val;
-                }
-            }
-            return result;
-        }
-
-        public static List<SerializedDefinitionFieldEntry> ExportFallbackEntries(T source)
-        {
-            var entries = new List<SerializedDefinitionFieldEntry>();
-            if (source == null)
-                return entries;
-
-            List<DefinitionFieldDescriptor> descriptors = DefinitionFieldSchemaCache<T>.Descriptors;
-            for (int i = 0; i < descriptors.Count; i++)
-            {
-                DefinitionFieldDescriptor desc = descriptors[i];
-                if (!desc.Attr.SaveFallback)
-                    continue;
-
-                object val = desc.Field.GetValue(source);
-                if (val == null)
-                    continue;
-
-                string serialized;
-                if (desc.IsEnum)
-                    serialized = Convert.ToInt32(val).ToString(CultureInfo.InvariantCulture);
-                else if (val is float f)
-                    serialized = f.ToString("R", CultureInfo.InvariantCulture);
-                else if (val is int n)
-                    serialized = n.ToString(CultureInfo.InvariantCulture);
-                else if (val is short sVal)
-                    serialized = sVal.ToString(CultureInfo.InvariantCulture);
-                else if (val is bool b)
-                    serialized = b ? "1" : "0";
-                else
-                    serialized = val.ToString();
-
-                entries.Add(new SerializedDefinitionFieldEntry { Key = desc.Field.Name, Value = serialized });
-            }
-            return entries;
-        }
-
-        public static void ApplyFallbackEntries(T target, List<SerializedDefinitionFieldEntry> entries)
-        {
-            if (target == null || entries == null || entries.Count == 0)
+            bool hasPrimary = dict.ContainsKey(primaryKey);
+            string firstAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(dict, aliases);
+            if (!hasPrimary && firstAlias == null)
                 return;
 
-            var lookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < entries.Count; i++)
+            if (TryApplyCollectionField(target, desc, dict, hasPrimary, firstAlias, isPartialUpdate))
+                return;
+
+            string activeKey = hasPrimary ? primaryKey : firstAlias;
+            if (activeKey != null)
+                ApplyScalarField(target, desc, dict, activeKey, isPartialUpdate);
+        }
+
+        /// <summary>
+        /// Applies array, generic list, string-int dictionary, or string-object dictionary fields
+        /// when <paramref name="desc"/> represents a collection type.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The cached field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="hasPrimary"><see langword="true"/> if <paramref name="dict"/> contains the primary field name.</param>
+        /// <param name="firstAlias">The first matching alias key present in <paramref name="dict"/>, or <see langword="null"/>.</param>
+        /// <param name="isPartialUpdate">Whether existing list/dictionary entries should be cleared before populating.</param>
+        /// <returns>
+        /// <see langword="true"/> if <paramref name="desc"/> was handled as a collection field; otherwise, <see langword="false"/>.
+        /// </returns>
+        /// <seealso cref="PopulateListWithAliases"/>
+        /// <seealso cref="PopulateIntDictWithAliases"/>
+        private static bool TryApplyCollectionField(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            bool hasPrimary,
+            string firstAlias,
+            bool isPartialUpdate)
+        {
+            string primaryKey = desc.Field.Name;
+
+            if (desc.IsArray)
             {
-                if (entries[i] != null && !string.IsNullOrEmpty(entries[i].Key))
-                    lookup[entries[i].Key] = entries[i].Value;
+                string arrayKey = hasPrimary ? primaryKey : firstAlias;
+                if (arrayKey != null)
+                    desc.Field.SetValue(target, DefinitionCollectionHelpers.BuildArrayFromDictionary(dict, arrayKey, desc.ArrayElementType));
+                return true;
             }
 
-            List<DefinitionFieldDescriptor> descriptors = DefinitionFieldSchemaCache<T>.Descriptors;
-            for (int i = 0; i < descriptors.Count; i++)
+            if (desc.IsGenericList)
             {
-                DefinitionFieldDescriptor desc = descriptors[i];
-                if (!desc.Attr.SaveFallback || !lookup.TryGetValue(desc.Field.Name, out string raw))
-                    continue;
-                if (desc.FieldType == typeof(string))
-                    desc.Field.SetValue(target, raw);
-                else if (desc.FieldType == typeof(int) && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
-                    desc.Field.SetValue(target, n);
-                else if (desc.FieldType == typeof(short) && short.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out short sVal))
-                    desc.Field.SetValue(target, sVal);
-                else if (desc.FieldType == typeof(float) && float.TryParse(raw, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out float f))
-                    desc.Field.SetValue(target, f);
-                else if (desc.FieldType == typeof(bool))
-                    desc.Field.SetValue(target, raw == "1" || string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase));
-                else if (desc.IsEnum && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int enumInt) && Enum.IsDefined(desc.FieldType, enumInt))
-                    desc.Field.SetValue(target, Enum.ToObject(desc.FieldType, enumInt));
+                PopulateListWithAliases(target, desc, dict, hasPrimary, isPartialUpdate);
+                return true;
+            }
+
+            if (desc.IsStringIntDict)
+            {
+                PopulateIntDictWithAliases(target, desc, dict, hasPrimary, isPartialUpdate);
+                return true;
+            }
+
+            if (desc.IsStringObjectDict)
+            {
+                if (desc.Field.GetValue(target) is Dictionary<string, object> objDict &&
+                    hasPrimary && dict[primaryKey] is Dictionary<string, object> srcProps)
+                {
+                    foreach (var kvp in srcProps)
+                        objDict[kvp.Key] = kvp.Value;
+                }
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Clears (on partial updates) and populates a <see cref="IList"/> field from the primary key
+        /// and any configured alias keys present in <paramref name="dict"/>.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The generic list field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="hasPrimary"><see langword="true"/> if the primary field key exists in <paramref name="dict"/>.</param>
+        /// <param name="isPartialUpdate">Whether to clear existing elements before populating.</param>
+        private static void PopulateListWithAliases(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            bool hasPrimary,
+            bool isPartialUpdate)
+        {
+            if (!(desc.Field.GetValue(target) is IList listObj))
+                return;
+
+            if (isPartialUpdate)
+                listObj.Clear();
+            if (hasPrimary)
+                DefinitionCollectionHelpers.PopulateList(dict, desc.Field.Name, listObj, desc.ListElementType);
+
+            string[] aliases = desc.Attr.AliasKeys;
+            if (aliases == null)
+                return;
+
+            for (int a = 0; a < aliases.Length; a++)
+            {
+                if (dict.ContainsKey(aliases[a]))
+                    DefinitionCollectionHelpers.PopulateList(dict, aliases[a], listObj, desc.ListElementType);
             }
         }
+
+        /// <summary>
+        /// Clears (on partial updates) and populates a <see cref="Dictionary{TKey, TValue}"/> (<c>string</c> to <c>int</c>)
+        /// field from the primary key and any configured alias keys present in <paramref name="dict"/>.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The string-int dictionary field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="hasPrimary"><see langword="true"/> if the primary field key exists in <paramref name="dict"/>.</param>
+        /// <param name="isPartialUpdate">Whether to clear existing entries before populating.</param>
+        private static void PopulateIntDictWithAliases(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            bool hasPrimary,
+            bool isPartialUpdate)
+        {
+            if (!(desc.Field.GetValue(target) is Dictionary<string, int> intDict))
+                return;
+
+            if (isPartialUpdate)
+                intDict.Clear();
+            if (hasPrimary)
+                DefinitionCollectionHelpers.PopulateIntDict(dict, desc.Field.Name, intDict);
+
+            string[] aliases = desc.Attr.AliasKeys;
+            if (aliases == null)
+                return;
+
+            for (int a = 0; a < aliases.Length; a++)
+            {
+                if (dict.ContainsKey(aliases[a]))
+                    DefinitionCollectionHelpers.PopulateIntDict(dict, aliases[a], intDict);
+            }
+        }
+
+        /// <summary>
+        /// Applies a non-collection field (delegate, string, numeric, boolean, or enum) from
+        /// <paramref name="dict"/> at <paramref name="activeKey"/> and updates any linked
+        /// <see cref="DefinitionFieldDescriptor.ExplicitFlagField"/>.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The cached field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="activeKey">The resolved primary or alias key present in <paramref name="dict"/>.</param>
+        /// <param name="isPartialUpdate">Whether partial-update clamping and string preservation apply.</param>
+        /// <seealso cref="ApplyNumericField"/>
+        private static void ApplyScalarField(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            string activeKey,
+            bool isPartialUpdate)
+        {
+            object rawVal = dict[activeKey];
+            // Record whether the caller explicitly supplied a non-null override value
+            desc.ExplicitFlagField?.SetValue(target, rawVal != null);
+            if (desc.IsDelegate)
+            {
+                if (rawVal == null || desc.FieldType.IsInstanceOfType(rawVal))
+                    desc.Field.SetValue(target, rawVal);
+            }
+            else if (desc.FieldType == typeof(string))
+            {
+                string current = desc.Field.GetValue(target) as string;
+                string parsedStr = ModPayloadMapper.GetString(dict, activeKey, isPartialUpdate ? current : null);
+                if (!desc.Attr.RequireNonEmptyString || !string.IsNullOrWhiteSpace(parsedStr))
+                    desc.Field.SetValue(target, parsedStr);
+            }
+            else if (desc.FieldType == typeof(bool))
+            {
+                bool current = (bool)desc.Field.GetValue(target);
+                desc.Field.SetValue(target, ModPayloadMapper.GetBool(dict, activeKey, current));
+            }
+            else if (desc.IsEnum)
+            {
+                object current = desc.Field.GetValue(target);
+                desc.Field.SetValue(target, DefinitionCollectionHelpers.ParseEnumUntyped(rawVal, desc.FieldType, current));
+            }
+            else
+            {
+                ApplyNumericField(target, desc, dict, activeKey, isPartialUpdate);
+            }
+        }
+        /// <summary>
+        /// Dispatches numeric field parsing and clamping for <see cref="int"/>, <see cref="short"/>,
+        /// and <see cref="float"/> fields on <paramref name="target"/>.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The numeric field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="activeKey">The resolved dictionary key.</param>
+        /// <param name="isPartialUpdate">Whether configured min/max attribute bounds are enforced.</param>
+        /// <seealso cref="ApplyIntField"/>
+        /// <seealso cref="ApplyShortField"/>
+        /// <seealso cref="ApplyFloatField"/>
+        private static void ApplyNumericField(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            string activeKey,
+            bool isPartialUpdate)
+        {
+            if (desc.FieldType == typeof(int))
+                ApplyIntField(target, desc, dict, activeKey, isPartialUpdate);
+            else if (desc.FieldType == typeof(short))
+                ApplyShortField(target, desc, dict, activeKey, isPartialUpdate);
+            else if (desc.FieldType == typeof(float))
+                ApplyFloatField(target, desc, dict, activeKey, isPartialUpdate);
+        }
+
+        /// <summary>
+        /// Parses and sets an <see cref="int"/> field on <paramref name="target"/>, clamping to
+        /// <see cref="DefinitionFieldAttribute.MinInt"/> and <see cref="DefinitionFieldAttribute.MaxInt"/>
+        /// during partial updates.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The cached <see cref="int"/> field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="activeKey">The resolved dictionary key.</param>
+        /// <param name="isPartialUpdate">Whether configured integer bounds are enforced.</param>
+        /// <seealso cref="ApplyNumericField"/>
+        private static void ApplyIntField(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            string activeKey,
+            bool isPartialUpdate)
+        {
+            int current = (int)desc.Field.GetValue(target);
+            int val = ModPayloadMapper.GetInt(dict, activeKey, current);
+
+            // Enforce attribute bounds only on partial updates so initial registrations preserve explicit values
+            if (isPartialUpdate && (desc.Attr.MinInt != int.MinValue || desc.Attr.MaxInt != int.MaxValue))
+                val = Mathf.Clamp(val, desc.Attr.MinInt, desc.Attr.MaxInt);
+
+            desc.Field.SetValue(target, val);
+        }
+
+        /// <summary>
+        /// Parses and sets a <see cref="short"/> field on <paramref name="target"/>, clamping to
+        /// <see cref="DefinitionFieldAttribute.MinInt"/> and <see cref="DefinitionFieldAttribute.MaxInt"/>
+        /// during partial updates.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The cached <see cref="short"/> field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="activeKey">The resolved dictionary key.</param>
+        /// <param name="isPartialUpdate">Whether configured integer bounds are enforced.</param>
+        /// <seealso cref="ApplyNumericField"/>
+        private static void ApplyShortField(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            string activeKey,
+            bool isPartialUpdate)
+        {
+            short current = (short)desc.Field.GetValue(target);
+            short val = ModPayloadMapper.GetShort(dict, activeKey, current);
+
+            if (isPartialUpdate && (desc.Attr.MinInt != int.MinValue || desc.Attr.MaxInt != int.MaxValue))
+                val = (short)Mathf.Clamp(val, desc.Attr.MinInt, desc.Attr.MaxInt);
+
+            desc.Field.SetValue(target, val);
+        }
+
+        /// <summary>
+        /// Parses and sets a <see cref="float"/> field on <paramref name="target"/>, clamping to
+        /// <see cref="DefinitionFieldAttribute.MinFloat"/> and <see cref="DefinitionFieldAttribute.MaxFloat"/>
+        /// when non-NaN bounds are configured on partial updates.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The cached <see cref="float"/> field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="activeKey">The resolved dictionary key.</param>
+        /// <param name="isPartialUpdate">Whether configured floating-point bounds are enforced.</param>
+        /// <seealso cref="ApplyNumericField"/>
+        private static void ApplyFloatField(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            string activeKey,
+            bool isPartialUpdate)
+        {
+            float current = (float)desc.Field.GetValue(target);
+            float val = ModPayloadMapper.GetFloat(dict, activeKey, current);
+
+            if (isPartialUpdate)
+            {
+                if (!float.IsNaN(desc.Attr.MinFloat) && val < desc.Attr.MinFloat)
+                    val = desc.Attr.MinFloat;
+                if (!float.IsNaN(desc.Attr.MaxFloat) && val > desc.Attr.MaxFloat)
+                    val = desc.Attr.MaxFloat;
+            }
+
+            desc.Field.SetValue(target, val);
+        }
+
+        /// <summary>
+        /// Exports all non-delegate fields on <paramref name="source"/> into a case-insensitive
+        /// <see cref="Dictionary{TKey, TValue}"/> via <see cref="DefinitionFallbackSerializer{T}.ExportToDictionary"/>.
+        /// </summary>
+        /// <param name="source">The definition instance to export.</param>
+        /// <returns>
+        /// A dictionary mapping field names to exported values, or <see langword="null"/> if <paramref name="source"/> is <see langword="null"/>.
+        /// </returns>
+        /// <seealso cref="DefinitionFallbackSerializer{T}.ExportToDictionary"/>
+        public static Dictionary<string, object> ExportToDictionary(T source)
+        {
+            return DefinitionFallbackSerializer<T>.ExportToDictionary(source);
+        }
+
+        /// <summary>
+        /// Serializes all <see cref="DefinitionFieldAttribute.SaveFallback"/> fields on <paramref name="source"/>
+        /// into invariant-culture string entries via <see cref="DefinitionFallbackSerializer{T}.ExportFallbackEntries"/>.
+        /// </summary>
+        /// <param name="source">The definition instance whose fallback fields should be exported.</param>
+        /// <returns>A list of serialized fallback field entries.</returns>
+        /// <seealso cref="DefinitionFallbackSerializer{T}.ExportFallbackEntries"/>
+        public static List<SerializedDefinitionFieldEntry> ExportFallbackEntries(T source)
+        {
+            return DefinitionFallbackSerializer<T>.ExportFallbackEntries(source);
+        }
+
+        /// <summary>
+        /// Restores <see cref="DefinitionFieldAttribute.SaveFallback"/> fields onto <paramref name="target"/>
+        /// from serialized entries via <see cref="DefinitionFallbackSerializer{T}.ApplyFallbackEntries"/>.
+        /// </summary>
+        /// <param name="target">The definition instance to populate.</param>
+        /// <param name="entries">The serialized fallback entries loaded from save data.</param>
+        /// <seealso cref="DefinitionFallbackSerializer{T}.ApplyFallbackEntries"/>
+        public static void ApplyFallbackEntries(T target, List<SerializedDefinitionFieldEntry> entries)
+        {
+            DefinitionFallbackSerializer<T>.ApplyFallbackEntries(target, entries);
+        }
+
     }
 }

@@ -216,21 +216,33 @@ namespace CustomSkillFramework
         private static void RunRoleplayRealismCompatTests(ref int passed, ref int total, List<string> failures)
         {
             CustomGuildRrCompat.ResetCache();
-            CustomGuildRrCompat.DetectRoleplayRealism();
             if (!CustomGuildRrCompat.IsRoleplayRealismActive)
             {
                 CustomSkillFrameworkMod.LogTrace("Suite09: Base RoleplayRealism inactive; verifying TryGetRoleplayRealismCap returns false.");
                 bool inactiveCap = CustomGuildRrCompat.TryGetRoleplayRealismCap(DFCareer.Stats.Intelligence, out int fallbackCap);
+                if (inactiveCap || fallbackCap != 50)
+                    Debug.LogWarning($"[Suite09-RR-Diag] Inactive RR mismatch: ok={inactiveCap}, fallbackCap={fallbackCap}");
                 CustomSkillTestHarness.Assert(!inactiveCap && fallbackCap == 50,
-                $"TryGetRoleplayRealismCap should return false (cap=50) when base RR is inactive (got ok={inactiveCap}, cap={fallbackCap})",
-                ref passed, ref total, failures);
+                    $"TryGetRoleplayRealismCap should return false (cap=50) when base RR is inactive (got ok={inactiveCap}, cap={fallbackCap})",
+                    ref passed, ref total, failures);
                 return;
             }
+
             CustomSkillFrameworkMod.LogTrace("Suite09: Base RoleplayRealism active; testing cap resolution with GoverningStat & Stats.None...");
             bool statCapOk = CustomGuildRrCompat.TryGetRoleplayRealismCap(DFCareer.Stats.Intelligence, out int intCap);
             bool noneCapOk = CustomGuildRrCompat.TryGetRoleplayRealismCap(DFCareer.Stats.None, out int baseCap);
-            CustomSkillTestHarness.Assert(statCapOk && noneCapOk && intCap > 0 && baseCap > 0 && intCap <= baseCap,
-            $"RoleplayRealism cap resolution failed (statCap={intCap}, baseCap={baseCap})", ref passed, ref total, failures);
+
+            CustomGuildRrCompat.ResetCache();
+            bool reDetectOk = CustomGuildRrCompat.TryGetRoleplayRealismCap(DFCareer.Stats.None, out int reDetectedBaseCap);
+
+            bool rrOk = statCapOk && noneCapOk && reDetectOk &&
+                        intCap > 0 && baseCap > 0 && intCap <= baseCap &&
+                        reDetectedBaseCap == baseCap;
+            if (!rrOk)
+                Debug.LogWarning($"[Suite09-RR-Diag] Active RR cap mismatch: statCapOk={statCapOk}, noneCapOk={noneCapOk}, reDetectOk={reDetectOk}, intCap={intCap}, baseCap={baseCap}, reDetectedBaseCap={reDetectedBaseCap}");
+
+            CustomSkillTestHarness.Assert(rrOk,
+                $"RoleplayRealism cap resolution failed (statCap={intCap}, baseCap={baseCap}, reDetect={reDetectedBaseCap})", ref passed, ref total, failures);
         }
         private static void RunViewableSkillProgressCompatTests(ref int passed, ref int total, List<string> failures)
         {

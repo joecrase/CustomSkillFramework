@@ -198,23 +198,26 @@ namespace CustomSkillFramework
             string externalDmgProvider = lastExternalWeaponDamageDelta != 0
                 ? (chainedAdjustWeaponAttackDamageProviderTitle ?? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE))
                 : null;
-            CombatToHitHudOverlay.UpdateLastPlayerDamage(
-                finalDamage,
-                wepName,
-                strDmg,
-                matDmg,
-                swingDmg,
-                profDmg + raceDmg,
-                careerEnemyDmg,
-                customMatVsDmg,
-                customMatName,
-                defBreakdown,
-                isSkeletonEdgedHalf,
-                isSkeletonSilverDouble,
-                lastExternalWeaponDamageDelta,
-                externalDmgProvider,
-                backstabMod,
-                backstabTriggered);
+            var damageCtx = new PlayerDamageUpdateContext
+            {
+                Damage = finalDamage,
+                WeaponName = wepName,
+                StrDmg = strDmg,
+                MatDmg = matDmg,
+                SwingDmg = swingDmg,
+                ProfRaceDmg = profDmg + raceDmg,
+                CareerEnemyDmg = careerEnemyDmg,
+                CustomMatVsDmg = customMatVsDmg,
+                CustomMatName = customMatName,
+                DefBreakdown = defBreakdown,
+                IsSkeletonEdgedHalf = isSkeletonEdgedHalf,
+                IsSkeletonSilverDouble = isSkeletonSilverDouble,
+                ExternalDamageDelta = lastExternalWeaponDamageDelta,
+                ExternalDamageProvider = externalDmgProvider,
+                BackstabMod = backstabMod,
+                BackstabTriggered = backstabTriggered
+            };
+            CombatToHitHudOverlay.UpdateLastPlayerDamage(in damageCtx);
         }
 
         private static void RecordEnemyAttackSummaryOnFastPath(

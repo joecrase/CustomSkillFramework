@@ -94,6 +94,13 @@ namespace CustomSkillFramework
 
                 Suite12_CombatTestFixtures.SetPermissiveHitAc(enemyA);
                 Suite12_CombatTestFixtures.SetPermissiveHitAc(enemyB);
+                enemyA.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
+                enemyA.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 1);
+                if (enemyA.Career != null)
+                {
+                    enemyA.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
+                    enemyA.Career.Shock = DFCareer.Tolerance.CriticalWeakness;
+                }
                 enemyB.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
                 enemyB.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 1);
                 if (enemyB.Career != null)

@@ -9,6 +9,7 @@ using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.Player;
 using DaggerfallWorkshop.Game.Serialization;
 using DaggerfallWorkshop.Game.Utility.ModSupport;
+using System.Collections;
 
 namespace CustomSkillFramework
 {
@@ -463,6 +464,96 @@ namespace CustomSkillFramework
                 CustomGuildRegistry.UnregisterAllForSkill(CustomSkillTestHarness.TestSkillA);
                 SkillEventTriggerSystem.UnregisterAllTriggersForSkill(CustomSkillTestHarness.TestSkillA);
                 CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestSkillA);
+
+                // -----------------------------------------------------------------
+                // 1G. Regression: DefinitionCollectionHelpers Edge Cases & Malformed Payload Resilience
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite01][1G] Testing DefinitionCollectionHelpers edge cases (strings, enumerables, arrays, int dicts, enums)...");
+
+                string foundAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(
+                    new Dictionary<string, object> { { "b", 1 }, { "c", 2 } },
+                    new[] { "a", "b", "c" });
+                string missingAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(
+                    new Dictionary<string, object> { { "x", 1 } },
+                    new[] { "a", "b" });
+                string nullAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(
+                    new Dictionary<string, object>(),
+                    null);
+
+                var helperPayload = new Dictionary<string, object>
+                {
+                    { "csv_strings", " alpha , , beta , gamma " },
+                    { "csv_ints", "10, invalid, 25, 999999999999, -4" },
+                    { "enum_mixed_ints", new ArrayList { "42", 7, null, "not_an_int", long.MaxValue } },
+                    { "enum_strings", new object[] { "  one ", "", null, "two" } },
+                    { "empty_array", new int[0] },
+                    { "scalar_not_array", "not_an_enumerable_array" },
+                    { "typed_int_dict", new Dictionary<string, int> { { " Fire ", 15 }, { "   ", 99 } } },
+                    {
+                        "raw_int_dict", new Hashtable
+                        {
+                            { " Frost ", "20" },
+                            { "Shock", 12 },
+                            { "BadVal", "NaN" },
+                            { "OverflowVal", long.MaxValue },
+                            { "   ", 50 }
+                        }
+                    }
+                };
+
+                var parsedCsvStrings = new List<string>();
+                DefinitionCollectionHelpers.PopulateList(helperPayload, "csv_strings", parsedCsvStrings, typeof(string));
+
+                var parsedCsvInts = new List<int>();
+                DefinitionCollectionHelpers.PopulateList(helperPayload, "csv_ints", parsedCsvInts, typeof(int));
+
+                var parsedMixedInts = new List<int>();
+                DefinitionCollectionHelpers.PopulateList(helperPayload, "enum_mixed_ints", parsedMixedInts, typeof(int));
+
+                var parsedEnumStrings = new List<string>();
+                DefinitionCollectionHelpers.PopulateList(helperPayload, "enum_strings", parsedEnumStrings, typeof(string));
+
+                Array absentArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "missing_key", typeof(int));
+                Array scalarArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "scalar_not_array", typeof(int));
+                Array emptyArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "empty_array", typeof(int));
+                Array validArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "enum_strings", typeof(string));
+
+                var parsedIntDict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                DefinitionCollectionHelpers.PopulateIntDict(helperPayload, "typed_int_dict", parsedIntDict);
+                DefinitionCollectionHelpers.PopulateIntDict(helperPayload, "raw_int_dict", parsedIntDict);
+
+                object enumCompact = DefinitionCollectionHelpers.ParseEnumUntyped("  Short Blade ", typeof(DFCareer.Skills), DFCareer.Skills.None);
+                object enumByInt = DefinitionCollectionHelpers.ParseEnumUntyped((int)DFCareer.Skills.LongBlade, typeof(DFCareer.Skills), DFCareer.Skills.None);
+                object enumOutOfRange = DefinitionCollectionHelpers.ParseEnumUntyped(999999, typeof(DFCareer.Skills), DFCareer.Skills.None);
+                object enumBogus = DefinitionCollectionHelpers.ParseEnumUntyped("TotallyFakeSkill", typeof(DFCareer.Skills), DFCareer.Skills.None);
+
+                bool helpersOk =
+                    foundAlias == "b" &&
+                    missingAlias == null &&
+                    nullAlias == null &&
+                    parsedCsvStrings.Count == 3 && parsedCsvStrings[0] == "alpha" && parsedCsvStrings[2] == "gamma" &&
+                    parsedCsvInts.Count == 3 && parsedCsvInts[0] == 10 && parsedCsvInts[1] == 25 && parsedCsvInts[2] == -4 &&
+                    parsedMixedInts.Count == 2 && parsedMixedInts[0] == 42 && parsedMixedInts[1] == 7 &&
+                    parsedEnumStrings.Count == 2 && parsedEnumStrings[0] == "one" && parsedEnumStrings[1] == "two" &&
+                    absentArr == null &&
+                    scalarArr == null &&
+                    emptyArr != null && emptyArr.Length == 0 &&
+                    validArr != null && validArr.Length == 2 && (string)validArr.GetValue(1) == "two" &&
+                    parsedIntDict.Count == 3 && parsedIntDict["Fire"] == 15 && parsedIntDict["Frost"] == 20 && parsedIntDict["Shock"] == 12 &&
+                    Equals(enumCompact, DFCareer.Skills.ShortBlade) &&
+                    Equals(enumByInt, DFCareer.Skills.LongBlade) &&
+                    Equals(enumOutOfRange, DFCareer.Skills.None) &&
+                    Equals(enumBogus, DFCareer.Skills.None);
+
+                if (!helpersOk)
+                {
+                    Debug.LogWarning($"[1G-Diag] DefinitionCollectionHelpers edge-case mismatch: alias='{foundAlias ?? "null"}', csvStr={parsedCsvStrings.Count}, csvInt={parsedCsvInts.Count}, mixInt={parsedMixedInts.Count}, enumStr={parsedEnumStrings.Count}, emptyArrLen={emptyArr?.Length ?? -1}, validArrLen={validArr?.Length ?? -1}, intDictCount={parsedIntDict.Count}, enumCompact={enumCompact}, enumInt={enumByInt}, enumOor={enumOutOfRange}, enumBogus={enumBogus}");
+                }
+
+                CustomSkillTestHarness.Assert(
+                    helpersOk,
+                    "1G: DefinitionCollectionHelpers edge cases (strings, enumerables, null vs empty arrays, int dicts, enums) failed",
+                    ref passed, ref total, failures);
 
                 // Restore the player's real pre-test save state and vanilla skill values so active mod skills/placeholders are untouched
                 saveInterface.RestoreSaveData(exportedBlob);

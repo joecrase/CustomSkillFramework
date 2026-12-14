@@ -165,16 +165,52 @@ namespace CustomSkillFramework
                 player.ItemEquipTable.EquipItem(venomCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
-                int poisonPctWithHalfMult = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -200);
-                bool poisonDurationHalved = poisonPctWithHalfMult == 50;
+                int savedWil = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
+                int savedLck = player.Stats.GetPermanentStatValue(DFCareer.Stats.Luck);
+                DFCareer.Tolerance savedPoisonTol = player.Career != null ? player.Career.Poison : DFCareer.Tolerance.Normal;
+                DFCareer.Tolerance savedMagicTol = player.Career != null ? player.Career.Magic : DFCareer.Tolerance.Normal;
+                int poisonPctWithHalfMult;
+                try
+                {
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 1);
+                    if (player.Career != null)
+                    {
+                        player.Career.Poison = DFCareer.Tolerance.CriticalWeakness;
+                        player.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
+                    }
+                    poisonPctWithHalfMult = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -500);
+                }
+                finally
+                {
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, savedWil);
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, savedLck);
+                    if (player.Career != null)
+                    {
+                        player.Career.Poison = savedPoisonTol;
+                        player.Career.Magic = savedMagicTol;
+                    }
+                }
+                // 100% * 0.5 = 50 (or 90% * 0.5 = 45 if player race grants a -10 racial partial save)
+                bool poisonDurationHalved = poisonPctWithHalfMult == 50 || poisonPctWithHalfMult == 45;
 
                 Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
 
                 // 4) Exhaustive Multi-School ApplyEffectOnHit Weapon Matrix across Player -> Enemy, Enemy -> Player, and Enemy -> Enemy
                 bool onHitSchoolsOk = VerifyMultiSchoolOnHitWeaponMatrix(player, out string onHitDetail);
 
+                bool section12DOk = poisonsVerified == CombatDomainKeys.ALL_VANILLA_POISONS.Length &&
+                                    allowPoisonBlocked &&
+                                    dotTickedHp &&
+                                    poisonDurationHalved &&
+                                    onHitSchoolsOk;
+                if (!section12DOk)
+                {
+                    Debug.LogWarning($"[12D-Diag] poisons={poisonsVerified}/{CombatDomainKeys.ALL_VANILLA_POISONS.Length} [{string.Join(", ", failedPoisons)}], allowPoison={allowPoisonBlocked}, dotTick={dotTickedHp} [{hpAfterImpact}->{hpAfterRound}], durationPct={poisonPctWithHalfMult}/50, onHitSchools={onHitSchoolsOk} [{onHitDetail}]");
+                }
+
                 CustomSkillTestHarness.Assert(
-                    poisonsVerified == CombatDomainKeys.ALL_VANILLA_POISONS.Length && allowPoisonBlocked && dotTickedHp && poisonDurationHalved && onHitSchoolsOk,
+                    section12DOk,
                     $"12D: Exhaustive poison/effect live check failed (poisons={poisonsVerified}/{CombatDomainKeys.ALL_VANILLA_POISONS.Length} [{string.Join(", ", failedPoisons)}], allowPoison={allowPoisonBlocked}, dotTick={dotTickedHp} [{hpAfterImpact}->{hpAfterRound}], durationPct={poisonPctWithHalfMult}/50, onHitSchools={onHitSchoolsOk} [{onHitDetail}])",
                     ref passed, ref total, failures);
             }

@@ -665,12 +665,49 @@ namespace CustomSkillFramework
                     { ModPayloadKeys.TARGET, dummyDaedra }
                 }, out bool canHitDaedraViaMsg);
 
-                CustomSkillTestHarness.Assert(
+                // Exercise additional query/creation payload overloads (MaterialValue, dictionary Tag, vanilla Item CanHitTarget)
+                CustomMaterialDefinition crossModDef = CustomMaterialRegistry.GetById(MAT_CROSSMOD_TAG);
+                int crossModVal = crossModDef != null ? crossModDef.MaterialValue : 0;
+
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_MATERIAL, crossModVal, out Dictionary<string, object> queriedByVal);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_MATERIALS_BY_TAG, new Dictionary<string, object>
+                {
+                    { ModPayloadKeys.TAG, "undead_bane" }
+                }, out List<Dictionary<string, object>> taggedByDict);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.HAS_MATERIAL, new Dictionary<string, object>
+                {
+                    { ModPayloadKeys.MATERIAL_VALUE, crossModVal }
+                }, out bool hasMatByDictVal);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CAN_MATERIAL_HIT_TARGET, new Dictionary<string, object>
+                {
+                    { ModPayloadKeys.MATERIAL_ID, MAT_CROSSMOD_TAG },
+                    { ModPayloadKeys.TARGET, dummyDaedra }
+                }, out bool canHitByMatId);
+
+                DaggerfallUnityItem plainIronCheckSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CAN_MATERIAL_HIT_TARGET, new Dictionary<string, object>
+                {
+                    { ModPayloadKeys.ITEM, plainIronCheckSword },
+                    { ModPayloadKeys.TARGET, dummyDaedra }
+                }, out bool ironCanHitDaedra);
+
+                bool crossModMsgOk =
                     createdViaMsg != null &&
                     queriedItemMat != null &&
                     string.Equals(queriedItemMat[MaterialDefinitionKeys.MATERIAL_ID] as string, MAT_CROSSMOD_TAG, StringComparison.OrdinalIgnoreCase) &&
+                    queriedByVal != null &&
                     taggedMats != null && taggedMats.Count == 1 &&
-                    hasMatByItem && canHitDaedraViaMsg,
+                    taggedByDict != null && taggedByDict.Count == 1 &&
+                    hasMatByItem && hasMatByDictVal &&
+                    canHitDaedraViaMsg && canHitByMatId && !ironCanHitDaedra;
+
+                if (!crossModMsgOk)
+                {
+                    Debug.LogWarning($"[11P-Diag] Cross-mod ModMessage mismatch: created={createdViaMsg != null}, itemMat={queriedItemMat != null}, byVal={queriedByVal != null}, tagStr={taggedMats?.Count ?? -1}, tagDict={taggedByDict?.Count ?? -1}, hasItem={hasMatByItem}, hasDictVal={hasMatByDictVal}, hitItem={canHitDaedraViaMsg}, hitMatId={canHitByMatId}, ironHitDaedra={ironCanHitDaedra}");
+                }
+
+                CustomSkillTestHarness.Assert(
+                    crossModMsgOk,
                     $"11P: Cross-mod ModMessage check failed (created={createdViaMsg != null}, itemMat={queriedItemMat != null}, tagCount={taggedMats?.Count ?? -1}, hasMat={hasMatByItem}, canHit={canHitDaedraViaMsg})",
                     ref passed, ref total, failures);
 
@@ -1757,9 +1794,10 @@ namespace CustomSkillFramework
                         ReferenceEquals(step5, enemyA) && Mathf.Approximately(dist5, 4.5f);
 
                     // 2) Crosshair hit-chance breakdown shows exact target-side modifier sum + custom material source [Sunsteel]
+                    var hudBaseMods = new CrosshairBaseModifiers { LiveSkill = 50, MaterialToHit = 100 };
                     int targetModSum = CombatToHitHudOverlay.ComputeLiveCrosshairHitChance(
                         player, enemyA, sunsteelSword, CustomMaterialRegistry.GetById(MAT_HUD_WEP),
-                        50, 100, 0, 0, 0, out string crosshairBreakdown);
+                        hudBaseMods, out string crosshairBreakdown);
                     bool crosshairBreakdownOk =
                         !crosshairBreakdown.Contains("Chest Armor") &&
                         crosshairBreakdown.Contains("MatVs +12% [Sunsteel]") &&
@@ -1819,17 +1857,17 @@ namespace CustomSkillFramework
                         observedCombatDmg = CustomMaterialCombatHooks.OnCalculateAttackDamage(player, enemyA, false, 100, sunsteelSword);
 
                     LastPlayerAttackSnapshot hudSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
-                    int reconstructedRoll = CombatToHitHudOverlay.ReconstructWeaponBaseRoll(hudSnap);
-                    string accText = CombatToHitHudOverlay.BuildAccuracySpecialEffectsText(hudSnap);
-                    string dmgText = CombatToHitHudOverlay.BuildDamageSpecialEffectsText(hudSnap);
+                    int reconstructedRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(hudSnap);
+                    string accText = CombatHudFormatter.BuildAccuracySpecialEffectsText(hudSnap);
+                    string dmgText = CombatHudFormatter.BuildDamageSpecialEffectsText(hudSnap);
 
                     // Also test Combo B: Vanilla Silver Mace vs Skeleton with Boneward Armor (Silver ×2 + no Edged ÷2)
                     int observedSilverDmg = 0;
                     for (int attempt = 0; attempt < 25 && observedSilverDmg <= 0; attempt++)
                         observedSilverDmg = CustomMaterialCombatHooks.OnCalculateAttackDamage(player, enemyA, false, 100, vanillaSilverMace);
                     LastPlayerAttackSnapshot silverSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
-                    int silverReconstructedRoll = CombatToHitHudOverlay.ReconstructWeaponBaseRoll(silverSnap);
-                    string silverDmgText = CombatToHitHudOverlay.BuildDamageSpecialEffectsText(silverSnap);
+                    int silverReconstructedRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(silverSnap);
+                    string silverDmgText = CombatHudFormatter.BuildDamageSpecialEffectsText(silverSnap);
 
                     // Also test Combo C: Pure Vanilla Iron Longsword vs Pure Vanilla Unarmored Rat (zero custom leak)
                     DaggerfallUnityItem vanillaIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
@@ -2042,6 +2080,8 @@ namespace CustomSkillFramework
                     int rawRoll1 = CombatHudFormatter.ReconstructEnemyBaseRoll(snap1);
                     string acc1 = CombatHudFormatter.BuildIncomingAccuracySpecialEffectsText(snap1);
                     string dmgText1 = CombatHudFormatter.BuildIncomingDamageSpecialEffectsText(snap1);
+                    int claymoreMin = dreadClaymore.GetBaseDamageMin();
+                    int claymoreMax = dreadClaymore.GetBaseDamageMax();
 
                     bool combo1Ok =
                         dmgCombo1 > 0 &&
@@ -2056,7 +2096,7 @@ namespace CustomSkillFramework
                         snap1.PlayerFlatDamageReduction == 2 &&
                         snap1.PlayerTargetDamageReduction == 3 &&
                         snap1.PlayerWeaponTypeDamageReduction == 2 &&
-                        rawRoll1 >= 2 && rawRoll1 <= 18 &&
+                        rawRoll1 >= claymoreMin && rawRoll1 <= claymoreMax &&
                         acc1.Contains("EnemyMatVs +10%") && acc1.Contains("[Dreadsteel]") &&
                         acc1.Contains("YourArmorVsTarget -7%") && acc1.Contains("[Runeguard]") &&
                         dmgText1.Contains("EnemyMatVs +6") && dmgText1.Contains("[Dreadsteel]") &&
@@ -2151,8 +2191,14 @@ namespace CustomSkillFramework
                         snap4.EnemyWeaponVsPlayerDamageMod == 0 &&
                         rawRoll4 >= 3 && rawRoll4 <= 18 &&
                         player.ArmorValues[(int)BodyParts.Chest] == savedPlayerAc[(int)BodyParts.Chest];
+                    bool section11AAOk = consoleModesOk && combo1Ok && combo2Ok && combo3Ok && combo4Ok;
+                    if (!section11AAOk)
+                    {
+                        Debug.LogWarning($"[11AA-Diag] modes={consoleModesOk}, c1={combo1Ok} [roll={rawRoll1}/{claymoreMin}..{claymoreMax}, acc='{acc1}', dmg='{dmgText1}'], c2={combo2Ok} [roll={rawRoll2}, acc='{acc2}', dmg='{dmgText2}'], c3={combo3Ok} [roll={rawRoll3}, acc='{acc3}'], c4={combo4Ok} [roll={rawRoll4}]");
+                    }
+
                     CustomSkillTestHarness.Assert(
-                        consoleModesOk && combo1Ok && combo2Ok && combo3Ok && combo4Ok,
+                        section11AAOk,
                         $"11AA: Incoming HUD / Enemy->Player combo check failed (modes={consoleModesOk}, c1={combo1Ok} [roll={rawRoll1}, acc='{acc1}', dmg='{dmgText1}'], c2={combo2Ok} [roll={rawRoll2}, acc='{acc2}', dmg='{dmgText2}'], c3={combo3Ok} [roll={rawRoll3}, acc='{acc3}'], c4={combo4Ok} [roll={rawRoll4}])",
                         ref passed, ref total, failures);
                 }
@@ -2246,9 +2292,10 @@ namespace CustomSkillFramework
                     CustomMaterialRegistry.ApplyMaterial(mockSword, MAT_HUD_WEP);
 
                     // 1) Crosshair preview captures WepAdj -7% [MockCombatOverhaul]
+                    var mockBaseMods = new CrosshairBaseModifiers { LiveSkill = 50, MaterialToHit = 100 };
                     CombatToHitHudOverlay.ComputeLiveCrosshairHitChance(
                         player, abEnemy, mockSword, CustomMaterialRegistry.GetById(MAT_HUD_WEP),
-                        50, 100, 0, 0, 0, out string mockCrosshairText);
+                        mockBaseMods, out string mockCrosshairText);
 
                     // 2) Outgoing Player -> Enemy attack captures WeaponHitAdj -7% & DmgHook +5 [MockCombatOverhaul], and reconstructs 1..16 base roll
                     int mockOutDmg = 0;
@@ -2769,6 +2816,102 @@ namespace CustomSkillFramework
                     CustomMaterialRegistry.UnregisterMaterial("csf_test_spell_ward");
                     CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 }
+
+                // -----------------------------------------------------------------
+                // 11AF. Regression: Shared MaterialModifierFormatter & Inspector Detail Formatting
+                // -----------------------------------------------------------------
+                CustomSkillFrameworkMod.LogTrace("[Suite11][11AF] Testing MaterialModifierFormatter compact/expanded output and null/default edge cases...");
+
+                // 1) Null and default-empty material edge cases
+                string nullColText = CustomMaterialDetailDrawer.BuildEffectsColumnText(null);
+                var emptyParts = new List<string>();
+                MaterialModifierFormatter.AppendTargetPenetrationParts(null, emptyParts);
+                MaterialModifierFormatter.AppendOffensiveDictionaryParts(null, emptyParts, expandedStyle: false);
+                MaterialModifierFormatter.AppendDefensiveDictionaryParts(null, emptyParts, expandedStyle: true);
+                MaterialModifierFormatter.AppendOnHitAndRestrictionParts(null, emptyParts, expandedStyle: false, includeArmorMultipliers: true);
+
+                var defaultMat = new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_fmt_default",
+                    DisplayName = "DefaultAlloy"
+                };
+                string defaultColText = CustomMaterialDetailDrawer.BuildEffectsColumnText(defaultMat);
+
+                // 2) Full-featured material verifying compact table column vs. expanded drawer formatting
+                var richMat = new CustomMaterialDefinition
+                {
+                    MaterialId = "csf_test_fmt_rich",
+                    DisplayName = "RichAlloy",
+                    CanHitTargets = new List<string> { MonsterGroupNames.DAEDRA },
+                    CanHitTiers = new List<WeaponMaterialTypes> { WeaponMaterialTypes.Daedric },
+                    DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 4 } },
+                    ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.DAEDRA, 15 } },
+                    DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 3 } },
+                    DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 8 } },
+                    DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_BLUNT, -2 } },
+                    DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 5 } },
+                    DamageReductionVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.MATERIAL_SILVER, 4 } },
+                    DefenseToHitVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.MATERIAL_SILVER, 6 } },
+                    SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 20 } },
+                    ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_SHOCK, 10 } },
+                    PoisonDurationMultiplier = 0.5f,
+                    ApplyPoisonOnHit = Poisons.Nux_Vomica,
+                    PoisonChance = 50,
+                    ApplyEffectOnHit = "ContinuousDamage-Health",
+                    EffectChance = 25,
+                    CanBeEnchanted = false,
+                    AllowPoison = false,
+                    ConditionMultiplier = 1.5f,
+                    ConditionLossMultiplier = 0.75f
+                };
+
+                string compactCol = CustomMaterialDetailDrawer.BuildEffectsColumnText(richMat);
+                var expandedParts = new List<string>();
+                MaterialModifierFormatter.AppendOffensiveDictionaryParts(richMat, expandedParts, expandedStyle: true);
+                MaterialModifierFormatter.AppendDefensiveDictionaryParts(richMat, expandedParts, expandedStyle: true);
+                MaterialModifierFormatter.AppendOnHitAndRestrictionParts(richMat, expandedParts, expandedStyle: true, includeArmorMultipliers: false);
+                string expandedJoined = string.Join(" | ", expandedParts);
+
+                bool formatterOk =
+                    string.Equals(nullColText, CustomMaterialDetailDrawer.LABEL_NONE, StringComparison.Ordinal) &&
+                    emptyParts.Count == 0 &&
+                    string.Equals(defaultColText, CustomMaterialDetailDrawer.LABEL_NONE, StringComparison.Ordinal) &&
+                    compactCol.Contains("Hits(Daedra,Daedric)") &&
+                    compactCol.Contains("DmgVs(Undead:+4)") &&
+                    compactCol.Contains("HitVs(Daedra:+15%)") &&
+                    compactCol.Contains("DRVs(Undead:+3)") &&
+                    compactCol.Contains("EvadeVs(Humanoid:+8%)") &&
+                    compactCol.Contains("DRVsType(Blunt:-2)") &&
+                    compactCol.Contains("EvadeVsType(Slashing:+5%)") &&
+                    compactCol.Contains("DRVsMat(Silver:+4)") &&
+                    compactCol.Contains("EvadeVsMat(Silver:+6%)") &&
+                    compactCol.Contains("Saves(Fire:+20)") &&
+                    compactCol.Contains("ElemDR(Shock:+10)") &&
+                    compactCol.Contains("PoisonDur 0.50x") &&
+                    compactCol.Contains("50% Nux_Vomica") &&
+                    compactCol.Contains("25% ContinuousDamage-Health") &&
+                    compactCol.Contains("No enchant") &&
+                    compactCol.Contains("No poison") &&
+                    compactCol.Contains("Cond 1.50x") &&
+                    compactCol.Contains("Wear 0.75x") &&
+                    expandedJoined.Contains("DmgVs: Undead +4") &&
+                    expandedJoined.Contains("HitVs: Daedra +15%") &&
+                    expandedJoined.Contains("DRVs: Undead +3") &&
+                    expandedJoined.Contains("EvadeVs: Humanoid +8%") &&
+                    expandedJoined.Contains("OnHit Poison: 50% Nux_Vomica") &&
+                    expandedJoined.Contains("OnHit Effect: 25% ContinuousDamage-Health") &&
+                    !expandedJoined.Contains("PoisonDur") &&
+                    !expandedJoined.Contains("Cond ");
+
+                if (!formatterOk)
+                {
+                    Debug.LogWarning($"[11AF-Diag] MaterialModifierFormatter mismatch: null='{nullColText}', default='{defaultColText}', compact='{compactCol}', expanded='{expandedJoined}'");
+                }
+
+                CustomSkillTestHarness.Assert(
+                    formatterOk,
+                    "11AF: MaterialModifierFormatter compact/expanded formatting or null/default handling failed",
+                    ref passed, ref total, failures);
             }
             catch (Exception ex)
             {

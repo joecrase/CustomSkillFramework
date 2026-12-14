@@ -56,49 +56,56 @@ namespace CustomSkillFramework
 
             for (int i = 0; i < fields.Length; i++)
             {
-                FieldInfo field = fields[i];
-                var attr = field.GetCustomAttribute<DefinitionFieldAttribute>();
-                if (attr == null)
-                    continue;
-
-                var desc = new DefinitionFieldDescriptor
-                {
-                    Field = field,
-                    Attr = attr,
-                    FieldType = field.FieldType,
-                    IsEnum = field.FieldType.IsEnum,
-                    IsArray = field.FieldType.IsArray,
-                    ArrayElementType = field.FieldType.IsArray ? field.FieldType.GetElementType() : null,
-                    IsDelegate = typeof(Delegate).IsAssignableFrom(field.FieldType)
-                };
-
-                if (!string.IsNullOrEmpty(attr.ExplicitFlagField))
-                    desc.ExplicitFlagField = targetType.GetField(attr.ExplicitFlagField, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
-                if (!string.IsNullOrEmpty(attr.ExportGetterName))
-                    desc.ExportGetterProp = targetType.GetProperty(attr.ExportGetterName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
-                if (field.FieldType.IsGenericType)
-                {
-                    Type genDef = field.FieldType.GetGenericTypeDefinition();
-                    Type[] genArgs = field.FieldType.GetGenericArguments();
-                    if (genDef == typeof(List<>) && genArgs.Length == 1)
-                    {
-                        desc.IsGenericList = true;
-                        desc.ListElementType = genArgs[0];
-                    }
-                    else if (genDef == typeof(Dictionary<,>) && genArgs.Length == 2 && genArgs[0] == typeof(string))
-                    {
-                        if (genArgs[1] == typeof(int))
-                            desc.IsStringIntDict = true;
-                        else if (genArgs[1] == typeof(object))
-                            desc.IsStringObjectDict = true;
-                    }
-                }
-
-                list.Add(desc);
+                DefinitionFieldDescriptor desc = BuildDescriptorForField(targetType, fields[i]);
+                if (desc != null)
+                    list.Add(desc);
             }
             return list;
+        }
+
+        private static DefinitionFieldDescriptor BuildDescriptorForField(Type targetType, FieldInfo field)
+        {
+            var attr = field.GetCustomAttribute<DefinitionFieldAttribute>();
+            if (attr == null)
+                return null;
+
+            var desc = new DefinitionFieldDescriptor
+            {
+                Field = field,
+                Attr = attr,
+                FieldType = field.FieldType,
+                IsEnum = field.FieldType.IsEnum,
+                IsArray = field.FieldType.IsArray,
+                ArrayElementType = field.FieldType.IsArray ? field.FieldType.GetElementType() : null,
+                IsDelegate = typeof(Delegate).IsAssignableFrom(field.FieldType)
+            };
+
+            if (!string.IsNullOrEmpty(attr.ExplicitFlagField))
+                desc.ExplicitFlagField = targetType.GetField(attr.ExplicitFlagField, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+            if (!string.IsNullOrEmpty(attr.ExportGetterName))
+                desc.ExportGetterProp = targetType.GetProperty(attr.ExportGetterName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+            if (field.FieldType.IsGenericType)
+                PopulateGenericCollectionFlags(desc, field.FieldType);
+
+            return desc;
+        }
+
+        private static void PopulateGenericCollectionFlags(DefinitionFieldDescriptor desc, Type fieldType)
+        {
+            Type genDef = fieldType.GetGenericTypeDefinition();
+            Type[] genArgs = fieldType.GetGenericArguments();
+            if (genDef == typeof(List<>) && genArgs.Length == 1)
+            {
+                desc.IsGenericList = true;
+                desc.ListElementType = genArgs[0];
+            }
+            else if (genDef == typeof(Dictionary<,>) && genArgs.Length == 2 && genArgs[0] == typeof(string))
+            {
+                desc.IsStringIntDict = genArgs[1] == typeof(int);
+                desc.IsStringObjectDict = genArgs[1] == typeof(object);
+            }
         }
     }
 }

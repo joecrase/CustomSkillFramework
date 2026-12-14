@@ -8,6 +8,15 @@ namespace CustomSkillFramework
 {
     internal static class TriggerApiHandlers
     {
+        /// <summary>
+        /// Registers all custom-skill trigger, vanilla-skill trigger, event-firing, and auto-pacify
+        /// <see cref="ModMessageNames"/> handlers into the framework's message dispatch table.
+        /// </summary>
+        /// <param name="table">
+        /// The message dispatch table mapping <see cref="ModMessageNames"/> constants to handler delegates.
+        /// </param>
+        /// <seealso cref="SkillEventTriggerSystem"/>
+        /// <seealso cref="CustomSkillAutoPacifySystem"/>
         public static void Register(Dictionary<string, Action<object, DFModMessageCallback>> table)
         {
             table[ModMessageNames.REGISTER_TRIGGER] = HandleRegisterTrigger;
@@ -21,6 +30,20 @@ namespace CustomSkillFramework
             table[ModMessageNames.UNREGISTER_AUTO_PACIFY] = HandleUnregisterAutoPacify;
         }
 
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.REGISTER_TRIGGER"/> mod message by binding an event key
+        /// to a custom skill using either a <see cref="SkillTriggerBinding"/> or a payload dictionary.
+        /// </summary>
+        /// <param name="data">
+        /// A <see cref="SkillTriggerBinding"/> instance or a <see cref="Dictionary{TKey, TValue}"/>
+        /// describing the trigger mapping.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.REGISTER_TRIGGER"/> and a
+        /// <see cref="bool"/> indicating whether registration succeeded.
+        /// </param>
+        /// <seealso cref="HandleUnregisterTrigger"/>
+        /// <seealso cref="SkillEventTriggerSystem.RegisterTrigger"/>
         private static void HandleRegisterTrigger(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterTrigger: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -45,7 +68,25 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterTrigger: exit (bound={bound}).");
         }
 
-
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.UNREGISTER_TRIGGER"/> mod message by removing a specific
+        /// <c>(skillId, eventKey)</c> trigger binding.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Accepts either a two-element <c>object[] { skillId, eventKey }</c> or a dictionary containing
+        /// <see cref="ModPayloadKeys.SKILL_ID"/> and <see cref="ModPayloadKeys.EVENT_KEY"/>.
+        /// </para>
+        /// </remarks>
+        /// <param name="data">
+        /// An <see cref="object"/> array or <see cref="Dictionary{TKey, TValue}"/> identifying the binding.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.UNREGISTER_TRIGGER"/> and a
+        /// <see cref="bool"/> indicating whether a matching trigger was removed.
+        /// </param>
+        /// <seealso cref="HandleRegisterTrigger"/>
+        /// <seealso cref="HandleUnregisterAllTriggersForSkill"/>
         private static void HandleUnregisterTrigger(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterTrigger: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -73,6 +114,18 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL"/> mod message by
+        /// removing every trigger binding associated with a custom skill ID.
+        /// </summary>
+        /// <param name="data">
+        /// A skill ID <see cref="string"/> or a dictionary containing <see cref="ModPayloadKeys.SKILL_ID"/>.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL"/>
+        /// and the <see cref="int"/> count of removed bindings.
+        /// </param>
+        /// <seealso cref="HandleUnregisterTrigger"/>
         private static void HandleUnregisterAllTriggersForSkill(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAllTriggersForSkill: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -97,6 +150,21 @@ namespace CustomSkillFramework
                 callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_SKILL, 0);
             }
         }
+
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.REGISTER_VANILLA_TRIGGER"/> mod message by binding an
+        /// event key to a vanilla <see cref="DFCareer.Skills"/> entry so firing the event tallies the
+        /// vanilla skill.
+        /// </summary>
+        /// <param name="data">
+        /// A vanilla-targeted <see cref="SkillTriggerBinding"/> (<see cref="SkillTriggerBinding.IsVanillaBinding"/>)
+        /// or a dictionary payload specifying <see cref="ModPayloadKeys.VANILLA_SKILL"/> and <see cref="ModPayloadKeys.EVENT_KEY"/>.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.REGISTER_VANILLA_TRIGGER"/> and a
+        /// <see cref="bool"/> indicating whether registration succeeded.
+        /// </param>
+        /// <seealso cref="HandleUnregisterVanillaTrigger"/>
         private static void HandleRegisterVanillaTrigger(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterVanillaTrigger: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -121,7 +189,20 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterVanillaTrigger: exit (bound={vBound}).");
         }
 
-
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.UNREGISTER_VANILLA_TRIGGER"/> mod message by removing a
+        /// specific <c>(vanillaSkill, eventKey)</c> trigger binding.
+        /// </summary>
+        /// <param name="data">
+        /// An <c>object[] { vanillaSkill, eventKey }</c> or a dictionary containing
+        /// <see cref="ModPayloadKeys.VANILLA_SKILL"/> and <see cref="ModPayloadKeys.EVENT_KEY"/>.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.UNREGISTER_VANILLA_TRIGGER"/> and a
+        /// <see cref="bool"/> indicating whether a matching vanilla trigger was removed.
+        /// </param>
+        /// <seealso cref="HandleRegisterVanillaTrigger"/>
+        /// <seealso cref="HandleUnregisterAllTriggersForVanillaSkill"/>
         private static void HandleUnregisterVanillaTrigger(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterVanillaTrigger: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -150,24 +231,32 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL"/> mod message
+        /// by removing all event triggers bound to a specified <see cref="DFCareer.Skills"/> entry.
+        /// </summary>
+        /// <param name="data">
+        /// A <see cref="DFCareer.Skills"/> enum value, skill name <see cref="string"/>, or a dictionary
+        /// containing <see cref="ModPayloadKeys.VANILLA_SKILL"/>.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL"/>
+        /// and the <see cref="int"/> count of removed bindings.
+        /// </param>
+        /// <seealso cref="HandleUnregisterVanillaTrigger"/>
         private static void HandleUnregisterAllTriggersForVanillaSkill(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAllTriggersForVanillaSkill: enter (payloadType='{data?.GetType().Name ?? "null"}').");
-            int vRemovedCount = 0;
-            DFCareer.Skills targetVSkill = DFCareer.Skills.None;
-            if (data is Dictionary<string, object> vUnregAllDict &&
-                vUnregAllDict.TryGetValue(ModPayloadKeys.VANILLA_SKILL, out object vAllObj))
-            {
-                targetVSkill = SkillEventTriggerSystem.ParseVanillaSkillObject(vAllObj);
-            }
-            else
-            {
-                targetVSkill = SkillEventTriggerSystem.ParseVanillaSkillObject(data);
-            }
+
+            // Resolve target vanilla skill from either a dictionary wrapper or direct enum/string value
+            DFCareer.Skills targetVSkill = data is Dictionary<string, object> vUnregAllDict &&
+                                           vUnregAllDict.TryGetValue(ModPayloadKeys.VANILLA_SKILL, out object vAllObj)
+                ? SkillEventTriggerSystem.ParseVanillaSkillObject(vAllObj)
+                : SkillEventTriggerSystem.ParseVanillaSkillObject(data);
 
             if (targetVSkill != DFCareer.Skills.None && targetVSkill != DFCareer.Skills.Count)
             {
-                vRemovedCount = SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill(targetVSkill);
+                int vRemovedCount = SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill(targetVSkill);
                 callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, vRemovedCount);
                 CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAllTriggersForVanillaSkill: exit (VanillaSkill={targetVSkill}, removedCount={vRemovedCount}).");
             }
@@ -178,6 +267,24 @@ namespace CustomSkillFramework
                 callBack?.Invoke(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, 0);
             }
         }
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.FIRE_EVENT"/> mod message by dispatching a named
+        /// gameplay event to <see cref="SkillEventTriggerSystem.FireEvent"/> with an optional tally amount.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Supports a bare event-key <see cref="string"/> (defaults to <c>amount = 1</c>), an
+        /// <c>object[] { eventKey, amount }</c>, or a dictionary containing
+        /// <see cref="ModPayloadKeys.EVENT_KEY"/> and optional <see cref="ModPayloadKeys.AMOUNT"/>.
+        /// </para>
+        /// </remarks>
+        /// <param name="data">
+        /// The event key string, argument array, or dictionary payload describing the event to fire.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback parameter required by the <see cref="ModManager"/> handler signature (not invoked).
+        /// </param>
+        /// <seealso cref="SkillEventTriggerSystem.FireEvent"/>
         private static void HandleFireEvent(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleFireEvent: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -214,6 +321,19 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.REGISTER_AUTO_PACIFY"/> mod message by registering a
+        /// skill-gated enemy auto-pacification rule from an <see cref="AutoPacifyRule"/> or dictionary.
+        /// </summary>
+        /// <param name="data">
+        /// An <see cref="AutoPacifyRule"/> instance or a <see cref="Dictionary{TKey, TValue}"/> defining the rule.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.REGISTER_AUTO_PACIFY"/> and a
+        /// <see cref="bool"/> indicating whether registration succeeded.
+        /// </param>
+        /// <seealso cref="HandleUnregisterAutoPacify"/>
+        /// <seealso cref="CustomSkillAutoPacifySystem.RegisterRule"/>
         private static void HandleRegisterAutoPacify(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleRegisterAutoPacify: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -237,6 +357,19 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Handles the <see cref="ModMessageNames.UNREGISTER_AUTO_PACIFY"/> mod message by removing a
+        /// previously registered auto-pacification rule by its rule ID.
+        /// </summary>
+        /// <param name="data">
+        /// A non-empty rule ID <see cref="string"/> identifying the <see cref="AutoPacifyRule"/> to remove.
+        /// </param>
+        /// <param name="callBack">
+        /// Optional callback invoked with <see cref="ModMessageNames.UNREGISTER_AUTO_PACIFY"/> and a
+        /// <see cref="bool"/> indicating whether a matching rule was removed.
+        /// </param>
+        /// <seealso cref="HandleRegisterAutoPacify"/>
+        /// <seealso cref="CustomSkillAutoPacifySystem.UnregisterRule"/>
         private static void HandleUnregisterAutoPacify(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"TriggerApiHandlers.HandleUnregisterAutoPacify: enter (payloadType='{data?.GetType().Name ?? "null"}').");
@@ -253,5 +386,6 @@ namespace CustomSkillFramework
                 callBack?.Invoke(ModMessageNames.UNREGISTER_AUTO_PACIFY, false);
             }
         }
+
     }
 }
