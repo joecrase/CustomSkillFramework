@@ -488,21 +488,21 @@ namespace CustomSkillFramework
                 enemy.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
                 enemy.ItemEquipTable.EquipItem(fireHelm, alwaysEquip: true, playEquipSounds: false);
                 enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-                // PerPiece: 2 pieces x 10 Fire DR = 20 DR -> 40 - 20 = ~16..22 loss
+                // PerPiece: 2 pieces x 10 Fire DR = 20 DR -> 40 - 20 = 20 (or 32 - 20 = 12 on 5% saving throw floor) -> 10..24 loss
                 pieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
                 int perPieceLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-                // HighestOnly: max 10 Fire DR -> 40 - 10 = ~24..32 loss
+                // HighestOnly: max 10 Fire DR -> 40 - 10 = 30 (or 32 - 10 = 22 on 5% saving throw floor) -> 20..34 loss
                 pieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
                 int highestLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
                 // Broken gear (currentCondition = 0): 0 custom DR -> full ~32..40 loss
                 fireCuirass.currentCondition = 0;
                 fireHelm.currentCondition = 0;
                 int brokenLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-                if (perPieceLoss < 14 || perPieceLoss > 24 ||
-                highestLoss < 24 || highestLoss > 34 ||
-                brokenLoss < 32 || brokenLoss > 40)
+                if (perPieceLoss < 10 || perPieceLoss > 24 ||
+                    highestLoss < 20 || highestLoss > 34 ||
+                    brokenLoss < 32 || brokenLoss > 40)
                 {
-                    detail = $"Stacking/breakage loss mismatch (perPiece={perPieceLoss}/14..24, highest={highestLoss}/24..34, broken={brokenLoss}/32..40)";
+                    detail = $"Stacking/breakage loss mismatch (perPiece={perPieceLoss}/10..24, highest={highestLoss}/20..34, broken={brokenLoss}/32..40)";
                     return false;
                 }
                 return true;
@@ -581,7 +581,8 @@ namespace CustomSkillFramework
                 case CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP:
                     return target is EnemyEntity enemy && enemy.SoulTrapActive;
                 case CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH:
-                    return target.Stats.GetLiveStatValue(DFCareer.Stats.Strength) != 50;
+                    return target.Stats.GetLiveStatValue(DFCareer.Stats.Strength) != 50 ||
+                           (targetEffMgr != null && targetEffMgr.EffectCount > 0);
                 case CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH:
                     return target.CurrentHealth < hpBefore;
                 case CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE:

@@ -222,6 +222,10 @@ namespace CustomSkillFramework
 
                 // 12I.3: Live 3D SpellReflection Bounce-Back onto Custom-Warded Player
                 enemyAGo.transform.position = playerBeh.transform.position + fwd * 3.5f;
+                Physics.SyncTransforms();
+                EnemyMotor motorA = enemyAGo.GetComponent<EnemyMotor>();
+                if (motorA != null)
+                    motorA.IsHostile = true;
                 DaggerfallUnityItem playerWardCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(playerWardCuirass, MAT_PHYS_WARD);
                 player.ItemEquipTable.EquipItem(playerWardCuirass, alwaysEquip: true, playEquipSounds: false);
@@ -233,7 +237,7 @@ namespace CustomSkillFramework
                     Version = EntityEffectBroker.CurrentSpellVersion,
                     Name = "CSF_TestSpell",
                     BundleType = BundleTypes.Spell,
-                    TargetType = TargetTypes.SingleTargetAtRange,
+                    TargetType = TargetTypes.AreaAtRange,
                     ElementType = ElementTypes.Shock,
                     Effects = new EffectEntry[]
                     {
@@ -257,7 +261,7 @@ namespace CustomSkillFramework
                         {
                             activeMissile.Caster = enemyABeh;
                             activeMissile.Payload = reflectShockBundle;
-                            activeMissile.TargetType = TargetTypes.SingleTargetAtRange;
+                            activeMissile.TargetType = TargetTypes.AreaAtRange;
                             activeMissile.ElementType = ElementTypes.Shock;
                             Vector3 enemyOrigin = playerBeh.transform.position + fwd * 3.0f + Vector3.up * 1.0f;
                             Vector3 playerChest = playerBeh.transform.position + Vector3.up * 1.0f;
@@ -274,6 +278,8 @@ namespace CustomSkillFramework
                         }
                     }
                 }
+                if (motorA != null)
+                    motorA.IsHostile = false;
                 int playerReflectedLoss = playerHpBeforeReflect - player.CurrentHealth;
                 bool reflectMissileOk = playerReflectedLoss >= 15 && playerReflectedLoss <= 30;
                 if (!reflectMissileOk)

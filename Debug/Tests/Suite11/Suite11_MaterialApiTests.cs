@@ -1,0 +1,132 @@
+﻿using System;
+using System.Collections.Generic;
+using UnityEngine;
+using DaggerfallConnect;
+using DaggerfallWorkshop;
+using DaggerfallWorkshop.Game;
+using DaggerfallWorkshop.Game.Entity;
+using DaggerfallWorkshop.Game.Items;
+
+namespace CustomSkillFramework
+{
+    /// <summary>
+    /// Runs Suite 11, which tests the Custom Material API end-to-end: registering custom
+    /// weapon and armor materials, scaling item stats, evaluating combat damage and armor
+    /// defenses, tinting armor/weapon sprites, populating UCC shop shelves, updating combat
+    /// HUD overlays, and preserving custom materials across save/load cycles.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Before running any test, this suite snapshots the player's equipped chest, legs, and
+    /// right-hand items, then restores them and unregisters all temporary materials in
+    /// <c>finally</c> so the active game session is left completely unchanged.
+    /// </para>
+    /// <para>
+    /// Test Matrix Overview:
+    /// </para>
+    /// <code>
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | Section     | What Is Tested                                 | Where to Find It                       |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11A-C, K, P,| Registering, updating, querying, applying, and | Suite11_MaterialRegistryAndSchemaTests |
+    /// | T, Y        | saving/loading custom material definitions     | .cs                                    |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11D-G, I-J, | Tier penetration gates, target damage/evade    | Suite11_MaterialCombatDefenseTests.cs  |
+    /// | M, Q, U     | bonuses, armor stacking, and weapon-type math  |                                        |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11H, L, N-O | Enchantment power, durability wear, repair     | Suite11_MaterialItemsAndLootTests.cs   |
+    /// |             | costs, loot/shop pools, and trade tooltips     |                                        |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11R-S, V-W  | Custom item naming, frame-accurate equip sync, | Suite11_MaterialVisualsAndShopTests.cs |
+    /// |             | 2x8 gender/race variants, and UCC shop shelves |                                        |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11X, Z,     | On-hit poison/spells, outgoing/incoming Combat | Suite11_MaterialCombatHudAndOnHitTests |
+    /// | 11AA-11AB   | HUD overlays, and third-party overhaul spies   | .cs                                    |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11AC-11AF   | Save/load item tint restoration, Enemy vs.     | Suite11_MaterialPersistenceAndMatrix   |
+    /// |             | Enemy combat matrix, and tooltip formatters    | Tests.cs                               |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// </code>
+    /// </remarks>
+    internal static class Suite11_MaterialApiTests
+    {
+        internal static SuiteOutcome Run()
+        {
+            int passed = 0;
+            int total = 0;
+            var failures = new List<string>();
+            CustomSkillFrameworkMod.LogTrace("[Suite11] Starting Custom Material API, Combat Formulas & Equipment Lifecycle tests...");
+
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (player == null)
+            {
+                failures.Add("11.0: GameManager.Instance.PlayerEntity is null; cannot run Material API tests.");
+                return new SuiteOutcome { Name = "11. Custom Material API & Combat Formulas", Passed = 0, Total = 1, Failures = failures };
+            }
+
+            DaggerfallUnityItem origChest = player.ItemEquipTable.GetItem(EquipSlots.ChestArmor);
+            DaggerfallUnityItem origLegs = player.ItemEquipTable.GetItem(EquipSlots.LegsArmor);
+            DaggerfallUnityItem origRightHand = player.ItemEquipTable.GetItem(EquipSlots.RightHand);
+            CleanupTestMaterials();
+
+            try
+            {
+                Suite11_MaterialRegistryAndSchemaTests.Run(player, origChest, ref passed, ref total, failures);
+                Suite11_MaterialCombatDefenseTests.Run(player, origChest, origLegs, origRightHand, ref passed, ref total, failures);
+                Suite11_MaterialItemsAndLootTests.Run(player, ref passed, ref total, failures);
+                Suite11_MaterialVisualsAndShopTests.Run(player, ref passed, ref total, failures);
+                Suite11_MaterialCombatHudAndOnHitTests.Run(player, origChest, origLegs, ref passed, ref total, failures);
+                Suite11_MaterialPersistenceAndMatrixTests.Run(player, origChest, ref passed, ref total, failures);
+            }
+            catch (Exception ex)
+            {
+                CustomSkillTestHarness.RecordException("Suite11", ex, ref total, failures);
+            }
+            finally
+            {
+                if (origRightHand != null) player.ItemEquipTable.EquipItem(origRightHand, alwaysEquip: true);
+                if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
+                if (origLegs != null) player.ItemEquipTable.EquipItem(origLegs, alwaysEquip: true);
+                CleanupTestMaterials();
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomSkillFrameworkMod.LogTrace($"[Suite11] Completed ({passed}/{total} checks passed).");
+            }
+
+            return new SuiteOutcome { Name = "11. Custom Material API & Combat Formulas", Passed = passed, Total = total, Failures = failures };
+        }
+
+        internal static EnemyEntity CreateTestMonsterEntity(MobileTypes mobileType, DFCareer.EnemyGroups group, WeaponMaterialTypes minMetal)
+        {
+            var tempGo = new GameObject("CSF_Suite11_TestMonster");
+            tempGo.SetActive(false);
+            try
+            {
+                var beh = tempGo.AddComponent<DaggerfallEntityBehaviour>();
+                var enemy = new EnemyEntity(beh);
+                beh.Entity = enemy;
+                var mobileEnemy = new MobileEnemy
+                {
+                    ID = (int)mobileType,
+                    MinMetalToHit = minMetal,
+                    MinHealth = 10,
+                    MaxHealth = 10,
+                    Level = 1,
+                    LootTableKey = string.Empty
+                };
+                enemy.SetEnemyCareer(mobileEnemy, EntityTypes.EnemyMonster);
+                enemy.MinMetalToHit = minMetal;
+                return enemy;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tempGo);
+            }
+        }
+
+        internal static void CleanupTestMaterials()
+        {
+            for (int i = 0; i < CustomSkillTestConstants.Suite11TestMaterialIds.Length; i++)
+                CustomMaterialRegistry.UnregisterMaterial(CustomSkillTestConstants.Suite11TestMaterialIds[i]);
+        }
+    }
+}

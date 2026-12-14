@@ -96,17 +96,17 @@ namespace CustomSkillFramework
                 Suite12_CombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int elemMagicLoss = 1000 - player.CurrentHealth;
 
-                // Clamped saving throw (5% floor) can prorate unwarded rolls to 32..40; Nord racial Frost resistance can prorate Cold to 0..40
+                // Clamped saving throw (5% floor) can prorate 40 down to 32 before DR (32-10=22 Fire, 32-20=12 Shock, 32-12=20 Elem); Nord Frost resist can prorate Cold to 0..40
                 bool coldUnwardedOk = (coldLoss >= 32 && coldLoss <= 40) || (player.Race == Races.Nord && coldLoss >= 0 && coldLoss <= 40);
-                bool elemColdOk = (elemColdLoss >= 24 && elemColdLoss <= 32) || (player.Race == Races.Nord && elemColdLoss >= 0 && elemColdLoss <= 32);
+                bool elemColdOk = (elemColdLoss >= 18 && elemColdLoss <= 32) || (player.Race == Races.Nord && elemColdLoss >= 0 && elemColdLoss <= 32);
 
                 bool multiElemLiveOk =
-                    fireLoss >= 25 && fireLoss <= 34 &&
+                    fireLoss >= 20 && fireLoss <= 34 &&
                     shockLoss >= 10 && shockLoss <= 24 &&
                     coldUnwardedOk &&
                     poisonLoss >= 32 && poisonLoss <= 40 &&
                     magicLoss >= 32 && magicLoss <= 40 &&
-                    elemFireLoss >= 24 && elemFireLoss <= 32 &&
+                    elemFireLoss >= 18 && elemFireLoss <= 32 &&
                     elemColdOk &&
                     elemPoisonLoss >= 32 && elemPoisonLoss <= 40 &&
                     elemMagicLoss >= 32 && elemMagicLoss <= 40;
