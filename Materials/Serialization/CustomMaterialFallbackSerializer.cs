@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
-using DaggerfallConnect;
-using DaggerfallWorkshop.Game.Items;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Save-game snapshot of a registered <see cref="CustomMaterialDefinition"/> used to preserve
+    /// item stats and visuals when loading a save without the original registering mod installed.
+    /// </summary>
+    /// <seealso cref="CustomMaterialFallbackSerializer"/>
     [Serializable]
     public class SerializedMaterialFallback
     {
@@ -13,8 +16,15 @@ namespace CustomSkillFramework
         public List<SerializedDefinitionFieldEntry> Fields = new List<SerializedDefinitionFieldEntry>();
     }
 
+    /// <summary>
+    /// Exports and restores save-game <see cref="SerializedMaterialFallback"/> snapshots for
+    /// <see cref="CustomMaterialRegistry"/>.
+    /// </summary>
     internal static class CustomMaterialFallbackSerializer
     {
+        /// <summary>
+        /// Captures serializable fallback snapshots for all currently registered custom materials.
+        /// </summary>
         public static List<SerializedMaterialFallback> ExportMaterialFallbacks()
         {
             var list = new List<SerializedMaterialFallback>(CustomMaterialRegistry.DefinitionsById.Count);
@@ -34,6 +44,10 @@ namespace CustomSkillFramework
             return list;
         }
 
+        /// <summary>
+        /// Clears prior fallback entries and restores any snapshots from <paramref name="fallbacks"/>
+        /// whose <c>MaterialId</c> and <c>MaterialValue</c> are not already claimed by a live mod.
+        /// </summary>
         public static void ImportMaterialFallbacks(List<SerializedMaterialFallback> fallbacks)
         {
             CustomMaterialRegistry.ClearFallbacksOnly();
@@ -42,30 +56,37 @@ namespace CustomSkillFramework
 
             for (int i = 0; i < fallbacks.Count; i++)
             {
-                SerializedMaterialFallback snap = fallbacks[i];
-                if (snap == null || string.IsNullOrWhiteSpace(snap.MaterialId) || snap.MaterialValue < CustomMaterialRegistry.MinCustomMaterialValue)
-                    continue;
-
-                // Active live registrations always take precedence over saved fallback snapshots.
-                if (CustomMaterialRegistry.GetById(snap.MaterialId) != null || CustomMaterialRegistry.GetByValue(snap.MaterialValue) != null)
-                    continue;
-
-                var fallbackDef = new CustomMaterialDefinition
-                {
-                    MaterialId = snap.MaterialId,
-                    MaterialValue = snap.MaterialValue
-                };
-                DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFallbackEntries(fallbackDef, snap.Fields);
-                fallbackDef.MaterialId = snap.MaterialId;
-                fallbackDef.MaterialValue = snap.MaterialValue;
-                fallbackDef.AllowLoot = false;
-                fallbackDef.AllowShops = false;
-                fallbackDef.DropWeight = 0f;
-                fallbackDef.IsFallback = true;
-
-                CustomMaterialRegistry.RegisterMaterial(fallbackDef);
-                CustomSkillFrameworkMod.LogTrace($"CustomMaterialFallbackSerializer.ImportMaterialFallbacks: restored fallback material '{fallbackDef.MaterialId}' (value={fallbackDef.MaterialValue}).");
+                TryRestoreSingleFallback(fallbacks[i]);
             }
+        }
+
+        /// <summary>
+        /// Validates and registers a single non-spawning fallback material definition from <paramref name="snap"/>.
+        /// </summary>
+        private static void TryRestoreSingleFallback(SerializedMaterialFallback snap)
+        {
+            if (snap == null || string.IsNullOrWhiteSpace(snap.MaterialId) || snap.MaterialValue < CustomMaterialRegistry.MinCustomMaterialValue)
+                return;
+
+            // Active live registrations always take precedence over saved fallback snapshots.
+            if (CustomMaterialRegistry.GetById(snap.MaterialId) != null || CustomMaterialRegistry.GetByValue(snap.MaterialValue) != null)
+                return;
+
+            var fallbackDef = new CustomMaterialDefinition
+            {
+                MaterialId = snap.MaterialId,
+                MaterialValue = snap.MaterialValue
+            };
+            DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFallbackEntries(fallbackDef, snap.Fields);
+            fallbackDef.MaterialId = snap.MaterialId;
+            fallbackDef.MaterialValue = snap.MaterialValue;
+            fallbackDef.AllowLoot = false;
+            fallbackDef.AllowShops = false;
+            fallbackDef.DropWeight = 0f;
+            fallbackDef.IsFallback = true;
+
+            CustomMaterialRegistry.RegisterMaterial(fallbackDef);
+            CustomSkillFrameworkMod.LogTrace($"CustomMaterialFallbackSerializer.TryRestoreSingleFallback: restored fallback material '{fallbackDef.MaterialId}' (value={fallbackDef.MaterialValue}).");
         }
     }
 }

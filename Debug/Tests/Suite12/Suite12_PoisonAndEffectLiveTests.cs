@@ -191,8 +191,8 @@ namespace CustomSkillFramework
                         player.Career.Magic = savedMagicTol;
                     }
                 }
-                // 100% * 0.5 = 50 (or 90% * 0.5 = 45 if player race grants a -10 racial partial save)
-                bool poisonDurationHalved = poisonPctWithHalfMult == 50 || poisonPctWithHalfMult == 45;
+                // 100% * 0.5 = 50 (or 38..48 if the 5% minimum-save roll lands on savingThrow=5)
+                bool poisonDurationHalved = poisonPctWithHalfMult >= 38 && poisonPctWithHalfMult <= 50;
 
                 Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
 

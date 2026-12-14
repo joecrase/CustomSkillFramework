@@ -1,15 +1,18 @@
-﻿using System;
-using System.Collections.Generic;
-using DaggerfallConnect;
-using DaggerfallConnect.Arena2;
-using DaggerfallConnect.FallExe;
-using DaggerfallWorkshop;
-using DaggerfallWorkshop.Game.Items;
+﻿using System.Collections.Generic;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Parses a new <see cref="CustomMaterialDefinition"/> from an incoming ModMessage payload dictionary.
+    /// </summary>
+    /// <seealso cref="CustomMaterialUpdater"/>
+    /// <seealso cref="CustomMaterialExporter"/>
     internal static class CustomMaterialParser
     {
+        /// <summary>
+        /// Creates and populates a <see cref="CustomMaterialDefinition"/> from <paramref name="dict"/>,
+        /// returning <see langword="null"/> if <see cref="ModPayloadKeys.MATERIAL_ID"/> is missing or blank.
+        /// </summary>
         public static CustomMaterialDefinition ParseNewDefinition(Dictionary<string, object> dict)
         {
             if (dict == null)

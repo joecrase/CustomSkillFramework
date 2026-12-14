@@ -12,11 +12,13 @@ namespace CustomSkillFramework
 
         private static Mod mod;
         private static GameObject modHostObject;
+        private static CustomSkillFrameworkMod hostBehaviour;
         private bool postStartVerified = false;
 
         public static Mod ModInstance => mod;
         public static bool VerboseLogging { get; set; } = false;
         public static bool RegisterDefaultTestSkills { get; private set; } = false;
+        public static bool AutoRunTestsOnLoad { get; private set; } = false;
 
         public static void LogTrace(string message)
         {
@@ -54,6 +56,18 @@ namespace CustomSkillFramework
         private static void OnSaveLoaded(DaggerfallWorkshop.Game.Serialization.SaveData_v1 saveData)
         {
             ReverifyThirdPartyWrappers();
+            if (AutoRunTestsOnLoad && hostBehaviour != null)
+                hostBehaviour.StartCoroutine(AutoRunTestsAfterLoadCoroutine());
+        }
+
+        private static System.Collections.IEnumerator AutoRunTestsAfterLoadCoroutine()
+        {
+            // Wait two frames so PlayerEntity, EntityEffectManager, and active scene enemies finish initializing
+            yield return null;
+            yield return null;
+
+            string report = CustomSkillTestRunner.RunCommand("all");
+            Debug.Log(report);
         }
 
         private static void ReverifyThirdPartyWrappers()
@@ -79,7 +93,7 @@ namespace CustomSkillFramework
             modHostObject = new GameObject("CustomSkillFrameworkHost");
             DontDestroyOnLoad(modHostObject);
 
-            modHostObject.AddComponent<CustomSkillFrameworkMod>();
+            hostBehaviour = modHostObject.AddComponent<CustomSkillFrameworkMod>();
             mod.SaveDataInterface = new CustomSkillSaveData();
             mod.MessageReceiver = CustomSkillMessageHandler.OnModMessage;
 
@@ -145,6 +159,7 @@ namespace CustomSkillFramework
                 {
                     VerboseLogging = settings.GetBool("General", "VerboseLogging");
                     RegisterDefaultTestSkills = settings.GetBool("General", "RegisterDefaultTestSkills");
+                    AutoRunTestsOnLoad = settings.GetBool("General", "AutoRunTestsOnLoad");
                 }
             }
             catch (Exception ex)

@@ -19,6 +19,13 @@
                     "Description": "Automatically register built-in test skills (Foraging & Astrology) at startup.",
                     "$version": "v1",
                     "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
+                },
+                {
+                    "Value": false,
+                    "Name": "AutoRunTestsOnLoad",
+                    "Description": "Automatically run all automated regression tests (csf_run_all_tests all) immediately after loading a save.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
                 }
             ],
             "$version": "v1"

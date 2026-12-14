@@ -1,15 +1,23 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DaggerfallConnect.FallExe;
 using DaggerfallWorkshop.Game.Items;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Exports <see cref="CustomMaterialDefinition"/> instances to mod-message dictionaries and
+    /// builds concise item-inspection tooltip summaries.
+    /// </summary>
+    /// <seealso cref="CustomMaterialParser"/>
+    /// <seealso cref="CustomSkillItemTooltipHook"/>
     internal static class CustomMaterialExporter
     {
         private static readonly Dictionary<Poisons, string> poisonDisplayNameCache =
             new Dictionary<Poisons, string>();
 
+        /// <summary>
+        /// Returns a cached human-readable name for <paramref name="poison"/> with underscores replaced by spaces.
+        /// </summary>
         private static string GetCachedPoisonDisplayName(Poisons poison)
         {
             if (!poisonDisplayNameCache.TryGetValue(poison, out string name))
@@ -20,12 +28,18 @@ namespace CustomSkillFramework
             return name;
         }
 
+        /// <summary>
+        /// Serializes <paramref name="def"/> into a key-value dictionary using <see cref="DefinitionFieldMapper{T}"/>.
+        /// </summary>
         public static Dictionary<string, object> ExportMaterialDictionary(CustomMaterialDefinition def)
         {
             return DefinitionFieldMapper<CustomMaterialDefinition>.ExportToDictionary(def);
         }
 
-
+        /// <summary>
+        /// Builds the tooltip summary line shown in item-info popups (honoring explicit
+        /// <see cref="CustomMaterialDefinition.TooltipDescription"/> overrides when set).
+        /// </summary>
         public static string BuildMaterialTooltipSummary(CustomMaterialDefinition mat)
         {
             if (mat == null)

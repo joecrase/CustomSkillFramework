@@ -1,22 +1,33 @@
 ﻿using System;
 using System.Collections.Generic;
-using DaggerfallConnect;
-using DaggerfallConnect.Arena2;
 using DaggerfallConnect.FallExe;
 using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game.Items;
 
-
-
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Controls how defensive bonuses from multiple equipped armor or shield pieces of the
+    /// same custom material combine during combat and saving-throw resolution.
+    /// </summary>
     public enum DefenseStackMode
     {
+        /// <summary>Physical defense applies only to pieces protecting the struck body part; elemental defense stacks per piece.</summary>
         VanillaParity = 0,
+
+        /// <summary>Every unbroken equipped piece of this material contributes its defense bonus regardless of hit location.</summary>
         PerPiece = 1,
+
+        /// <summary>Only the single strongest equipped piece of this material contributes its defense bonus.</summary>
         HighestOnly = 2
     }
 
+    /// <summary>
+    /// Declarative schema for a registered custom weapon and armor material, serialized via
+    /// <see cref="DefinitionFieldMapper{T}"/> across ModMessages and save-game fallbacks.
+    /// </summary>
+    /// <seealso cref="CustomMaterialRegistry"/>
+    /// <seealso cref="DefenseStackMode"/>
     public class CustomMaterialDefinition
     {
         [DefinitionField(SaveFallback = true)]
@@ -177,7 +188,6 @@ namespace CustomSkillFramework
         [DefinitionField(SaveFallback = true)]
         public int FlatDamageReduction = 0;
 
-
         [DefinitionField]
         public Dictionary<string, int> SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
@@ -211,9 +221,13 @@ namespace CustomSkillFramework
         [NonSerialized]
         internal bool IsFallback = false;
 
+        /// <summary>Gets the explicit <see cref="ToHitModifier"/> or DFU's default <c>DamageModifier * 10</c> parity value.</summary>
         public int EffectiveToHitModifier => HasExplicitToHitModifier ? ToHitModifier : DamageModifier * 10;
+
+        /// <summary>Gets the explicit <see cref="ArmorEnchantmentMultiplier"/> or falls back to <see cref="WeaponEnchantmentMultiplier"/>.</summary>
         public float EffectiveArmorEnchantmentMultiplier => HasExplicitArmorEnchantmentMultiplier ? ArmorEnchantmentMultiplier : WeaponEnchantmentMultiplier;
 
+        /// <summary>Returns <see cref="UnrepairableMessage"/> when set, or the default unrepairable prompt.</summary>
         public string GetEffectiveUnrepairableMessage()
         {
             return !string.IsNullOrWhiteSpace(UnrepairableMessage)

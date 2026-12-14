@@ -160,7 +160,7 @@ namespace CustomSkillFramework
                     string key = AllOnHitSpellKeys[i];
                     wepDef.ApplyEffectOnHit = key;
                     wepDef.EffectMagnitude = key == CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH ? 40 : 100;
-                    wepDef.EffectDuration = 3;
+                    wepDef.EffectDuration = 5;
 
                     // SoulTrap targets EnemyMonster (SkeletalWarrior) for P->E and E->E
                     DaggerfallEntityBehaviour defBeh = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP ? skelDefBeh : enemyDefBeh;
@@ -174,7 +174,8 @@ namespace CustomSkillFramework
                     FlushEffectManager(defMgr);
                     if (!CheckOnHitOutcome(key, defEnt, defMgr, hpBeforePe, dmgPe))
                     {
-                        detail = $"P->E failed for {key} (dmg={dmgPe}, hp={defEnt.CurrentHealth}/{hpBeforePe}, effCount={defMgr.EffectCount})";
+                        string itemMatId = CustomMaterialRegistry.GetMaterialForItem(spellBlade)?.MaterialId ?? "null";
+                        detail = $"P->E failed for {key} (dmg={dmgPe}, hp={defEnt.CurrentHealth}/{hpBeforePe}, effCount={defMgr.EffectCount}, rolledFx={CustomMaterialHitEffects.lastRolledEffectName ?? "null"}:{CustomMaterialHitEffects.lastRolledEffectSucceeded}, itemMat={itemMatId}, chance={wepDef.EffectChance}, cond={spellBlade.currentCondition})";
                         return false;
                     }
                     defMgr.CureAllAttributes();
@@ -257,6 +258,8 @@ namespace CustomSkillFramework
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(vanillaCuirass, alwaysEquip: true, playEquipSounds: false);
                 enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
+                wepDef.EffectChance = 100;
+                wepDef.EffectDuration = 5;
                 wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
                 wepDef.EffectMagnitude = 50;
                 ResetTargetForOnHit(enemy, enemyEffMgr);
@@ -270,7 +273,8 @@ namespace CustomSkillFramework
                 enemyEffMgr.ClearSpellBundles();
                 if (dmgVsVanilla < 60 || !paraVsVanilla)
                 {
-                    detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/60+, para={paraVsVanilla})";
+                    string itemMatId = CustomMaterialRegistry.GetMaterialForItem(spellBlade)?.MaterialId ?? "null";
+                    detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/60+, para={paraVsVanilla}, effCount={enemyEffMgr.EffectCount}, rolledFx={CustomMaterialHitEffects.lastRolledEffectName ?? "null"}:{CustomMaterialHitEffects.lastRolledEffectSucceeded}, itemMat={itemMatId}, chance={wepDef.EffectChance}, cond={spellBlade.currentCondition})";
                     return false;
                 }
                 // B) Pure Custom Magic-Immune Armor (+100 Magic Save): Damage-Health(50) spell bonus is negated (0 spell dmg -> total <= 58)
@@ -548,8 +552,7 @@ namespace CustomSkillFramework
                 effMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
                 for (int round = 0; round < 3; round++)
                 {
-                    DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(60);
-                    effMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                    DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(5);
                 }
                 effMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
             }
