@@ -15,7 +15,7 @@ namespace CustomSkillFramework
         private static bool detectionDone = false;
         private static bool isGoverningAttributesActive = false;
         private static int skillPerLevel = DefaultSkillPerLevel;
-        internal static bool? ForceGoverningAttributesForTest = null;
+        internal static bool? ForceGoverningAttributesForTest { get; set; }
 
         public static bool IsGoverningAttributesActive
         {
@@ -58,10 +58,10 @@ namespace CustomSkillFramework
             {
                 if (ModCompatHelper.TryGetSettings(penwickMod, out var settings))
                 {
-                    isGoverningAttributesActive = settings.GetBool(SETTINGS_SECTION_ADVANCEMENT, "GoverningAttributes");
+                    isGoverningAttributesActive = settings.GetBool(SETTINGS_SECTION_ADVANCEMENT, ModCompatKeys.PENWICK_SETTING_GOVERNING_ATTRIBUTES);
                     if (isGoverningAttributesActive)
                     {
-                        int configuredSkillPerLevel = settings.GetInt(SETTINGS_SECTION_ADVANCEMENT, "SkillPerLevel");
+                        int configuredSkillPerLevel = settings.GetInt(SETTINGS_SECTION_ADVANCEMENT, ModCompatKeys.PENWICK_SETTING_SKILL_PER_LEVEL);
                         if (configuredSkillPerLevel > 0)
                             skillPerLevel = configuredSkillPerLevel;
                     }

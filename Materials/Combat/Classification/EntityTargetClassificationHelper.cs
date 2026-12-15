@@ -154,5 +154,68 @@ namespace CustomSkillFramework
                    careerIndex == (int)MonsterCareers.Spriggan ||
                    careerIndex == (int)MonsterCareers.Nymph;
         }
+
+        /// <summary>
+        /// Maps a numeric <see cref="MonsterCareers"/> <paramref name="enemyId"/> to its canonical
+        /// <see cref="MonsterGroupNames"/> string (<c>"Animals"</c>, <c>"Fey"</c>, <c>"Monsters"</c>,
+        /// <c>"Atronachs"</c>, <c>"Undead"</c>, or <c>"Daedra"</c>) for auto-pacify group matching.
+        /// </summary>
+        /// <param name="enemyId">Numeric <see cref="MonsterCareers"/> identifier.</param>
+        /// <returns>The matching <see cref="MonsterGroupNames"/> constant, or <see cref="string.Empty"/> if unmapped.</returns>
+        internal static string ResolveMonsterGroupName(int enemyId)
+        {
+            if (IsAtronach(enemyId))
+                return MonsterGroupNames.ATRONACHS;
+
+            switch ((MonsterCareers)enemyId)
+            {
+                case MonsterCareers.Rat:
+                case MonsterCareers.GiantBat:
+                case MonsterCareers.GrizzlyBear:
+                case MonsterCareers.SabertoothTiger:
+                case MonsterCareers.Spider:
+                case MonsterCareers.GiantScorpion:
+                case MonsterCareers.Slaughterfish:
+                    return MonsterGroupNames.ANIMALS;
+
+                case MonsterCareers.Centaur:
+                case MonsterCareers.Nymph:
+                case MonsterCareers.Spriggan:
+                case MonsterCareers.Harpy:
+                case MonsterCareers.Dragonling:
+                case MonsterCareers.Dragonling_Alternate:
+                    return MonsterGroupNames.FEY;
+
+                case MonsterCareers.Imp:
+                case MonsterCareers.Gargoyle:
+                case MonsterCareers.Giant:
+                case MonsterCareers.Orc:
+                case MonsterCareers.OrcSergeant:
+                case MonsterCareers.OrcShaman:
+                case MonsterCareers.OrcWarlord:
+                    return MonsterGroupNames.MONSTERS;
+
+                case MonsterCareers.SkeletalWarrior:
+                case MonsterCareers.Zombie:
+                case MonsterCareers.Ghost:
+                case MonsterCareers.Mummy:
+                case MonsterCareers.Wraith:
+                case MonsterCareers.Vampire:
+                case MonsterCareers.VampireAncient:
+                case MonsterCareers.Lich:
+                case MonsterCareers.AncientLich:
+                    return MonsterGroupNames.UNDEAD;
+
+                case MonsterCareers.FireDaedra:
+                case MonsterCareers.FrostDaedra:
+                case MonsterCareers.Daedroth:
+                case MonsterCareers.DaedraSeducer:
+                case MonsterCareers.DaedraLord:
+                    return MonsterGroupNames.DAEDRA;
+
+                default:
+                    return string.Empty;
+            }
+        }
     }
 }

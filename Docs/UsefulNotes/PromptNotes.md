@@ -1,7 +1,10 @@
-## Session Overview
-We are continuing our audit, SonarQube cleanup, documentation, and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity, with **14 automated regression suites (`Suites 01–14`)** passing 100% (`Suites 01–11` core/API/UI/material, `Suite 12` Live Physical Combat `12A`–`12N`, `Suite 13` Live Magic, Poisons & Diseases `13A`–`13J`, and `Suite 14` Live 3D Physics & Projectile Coroutine `14A`, backed by `Debug/Tests/Shared/`).
+## Session Overview (Updated)
+We are continuing our audit, SonarQube cleanup, documentation, and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity, with **14 automated regression suites (`Suites 01–14`)** optimized to run **894/894 checks in ~15.2s synchronous + ~5.4s async** (`Suites 01–11` core/API/UI/material, `Suite 12` Live Physical Combat `12A`–`12N` in ~2.4s, `Suite 13` Live Magic, Poisons & Diseases `13A`–`13J` in ~9.8s, and `Suite 14` Live 3D Physics & Projectile Coroutine `14A` in ~1.2s, backed by `Debug/Tests/Shared/`).
 
-Next up is closing the final remaining live combat/physics test gaps (**3D `SpellReflection` projectile bounce, armor durability wear via `ApplyConditionDamageThroughPhysicalHit`, and custom `DamageTags` in live combat**) followed by **Queue Item #2** (SonarQube codebase cleanup).
+Recent completed milestones:
+* **Test Suite Performance & Itemized Diagnostics (`Suites 01–14`):** Added per-suite millisecond `Stopwatch` reporting across all 14 suites (including async `Suite 10` and `Suite 14`), suppressed redundant `LogType.Log` stack-trace serialization during `Suite 13` `AssignBundle` sweeps, reused arena targets safely, expanded `12L.1` live 3D archetype swings across 7 distinct creature archetypes (`Daedroth`, `FireDaedra`, `Knight`, `Imp`, `IronAtronach`, `Lich`, `Dragonling_Alternate`), and itemized all `[XX.Y-Diag]` failure logs across `Suites 10–14`.
+* **Architecture & SonarQube Cleanup:** Split `CustomCharacterSheetVspCompat` into `VspReflectionKeys.cs`, `VspReadyNotificationService.cs`, and `VspSkillDialogRenderer.cs`; split `SkillUnlockManager` into `SkillUnlockConditionIndex.cs` + `SkillUnlockManager.cs`; split `CombatAndEnemyEventTracker` into `PlayerCombatAndMissileTracker.cs` + `CombatAndEnemyEventTracker.cs`; unified monster group taxonomy into `EntityTargetClassificationHelper.ResolveMonsterGroupName`; and resolved SonarQube findings in `CustomSkillPenwickCompat.cs`, `SkillAdvancementFormulas.cs`, `CustomSkillFrameworkMod.cs`, and `CustomSkillAutoPacifySystem.cs`.
+* **v1.3 Modder Reference Templates:** Updated `ExampleCustomSkillMod.cs` with `v1.3` guild/training/auto-pacify/book/trigger APIs and extracted a dedicated, zero-dependency `ExampleCustomMaterialMod.cs`.
 
 ## Strict Session Rules
 1. **EXHAUSTIVE Test Coverage & Mandatory Regression Tests for Every Bug, Issue, and Feature (CRITICAL):**
@@ -58,37 +61,41 @@ Next up is closing the final remaining live combat/physics test gaps (**3D `Spel
     * Proactively consolidate repeated UI drawing calls, table headers/toolbars, modifier-formatting helpers, and test constants/sample arrays into shared utilities (`DebugGuiStyleCache`, `DebugTableGuiHelper`, `MaterialModifierFormatter`, `CustomSkillTestConstants`, `CustomSkillTestHarness`).
 
 
-## Current Queue
-1. **Close Remaining Live Combat/Physics Gaps & Begin SonarQube Codebase Cleanup (CURRENT PRIORITY):**
-   * **`Suites 01–14` are refactored and passing 100%** (including `12N` Mortal/Vampire/Lycanthrope target-group matrix, `13I` 5-layer partial probability/scaling/defense/combo matrix across `P->E`, `E->P`, and `E->E`, and `13J` `SavingThrowSpellEffect` 33-effect sweep, HP DR% scaling, live `AssignBundle` without `BypassSavingThrows`, stacking/breakage, and upstream delegate chaining).
+## Current Queue (Updated)
+1. **Immediate Bug Triage (`13H.1` `Damage-Fatigue` `P->E` intermittent `fat=300/300`) & Remaining Live Combat/Physics Test Gaps:**
+   * Inspect `Suite13_MagicMaterialExhaustiveMatrixTests.cs` (`VerifyExhaustiveOnHitSpellMatrix` / `CheckOnHitOutcome`) and `CustomMaterialHitEffects.cs` to resolve why `P->E` `Damage-Fatigue` left `fat=300/300` across 4 attempts (`image_ZqiJ0T.png`) root-first (**Rule 9**).
    * Remaining optional live test additions before moving full-time to **Item 2 (SonarQube cleanup)**:
      1. **3D `SpellReflection` Projectile Bounce & Enemy `SingleTargetAtRange` Missile (`Suite 14`):** Live hostile `DaggerfallMissile` reflected back onto its caster (`EnemyA` taking damage from its own reflected spell).
      2. **Armor Durability Wear via `ApplyConditionDamageThroughPhysicalHit` (`Suite 12`):** Live armor condition wear scaling via `ConditionLossMultiplier` leading to natural mid-combat breakage.
      3. **Custom `DamageTags` in Live Combat (`Suite 12`):** Live weapon swing with custom `DamageTags` (`"Polearm"`) against armor with `DamageReductionVsWeaponType` / `DefenseToHitVsWeaponType` keyed to that tag.
-     4. Test Resolution order of spell absorbtion -> spell reflection -> spell resistance applies in the proper order at varying amounts and edge cases
+     4. **Spell Defense Resolution Order (`Suite 13`):** Verify `SpellAbsorption` -> `SpellReflection` -> `SpellResistance` applies in the proper order at varying amounts and edge cases.
 2. **Finish Remaining SonarQube Codebase Audit & Cleanup (`UI/`, `Items/`, `API/`, `Core/`, `Compat/`, `Events/`, `Guilds/`, `Debug/`):**
-   * Continue auditing remaining CSF `.cs` files with SonarQube findings, deactivating Unity-hostile rules where appropriate and refactoring genuine complexity/quality issues with full `///` XML docs, inline comments, and early-exit logging.
-3. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
-   * Investigate and support third-party mods that register or inject additional visual variants onto vanilla armor/weapon templates so `CustomMaterialArmorVisualHelper` (`ArmorVariant`, `ArmorVariants`, `IsVariantValidForArmorFamily`) and `CustomMaterialItemTintHelper` handle custom/extended variant ranges gracefully without clamping or missing textures.
-4. **Armor Types & Colors (Custom Armor Visuals / Dye & Tint Refinements):**
+   * Continue auditing remaining CSF `.cs` files with SonarQube findings, splitting multi-purpose files (`Rule 4`), deactivating Unity-hostile rules where appropriate (`Rule 14`), and refactoring genuine complexity/quality issues with full `///` XML docs (`Rule 5`) and guarded `VerboseLogging` (`Rule 7`).
+3. **Audit Clamping & RNG Boundary Checks Across Test Suites (`Suites 01–14`) [New Todo]:**
+   * Audit all statistical/RNG swing assertions and saving-throw floor bounds (`5%`–`95%` DFU clamp) across `Suites 01–14` so no test can flake on valid `Random.Range` rolls.
+4. **Standalone Vanilla DFU Regression Suite Mod (Pinned Todo):**
+   * Extract CSF's generic test harness (`LiveCombatTestFixtures`, `LiveCombatAssertionHelpers`, `CustomSkillTestHarness`) and pure-vanilla regression checks (41 creatures, 12 poisons, 17 diseases, 5 magic schools, 4 targeting types, AC/backstab/3D projectiles) into a standalone `.dfmod` regression suite for DFU modders and maintainers.
+5. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
+   * Support third-party mods that register or inject additional visual variants onto vanilla armor/weapon templates so `CustomMaterialArmorVisualHelper` and `CustomMaterialItemTintHelper` handle custom/extended variant ranges gracefully.
+6. **Armor Types & Colors (Custom Armor Visuals / Dye & Tint Refinements):**
    * Explore additional armor types/silhouettes (e.g., future `"Scale"` support) and custom armor/item color tinting refinements.
-5. **Material Loot/Shop Blacklist & Whitelist Tags (`ExcludeWeaponTags` alongside `TargetWeaponTags`):**
+7. **Material Loot/Shop Blacklist & Whitelist Tags (`ExcludeWeaponTags` alongside `TargetWeaponTags`):**
    * Support excluding specific weapon/armor categories or item substrings in loot and shops, plus regression tests and docs.
-6. **Materials API Equipped/Constant & Multi-Effect Support (Vanilla Effects First, Extensible for Custom Magic Schools Later):**
-   * Extend `CustomMaterialDefinition` (and runtime sync/hit hooks) so custom materials can grant constant/equipped/held magic effects when worn or wielded (e.g., `Fortify-*`, `Regenerate`, `WaterBreathing`, `Shield`, `SpellAbsorption`, `Invisibility-*`, `ElementalResistance-*`, etc.) as well as multiple on-hit effects—supporting all vanilla DFU effects now, and designed cleanly to integrate with custom magic schools and spells later.
-7. **Debug UI Source-of-Truth Alignment (`CustomMaterialDebugPanel` & `CustomEquippedGearDebugPanel`):**
-   * Explore metadata-driven formatting from `CustomMaterialDefinition` `[DefinitionField]` metadata so new material properties automatically surface in both debug panels without manual UI drift.
-8. **Projectile API + `Suite13_ProjectileApiTests.cs` (Before Custom Weapon Skill API):**
-   * Covers custom **ammunition** (arrows, bolts, sling stones, etc.) and **thrown weapons**, built from day one on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/` (`Models/`, `Serialization/`, `State/`, `Combat/`, `Hooks/`), paralleled by `Suite13_ProjectileApiTests.cs`, console commands, debug panel integration, and documentation.
-9. **Custom Weapon Skill API + `Suite14_WeaponSkillApiTests.cs`:**
-   * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>`, plugging into both melee weapons and ranged/thrown weapons backed by the **Projectile API**, plus `Suite14`, console commands, and debug inspector integration.
-10. **Custom Magic School / Spell Creation API + `Suite15_MagicSchoolApiTests.cs`:**
-    * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite (`Suite15`), and revisits Materials API equipped/on-hit effects to support custom spells/schools.
-11. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
-    * Add extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` so third-party mods (and our future Custom Monster Creation API) can map custom `MobileEnemy.ID`s or monster names to new or existing group tags shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
-12. **Look Into Later — Caster-Aware Target-Group Magic Warding (Optional):**
+8. **Materials API Equipped/Constant & Multi-Effect Support (Vanilla Effects First, Extensible for Custom Magic Schools Later):**
+   * Extend `CustomMaterialDefinition` (and runtime sync/hit hooks) so custom materials can grant constant/equipped/held magic effects when worn or wielded as well as multiple on-hit effects—supporting all vanilla DFU effects now and designed cleanly for custom magic schools later.
+9. **Debug UI Source-of-Truth Alignment (`CustomMaterialDebugPanel` & `CustomEquippedGearDebugPanel`):**
+   * Metadata-driven formatting from `CustomMaterialDefinition` `[DefinitionField]` metadata so new material properties automatically surface in both debug panels without manual UI drift.
+10. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
+    * Custom **ammunition** and **thrown weapons** built on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/`, paralleled by an exhaustive regression suite, console commands, debug panel integration, and docs.
+11. **Custom Weapon Skill API + Regression Suite:**
+    * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>`, plugging into both melee weapons and ranged/thrown weapons backed by the **Projectile API**.
+12. **Custom Magic School / Spell Creation API + Regression Suite:**
+    * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite, and revisits Materials API equipped/on-hit effects to support custom spells/schools.
+13. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
+    * Extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
+14. **Look Into Later — Caster-Aware Target-Group Magic Warding (Optional):**
     * Investigate whether `DamageReductionVsTarget` / `DefenseToHitVsTarget` (or a dedicated magic ward dictionary) should optionally apply to magic/spell attacks by inspecting `sourceEffect.ParentBundle.CasterEntityBehaviour` inside `OnSavingThrowSpellEffect`.
-13. **Standalone Suite 08 Assembly Verification (Deferred):**
+15. **Standalone Suite 08 Assembly Verification (Deferred):**
     * Revisit `Suite08` reflection/manifest checks in standalone builds when requested.
 
 ## Next Action

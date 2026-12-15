@@ -1,61 +1,59 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
-using UnityEngine;
 using DaggerfallConnect;
-using DaggerfallConnect.Arena2;
-using DaggerfallWorkshop;
-using DaggerfallWorkshop.Game;
-using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Guilds;
 using DaggerfallWorkshop.Game.UserInterface;
 using DaggerfallWorkshop.Game.UserInterfaceWindows;
-using DaggerfallWorkshop.Utility;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Hooks Daggerfall Unity's guild training windows and skill picker <see cref="ListBox"/>
+    /// to inject eligible custom skills alongside vanilla skills and delegate selection to
+    /// <see cref="GuildTrainingSessionExecutor"/>.
+    /// </summary>
     public static class CustomGuildTrainingHook
     {
-        private class CustomTrainingEntry
-        {
-            public GuildCustomSkillBinding Binding;
-            public CustomSkillDefinition Definition;
-            public IGuild Guild;
-            public DaggerfallGuildServiceTraining TrainingWindow;
-        }
+        private const string FIELD_GUILD = "guild";
+        private const string PROP_GUILD = "Guild";
 
-        private const int TooSkilledToTrainTextId = 4022;
-        private const int TrainSkillTooManyTimesTextId = 4023;
-        private const int NotEnoughGoldTextId = 454;
-
-        private static bool isHooked = false;
-        private static IGuild activeGuildForTraining = null;
-        private static DaggerfallGuildServiceTraining activeTrainingWindow = null;
-        private static DaggerfallListPickerWindow pendingTrainingPicker = null;
+        private static bool isHooked;
+        private static IGuild activeGuildForTraining;
+        private static DaggerfallGuildServiceTraining activeTrainingWindow;
+        private static DaggerfallListPickerWindow pendingTrainingPicker;
 
         // Verified against DaggerfallGuildServicePopupWindow.cs line 64 (protected IGuild guild;)
         private static readonly FieldInfo guildWindowGuildField =
-            typeof(DaggerfallGuildServicePopupWindow).GetField("guild", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(DaggerfallGuildServicePopupWindow).GetField(FIELD_GUILD, BindingFlags.Instance | BindingFlags.NonPublic);
 
         // Verified against DaggerfallGuildServiceTraining.cs line 33 (protected IGuild Guild { get; private set; })
         private static readonly PropertyInfo trainingWindowGuildProp =
-            typeof(DaggerfallGuildServiceTraining).GetProperty("Guild", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(DaggerfallGuildServiceTraining).GetProperty(PROP_GUILD, BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static readonly FieldInfo listBoxOnUseSelectedField =
             typeof(ListBox).GetField(DfuReflectionKeys.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
 
+        /// <summary>
+        /// Subscribes to <see cref="WindowRouter"/> window-change notifications once to intercept guild training pickers.
+        /// </summary>
         public static void Initialize()
         {
-            CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.Initialize: enter (alreadyHooked={isHooked}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.Initialize: enter (alreadyHooked={isHooked}).");
+
             if (isHooked)
             {
-                CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.Initialize: early exit (already initialized).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.Initialize: early exit (already initialized).");
                 return;
             }
 
             WindowRouter.OnAnyWindowChange(OnWindowChange);
             isHooked = true;
-            CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.Initialize: exit (initialized=true).");
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.Initialize: exit (initialized=true).");
         }
 
 
@@ -87,7 +85,8 @@ namespace CustomSkillFramework
                 }
 
                 bool isTraining = IsSkillTrainingPicker(picker);
-                CustomSkillFrameworkMod.LogTrace($"ListPicker opened: prev={picker.PreviousWindow?.GetType().Name ?? "null"}, activeGuild={activeGuildForTraining?.GetGuildName() ?? "null"}, isTraining={isTraining}, items={picker.ListBox?.ListItems.Count ?? 0}.");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"ListPicker opened: prev={picker.PreviousWindow?.GetType().Name ?? "null"}, activeGuild={activeGuildForTraining?.GetGuildName() ?? "null"}, isTraining={isTraining}, items={picker.ListBox?.ListItems.Count ?? 0}.");
 
                 if (activeGuildForTraining != null && isTraining)
                 {
@@ -113,10 +112,7 @@ namespace CustomSkillFramework
             if (firstTag is DFCareer.Skills)
                 return true;
 
-            if (firstTag is int intTag && Enum.IsDefined(typeof(DFCareer.Skills), intTag))
-                return true;
-
-            return false;
+            return firstTag is int intTag && Enum.IsDefined(typeof(DFCareer.Skills), intTag);
         }
 
         private static void InjectCustomSkillsIntoTrainingPicker(
@@ -124,63 +120,76 @@ namespace CustomSkillFramework
             IGuild guild,
             DaggerfallGuildServiceTraining trainingWindow)
         {
-            CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: enter (guild='{guild?.GetGuildName() ?? "null"}', factionId={guild?.GetFactionId() ?? -1}, existingItems={picker?.ListBox?.ListItems.Count ?? -1}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: enter (guild='{guild?.GetGuildName() ?? "null"}', factionId={guild?.GetFactionId() ?? -1}, existingItems={picker?.ListBox?.ListItems.Count ?? -1}).");
 
             if (picker?.ListBox == null)
-            {
-                CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: early exit (picker or ListBox is null).");
                 return;
-            }
 
             List<GuildCustomSkillBinding> customTrainSkills = CustomGuildRegistry.GetTrainingSkillsForGuild(guild);
-            if (customTrainSkills.Count == 0)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: early exit (0 matched custom training skills out of {CustomGuildRegistry.Bindings.Count} total bindings).");
+            if (customTrainSkills.Count == 0 || ContainsCustomTrainingEntries(picker.ListBox))
                 return;
-            }
 
-            for (int i = 0; i < picker.ListBox.ListItems.Count; i++)
-            {
-                if (picker.ListBox.ListItems[i].tag is CustomTrainingEntry)
-                {
-                    CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: early exit (custom training entries already injected).");
-                    return;
-                }
-            }
+            List<KeyValuePair<string, object>> combinedEntries =
+                BuildSortedTrainingEntries(picker.ListBox, customTrainSkills, guild, trainingWindow, out int addedCount);
+            if (addedCount == 0)
+                return;
 
-            var combinedEntries = new List<KeyValuePair<string, object>>();
-            for (int i = 0; i < picker.ListBox.ListItems.Count; i++)
+            PopulateAndHookTrainingPicker(picker, combinedEntries);
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: exit (guild='{guild.GetGuildName()}', addedCount={addedCount}, totalItems={combinedEntries.Count}).");
+        }
+
+        private static bool ContainsCustomTrainingEntries(ListBox listBox)
+        {
+            for (int i = 0; i < listBox.ListItems.Count; i++)
             {
-                ListBox.ListItem existing = picker.ListBox.ListItems[i];
+                if (listBox.ListItems[i].tag is CustomTrainingEntry)
+                    return true;
+            }
+            return false;
+        }
+
+        private static List<KeyValuePair<string, object>> BuildSortedTrainingEntries(
+            ListBox listBox,
+            List<GuildCustomSkillBinding> customTrainSkills,
+            IGuild guild,
+            DaggerfallGuildServiceTraining trainingWindow,
+            out int addedCount)
+        {
+            var combinedEntries = new List<KeyValuePair<string, object>>(listBox.ListItems.Count + customTrainSkills.Count);
+            for (int i = 0; i < listBox.ListItems.Count; i++)
+            {
+                ListBox.ListItem existing = listBox.ListItems[i];
                 combinedEntries.Add(new KeyValuePair<string, object>(existing.textLabel.Text, existing.tag));
             }
 
-            int addedCount = 0;
+            addedCount = 0;
             for (int i = 0; i < customTrainSkills.Count; i++)
             {
                 GuildCustomSkillBinding binding = customTrainSkills[i];
                 if (!CustomSkillRegistry.Definitions.TryGetValue(binding.SkillId, out CustomSkillDefinition def))
                     continue;
 
-                var entry = new CustomTrainingEntry
+                combinedEntries.Add(new KeyValuePair<string, object>(def.DisplayName, new CustomTrainingEntry
                 {
                     Binding = binding,
                     Definition = def,
                     Guild = guild,
                     TrainingWindow = trainingWindow
-                };
-                combinedEntries.Add(new KeyValuePair<string, object>(def.DisplayName, entry));
+                }));
                 addedCount++;
             }
 
-            if (addedCount == 0)
-            {
-                CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: early exit (0 valid CustomSkillDefinitions resolved).");
-                return;
-            }
-
             combinedEntries.Sort((a, b) => string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase));
+            return combinedEntries;
+        }
 
+        private static void PopulateAndHookTrainingPicker(
+            DaggerfallListPickerWindow picker,
+            List<KeyValuePair<string, object>> combinedEntries)
+        {
             picker.ListBox.ClearItems();
             for (int i = 0; i < combinedEntries.Count; i++)
             {
@@ -199,9 +208,7 @@ namespace CustomSkillFramework
                 // while TickPendingTrainingPickerWrap() will wrap Setup()'s ListBox_OnUseSelectedItem once Draw() runs
                 picker.ListBox.OnUseSelectedItem += OnEarlyCustomTrainingSelected;
             }
-            CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.InjectCustomSkillsIntoTrainingPicker: exit (guild='{guild.GetGuildName()}', addedCount={addedCount}, totalItems={combinedEntries.Count}).");
         }
-
 
         private static void OnEarlyCustomTrainingSelected()
         {
@@ -219,10 +226,14 @@ namespace CustomSkillFramework
                 pendingTrainingPicker = null;
                 picker.ListBox.ClearItems();
                 picker.CloseWindow();
-                ExecuteCustomSkillTraining(customEntry);
+                GuildTrainingSessionExecutor.Execute(customEntry);
             }
         }
 
+        /// <summary>
+        /// Wraps <see cref="DaggerfallListPickerWindow"/>'s <c>OnUseSelectedItem</c> handler once
+        /// <c>Setup()</c> attaches it, routing custom skill selections to <see cref="GuildTrainingSessionExecutor"/>.
+        /// </summary>
         internal static void TickPendingTrainingPickerWrap()
         {
             if (pendingTrainingPicker?.ListBox == null)
@@ -250,7 +261,7 @@ namespace CustomSkillFramework
                 if (selected?.tag is CustomTrainingEntry customEntry)
                 {
                     picker.CloseWindow();
-                    ExecuteCustomSkillTraining(customEntry);
+                    GuildTrainingSessionExecutor.Execute(customEntry);
                     return;
                 }
                 if (originalHandler != null)
@@ -258,104 +269,6 @@ namespace CustomSkillFramework
                 else
                     picker.CloseWindow();
             };
-        }
-
-        private static void ExecuteCustomSkillTraining(CustomTrainingEntry entry)
-        {
-            CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: enter (SkillId='{entry?.Definition?.SkillId ?? "null"}', DisplayName='{entry?.Definition?.DisplayName ?? "null"}', guild='{entry?.Guild?.GetGuildName() ?? "null"}').");
-
-            PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            if (player == null || entry == null)
-            {
-                CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.ExecuteCustomSkillTraining: early exit (player or entry is null).");
-                return;
-            }
-            if (!SkillUnlockManager.IsSkillUnlocked(entry.Definition.SkillId))
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: early exit (skill '{entry.Definition.SkillId}' is locked).");
-                string rawMsg = !string.IsNullOrWhiteSpace(entry.Definition.LockedGuildTrainingMessage)
-                ? entry.Definition.LockedGuildTrainingMessage
-                : "You haven't even learned the basics to begin serious training.";
-                string formattedMsg = rawMsg.Contains("%s")
-                ? rawMsg.Replace("%s", entry.Definition.DisplayName)
-                : rawMsg;
-                DaggerfallMessageBox lockedBox = new DaggerfallMessageBox(DaggerfallUI.UIManager, DaggerfallUI.UIManager.TopWindow);
-                lockedBox.SetText(formattedMsg);
-                lockedBox.ClickAnywhereToClose = true;
-                lockedBox.Show();
-                return;
-            }
-            if (entry.TrainingWindow != null &&
-            CustomGuildTsoCompat.IsTrainingServiceOverhaulWindow(entry.TrainingWindow))
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: delegating to TrainingServiceOverhaul for '{entry.Definition.SkillId}'.");
-                CustomGuildTsoCompat.HandleCustomSkillTraining(
-                DaggerfallUI.UIManager,
-                entry.TrainingWindow,
-                entry.Guild,
-                entry.Definition,
-                entry.Binding
-                );
-                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GUILD_TRAINED, 1);
-                CustomSkillFrameworkMod.LogTrace("CustomGuildTrainingHook.ExecuteCustomSkillTraining: exit (delegated to TSO).");
-                return;
-            }
-            DaggerfallDateTime now = DaggerfallUnity.Instance.WorldTime.Now;
-            uint elapsedTrainMinutes = now.ToClassicDaggerfallTime() - player.TimeOfLastSkillTraining;
-            if (elapsedTrainMinutes < 720)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: early exit (cooldown active: elapsedMinutes={elapsedTrainMinutes} < 720).");
-                ShowRscMessageBox(TrainSkillTooManyTimesTextId);
-                return;
-            }
-            short currentSkillValue = CustomSkillRegistry.GetSkillLevel(entry.Definition.SkillId);
-            int maxTrainingCap = CustomGuildRegistry.GetEffectiveMaxTrainingSkill(entry.Binding, entry.Guild);
-            if (currentSkillValue > maxTrainingCap)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: early exit (skill level {currentSkillValue} > maxTrainingCap {maxTrainingCap}).");
-                ShowRscMessageBox(TooSkilledToTrainTextId);
-                return;
-            }
-            int vanillaBasePrice = entry.Guild != null
-                ? entry.Guild.GetTrainingPrice()
-                : (Guild.memberTrainingCost * Mathf.Max(1, player.Level));
-            int trainingCost = entry.Binding.TrainingPriceOverride >= 0
-                ? entry.Binding.TrainingPriceOverride
-                : Mathf.Max(0, Mathf.CeilToInt(vanillaBasePrice * CustomGuildTrainingConfig.GlobalPriceMultiplier));
-            if (player.GetGoldAmount() < trainingCost)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: early exit (insufficient gold: has={player.GetGoldAmount()}, cost={trainingCost}).");
-                ShowRscMessageBox(NotEnoughGoldTextId);
-                return;
-            }
-            int trainingHours = entry.Binding.HoursPassedOverride >= 0f
-                ? Mathf.Max(0, Mathf.RoundToInt(entry.Binding.HoursPassedOverride))
-                : Mathf.Max(0, CustomGuildTrainingConfig.TrainingHours);
-            int fatigueLoss = entry.Binding.FatigueCostOverride >= 0
-                ? entry.Binding.FatigueCostOverride
-                : (PlayerEntity.DefaultFatigueLoss * 60 * trainingHours);
-            player.DeductGoldAmount(trainingCost);
-            player.TimeOfLastSkillTraining = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            if (trainingHours > 0)
-                DaggerfallUnity.Instance.WorldTime.Now.RaiseTime(DaggerfallDateTime.SecondsPerHour * trainingHours);
-            if (fatigueLoss > 0)
-                player.DecreaseFatigue(fatigueLoss);
-            int tallyAward = UnityEngine.Random.Range(CustomGuildTrainingConfig.MinTallyAmount, CustomGuildTrainingConfig.MaxTallyAmount + 1);
-            CustomSkillRegistry.TallySkill(entry.Definition.SkillId, (short)tallyAward);
-            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GUILD_TRAINED, 1);
-            DaggerfallUI.Instance.PlayOneShot(SoundClips.ButtonClick);
-            CustomSkillFrameworkMod.LogTrace($"CustomGuildTrainingHook.ExecuteCustomSkillTraining: exit (SkillId='{entry.Definition.SkillId}', +{tallyAward} uses, cost={trainingCost}g, cap={maxTrainingCap}, hours={trainingHours}).");
-        }
-
-        private static void ShowRscMessageBox(int textId)
-        {
-            TextFile.Token[] tokens = DaggerfallUnity.Instance.TextProvider.GetRSCTokens(textId);
-            if (tokens == null || tokens.Length == 0)
-                return;
-            DaggerfallMessageBox box = new DaggerfallMessageBox(DaggerfallUI.UIManager, DaggerfallUI.UIManager.TopWindow);
-            box.SetTextTokens(tokens);
-            box.ClickAnywhereToClose = true;
-            box.Show();
         }
     }
 }

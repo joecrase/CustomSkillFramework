@@ -8,6 +8,10 @@ using DaggerfallWorkshop.Game.Formulas;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Computes skill advancement tally thresholds, reflexes-adjusted effective tallies,
+    /// primary mastery checks, and combined vanilla + custom character level-up skill sums.
+    /// </summary>
     public static class SkillAdvancementFormulas
     {
         private static readonly FieldInfo currentLevelUpSumField =
@@ -19,14 +23,26 @@ namespace CustomSkillFramework
         private static readonly List<short> reusableMajorVals = new List<short>(8);
         private static readonly List<short> reusableMinorVals = new List<short>(8);
 
-        private static bool hasLoggedMissingCurrentSumField = false;
-        private static bool hasLoggedMissingStartingSumField = false;
-        private static bool isNewCharacterCreation = false;
+        private static bool hasLoggedMissingCurrentSumField;
+        private static bool isNewCharacterCreation;
+
+        /// <summary>
+        /// Marks that a new character creation session has just finalized so the next
+        /// <see cref="SyncPlayerLevelUpSkillSum"/> initializes both current and starting sums.
+        /// </summary>
         internal static void MarkNewCharacterCreation()
         {
             isNewCharacterCreation = true;
         }
 
+        /// <summary>
+        /// Calculates the number of effective skill tallies required for <paramref name="def"/>
+        /// to advance from its current level in <paramref name="state"/>.
+        /// </summary>
+        /// <param name="def">The registered custom skill definition.</param>
+        /// <param name="state">The live custom skill state containing the current level.</param>
+        /// <param name="player">The active player entity (used for career multiplier and level).</param>
+        /// <returns>The minimum tally count required to advance (<c>&gt;= 1</c>).</returns>
         public static int GetTalliesNeededForAdvancement(CustomSkillDefinition def, CustomSkillState state, PlayerEntity player)
         {
             if (def == null || state == null)
@@ -57,6 +73,13 @@ namespace CustomSkillFramework
             return Mathf.Max(1, needed);
         }
 
+        /// <summary>
+        /// Applies Daggerfall's fixed-point player <see cref="PlayerReflexes"/> modifier to
+        /// <paramref name="rawUses"/> to compute effective advancement tallies.
+        /// </summary>
+        /// <param name="rawUses">Raw accumulated skill tallies.</param>
+        /// <param name="player">The player entity whose reflexes setting scales tally progress.</param>
+        /// <returns>Effective reflexes-adjusted skill uses.</returns>
         public static int GetEffectiveSkillUses(short rawUses, PlayerEntity player)
         {
             if (rawUses <= 0)
@@ -68,6 +91,12 @@ namespace CustomSkillFramework
             return (rawUses * reflexesMod) >> 16;
         }
 
+        /// <summary>
+        /// Returns <c>true</c> if <paramref name="tier"/> contributes toward character level-up
+        /// (<see cref="CustomSkillTier.Primary"/>, <see cref="CustomSkillTier.Major"/>, or <see cref="CustomSkillTier.Minor"/>).
+        /// </summary>
+        /// <param name="tier">The custom skill tier to evaluate.</param>
+        /// <returns><c>true</c> when the tier counts toward character level progression.</returns>
         public static bool CountsTowardCharacterLevel(CustomSkillTier tier)
         {
             return tier == CustomSkillTier.Primary ||
@@ -75,6 +104,12 @@ namespace CustomSkillFramework
                    tier == CustomSkillTier.Minor;
         }
 
+        /// <summary>
+        /// Determines whether the player has reached level 100 in any vanilla primary skill
+        /// or any unlocked <see cref="CustomSkillTier.Primary"/> custom skill.
+        /// </summary>
+        /// <param name="player">The active player entity.</param>
+        /// <returns><c>true</c> if at least one primary skill is mastered.</returns>
         public static bool HasMasteredPrimarySkill(PlayerEntity player)
         {
             if (player != null && player.AlreadyMasteredASkill())
@@ -90,29 +125,22 @@ namespace CustomSkillFramework
             return false;
         }
 
+        /// <summary>
+        /// Synchronizes <see cref="PlayerEntity"/>'s private <c>currentLevelUpSkillSum</c>
+        /// (and <c>startingLevelUpSkillSum</c> when initializing or adjusting mid-save skill pools)
+        /// with the combined vanilla and custom skill pool.
+        /// </summary>
+        /// <param name="player">The active player entity to synchronize.</param>
+        /// <param name="isSkillAdvancement"><c>true</c> when called due to a level-up skill gain rather than pool registration.</param>
         public static void SyncPlayerLevelUpSkillSum(PlayerEntity player, bool isSkillAdvancement = false)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: enter (hasPlayer={player != null}, isSkillAdvancement={isSkillAdvancement}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: enter (hasPlayer={player != null}, isSkillAdvancement={isSkillAdvancement}).");
 
-            if (player == null)
-            {
-                CustomSkillFrameworkMod.LogTrace("SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: early exit (player is null).");
+            if (player == null || !EnsureCurrentLevelUpSumField())
                 return;
-            }
 
             int newCurrentSum = ComputeCombinedLevelUpSkillSum(player);
-
-            if (currentLevelUpSumField == null)
-            {
-                if (!hasLoggedMissingCurrentSumField)
-                {
-                    hasLoggedMissingCurrentSumField = true;
-                    Debug.LogWarning("[CustomSkillFramework] Could not find PlayerEntity.currentLevelUpSkillSum via reflection.");
-                }
-                CustomSkillFrameworkMod.LogTrace("SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: early exit (currentLevelUpSumField reflection missing).");
-                return;
-            }
-
             int oldCurrentSum = (int)currentLevelUpSumField.GetValue(player);
             int startingSum = startingLevelUpSumField != null ? (int)startingLevelUpSumField.GetValue(player) : 0;
 
@@ -120,27 +148,52 @@ namespace CustomSkillFramework
             {
                 isNewCharacterCreation = false;
                 currentLevelUpSumField.SetValue(player, newCurrentSum);
-                if (startingLevelUpSumField != null)
-                {
-                    startingLevelUpSumField.SetValue(player, newCurrentSum);
-                }
-                CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: exit (initialized startingSum and currentSum to {newCurrentSum}).");
+                startingLevelUpSumField?.SetValue(player, newCurrentSum);
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: exit (initialized startingSum and currentSum to {newCurrentSum}).");
                 return;
             }
 
-            if (!isSkillAdvancement && oldCurrentSum > 0 && newCurrentSum != oldCurrentSum && startingLevelUpSumField != null)
-            {
-                int delta = newCurrentSum - oldCurrentSum;
-                int adjustedStarting = Mathf.Max(1, startingSum + delta);
-                startingLevelUpSumField.SetValue(player, adjustedStarting);
-                CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: adjusted startingSum by {delta:+#;-#;0} ({startingSum} -> {adjustedStarting}) to match mid-save skill pool.");
-            }
+            if (!isSkillAdvancement && oldCurrentSum > 0 && newCurrentSum != oldCurrentSum)
+                AdjustStartingSkillSumForPoolChange(player, oldCurrentSum, newCurrentSum, startingSum);
 
             currentLevelUpSumField.SetValue(player, newCurrentSum);
-            CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: exit (oldCurrentSum={oldCurrentSum}, newCurrentSum={newCurrentSum}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: exit (oldCurrentSum={oldCurrentSum}, newCurrentSum={newCurrentSum}).");
         }
 
+        private static bool EnsureCurrentLevelUpSumField()
+        {
+            if (currentLevelUpSumField != null)
+                return true;
 
+            if (!hasLoggedMissingCurrentSumField)
+            {
+                hasLoggedMissingCurrentSumField = true;
+                Debug.LogWarning("[CustomSkillFramework] Could not find PlayerEntity.currentLevelUpSkillSum via reflection.");
+            }
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: early exit (currentLevelUpSumField reflection missing).");
+            return false;
+        }
+
+        private static void AdjustStartingSkillSumForPoolChange(PlayerEntity player, int oldCurrentSum, int newCurrentSum, int startingSum)
+        {
+            if (startingLevelUpSumField == null)
+                return;
+
+            int delta = newCurrentSum - oldCurrentSum;
+            int adjustedStarting = Mathf.Max(1, startingSum + delta);
+            startingLevelUpSumField.SetValue(player, adjustedStarting);
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum: adjusted startingSum by {delta:+#;-#;0} ({startingSum} -> {adjustedStarting}) to match mid-save skill pool.");
+        }
+
+        /// <summary>
+        /// Reads the current and starting character level-up skill sums from <paramref name="player"/>.
+        /// </summary>
+        /// <param name="player">The player entity to inspect.</param>
+        /// <returns>A tuple containing <c>(currentSum, startingSum)</c>.</returns>
         public static (int currentSum, int startingSum) GetLevelUpSkillSums(PlayerEntity player)
         {
             if (player == null)
@@ -151,6 +204,13 @@ namespace CustomSkillFramework
             return (cur, start);
         }
 
+        /// <summary>
+        /// Computes the combined level-up skill sum by pooling non-placeholder vanilla career skills
+        /// with unlocked custom skills, sorting each tier descending, and summing the top 3 Primary,
+        /// top 2 Major, and top 1 Minor values.
+        /// </summary>
+        /// <param name="player">The player entity whose career and custom skills are summed.</param>
+        /// <returns>The combined level-up skill sum.</returns>
         public static int ComputeCombinedLevelUpSkillSum(PlayerEntity player)
         {
             if (player == null)
@@ -160,40 +220,37 @@ namespace CustomSkillFramework
             reusableMajorVals.Clear();
             reusableMinorVals.Clear();
 
-            List<short> primaryVals = reusablePrimaryVals;
-            List<short> majorVals = reusableMajorVals;
-            List<short> minorVals = reusableMinorVals;
+            CollectNonPlaceholderVanillaSkills(player, player.GetPrimarySkills(), reusablePrimaryVals);
+            CollectNonPlaceholderVanillaSkills(player, player.GetMajorSkills(), reusableMajorVals);
+            CollectNonPlaceholderVanillaSkills(player, player.GetMinorSkills(), reusableMinorVals);
+            CollectUnlockedCustomSkillTiers(reusablePrimaryVals, reusableMajorVals, reusableMinorVals);
 
-            List<DFCareer.Skills> vanillaPrimary = player.GetPrimarySkills();
-            if (vanillaPrimary != null)
+            return SumTopSkillValues(reusablePrimaryVals, 3) +
+                   SumTopSkillValues(reusableMajorVals, 2) +
+                   SumTopSkillValues(reusableMinorVals, 1);
+        }
+
+        private static void CollectNonPlaceholderVanillaSkills(
+            PlayerEntity player,
+            List<DFCareer.Skills> skills,
+            List<short> targetList)
+        {
+            if (skills == null)
+                return;
+
+            for (int i = 0; i < skills.Count; i++)
             {
-                for (int i = 0; i < vanillaPrimary.Count; i++)
-                {
-                    if (!CharacterCreationStaging.IsPlaceholderSkill(vanillaPrimary[i]))
-                        primaryVals.Add(player.Skills.GetPermanentSkillValue(vanillaPrimary[i]));
-                }
+                DFCareer.Skills skill = skills[i];
+                if (!CharacterCreationStaging.IsPlaceholderSkill(skill))
+                    targetList.Add(player.Skills.GetPermanentSkillValue(skill));
             }
+        }
 
-            List<DFCareer.Skills> vanillaMajor = player.GetMajorSkills();
-            if (vanillaMajor != null)
-            {
-                for (int i = 0; i < vanillaMajor.Count; i++)
-                {
-                    if (!CharacterCreationStaging.IsPlaceholderSkill(vanillaMajor[i]))
-                        majorVals.Add(player.Skills.GetPermanentSkillValue(vanillaMajor[i]));
-                }
-            }
-
-            List<DFCareer.Skills> vanillaMinor = player.GetMinorSkills();
-            if (vanillaMinor != null)
-            {
-                for (int i = 0; i < vanillaMinor.Count; i++)
-                {
-                    if (!CharacterCreationStaging.IsPlaceholderSkill(vanillaMinor[i]))
-                        minorVals.Add(player.Skills.GetPermanentSkillValue(vanillaMinor[i]));
-                }
-            }
-
+        private static void CollectUnlockedCustomSkillTiers(
+            List<short> primaryVals,
+            List<short> majorVals,
+            List<short> minorVals)
+        {
             foreach (var kvp in CustomSkillRegistry.ActiveStates)
             {
                 CustomSkillState state = kvp.Value;
@@ -213,23 +270,18 @@ namespace CustomSkillFramework
                         break;
                 }
             }
+        }
 
-            primaryVals.Sort((a, b) => b.CompareTo(a));
-            majorVals.Sort((a, b) => b.CompareTo(a));
-            minorVals.Sort((a, b) => b.CompareTo(a));
+        private static int SumTopSkillValues(List<short> values, int takeCount)
+        {
+            if (values.Count == 0 || takeCount <= 0)
+                return 0;
 
+            values.Sort((a, b) => b.CompareTo(a));
             int sum = 0;
-            int pCount = Mathf.Min(3, primaryVals.Count);
-            for (int i = 0; i < pCount; i++)
-                sum += primaryVals[i];
-
-            int mCount = Mathf.Min(2, majorVals.Count);
-            for (int i = 0; i < mCount; i++)
-                sum += majorVals[i];
-
-            if (minorVals.Count > 0)
-                sum += minorVals[0];
-
+            int limit = Mathf.Min(takeCount, values.Count);
+            for (int i = 0; i < limit; i++)
+                sum += values[i];
             return sum;
         }
     }

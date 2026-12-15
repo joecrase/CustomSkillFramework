@@ -2,21 +2,22 @@
 using System.Collections.Generic;
 using UnityEngine;
 using DaggerfallWorkshop.Game;
-using System.Linq;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Manages hidden custom skill lock states, runtime unlocking transitions, HUD unlock
+    /// notifications, and event-driven unlock progression via <see cref="SkillUnlockConditionIndex"/>.
+    /// </summary>
     public static class SkillUnlockManager
     {
+        private static int lockedSkillCount;
 
-        private static readonly Dictionary<string, List<string>> unlockSkillsByEvent =
-            new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-
-        private static readonly Dictionary<string, List<List<string>>> unlockGroupsBySkill =
-            new Dictionary<string, List<List<string>>>(StringComparer.OrdinalIgnoreCase);
-
-        private static int lockedSkillCount = 0;
-
+        /// <summary>
+        /// Checks whether the custom skill identified by <paramref name="skillId"/> is currently unlocked.
+        /// </summary>
+        /// <param name="skillId">The unique custom skill identifier.</param>
+        /// <returns><c>true</c> if the skill is registered and unlocked; otherwise <c>false</c>.</returns>
         public static bool IsSkillUnlocked(string skillId)
         {
             if (string.IsNullOrWhiteSpace(skillId))
@@ -35,36 +36,20 @@ namespace CustomSkillFramework
             return false;
         }
 
+        /// <summary>
+        /// Unlocks a hidden custom skill, initializes its live state, updates character level-up
+        /// skill pooling, and fires <see cref="EventTriggerKeys.ON_SKILL_UNLOCKED"/> events.
+        /// </summary>
+        /// <param name="skillId">The unique custom skill identifier to unlock.</param>
+        /// <param name="showNotification"><c>true</c> to display the skill's configured HUD unlock message.</param>
+        /// <returns><c>true</c> if the skill transitioned from locked to unlocked; <c>false</c> if already unlocked or invalid.</returns>
         public static bool UnlockSkill(string skillId, bool showNotification = true)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: enter (SkillId='{skillId ?? "null"}', showNotification={showNotification}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: enter (SkillId='{skillId ?? "null"}', showNotification={showNotification}).");
 
-            if (string.IsNullOrWhiteSpace(skillId))
-            {
-                Debug.LogWarning("[CustomSkillFramework] UnlockSkill ignored: SkillId is null or empty.");
-                CustomSkillFrameworkMod.LogTrace("SkillUnlockManager.UnlockSkill: early exit (null or empty SkillId).");
+            if (!TryGetLockedSkillForUnlock(skillId, out CustomSkillDefinition def, out CustomSkillState state))
                 return false;
-            }
-
-            if (!CustomSkillRegistry.Definitions.TryGetValue(skillId, out CustomSkillDefinition def))
-            {
-                Debug.LogWarning($"[CustomSkillFramework] UnlockSkill ignored: '{skillId}' is not registered.");
-                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: early exit ('{skillId}' not registered).");
-                return false;
-            }
-
-            if (!CustomSkillRegistry.ActiveStates.TryGetValue(skillId, out CustomSkillState state))
-            {
-                Debug.LogWarning($"[CustomSkillFramework] UnlockSkill ignored: '{skillId}' has no active state.");
-                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: early exit ('{skillId}' has no active state).");
-                return false;
-            }
-
-            if (state.IsUnlocked)
-            {
-                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: early exit ('{skillId}' is already unlocked).");
-                return false;
-            }
 
             state.IsUnlocked = true;
             state.UnlockStateInitialized = true;
@@ -82,7 +67,50 @@ namespace CustomSkillFramework
             SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SKILL_UNLOCKED, 1);
             SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_SKILL_UNLOCKED}:{def.SkillId}", 1);
 
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: exit (SkillId='{def.SkillId}', DisplayName='{def.DisplayName}', result=true).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: exit (SkillId='{def.SkillId}', DisplayName='{def.DisplayName}', result=true).");
+            return true;
+        }
+
+        private static bool TryGetLockedSkillForUnlock(
+            string skillId,
+            out CustomSkillDefinition def,
+            out CustomSkillState state)
+        {
+            def = null;
+            state = null;
+
+            if (string.IsNullOrWhiteSpace(skillId))
+            {
+                Debug.LogWarning("[CustomSkillFramework] UnlockSkill ignored: SkillId is null or empty.");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillUnlockManager.UnlockSkill: early exit (null or empty SkillId).");
+                return false;
+            }
+
+            if (!CustomSkillRegistry.Definitions.TryGetValue(skillId, out def))
+            {
+                Debug.LogWarning($"[CustomSkillFramework] UnlockSkill ignored: '{skillId}' is not registered.");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: early exit ('{skillId}' not registered).");
+                return false;
+            }
+
+            if (!CustomSkillRegistry.ActiveStates.TryGetValue(skillId, out state))
+            {
+                Debug.LogWarning($"[CustomSkillFramework] UnlockSkill ignored: '{skillId}' has no active state.");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: early exit ('{skillId}' has no active state).");
+                return false;
+            }
+
+            if (state.IsUnlocked)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnlockSkill: early exit ('{skillId}' is already unlocked).");
+                return false;
+            }
+
             return true;
         }
 
@@ -110,110 +138,64 @@ namespace CustomSkillFramework
             return template;
         }
 
+        /// <summary>
+        /// Indexes all event-based unlock conditions defined on <paramref name="def"/>.
+        /// </summary>
+        /// <param name="def">The registered custom skill definition.</param>
         internal static void RegisterUnlockConditions(CustomSkillDefinition def)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.RegisterUnlockConditions: enter (SkillId='{def?.SkillId ?? "null"}').");
-
-            if (def == null || string.IsNullOrWhiteSpace(def.SkillId))
-            {
-                CustomSkillFrameworkMod.LogTrace("SkillUnlockManager.RegisterUnlockConditions: early exit (null definition or empty SkillId).");
-                return;
-            }
-
-            var groups = new List<List<string>>();
-
-            if (!string.IsNullOrWhiteSpace(def.UnlockEventKey))
-                AddParsedUnlockExpression(groups, def.UnlockEventKey);
-
-            if (def.UnlockEventKeys != null)
-            {
-                for (int i = 0; i < def.UnlockEventKeys.Count; i++)
-                {
-                    if (!string.IsNullOrWhiteSpace(def.UnlockEventKeys[i]))
-                        AddParsedUnlockExpression(groups, def.UnlockEventKeys[i]);
-                }
-            }
-
-            if (def.UnlockConditionGroups != null)
-            {
-                for (int i = 0; i < def.UnlockConditionGroups.Count; i++)
-                {
-                    List<string> rawGroup = def.UnlockConditionGroups[i];
-                    if (rawGroup == null || rawGroup.Count == 0)
-                        continue;
-
-                    var normalizedGroup = new List<string>();
-                    for (int j = 0; j < rawGroup.Count; j++)
-                    {
-                        if (!string.IsNullOrWhiteSpace(rawGroup[j]))
-                            normalizedGroup.Add(rawGroup[j].Trim());
-                    }
-
-                    if (normalizedGroup.Count > 0)
-                        groups.Add(normalizedGroup);
-                }
-            }
-
-            if (groups.Count == 0)
-            {
-                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.RegisterUnlockConditions: early exit (SkillId='{def.SkillId}' has 0 unlock condition groups).");
-                return;
-            }
-
-            unlockGroupsBySkill[def.SkillId] = groups;
-
-            for (int g = 0; g < groups.Count; g++)
-            {
-                List<string> andGroup = groups[g];
-                for (int k = 0; k < andGroup.Count; k++)
-                {
-                    IndexEventForSkillUnlock(def.SkillId, andGroup[k]);
-                }
-            }
-
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.RegisterUnlockConditions: exit (SkillId='{def.SkillId}', groupCount={groups.Count}).");
+            SkillUnlockConditionIndex.RegisterConditions(def);
         }
+
+        /// <summary>
+        /// Removes all indexed event-based unlock conditions for <paramref name="skillId"/>.
+        /// </summary>
+        /// <param name="skillId">The skill identifier to unregister.</param>
+        internal static void UnregisterUnlockConditions(string skillId)
+        {
+            SkillUnlockConditionIndex.UnregisterConditions(skillId);
+        }
+
+        /// <summary>
+        /// Evaluates any locked custom skills subscribed to <paramref name="eventKey"/> and
+        /// unlocks those whose condition group requirements are satisfied.
+        /// </summary>
+        /// <param name="eventKey">The event key that was just fired.</param>
         internal static void HandleUnlockEventFired(string eventKey)
         {
-            if (lockedSkillCount <= 0 || string.IsNullOrWhiteSpace(eventKey) || unlockSkillsByEvent.Count == 0)
+            if (lockedSkillCount <= 0 || !SkillUnlockConditionIndex.TryGetCandidateSkills(eventKey, out List<string> skillIds))
                 return;
 
-            if (!unlockSkillsByEvent.TryGetValue(eventKey, out List<string> skillIds) || skillIds == null || skillIds.Count == 0)
-                return;
-
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.HandleUnlockEventFired: enter (eventKey='{eventKey}', candidateSkills={skillIds.Count}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.HandleUnlockEventFired: enter (eventKey='{eventKey}', candidateSkills={skillIds.Count}).");
 
             int unlockedNow = 0;
             for (int i = 0; i < skillIds.Count; i++)
             {
-                string skillId = skillIds[i];
-                if (!CustomSkillRegistry.ActiveStates.TryGetValue(skillId, out CustomSkillState state) || state.IsUnlocked)
-                    continue;
-
-                if (state.CompletedUnlockEvents == null)
-                    state.CompletedUnlockEvents = new List<string>();
-
-                int maxNeededForThisEvent = GetMaxRequiredOccurrencesForEvent(skillId, eventKey);
-                int currentCountForThisEvent = CountOccurrencesIgnoreCase(state.CompletedUnlockEvents, eventKey);
-                if (currentCountForThisEvent < maxNeededForThisEvent)
-                {
-                    state.CompletedUnlockEvents.Add(eventKey);
-                }
-
-                if (HasSatisfiedAnyUnlockGroup(skillId, state.CompletedUnlockEvents))
-                {
-                    if (UnlockSkill(skillId, showNotification: true))
-                        unlockedNow++;
-                }
-                else
-                {
-                    CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.HandleUnlockEventFired: progress recorded for '{skillId}' on '{eventKey}' ({state.CompletedUnlockEvents.Count} step(s) completed).");
-                }
+                if (TryAdvanceCandidateSkillUnlock(skillIds[i], eventKey))
+                    unlockedNow++;
             }
 
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.HandleUnlockEventFired: exit (eventKey='{eventKey}', unlockedNow={unlockedNow}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.HandleUnlockEventFired: exit (eventKey='{eventKey}', unlockedNow={unlockedNow}).");
         }
 
+        private static bool TryAdvanceCandidateSkillUnlock(string skillId, string eventKey)
+        {
+            if (!CustomSkillRegistry.ActiveStates.TryGetValue(skillId, out CustomSkillState state) || state.IsUnlocked)
+                return false;
+
+            if (SkillUnlockConditionIndex.RecordEventAndCheckSatisfied(skillId, state, eventKey))
+                return UnlockSkill(skillId, showNotification: true);
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.HandleUnlockEventFired: progress recorded for '{skillId}' on '{eventKey}' ({state.CompletedUnlockEvents.Count} step(s) completed).");
+            return false;
+        }
+
+        /// <summary>
+        /// Recomputes the cached count of currently locked custom skills across <see cref="CustomSkillRegistry.ActiveStates"/>.
+        /// </summary>
         internal static void RecomputeLockedSkillCount()
         {
             int count = 0;
@@ -223,120 +205,6 @@ namespace CustomSkillFramework
                     count++;
             }
             lockedSkillCount = count;
-        }
-
-        private static void AddParsedUnlockExpression(List<List<string>> targetGroups, string expression)
-        {
-            string[] parts = expression.Split('+');
-            var andGroup = new List<string>(parts.Length);
-            for (int i = 0; i < parts.Length; i++)
-            {
-                string trimmed = parts[i].Trim();
-                if (!string.IsNullOrEmpty(trimmed))
-                    andGroup.Add(trimmed);
-            }
-
-            if (andGroup.Count > 0)
-                targetGroups.Add(andGroup);
-        }
-
-        private static int GetMaxRequiredOccurrencesForEvent(string skillId, string eventKey)
-        {
-            if (!unlockGroupsBySkill.TryGetValue(skillId, out List<List<string>> groups) || groups == null)
-                return 1;
-
-            int maxReq = 1;
-            for (int g = 0; g < groups.Count; g++)
-            {
-                List<string> andGroup = groups[g];
-                if (andGroup == null)
-                    continue;
-
-                int countInGroup = CountOccurrencesIgnoreCase(andGroup, eventKey);
-                if (countInGroup > maxReq)
-                    maxReq = countInGroup;
-            }
-            return maxReq;
-        }
-
-        private static int CountOccurrencesIgnoreCase(List<string> list, string value)
-        {
-            if (list == null || value == null)
-                return 0;
-
-            int count = 0;
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (string.Equals(list[i], value, StringComparison.OrdinalIgnoreCase))
-                    count++;
-            }
-            return count;
-        }
-
-        private static void IndexEventForSkillUnlock(string skillId, string eventKey)
-        {
-            if (!unlockSkillsByEvent.TryGetValue(eventKey, out List<string> skillIds))
-            {
-                skillIds = new List<string>();
-                unlockSkillsByEvent[eventKey] = skillIds;
-            }
-
-            if (!skillIds.Contains(skillId, StringComparer.OrdinalIgnoreCase))
-                skillIds.Add(skillId);
-        }
-        private static bool HasSatisfiedAnyUnlockGroup(string skillId, List<string> completedEvents)
-        {
-            if (completedEvents == null || completedEvents.Count == 0)
-                return false;
-            if (!unlockGroupsBySkill.TryGetValue(skillId, out List<List<string>> groups) || groups == null)
-                return false;
-            for (int g = 0; g < groups.Count; g++)
-            {
-                List<string> andGroup = groups[g];
-                if (andGroup == null || andGroup.Count == 0)
-                    continue;
-                bool allStepsMet = true;
-                for (int s = 0; s < andGroup.Count; s++)
-                {
-                    string requiredStep = andGroup[s];
-                    int requiredCount = CountOccurrencesIgnoreCase(andGroup, requiredStep);
-                    int completedCount = CountOccurrencesIgnoreCase(completedEvents, requiredStep);
-                    if (completedCount < requiredCount)
-                    {
-                        allStepsMet = false;
-                        break;
-                    }
-                }
-                if (allStepsMet)
-                    return true;
-            }
-            return false;
-        }
-        internal static void UnregisterUnlockConditions(string skillId)
-        {
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnregisterUnlockConditions: enter (SkillId='{skillId ?? "null"}').");
-
-            if (string.IsNullOrWhiteSpace(skillId))
-            {
-                CustomSkillFrameworkMod.LogTrace("SkillUnlockManager.UnregisterUnlockConditions: early exit (null or empty SkillId).");
-                return;
-            }
-
-            bool removedGroups = unlockGroupsBySkill.Remove(skillId);
-            var emptyEventKeys = new List<string>();
-
-            foreach (var kvp in unlockSkillsByEvent)
-            {
-                kvp.Value.RemoveAll(id => string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase));
-                if (kvp.Value.Count == 0)
-                    emptyEventKeys.Add(kvp.Key);
-            }
-            for (int i = 0; i < emptyEventKeys.Count; i++)
-            {
-                unlockSkillsByEvent.Remove(emptyEventKeys[i]);
-            }
-
-            CustomSkillFrameworkMod.LogTrace($"SkillUnlockManager.UnregisterUnlockConditions: exit (SkillId='{skillId}', removedGroups={removedGroups}, prunedEventKeys={emptyEventKeys.Count}).");
         }
     }
 }

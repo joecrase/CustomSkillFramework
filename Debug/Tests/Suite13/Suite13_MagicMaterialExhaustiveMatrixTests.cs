@@ -119,6 +119,8 @@ namespace CustomSkillFramework
 
                 EntityEffectManager enemyDefEffMgr = enemyDefGo.GetComponent<EntityEffectManager>();
                 EntityEffectManager skelDefEffMgr = skelDefGo.GetComponent<EntityEffectManager>();
+                enemyDefEffMgr?.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
+                skelDefEffMgr?.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
 
                 string[] spellKeys = CombatDomainKeys.ALL_ON_HIT_SPELL_EFFECT_KEYS;
                 for (int i = 0; i != spellKeys.Length; i++)

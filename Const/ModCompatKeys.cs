@@ -3,6 +3,8 @@
     internal static class ModCompatKeys
     {
         internal const string MOD_PENWICK_PAPERS = "The-Penwick-Papers";
+        internal const string PENWICK_SETTING_GOVERNING_ATTRIBUTES = "GoverningAttributes";
+        internal const string PENWICK_SETTING_SKILL_PER_LEVEL = "SkillPerLevel";
         internal const string MOD_ROLEPLAY_REALISM = "RoleplayRealism";
         internal const string MOD_ROLEPLAY_REALISM_ALT = "Roleplay Realism";
         internal const string MOD_VIEWABLE_SKILL_PROGRESS = "Viewable Skill Progress";
