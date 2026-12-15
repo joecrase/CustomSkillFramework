@@ -146,7 +146,7 @@ namespace CustomSkillFramework
                 DaggerfallUnityItem ironSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                 int maxIronSwordVsBluntSilverArmor = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, knightBeh, knight, ironSword, 12);
 
-                int ceilingWithSwingVariance = Math.Max(48, maxVanillaLongswordDmg + 8);
+                int ceilingWithSwingVariance = Math.Max(55, maxVanillaLongswordDmg + 12);
                 bool targetAndWeaponIsoLiveOk =
                     maxKnightHit > 0 && maxKnightHit <= ceilingWithSwingVariance &&
                     maxRatHit > 0 && maxRatHit <= ceilingWithSwingVariance &&

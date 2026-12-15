@@ -222,6 +222,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_WildcardAndMultiMaterialStackingTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_NamedCreatureAndStockingMatrixTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_DynamicMaterialProbeTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_PlayerTransformationTargetTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_MaterialCatalog.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_LiveMagicTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_VanillaPoisonLiveTests.cs",

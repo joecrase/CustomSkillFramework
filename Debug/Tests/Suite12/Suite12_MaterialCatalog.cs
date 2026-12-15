@@ -75,6 +75,13 @@ namespace CustomSkillFramework
         internal const string MAT_M6_STACK_PIECE = "csf_s12_m6_stack_piece";
         internal const string MAT_M6_HUM_COMBO_WEP = "csf_s12_m6_hum_combo_wep";
 
+        internal const string MAT_XFORM_HUM_SLAYER = "csf_s12_xform_hum_slayer";
+        internal const string MAT_XFORM_UND_SLAYER = "csf_s12_xform_und_slayer";
+        internal const string MAT_XFORM_HUM_WARD = "csf_s12_xform_hum_ward";
+        internal const string MAT_XFORM_UND_WARD = "csf_s12_xform_und_ward";
+        internal const string MAT_XFORM_DUAL_SLAYER = "csf_s12_xform_dual_slayer";
+        internal const string MAT_XFORM_DUAL_WARD = "csf_s12_xform_dual_ward";
+
         internal static void RegisterPlayerVsEnemyMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -366,5 +373,60 @@ namespace CustomSkillFramework
                 ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 25 }, { MonsterGroupNames.CLASS_KNIGHT, 25 } }
             });
         }
+
+        internal static void RegisterTransformationMaterials()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_XFORM_HUM_SLAYER,
+                DisplayName = "MortalBane",
+                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 25 } },
+                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 45 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_XFORM_UND_SLAYER,
+                DisplayName = "SunBane",
+                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 25 } },
+                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 45 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_XFORM_HUM_WARD,
+                DisplayName = "MortalWard",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 15 } },
+                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 45 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_XFORM_UND_WARD,
+                DisplayName = "LichWard",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 15 } },
+                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 45 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_XFORM_DUAL_SLAYER,
+                DisplayName = "TwilightBane",
+                EquivalentTier = WeaponMaterialTypes.Silver,
+                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 25 }, { MonsterGroupNames.UNDEAD, 25 } },
+                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 45 }, { MonsterGroupNames.UNDEAD, 45 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_XFORM_DUAL_WARD,
+                DisplayName = "TwilightWard",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 15 }, { MonsterGroupNames.UNDEAD, 15 } },
+                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 45 }, { MonsterGroupNames.UNDEAD, 45 } }
+            });
+
+        }
     }
 }
+

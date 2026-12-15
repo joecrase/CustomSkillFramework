@@ -29,6 +29,7 @@ namespace CustomSkillFramework
     /// 12K     | "All" wildcard, 4-material 7-slot &amp; poison dur. stack | Suite12_WildcardAndMultiMaterialStackingTests.cs
     /// 12L     | 42 named creatures, shop/loot stocking &amp; group overlap| Suite12_NamedCreatureAndStockingMatrixTests.cs
     /// 12M     | Live probe of third-party registered custom materials | Suite12_DynamicMaterialProbeTests.cs
+    /// 12N     | Mortal / Vampire / Lycanthrope target-group matrix  | Suite12_PlayerTransformationTargetTests.cs
     /// </code>
     /// </remarks>
     internal static class Suite12_LivePhysicalCombatTests
@@ -66,6 +67,7 @@ namespace CustomSkillFramework
                 RunSectionIsolated("Suite12.WildcardAndMultiMaterialStacking", () => Suite12_WildcardAndMultiMaterialStackingTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite12.NamedCreatureAndStockingMatrix", () => Suite12_NamedCreatureAndStockingMatrixTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite12.DynamicRegisteredMaterials", () => Suite12_DynamicMaterialProbeTests.Run(player, ref passed, ref total, failures), ref total, failures);
+                RunSectionIsolated("Suite12.PlayerTransformations", () => Suite12_PlayerTransformationTargetTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 CustomSkillFrameworkMod.LogTrace($"[Suite12] Completed ({passed}/{total} checks passed).");
             }
             catch (Exception ex)

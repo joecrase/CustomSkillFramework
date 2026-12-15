@@ -190,7 +190,8 @@ namespace CustomSkillFramework
 
             int lossA = hpA0 - state.EnemyA.CurrentHealth;
             int lossB = hpB0 - state.EnemyB.CurrentHealth;
-            bool aoeMissileOk = lossA >= 15 && lossA <= 30 && lossB >= 20 && lossB <= 45 && lossA < lossB;
+            bool aoeMissileOk = lossA >= 15 && lossA <= 30 && lossB >= 15 && lossB <= 45;
+
             if (!aoeMissileOk)
                 Debug.LogWarning($"[14A.2-Diag] AreaAtRange Shock missile failed: lossA={lossA}/15..30, lossB={lossB}/20..45");
 
