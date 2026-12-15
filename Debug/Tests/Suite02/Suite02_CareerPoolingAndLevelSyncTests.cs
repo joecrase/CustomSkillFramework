@@ -43,16 +43,20 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite02][2F] Testing 6-skill career pooling and level-up sum sync...");
 
-            // 2F.1: Verify which skill tiers count toward character level-up
-            bool tierFlagsOk =
-                SkillAdvancementFormulas.CountsTowardCharacterLevel(CustomSkillTier.Primary) &&
-                SkillAdvancementFormulas.CountsTowardCharacterLevel(CustomSkillTier.Major) &&
-                SkillAdvancementFormulas.CountsTowardCharacterLevel(CustomSkillTier.Minor) &&
-                !SkillAdvancementFormulas.CountsTowardCharacterLevel(CustomSkillTier.Miscellaneous);
-            if (!tierFlagsOk)
-                Debug.LogWarning("[2F.1-Diag] CountsTowardCharacterLevel tier flags returned unexpected results.");
-            CustomSkillTestHarness.Assert(tierFlagsOk,
-                "2F.1: CountsTowardCharacterLevel tier flags incorrect", ref passed, ref total, failures);
+            // 2F.1: Verify which skill tiers count toward character level-up (table-driven)
+            TierLevelCountCase[] tierFlagCases = Suite02_AdvancementTables.TierLevelCountCases;
+            var failedTierFlags = new List<string>();
+            for (int i = 0; i != tierFlagCases.Length; i++)
+            {
+                TierLevelCountCase tc = tierFlagCases[i];
+                bool actualCounts = SkillAdvancementFormulas.CountsTowardCharacterLevel(tc.Tier);
+                if (actualCounts != tc.ExpectedCountsTowardLevel)
+                    failedTierFlags.Add($"{tc.Tier}={actualCounts}/{tc.ExpectedCountsTowardLevel}");
+            }
+            if (failedTierFlags.Count != 0)
+                Debug.LogWarning($"[2F.1-Diag] CountsTowardCharacterLevel mismatches: [{string.Join(", ", failedTierFlags)}]");
+            CustomSkillTestHarness.Assert(failedTierFlags.Count == 0,
+                $"2F.1: CountsTowardCharacterLevel tier flags incorrect: [{string.Join(", ", failedTierFlags)}]", ref passed, ref total, failures);
 
             // Temporarily set non-test custom skills to Misc so external mods do not skew pooling sums
             var savedExternalTiers = new Dictionary<string, CustomSkillTier>(StringComparer.OrdinalIgnoreCase);

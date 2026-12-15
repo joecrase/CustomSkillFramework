@@ -66,40 +66,32 @@ namespace CustomSkillFramework
         private static void RunSection2A(out CustomSkillDefinition zeroMultDef, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite02][2A] Testing AdvancementMultiplier <= 0 validation fallback...");
+            zeroMultDef = null;
 
-            // 2A.1: Zero multiplier -> 1.0f
-            zeroMultDef = new CustomSkillDefinition
+            MultiplierFallbackCase[] cases = Suite02_AdvancementTables.BuildMultiplierFallbackCases();
+            for (int i = 0; i != cases.Length; i++)
             {
-                SkillId = CustomSkillTestHarness.TestSkillA,
-                DisplayName = "CSF SelfTest ZeroMult",
-                GoverningStat = DFCareer.Stats.Agility,
-                AdvancementMultiplier = 0f,
-                StartingValuePrimary = 30
-            };
-            CustomSkillRegistry.Register(zeroMultDef);
-            float actualZeroMult = CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA].AdvancementMultiplier;
-            if (!Mathf.Approximately(actualZeroMult, 1.0f))
-                Debug.LogWarning($"[2A.1-Diag] AdvancementMultiplier=0f defaulted to {actualZeroMult} (expected 1.0f).");
-            CustomSkillTestHarness.Assert(Mathf.Approximately(actualZeroMult, 1.0f),
-                $"2A.1: AdvancementMultiplier=0f expected defaulted to 1.0f, got {actualZeroMult}",
-                ref passed, ref total, failures);
+                MultiplierFallbackCase c = cases[i];
+                var def = new CustomSkillDefinition
+                {
+                    SkillId = c.SkillId,
+                    DisplayName = c.DisplayName,
+                    GoverningStat = c.GoverningStat,
+                    AdvancementMultiplier = c.RawMultiplier,
+                    StartingValuePrimary = 30,
+                    StartingValueMajor = 20
+                };
+                CustomSkillRegistry.Register(def);
+                if (i == 0)
+                    zeroMultDef = def;
 
-            // 2A.2: Negative multiplier -> 1.0f
-            var negMultDef = new CustomSkillDefinition
-            {
-                SkillId = CustomSkillTestHarness.TestSkillB,
-                DisplayName = "CSF SelfTest NegMult",
-                GoverningStat = DFCareer.Stats.Intelligence,
-                AdvancementMultiplier = -2.5f,
-                StartingValueMajor = 20
-            };
-            CustomSkillRegistry.Register(negMultDef);
-            float actualNegMult = CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillB].AdvancementMultiplier;
-            if (!Mathf.Approximately(actualNegMult, 1.0f))
-                Debug.LogWarning($"[2A.2-Diag] AdvancementMultiplier=-2.5f defaulted to {actualNegMult} (expected 1.0f).");
-            CustomSkillTestHarness.Assert(Mathf.Approximately(actualNegMult, 1.0f),
-                $"2A.2: AdvancementMultiplier=-2.5f expected defaulted to 1.0f, got {actualNegMult}",
-                ref passed, ref total, failures);
+                float actualMult = CustomSkillRegistry.Definitions[c.SkillId].AdvancementMultiplier;
+                if (!Mathf.Approximately(actualMult, c.ExpectedMultiplier))
+                    Debug.LogWarning($"[{c.TestId}-Diag] AdvancementMultiplier={c.RawMultiplier}f defaulted to {actualMult}/{c.ExpectedMultiplier}.");
+                CustomSkillTestHarness.Assert(Mathf.Approximately(actualMult, c.ExpectedMultiplier),
+                    $"{c.TestId}: AdvancementMultiplier={c.RawMultiplier}f expected defaulted to {c.ExpectedMultiplier}, got {actualMult}",
+                    ref passed, ref total, failures);
+            }
         }
         /// <summary>
         /// Section 2B: Verifies parity with Daggerfall's vanilla advancement formula, higher multiplier
@@ -153,16 +145,8 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(zeroEff == 0 && negEff == 0,
                 "2B.3: GetEffectiveSkillUses with <= 0 rawUses must return 0", ref passed, ref total, failures);
 
-            // 2B.4: All 5 PlayerReflexes conversion formulas
-            PlayerReflexes[] allReflexes = new[]
-            {
-                PlayerReflexes.VeryHigh,
-                PlayerReflexes.High,
-                PlayerReflexes.Average,
-                PlayerReflexes.Low,
-                PlayerReflexes.VeryLow
-            };
-
+            // 2B.4: All 5 PlayerReflexes conversion formulas (table-driven)
+            PlayerReflexes[] allReflexes = Suite02_AdvancementTables.AllPlayerReflexes;
             for (int i = 0; i < allReflexes.Length; i++)
             {
                 player.Reflexes = allReflexes[i];
@@ -189,48 +173,30 @@ namespace CustomSkillFramework
 
             CustomSkillState stateA = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA];
             player.Reflexes = PlayerReflexes.Average;
-            stateA.Level = 30;
-            int neededAt30 = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(skillADef, stateA, player);
 
-            // 2C.1: Zero uses -> MUST NOT advance
-            stateA.Uses = 0;
-            CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-            if (stateA.Level != 30 || stateA.Uses != 0)
-                Debug.LogWarning($"[2C.1-Diag] Uses=0 altered level={stateA.Level}, uses={stateA.Uses}.");
-            CustomSkillTestHarness.Assert(stateA.Level == 30 && stateA.Uses == 0,
-                $"2C.1: Uses=0 should NOT advance skill (got level {stateA.Level})",
-                ref passed, ref total, failures);
-
-            // 2C.2: 1 short of threshold -> MUST NOT advance
-            if (neededAt30 > 1)
+            AdvancementThresholdCase[] cases = Suite02_AdvancementTables.ThresholdCases;
+            for (int i = 0; i != cases.Length; i++)
             {
-                stateA.Uses = (short)(neededAt30 - 1);
+                AdvancementThresholdCase c = cases[i];
+                stateA.Level = c.StartLevel;
+                int needed = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(skillADef, stateA, player);
+                if (!c.UseZeroUses && c.OffsetFromNeeded < 0 && needed <= 1)
+                    continue;
+
+                short stagedUses = c.UseZeroUses
+                    ? (short)0
+                    : (short)Mathf.Min(short.MaxValue, needed + c.OffsetFromNeeded);
+                short expectedUses = c.ExpectUsesReset ? (short)0 : stagedUses;
+
+                stateA.Uses = stagedUses;
                 CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-                if (stateA.Level != 30 || stateA.Uses != neededAt30 - 1)
-                    Debug.LogWarning($"[2C.2-Diag] Uses={neededAt30 - 1}/{neededAt30} altered level={stateA.Level}, uses={stateA.Uses}.");
-                CustomSkillTestHarness.Assert(stateA.Level == 30 && stateA.Uses == neededAt30 - 1,
-                    $"2C.2: Uses={neededAt30 - 1} (needed={neededAt30}) should NOT advance skill (got level {stateA.Level})",
+                bool ok = stateA.Level == c.ExpectedEndLevel && stateA.Uses == expectedUses;
+                if (!ok)
+                    Debug.LogWarning($"[{c.TestId}-Diag] {c.Label} yielded level={stateA.Level}/{c.ExpectedEndLevel}, uses={stateA.Uses}/{expectedUses}.");
+                CustomSkillTestHarness.Assert(ok,
+                    $"{c.TestId}: {c.Label} expected level {c.ExpectedEndLevel} & Uses={expectedUses}, got level {stateA.Level} & Uses={stateA.Uses}",
                     ref passed, ref total, failures);
             }
-
-            // 2C.3: Exact threshold -> MUST advance by +1 and reset Uses to 0
-            stateA.Uses = (short)neededAt30;
-            CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-            if (stateA.Level != 31 || stateA.Uses != 0)
-                Debug.LogWarning($"[2C.3-Diag] Exact Uses={neededAt30} yielded level={stateA.Level}/31, uses={stateA.Uses}/0.");
-            CustomSkillTestHarness.Assert(stateA.Level == 31 && stateA.Uses == 0,
-                $"2C.3: Exact Uses={neededAt30} expected level 31 & Uses=0, got level {stateA.Level} & Uses={stateA.Uses}",
-                ref passed, ref total, failures);
-
-            // 2C.4: Excess uses (needed + 50) -> MUST still advance by ONLY +1 and discard remainder (Uses=0)
-            int neededAt31 = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(skillADef, stateA, player);
-            stateA.Uses = (short)Mathf.Min(short.MaxValue, neededAt31 + 50);
-            CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-            if (stateA.Level != 32 || stateA.Uses != 0)
-                Debug.LogWarning($"[2C.4-Diag] Excess uses yielded level={stateA.Level}/32, uses={stateA.Uses}/0.");
-            CustomSkillTestHarness.Assert(stateA.Level == 32 && stateA.Uses == 0,
-                $"2C.4: Excess uses expected +1 level (32) and remainder reset to 0, got level {stateA.Level} & Uses={stateA.Uses}",
-                ref passed, ref total, failures);
         }
         /// <summary>
         /// Section 2D: Verifies locked hidden skills never advance regardless of practice uses,
@@ -300,53 +266,29 @@ namespace CustomSkillFramework
                 }
             }
 
-            CustomSkillState stateA = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA];
+            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 98;
             CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillB, CustomSkillTier.Major);
-            CustomSkillState stateB = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillB];
 
-            // 2E.1: Before any Primary skill reaches 100, a Major skill at 95 advances to 96
-            stateA.Level = 98;
-            stateB.Level = 95;
-            stateB.Uses = short.MaxValue;
-            CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-            if (stateB.Level != 96 || stateB.Uses != 0)
-                Debug.LogWarning($"[2E.1-Diag] Uncapped Major skill at 95 yielded level={stateB.Level}/96, uses={stateB.Uses}/0.");
-            CustomSkillTestHarness.Assert(stateB.Level == 96 && stateB.Uses == 0,
-                $"2E.1: With no Primary skill at 100, skill at 95 should advance to 96 (got {stateB.Level})",
-                ref passed, ref total, failures);
+            MasteryCapStepCase[] capCases = Suite02_AdvancementTables.BuildMasteryCapStepCases();
+            for (int i = 0; i != capCases.Length; i++)
+            {
+                MasteryCapStepCase c = capCases[i];
+                CustomSkillState targetState = CustomSkillRegistry.ActiveStates[c.TargetSkillId];
+                targetState.Level = c.StartLevel;
+                targetState.Uses = short.MaxValue;
+                CustomSkillAdvancementSystem.EvaluateAllSkills(player);
 
-            // 2E.2: Advance Primary TestSkillA from 99 -> 100 (becoming Master)
-            stateA.Level = 99;
-            stateA.Uses = short.MaxValue;
-            CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-            bool hasMastered = SkillAdvancementFormulas.HasMasteredPrimarySkill(player);
-            if (stateA.Level != 100 || !hasMastered)
-                Debug.LogWarning($"[2E.2-Diag] Primary mastery check failed: level={stateA.Level}/100, mastered={hasMastered}.");
-            CustomSkillTestHarness.Assert(stateA.Level == 100 && hasMastered,
-                $"2E.2: Primary skill expected to reach 100 and set HasMasteredPrimarySkill=true (level={stateA.Level})",
-                ref passed, ref total, failures);
+                bool mastered = SkillAdvancementFormulas.HasMasteredPrimarySkill(player);
+                bool ok = targetState.Level == c.ExpectedEndLevel && targetState.Uses == 0 && mastered == c.ExpectMasteredFlag;
+                if (!ok)
+                    Debug.LogWarning($"[{c.TestId}-Diag] {c.Label} failed: level={targetState.Level}/{c.ExpectedEndLevel}, uses={targetState.Uses}/0, mastered={mastered}/{c.ExpectMasteredFlag}.");
+                CustomSkillTestHarness.Assert(ok,
+                    $"{c.TestId}: {c.Label} failed (level={targetState.Level}/{c.ExpectedEndLevel}, mastered={mastered}/{c.ExpectMasteredFlag})",
+                    ref passed, ref total, failures);
 
-            if (DaggerfallUI.UIManager?.TopWindow is DaggerfallMessageBox)
-                DaggerfallUI.UIManager.PopWindow();
-
-            // 2E.3: Once a Primary skill is 100, another skill at 95 stays capped at 95 while Uses resets to 0
-            stateB.Level = 95;
-            stateB.Uses = short.MaxValue;
-            CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-            if (stateB.Level != 95 || stateB.Uses != 0)
-                Debug.LogWarning($"[2E.3-Diag] Capped Major skill at 95 yielded level={stateB.Level}/95, uses={stateB.Uses}/0.");
-            CustomSkillTestHarness.Assert(stateB.Level == 95 && stateB.Uses == 0,
-                $"2E.3: Once a Primary skill is 100, skill at 95 must remain capped at 95 (got {stateB.Level})",
-                ref passed, ref total, failures);
-
-            // 2E.4: Skill already at 100 never exceeds 100
-            stateA.Uses = short.MaxValue;
-            CustomSkillAdvancementSystem.EvaluateAllSkills(player);
-            if (stateA.Level != 100)
-                Debug.LogWarning($"[2E.4-Diag] Mastered skill exceeded 100: level={stateA.Level}.");
-            CustomSkillTestHarness.Assert(stateA.Level == 100,
-                $"2E.4: Skill at 100 must never advance past 100 (got {stateA.Level})",
-                ref passed, ref total, failures);
+                if (DaggerfallUI.UIManager?.TopWindow is DaggerfallMessageBox)
+                    DaggerfallUI.UIManager.PopWindow();
+            }
         }
     }
 }

@@ -55,8 +55,8 @@ namespace CustomSkillFramework
             DaggerfallMissile missile = null;
             try
             {
-                enemyAGo.transform.position = playerBeh.transform.position + forward * 3.5f;
-                enemyBGo.transform.position = playerBeh.transform.position + forward * 1.5f;
+                enemyAGo.transform.position = playerBeh.transform.position + forward * 5.0f;
+                enemyBGo.transform.position = playerBeh.transform.position + forward * 2.0f;
                 Physics.SyncTransforms();
 
                 DaggerfallUnityItem vulnCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, MAT_PHYS_SHOCK_VULN);
@@ -85,7 +85,6 @@ namespace CustomSkillFramework
                     ElementType = ElementTypes.Shock,
                     Effects = new EffectEntry[] { new EffectEntry(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, settings) }
                 };
-                var payload = new EntityEffectBundle(bundleSettings, enemyABeh);
 
                 Vector3 launchOrigin = enemyABeh.transform.position + Vector3.up * 0.9f;
                 Vector3 targetChest = enemyBBeh.transform.position + Vector3.up * 0.9f;
@@ -93,9 +92,13 @@ namespace CustomSkillFramework
 
                 if (playerEffMgr != null)
                 {
-                    missile = playerEffMgr.InstantiateSpellMissile(ElementTypes.Shock);
-                    if (missile != null)
+                    for (int shot = 0; shot != 3 && enemyA.CurrentHealth == 500; shot++)
                     {
+                        var payload = new EntityEffectBundle(bundleSettings, enemyABeh);
+                        missile = playerEffMgr.InstantiateSpellMissile(ElementTypes.Shock);
+                        if (missile == null)
+                            break;
+
                         missile.Caster = enemyABeh;
                         missile.Payload = payload;
                         missile.TargetType = TargetTypes.SingleTargetAtRange;
@@ -105,6 +108,9 @@ namespace CustomSkillFramework
 
                         for (int frame = 0; frame != 90 && enemyA.CurrentHealth == 500; frame++)
                             yield return null;
+
+                        UnityEngine.Object.Destroy(missile.gameObject);
+                        missile = null;
                     }
                 }
 

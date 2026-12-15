@@ -74,14 +74,13 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.SetSkillTier(matrixDef.SkillId, CustomSkillTier.Primary);
                 CustomSkillState matrixState = CustomSkillRegistry.ActiveStates[matrixDef.SkillId];
 
-                // 2G.1: 1,500-case Standard formula matrix
-                RunStandardFormulaMatrix(isoPlayer, matrixDef, matrixState, ref passed, ref total, failures);
+                // 2G.1 & 2G.2: 3,000-case Standard & Penwick Governing Attributes formula matrices (table-driven)
+                FormulaMatrixModeCase[] matrixModes = BuildFormulaMatrixModes();
+                for (int m = 0; m != matrixModes.Length; m++)
+                    RunFormulaMatrixSweep(matrixModes[m], isoPlayer, matrixDef, matrixState, ref passed, ref total, failures);
 
-                // 2G.2: 1,500-case Penwick Governing Attributes formula matrix
-                RunPenwickFormulaMatrix(isoPlayer, matrixDef, matrixState, ref passed, ref total, failures);
-
-                // 2G.3 - 2G.5: Penwick threshold boundaries & all 5 PlayerReflexes progression thresholds
-                RunBoundaryAndReflexesChecks(isoPlayer, matrixDef, matrixState, ref passed, ref total, failures);
+                // 2G.3 - 2G.5: Delegated to Suite02_ReflexesBoundaryTests
+                Suite02_ReflexesBoundaryTests.Run(isoPlayer, matrixDef, matrixState, ref passed, ref total, failures);
             }
             finally
             {
@@ -89,198 +88,108 @@ namespace CustomSkillFramework
                 CustomSkillPenwickCompat.ForceGoverningAttributesForTest = prevForcePenwick;
             }
         }
-        /// <summary>
-        /// Section 2G.1: Verifies all 1,500 combinations of skill level, stat value, player level,
-        /// skill multiplier, and career multiplier against Standard Daggerfall advancement math.
-        /// </summary>
-        private static void RunStandardFormulaMatrix(
-            PlayerEntity isoPlayer,
-            CustomSkillDefinition matrixDef,
-            CustomSkillState matrixState,
-            ref int passed,
-            ref int total,
-            List<string> failures)
-        {
-            CustomSkillPenwickCompat.ForceGoverningAttributesForTest = false;
-            int stdMismatches = 0;
-            string firstStdErr = null;
 
-            for (int si = 0; si < SampleSkillLevels.Length; si++)
+        private static FormulaMatrixModeCase[] BuildFormulaMatrixModes()
+        {
+            return new[]
             {
-                matrixState.Level = SampleSkillLevels[si];
-                for (int st = 0; st < SampleStatValues.Length; st++)
+                new FormulaMatrixModeCase
                 {
-                    isoPlayer.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, SampleStatValues[st]);
-                    for (int pl = 0; pl < SamplePlayerLevels.Length; pl++)
-                    {
-                        isoPlayer.Level = SamplePlayerLevels[pl];
-                        for (int sm = 0; sm < SampleSkillMults.Length; sm++)
-                        {
-                            matrixDef.AdvancementMultiplier = SampleSkillMults[sm];
-                            float effSkillMult = SampleSkillMults[sm] > 0f ? SampleSkillMults[sm] : 1.0f;
-                            for (int cm = 0; cm < SampleCareerMults.Length; cm++)
-                            {
-                                isoPlayer.Career.AdvancementMultiplier = SampleCareerMults[cm];
-                                int wholeMult = Mathf.RoundToInt(effSkillMult);
-                                int expected = Mathf.Approximately(effSkillMult, wholeMult)
-                                    ? Mathf.Max(1, FormulaHelper.CalculateSkillUsesForAdvancement(SampleSkillLevels[si], wholeMult, SampleCareerMults[cm], SamplePlayerLevels[pl]))
-                                    : Mathf.Max(1, (int)Math.Floor((SampleSkillLevels[si] * effSkillMult * SampleCareerMults[cm] * Math.Pow(1.04, SamplePlayerLevels[pl]) * 2.0 / 5.0) + 1.0));
-
-                                int actual = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(matrixDef, matrixState, isoPlayer);
-                                if (actual != expected)
-                                {
-                                    stdMismatches++;
-                                    if (firstStdErr == null)
-                                        firstStdErr = $"skill={SampleSkillLevels[si]}, stat={SampleStatValues[st]}, pLvl={SamplePlayerLevels[pl]}, sMult={SampleSkillMults[sm]}, cMult={SampleCareerMults[cm]} -> expected={expected}, actual={actual}";
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (stdMismatches != 0)
-                Debug.LogWarning($"[2G.1-Diag] Standard matrix mismatches={stdMismatches}, first='{firstStdErr}'");
-            CustomSkillTestHarness.Assert(stdMismatches == 0,
-                $"2G.1: Standard formula matrix (1,500 cases) had {stdMismatches} mismatch(es): {firstStdErr}",
-                ref passed, ref total, failures);
-        }
-
-        /// <summary>
-        /// Section 2G.2: Verifies all 1,500 combinations with Penwick Governing Attributes scaling enabled.
-        /// </summary>
-        private static void RunPenwickFormulaMatrix(
-            PlayerEntity isoPlayer,
-            CustomSkillDefinition matrixDef,
-            CustomSkillState matrixState,
-            ref int passed,
-            ref int total,
-            List<string> failures)
-        {
-            CustomSkillPenwickCompat.ForceGoverningAttributesForTest = true;
-            int penwickMismatches = 0;
-            string firstPenwickErr = null;
-
-            for (int si = 0; si < SampleSkillLevels.Length; si++)
-            {
-                matrixState.Level = SampleSkillLevels[si];
-                for (int st = 0; st < SampleStatValues.Length; st++)
+                    TestId = "2G.1",
+                    Label = "Standard formula matrix (1,500 cases)",
+                    ForcePenwick = false,
+                    ExpectedCalculator = ComputeExpectedStandardTallies
+                },
+                new FormulaMatrixModeCase
                 {
-                    isoPlayer.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, SampleStatValues[st]);
-                    double govMult = 1.0 / Math.Sqrt((SampleStatValues[st] - 9.0f) / 50.0f);
-                    double exceedMult = SampleSkillLevels[si] >= SampleStatValues[st] ? 2.0 : 1.0;
-
-                    for (int pl = 0; pl < SamplePlayerLevels.Length; pl++)
-                    {
-                        isoPlayer.Level = SamplePlayerLevels[pl];
-                        double levelMod = Math.Pow(1.04, SamplePlayerLevels[pl]);
-                        for (int sm = 0; sm < SampleSkillMults.Length; sm++)
-                        {
-                            matrixDef.AdvancementMultiplier = SampleSkillMults[sm];
-                            float effSkillMult = SampleSkillMults[sm] > 0f ? SampleSkillMults[sm] : 1.0f;
-                            for (int cm = 0; cm < SampleCareerMults.Length; cm++)
-                            {
-                                isoPlayer.Career.AdvancementMultiplier = SampleCareerMults[cm];
-                                double basic = (SampleSkillLevels[si] * effSkillMult * SampleCareerMults[cm] * levelMod * 2.0 / 5.0) + 1.0;
-                                int expected = Mathf.Max(1, (int)Math.Floor(basic * govMult * exceedMult));
-                                int actual = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(matrixDef, matrixState, isoPlayer);
-                                if (actual != expected)
-                                {
-                                    penwickMismatches++;
-                                    if (firstPenwickErr == null)
-                                        firstPenwickErr = $"skill={SampleSkillLevels[si]}, stat={SampleStatValues[st]}, pLvl={SamplePlayerLevels[pl]}, sMult={SampleSkillMults[sm]}, cMult={SampleCareerMults[cm]} -> expected={expected}, actual={actual}";
-                                }
-                            }
-                        }
-                    }
+                    TestId = "2G.2",
+                    Label = "Penwick GoverningAttributes matrix (1,500 cases)",
+                    ForcePenwick = true,
+                    ExpectedCalculator = ComputeExpectedPenwickTallies
                 }
-            }
-
-            if (penwickMismatches != 0)
-                Debug.LogWarning($"[2G.2-Diag] Penwick matrix mismatches={penwickMismatches}, first='{firstPenwickErr}'");
-            CustomSkillTestHarness.Assert(penwickMismatches == 0,
-                $"2G.2: Penwick GoverningAttributes matrix (1,500 cases) had {penwickMismatches} mismatch(es): {firstPenwickErr}",
-                ref passed, ref total, failures);
-        }
-
-        /// <summary>
-        /// Sections 2G.3 through 2G.5: Verifies Penwick's 2.0x exceeding-stat threshold,
-        /// <see cref="DFCareer.Stats.None"/> fallback under Penwick, and exact raw use advancement
-        /// thresholds across all five <see cref="PlayerReflexes"/> tiers.
-        /// </summary>
-        private static void RunBoundaryAndReflexesChecks(
-            PlayerEntity isoPlayer,
-            CustomSkillDefinition matrixDef,
-            CustomSkillState matrixState,
-            ref int passed,
-            ref int total,
-            List<string> failures)
-        {
-            // 2G.3: Penwick exact threshold boundary (skill 49 vs skill 50 against stat 50)
-            isoPlayer.Level = 10;
-            isoPlayer.Career.AdvancementMultiplier = 1.0f;
-            matrixDef.AdvancementMultiplier = 1.0f;
-            isoPlayer.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 50);
-
-            matrixState.Level = 49;
-            int belowStatNeeded = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(matrixDef, matrixState, isoPlayer);
-            matrixState.Level = 50;
-            int atOrAboveStatNeeded = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(matrixDef, matrixState, isoPlayer);
-            if (atOrAboveStatNeeded <= belowStatNeeded * 1.8f)
-                Debug.LogWarning($"[2G.3-Diag] Penwick 2.0x boundary failed: level 49={belowStatNeeded}, level 50={atOrAboveStatNeeded}.");
-            CustomSkillTestHarness.Assert(atOrAboveStatNeeded > belowStatNeeded * 1.8f,
-                $"2G.3: Penwick exceeding-stat 2.0x penalty failed at boundary (level 49 needed={belowStatNeeded}, level 50 needed={atOrAboveStatNeeded})",
-                ref passed, ref total, failures);
-
-            // 2G.4: GoverningStat.None under Penwick matches unmodified vanilla formula
-            matrixDef.GoverningStat = DFCareer.Stats.None;
-            int noneStatPenwick = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(matrixDef, matrixState, isoPlayer);
-            int expectedUnmodifiedVanilla = Mathf.Max(1, (int)Math.Floor((50 * 1.0 * 1.0 * Math.Pow(1.04, 10) * 2.0 / 5.0) + 1.0));
-            if (noneStatPenwick != expectedUnmodifiedVanilla)
-                Debug.LogWarning($"[2G.4-Diag] GoverningStat.None under Penwick={noneStatPenwick}, expected vanilla={expectedUnmodifiedVanilla}.");
-            CustomSkillTestHarness.Assert(noneStatPenwick == expectedUnmodifiedVanilla,
-                $"2G.4: GoverningStat.None under Penwick ({noneStatPenwick}) must equal unmodified vanilla equation ({expectedUnmodifiedVanilla})",
-                ref passed, ref total, failures);
-            CustomSkillPenwickCompat.ForceGoverningAttributesForTest = false;
-
-            // 2G.5: All 5 PlayerReflexes exact threshold progression in EvaluateAllSkills
-            matrixDef.GoverningStat = DFCareer.Stats.Agility;
-            isoPlayer.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 59);
-            isoPlayer.Level = 15;
-            matrixDef.AdvancementMultiplier = 2.0f;
-            isoPlayer.Career.AdvancementMultiplier = 1.5f;
-
-            PlayerReflexes[] allReflexes = new[]
-            {
-                PlayerReflexes.VeryHigh,
-                PlayerReflexes.High,
-                PlayerReflexes.Average,
-                PlayerReflexes.Low,
-                PlayerReflexes.VeryLow
             };
-            for (int r = 0; r < allReflexes.Length; r++)
+        }
+
+        private static int ComputeExpectedStandardTallies(FormulaMatrixPoint pt)
+        {
+            int wholeMult = Mathf.RoundToInt(pt.EffSkillMult);
+            return Mathf.Approximately(pt.EffSkillMult, wholeMult)
+                ? Mathf.Max(1, FormulaHelper.CalculateSkillUsesForAdvancement(pt.SkillLevel, wholeMult, pt.CareerMult, pt.PlayerLevel))
+                : Mathf.Max(1, (int)Math.Floor((pt.SkillLevel * pt.EffSkillMult * pt.CareerMult * Math.Pow(1.04, pt.PlayerLevel) * 2.0 / 5.0) + 1.0));
+        }
+
+        private static int ComputeExpectedPenwickTallies(FormulaMatrixPoint pt)
+        {
+            double govMult = 1.0 / Math.Sqrt((pt.StatValue - 9.0f) / 50.0f);
+            double exceedMult = pt.SkillLevel >= pt.StatValue ? 2.0 : 1.0;
+            double basic = (pt.SkillLevel * pt.EffSkillMult * pt.CareerMult * Math.Pow(1.04, pt.PlayerLevel) * 2.0 / 5.0) + 1.0;
+            return Mathf.Max(1, (int)Math.Floor(basic * govMult * exceedMult));
+        }
+
+        /// <summary>
+        /// Evaluates all 1,500 combinations of skill level, stat value, player level,
+        /// skill multiplier, and career multiplier for <paramref name="mode"/>.
+        /// </summary>
+        private static void RunFormulaMatrixSweep(
+            FormulaMatrixModeCase mode,
+            PlayerEntity isoPlayer,
+            CustomSkillDefinition matrixDef,
+            CustomSkillState matrixState,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            CustomSkillPenwickCompat.ForceGoverningAttributesForTest = mode.ForcePenwick;
+            int mismatches = 0;
+            string firstErr = null;
+
+            for (int si = 0; si != SampleSkillLevels.Length; si++)
             {
-                isoPlayer.Reflexes = allReflexes[r];
-                matrixState.Level = 40;
-                matrixState.Uses = 0;
-                int needed = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(matrixDef, matrixState, isoPlayer);
-                short minRawToAdvance = 1;
-                while (minRawToAdvance < short.MaxValue &&
-                SkillAdvancementFormulas.GetEffectiveSkillUses(minRawToAdvance, isoPlayer) < needed)
+                matrixState.Level = SampleSkillLevels[si];
+                for (int st = 0; st != SampleStatValues.Length; st++)
                 {
-                    minRawToAdvance++;
+                    isoPlayer.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, SampleStatValues[st]);
+                    for (int pl = 0; pl != SamplePlayerLevels.Length; pl++)
+                    {
+                        isoPlayer.Level = SamplePlayerLevels[pl];
+                        var basePt = new FormulaMatrixPoint { SkillLevel = SampleSkillLevels[si], StatValue = SampleStatValues[st], PlayerLevel = SamplePlayerLevels[pl] };
+                        EvaluateMultiplierCombos(mode, isoPlayer, matrixDef, matrixState, basePt, ref mismatches, ref firstErr);
+                    }
                 }
-                matrixState.Uses = (short)(minRawToAdvance - 1);
-                CustomSkillAdvancementSystem.EvaluateAllSkills(isoPlayer);
-                bool stayedAt40 = matrixState.Level == 40 && matrixState.Uses == minRawToAdvance - 1;
-                matrixState.Uses = minRawToAdvance;
-                CustomSkillAdvancementSystem.EvaluateAllSkills(isoPlayer);
-                bool advancedTo41 = matrixState.Level == 41 && matrixState.Uses == 0;
-                if (!stayedAt40 || !advancedTo41)
-                    Debug.LogWarning($"[2G.5-Diag] Reflexes.{allReflexes[r]} failed: needed={needed}, minRaw={minRawToAdvance}, stayedAt40={stayedAt40}, advancedTo41={advancedTo41}");
-                CustomSkillTestHarness.Assert(stayedAt40 && advancedTo41,
-                $"2G.5: Reflexes.{allReflexes[r]} threshold check failed (needed={needed}, minRaw={minRawToAdvance}, stayedAt40={stayedAt40}, advancedTo41={advancedTo41})",
+            }
+
+            if (mismatches != 0)
+                Debug.LogWarning($"[{mode.TestId}-Diag] {mode.Label} mismatches={mismatches}, first='{firstErr}'");
+            CustomSkillTestHarness.Assert(mismatches == 0,
+                $"{mode.TestId}: {mode.Label} had {mismatches} mismatch(es): {firstErr}",
                 ref passed, ref total, failures);
+        }
+
+        private static void EvaluateMultiplierCombos(
+            FormulaMatrixModeCase mode,
+            PlayerEntity isoPlayer,
+            CustomSkillDefinition matrixDef,
+            CustomSkillState matrixState,
+            FormulaMatrixPoint basePt,
+            ref int mismatches,
+            ref string firstErr)
+        {
+            for (int sm = 0; sm != SampleSkillMults.Length; sm++)
+            {
+                matrixDef.AdvancementMultiplier = SampleSkillMults[sm];
+                float effSkillMult = SampleSkillMults[sm] > 0f ? SampleSkillMults[sm] : 1.0f;
+                for (int cm = 0; cm != SampleCareerMults.Length; cm++)
+                {
+                    isoPlayer.Career.AdvancementMultiplier = SampleCareerMults[cm];
+                    var pt = new FormulaMatrixPoint { SkillLevel = basePt.SkillLevel, StatValue = basePt.StatValue, PlayerLevel = basePt.PlayerLevel, EffSkillMult = effSkillMult, CareerMult = SampleCareerMults[cm] };
+                    int expected = mode.ExpectedCalculator(pt);
+                    int actual = SkillAdvancementFormulas.GetTalliesNeededForAdvancement(matrixDef, matrixState, isoPlayer);
+                    if (actual != expected)
+                    {
+                        mismatches++;
+                        firstErr = firstErr ?? $"skill={pt.SkillLevel}, stat={pt.StatValue}, pLvl={pt.PlayerLevel}, sMult={SampleSkillMults[sm]}, cMult={SampleCareerMults[cm]} -> expected={expected}, actual={actual}";
+                    }
+                }
             }
         }
     }
