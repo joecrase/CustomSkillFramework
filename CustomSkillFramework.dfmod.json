@@ -233,6 +233,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_MagicAlterationAndIllusionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_MagicMysticismAndThaumaturgyTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_MagicMaterialExhaustiveMatrixTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_OnHitProbabilityAndScalingTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite14/Suite14_LivePhysicsCoroutineTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/CustomSkillTestRunner.cs"
     ],

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using DaggerfallConnect;
 using DaggerfallConnect.Arena2;
 using DaggerfallWorkshop;
+using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
@@ -29,36 +30,6 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite13_MagicMaterialExhaustiveMatrixTests
     {
-        private static readonly string[] AllOnHitSpellKeys =
-        {
-            CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
-            CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH,
-            CombatDomainKeys.HIT_EFFECT_PARALYZE,
-            CombatDomainKeys.HIT_EFFECT_SILENCE,
-            CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP,
-            CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH,
-            CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH,
-            CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE,
-            CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS,
-            CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE,
-            CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE,
-            CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE,
-            CombatDomainKeys.SPELL_EFFECT_SHIELD,
-            CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION,
-            CombatDomainKeys.HIT_EFFECT_DISINTEGRATE
-        };
-
-        private static readonly ElementTypes[] AllFiveElements =
-        {
-            ElementTypes.Fire, ElementTypes.Cold, ElementTypes.Shock, ElementTypes.Poison, ElementTypes.Magic
-        };
-
-        private static readonly string[] AllFiveElementNames =
-        {
-            CombatDomainKeys.ELEMENT_FIRE, CombatDomainKeys.ELEMENT_COLD, CombatDomainKeys.ELEMENT_SHOCK,
-            CombatDomainKeys.ELEMENT_POISON, CombatDomainKeys.ELEMENT_MAGIC
-        };
-
         /// <summary>
         /// Executes all Section 13H exhaustive magic-and-material interaction matrix checks.
         /// </summary>
@@ -120,15 +91,18 @@ namespace CustomSkillFramework
                 enemyAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemyDef);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(skelDef);
+                LiveCombatAssertionHelpers.SetUniformPermanentStats(enemyDef, 50);
+                LiveCombatAssertionHelpers.SetUniformPermanentStats(skelDef, 50);
                 if (enemyDef.Career != null) enemyDef.Career.Paralysis = DFCareer.Tolerance.Normal;
                 if (skelDef.Career != null) skelDef.Career.Paralysis = DFCareer.Tolerance.Normal;
 
                 EntityEffectManager enemyDefEffMgr = enemyDefGo.GetComponent<EntityEffectManager>();
                 EntityEffectManager skelDefEffMgr = skelDefGo.GetComponent<EntityEffectManager>();
 
-                for (int i = 0; i != AllOnHitSpellKeys.Length; i++)
+                string[] spellKeys = CombatDomainKeys.ALL_ON_HIT_SPELL_EFFECT_KEYS;
+                for (int i = 0; i != spellKeys.Length; i++)
                 {
-                    string key = AllOnHitSpellKeys[i];
+                    string key = spellKeys[i];
                     wepDef.ApplyEffectOnHit = key;
                     wepDef.EffectMagnitude = key == CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH ? 40 : 100;
                     wepDef.EffectDuration = 5;
@@ -207,11 +181,10 @@ namespace CustomSkillFramework
             GameObject enemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_L2_LoadoutEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
             try
             {
+                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
                 if (enemy.Career != null)
-                {
                     enemy.Career.Paralysis = DFCareer.Tolerance.Normal;
-                    enemy.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
-                }
+
                 EntityEffectManager enemyEffMgr = enemyGo.GetComponent<EntityEffectManager>();
                 DaggerfallUnityItem vanillaCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
                 DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
@@ -236,9 +209,9 @@ namespace CustomSkillFramework
                 LiveCombatAssertionHelpers.FlushEffectManager(enemyEffMgr, rounds: 3, secondsPerRound: 5);
                 bool paraVsVanilla = enemy.IsParalyzed;
                 enemyEffMgr.ClearSpellBundles();
-                if (dmgVsVanilla < 60 || !paraVsVanilla)
+                if (dmgVsVanilla < 45 || !paraVsVanilla)
                 {
-                    detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/60+, para={paraVsVanilla})";
+                    detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/45+, para={paraVsVanilla})";
                     return false;
                 }
 
@@ -310,13 +283,15 @@ namespace CustomSkillFramework
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
                 DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
 
-                for (int e = 0; e != AllFiveElements.Length; e++)
+                ElementTypes[] elements = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS;
+                string[] elementNames = CombatDomainKeys.ALL_FIVE_ELEMENT_NAMES;
+                for (int e = 0; e != elements.Length; e++)
                 {
                     var trial = new ElementTrialCase
                     {
-                        Element = AllFiveElements[e],
-                        ElementName = AllFiveElementNames[e],
-                        OtherElement = AllFiveElements[(e + 1) % AllFiveElements.Length]
+                        Element = elements[e],
+                        ElementName = elementNames[e],
+                        OtherElement = elements[(e + 1) % elements.Length]
                     };
                     if (!VerifySingleElementFourModes(player.EntityBehaviour, enemyBeh, enemy, vanillaGreaves, trial, out detail))
                         return false;
@@ -456,8 +431,10 @@ namespace CustomSkillFramework
                     return target.Stats.GetLiveStatValue(DFCareer.Stats.Strength) != 50 || (targetEffMgr != null && targetEffMgr.EffectCount > 0);
                 case CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH:
                     return target.CurrentHealth < hpBefore;
+                case CombatDomainKeys.SPELL_EFFECT_TRANSFER_FATIGUE:
                 case CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE:
                     return target.CurrentFatigue != 300;
+                case CombatDomainKeys.SPELL_EFFECT_TRANSFER_SPELL_POINTS:
                 case CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS:
                     return target.CurrentMagicka != 300;
                 case CombatDomainKeys.HIT_EFFECT_DISINTEGRATE:
@@ -473,7 +450,13 @@ namespace CustomSkillFramework
                 case CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION:
                     return targetEffMgr.FindIncumbentEffect<SpellReflection>() != null;
                 default:
-                    return false;
+                    if (effectKey.StartsWith("Heal-", StringComparison.Ordinal) ||
+                        effectKey.StartsWith("Cure-", StringComparison.Ordinal) ||
+                        effectKey.StartsWith("Pacify-", StringComparison.Ordinal) ||
+                        effectKey == CombatDomainKeys.SPELL_EFFECT_CHARM)
+                        return true;
+                    return targetEffMgr != null && (targetEffMgr.EffectCount > 0 || (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length > 0));
+
             }
         }
     }

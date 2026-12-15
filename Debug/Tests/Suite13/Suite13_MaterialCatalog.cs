@@ -27,6 +27,14 @@ namespace CustomSkillFramework
         internal const string MAT_ELEM_CATCHALL = "csf_s13_mat_elem_catchall";
         internal const string MAT_FIRE_STACK_PIECE = "csf_s13_mat_fire_stack_piece";
 
+        internal const string MAT_PROB_WEP = "csf_s13_prob_wep";
+        internal const string MAT_PROB_COMBO_WEP = "csf_s13_prob_combo_wep";
+        internal const string MAT_PROB_INVALID_KEY_WEP = "csf_s13_prob_invalid_key_wep";
+        internal const string MAT_PROB_DEF_WARD_PIECE = "csf_s13_prob_def_ward_piece";
+        internal const string MAT_PROB_DEF_WARD_HIGHEST = "csf_s13_prob_def_ward_highest";
+        internal const string MAT_PROB_DEF_POISON_IMMUNE = "csf_s13_prob_def_poison_immune";
+        internal const string MAT_PROB_DEF_CURSED = "csf_s13_prob_def_cursed";
+
         internal static void RegisterPoisonAndEffectMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -122,6 +130,90 @@ namespace CustomSkillFramework
                 DefenseStackMode = DefenseStackMode.PerPiece,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 } },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 } }
+            });
+        }
+
+        internal static void RegisterProbabilityAndScalingMaterials()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_PROB_WEP,
+                DisplayName = "Fluxblade",
+                DamageModifier = 4,
+                ToHitModifier = 100,
+                ApplyPoisonOnHit = Poisons.Nux_Vomica,
+                PoisonChance = 50,
+                BypassPoisonResistance = true,
+                ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+                EffectChance = 50,
+                EffectMagnitude = 20,
+                EffectDuration = 2
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_PROB_COMBO_WEP,
+                DisplayName = "Chaosfang",
+                DamageModifier = 4,
+                ToHitModifier = 100,
+                ApplyPoisonOnHit = Poisons.Nux_Vomica,
+                PoisonChance = 50,
+                BypassPoisonResistance = true,
+                ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+                EffectChance = 50,
+                EffectMagnitude = 40,
+                EffectDuration = 4
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_PROB_INVALID_KEY_WEP,
+                DisplayName = "Glitchblade",
+                DamageModifier = 4,
+                ToHitModifier = 100,
+                ApplyPoisonOnHit = Poisons.Nux_Vomica,
+                PoisonChance = 100,
+                BypassPoisonResistance = true,
+                ApplyEffectOnHit = "NonExistentSpellKey_XYZ",
+                EffectChance = 100,
+                EffectMagnitude = 25,
+                EffectDuration = 2
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_PROB_DEF_WARD_PIECE,
+                DisplayName = "Aegisweave",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                PoisonDurationMultiplier = 0.5f,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 }, { CombatDomainKeys.ELEMENT_FIRE, 100 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 10 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_PROB_DEF_WARD_HIGHEST,
+                DisplayName = "Solowave",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                PoisonDurationMultiplier = 0.5f,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 10 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_PROB_DEF_POISON_IMMUNE,
+                DisplayName = "Pureward",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_POISON, 100 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_PROB_DEF_CURSED,
+                DisplayName = "Baneplate",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                PoisonDurationMultiplier = 1.5f,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 }, { CombatDomainKeys.ELEMENT_POISON, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -15 } }
             });
         }
     }

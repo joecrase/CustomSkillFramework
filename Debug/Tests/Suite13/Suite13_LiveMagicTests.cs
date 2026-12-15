@@ -24,6 +24,7 @@ namespace CustomSkillFramework
     /// 13F     | Alteration incumbents &amp; Illusion concealment flags    | Suite13_MagicAlterationAndIllusionTests.cs
     /// 13G     | Mysticism &amp; Thaumaturgy incumbents &amp; Pacify/Charm     | Suite13_MagicMysticismAndThaumaturgyTests.cs
     /// 13H     | Exhaustive magic school/element x material matrix     | Suite13_MagicMaterialExhaustiveMatrixTests.cs
+    /// 13I     | 5-layer probability, scaling &amp; defense combo matrix | Suite13_OnHitProbabilityAndScalingTests.cs
     /// </code>
     /// </remarks>
     internal static class Suite13_LiveMagicTests
@@ -56,7 +57,9 @@ namespace CustomSkillFramework
                 RunSectionIsolated("Suite13.MagicAlterationAndIllusion", () => Suite13_MagicAlterationAndIllusionTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.MagicMysticismAndThaumaturgy", () => Suite13_MagicMysticismAndThaumaturgyTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.MagicMaterialExhaustiveMatrix", () => Suite13_MagicMaterialExhaustiveMatrixTests.Run(player, ref passed, ref total, failures), ref total, failures);
+                RunSectionIsolated("Suite13.OnHitProbabilityAndScaling", () => Suite13_OnHitProbabilityAndScalingTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 CustomSkillFrameworkMod.LogTrace($"[Suite13] Completed ({passed}/{total} checks passed).");
+
             }
             catch (Exception ex)
             {
