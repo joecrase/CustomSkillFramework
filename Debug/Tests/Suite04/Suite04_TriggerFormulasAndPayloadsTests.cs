@@ -55,29 +55,22 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite04][4A] Testing trigger validation guards and duplicate update/replacement...");
 
-            // 4A.1: Unregistered skill rejection
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_TRIGGER, new Dictionary<string, object>
+            // 4A.1–4A.2: Reject triggers targeting unregistered skills or blank EventKeys (table-driven)
+            TriggerRegistrationGuardCase[] guardCases = Suite04_TriggerAndCompositeTables.BuildTriggerGuardCases();
+            for (int i = 0; i != guardCases.Length; i++)
             {
-                { SkillDefinitionKeys.SKILL_ID, "CSF.Unregistered.Skill" },
-                { SkillDefinitionKeys.EVENT_KEY, "CSF.SelfTest.Evt" },
-                { SkillDefinitionKeys.FLAT_AMOUNT, (short)2 }
-            }, out bool unregTrigOk);
-            if (unregTrigOk)
-                Debug.LogWarning("[4A.1-Diag] RegisterTrigger for unregistered skill unexpectedly succeeded.");
-            CustomSkillTestHarness.Assert(!unregTrigOk,
-                "4A.1: RegisterTrigger for unregistered skill should fail", ref passed, ref total, failures);
-
-            // 4A.2: Whitespace EventKey rejection
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_TRIGGER, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
-                { SkillDefinitionKeys.EVENT_KEY, "   " },
-                { SkillDefinitionKeys.FLAT_AMOUNT, (short)2 }
-            }, out bool emptyEvtOk);
-            if (emptyEvtOk)
-                Debug.LogWarning("[4A.2-Diag] RegisterTrigger with whitespace EventKey unexpectedly succeeded.");
-            CustomSkillTestHarness.Assert(!emptyEvtOk,
-                "4A.2: RegisterTrigger with whitespace EventKey should fail", ref passed, ref total, failures);
+                TriggerRegistrationGuardCase gc = guardCases[i];
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_TRIGGER, new Dictionary<string, object>
+                {
+                    { SkillDefinitionKeys.SKILL_ID, gc.SkillId },
+                    { SkillDefinitionKeys.EVENT_KEY, gc.EventKey },
+                    { SkillDefinitionKeys.FLAT_AMOUNT, (short)2 }
+                }, out bool regOk);
+                if (regOk)
+                    Debug.LogWarning($"[{gc.TestId}-Diag] {gc.Label} unexpectedly succeeded.");
+                CustomSkillTestHarness.Assert(!regOk,
+                    $"{gc.TestId}: {gc.Label} should fail", ref passed, ref total, failures);
+            }
 
             CustomSkillRegistry.Register(new CustomSkillDefinition
             {
@@ -111,45 +104,20 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite04][4B] Testing trigger formula combinations and clamping...");
 
-            // 4B.1: Flat-only (Multiplier = 0)
-            SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.FlatOnly", 4, 0f);
-            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.FlatOnly", 99);
-            short flatUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            if (flatUses != 4)
-                Debug.LogWarning($"[4B.1-Diag] Flat-only trigger yielded Uses={flatUses} (expected 4).");
-            CustomSkillTestHarness.Assert(flatUses == 4,
-                $"4B.1: Flat-only trigger expected +4, got {flatUses}",
-                ref passed, ref total, failures);
-
-            // 4B.2: Multiplier-only with rounding (Flat = 0, Mult = 0.5f, eventAmount = 3 -> Round(1.5) = 2 -> total 6)
-            SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.MultOnly", 0, 0.5f);
-            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.MultOnly", 3);
-            short multUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            if (multUses != 6)
-                Debug.LogWarning($"[4B.2-Diag] Mult-only trigger yielded Uses={multUses} (expected 6).");
-            CustomSkillTestHarness.Assert(multUses == 6,
-                $"4B.2: Mult-only trigger expected +2 (total 6), got {multUses}",
-                ref passed, ref total, failures);
-
-            // 4B.3: Negative/zero total clamped to 0 (must NOT subtract uses)
-            SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.NegClamp", -10, 0.5f);
-            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.NegClamp", 2);
-            short negClampUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            if (negClampUses != 6)
-                Debug.LogWarning($"[4B.3-Diag] Negative total trigger yielded Uses={negClampUses} (expected 6).");
-            CustomSkillTestHarness.Assert(negClampUses == 6,
-                $"4B.3: Negative total trigger must clamp to 0 (stay 6), got {negClampUses}",
-                ref passed, ref total, failures);
-
-            // 4B.4: Overflow total clamped to short.MaxValue
-            SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, "CSF.SelfTest.Overflow", short.MaxValue, 10.0f);
-            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.Overflow", 100);
-            short overflowUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            if (overflowUses != short.MaxValue)
-                Debug.LogWarning($"[4B.4-Diag] Overflow trigger yielded Uses={overflowUses} (expected {short.MaxValue}).");
-            CustomSkillTestHarness.Assert(overflowUses == short.MaxValue,
-                $"4B.4: Overflow trigger expected clamped to {short.MaxValue}, got {overflowUses}",
-                ref passed, ref total, failures);
+            // 4B.1–4B.4: Flat-only, rounded multiplier, zero-floor clamp, and short.MaxValue overflow clamp (table-driven)
+            TriggerFormulaClampCase[] formulaCases = Suite04_TriggerAndCompositeTables.FormulaClampCases;
+            for (int i = 0; i != formulaCases.Length; i++)
+            {
+                TriggerFormulaClampCase fc = formulaCases[i];
+                SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, fc.EventKey, fc.FlatAmount, fc.Multiplier);
+                SkillEventTriggerSystem.FireEvent(fc.EventKey, fc.FireAmount);
+                short actualUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+                if (actualUses != fc.ExpectedCumulativeUses)
+                    Debug.LogWarning($"[{fc.TestId}-Diag] {fc.Label} yielded Uses={actualUses}/{fc.ExpectedCumulativeUses}.");
+                CustomSkillTestHarness.Assert(actualUses == fc.ExpectedCumulativeUses,
+                    $"{fc.TestId}: {fc.Label} expected Uses={fc.ExpectedCumulativeUses}, got {actualUses}",
+                    ref passed, ref total, failures);
+            }
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
         }
 
@@ -160,38 +128,21 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite04][4C] Testing all 3 FireEvent payload formats...");
 
+            // Register a base +1 flat + 2.0x multiplier trigger so each payload format scales predictably
             SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_PAYLOAD_FMT, 1, 2.0f);
 
-            // 4C.1: Plain string (defaults eventAmount = 1 -> 1 + 1*2 = 3)
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.FIRE_EVENT, EVENT_PAYLOAD_FMT);
-            short strUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            if (strUses != 3)
-                Debug.LogWarning($"[4C.1-Diag] FireEvent(string) yielded Uses={strUses} (expected 3).");
-            CustomSkillTestHarness.Assert(strUses == 3,
-                $"4C.1: FireEvent(string) expected Uses=3, got {strUses}",
-                ref passed, ref total, failures);
-
-            // 4C.2: object[] { eventKey, amount } (amount = 2 -> 1 + 2*2 = +5 -> 8)
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.FIRE_EVENT, new object[] { EVENT_PAYLOAD_FMT, (short)2 });
-            short arrUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            if (arrUses != 8)
-                Debug.LogWarning($"[4C.2-Diag] FireEvent(object[]) yielded Uses={arrUses} (expected 8).");
-            CustomSkillTestHarness.Assert(arrUses == 8,
-                $"4C.2: FireEvent(object[]) expected Uses=8, got {arrUses}",
-                ref passed, ref total, failures);
-
-            // 4C.3: Dictionary { EventKey, Amount } (amount = 3 -> 1 + 3*2 = +7 -> 15)
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.FIRE_EVENT, new Dictionary<string, object>
+            FireEventPayloadCase[] payloadCases = Suite04_TriggerAndCompositeTables.BuildFireEventPayloadCases(EVENT_PAYLOAD_FMT);
+            for (int i = 0; i != payloadCases.Length; i++)
             {
-                { SkillDefinitionKeys.EVENT_KEY, EVENT_PAYLOAD_FMT },
-                { ModPayloadKeys.AMOUNT, (short)3 }
-            });
-            short dictUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            if (dictUses != 15)
-                Debug.LogWarning($"[4C.3-Diag] FireEvent(Dictionary) yielded Uses={dictUses} (expected 15).");
-            CustomSkillTestHarness.Assert(dictUses == 15,
-                $"4C.3: FireEvent(Dictionary) expected Uses=15, got {dictUses}",
-                ref passed, ref total, failures);
+                FireEventPayloadCase pc = payloadCases[i];
+                ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.FIRE_EVENT, pc.Payload);
+                short actualUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+                if (actualUses != pc.ExpectedCumulativeUses)
+                    Debug.LogWarning($"[{pc.TestId}-Diag] {pc.Label} yielded Uses={actualUses}/{pc.ExpectedCumulativeUses}.");
+                CustomSkillTestHarness.Assert(actualUses == pc.ExpectedCumulativeUses,
+                    $"{pc.TestId}: {pc.Label} expected Uses={pc.ExpectedCumulativeUses}, got {actualUses}",
+                    ref passed, ref total, failures);
+            }
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
         }
     }

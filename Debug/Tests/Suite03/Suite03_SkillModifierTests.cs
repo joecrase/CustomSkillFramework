@@ -76,22 +76,19 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(unregLive == 0,
                 "3A.1: GetLiveSkillLevel for unregistered skill expected 0", ref passed, ref total, failures);
 
-            // 3A.2: Adding modifier to unregistered or empty skill returns false
-            bool addUnregOk = CustomSkillModifierSystem.AddOrUpdateModifier(NON_EXISTENT_SKILL, "Src1", 10, 0);
-            bool addEmptyOk = CustomSkillModifierSystem.AddOrUpdateModifier("", "Src1", 10, 0);
-            if (addUnregOk || addEmptyOk)
-                Debug.LogWarning($"[3A.2-Diag] Invalid AddOrUpdateModifier unexpectedly succeeded: unreg={addUnregOk}, empty={addEmptyOk}.");
-            CustomSkillTestHarness.Assert(!addUnregOk,
-                "3A.2: AddOrUpdateModifier for unregistered skill should return false", ref passed, ref total, failures);
-            CustomSkillTestHarness.Assert(!addEmptyOk,
-                "3A.2: AddOrUpdateModifier for empty SkillId should return false", ref passed, ref total, failures);
-
-            // 3A.3: Removing modifier from unregistered skill returns false
-            bool remUnregOk = CustomSkillModifierSystem.RemoveModifier(NON_EXISTENT_SKILL, "Src1");
-            if (remUnregOk)
-                Debug.LogWarning("[3A.3-Diag] RemoveModifier for unregistered skill unexpectedly returned true.");
-            CustomSkillTestHarness.Assert(!remUnregOk,
-                "3A.3: RemoveModifier for unregistered skill should return false", ref passed, ref total, failures);
+            // 3A.2–3A.3: Invalid AddOrUpdateModifier and RemoveModifier guards (table-driven)
+            InvalidModifierGuardCase[] guardCases = Suite03_ModifierAndRollTables.InvalidGuardCases;
+            for (int i = 0; i != guardCases.Length; i++)
+            {
+                InvalidModifierGuardCase gc = guardCases[i];
+                bool result = gc.IsRemove
+                    ? CustomSkillModifierSystem.RemoveModifier(gc.SkillId, gc.SourceId)
+                    : CustomSkillModifierSystem.AddOrUpdateModifier(gc.SkillId, gc.SourceId, 10, 0);
+                if (result)
+                    Debug.LogWarning($"[{gc.TestId}-Diag] {gc.Label} unexpectedly returned true.");
+                CustomSkillTestHarness.Assert(!result,
+                    $"{gc.TestId}: {gc.Label} should return false", ref passed, ref total, failures);
+            }
 
             CustomSkillRegistry.Register(new CustomSkillDefinition
             {
@@ -194,25 +191,20 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite03][3C] Testing LiveSkillLevel clamping boundaries (1..200)...");
 
-            // 3C.1: Drain below 1 -> clamped to 1, BaseSkill stays 25
-            CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestSkillA, SOURCE_DRAIN, -100, 0);
-            short drainedLive = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
-            short drainedBase = CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA);
-            if (drainedLive != 1 || drainedBase != 25)
-                Debug.LogWarning($"[3C.1-Diag] Drain clamp mismatch: live={drainedLive}/1, base={drainedBase}/25.");
-            CustomSkillTestHarness.Assert(drainedLive == 1 && drainedBase == 25,
-                $"3C.1: Drained LiveSkillLevel expected clamped to 1 (Base=25), got Live={drainedLive}",
-                ref passed, ref total, failures);
-
-            // 3C.2: Fortify above 200 -> clamped to 200, BaseSkill stays 25
-            CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestSkillA, SOURCE_DRAIN, 500, 0);
-            short fortifiedLive = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
-            short fortifiedBase = CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA);
-            if (fortifiedLive != 200 || fortifiedBase != 25)
-                Debug.LogWarning($"[3C.2-Diag] Fortify clamp mismatch: live={fortifiedLive}/200, base={fortifiedBase}/25.");
-            CustomSkillTestHarness.Assert(fortifiedLive == 200 && fortifiedBase == 25,
-                $"3C.2: Fortified LiveSkillLevel expected clamped to 200 (Base=25), got Live={fortifiedLive}",
-                ref passed, ref total, failures);
+            ModifierClampCase[] clampCases = Suite03_ModifierAndRollTables.ClampCases;
+            for (int i = 0; i != clampCases.Length; i++)
+            {
+                ModifierClampCase cc = clampCases[i];
+                CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestSkillA, SOURCE_DRAIN, cc.Delta, 0);
+                short actualLive = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
+                short actualBase = CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA);
+                bool ok = actualLive == cc.ExpectedLiveLevel && actualBase == cc.ExpectedBaseLevel;
+                if (!ok)
+                    Debug.LogWarning($"[{cc.TestId}-Diag] {cc.Label} mismatch: live={actualLive}/{cc.ExpectedLiveLevel}, base={actualBase}/{cc.ExpectedBaseLevel}.");
+                CustomSkillTestHarness.Assert(ok,
+                    $"{cc.TestId}: {cc.Label} expected Live={cc.ExpectedLiveLevel} (Base={cc.ExpectedBaseLevel}), got Live={actualLive}",
+                    ref passed, ref total, failures);
+            }
 
             CustomSkillModifierSystem.RemoveModifier(CustomSkillTestHarness.TestSkillA, SOURCE_DRAIN);
         }
@@ -245,31 +237,21 @@ namespace CustomSkillFramework
                 ulong origTimeSec = worldNow.ToSeconds();
                 try
                 {
-                    // 3D.2: Advance 3s (still active at 3s < 5s)
-                    worldNow.RaiseTime(3f);
-                    short liveAt3s = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
-                    if (liveAt3s != 40)
-                        Debug.LogWarning($"[3D.2-Diag] Timed modifier expired early at 3s: live={liveAt3s}/40.");
-                    CustomSkillTestHarness.Assert(liveAt3s == 40,
-                        "3D.2: Timed modifier expired prematurely at 3s of 5s duration", ref passed, ref total, failures);
+                    TimedModifierStepCase[] timedSteps = Suite03_ModifierAndRollTables.TimedSteps;
+                    for (int i = 0; i != timedSteps.Length; i++)
+                    {
+                        TimedModifierStepCase ts = timedSteps[i];
+                        if (ts.ApplyRefresh)
+                            CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestSkillA, SOURCE_TIMED_MOD, ts.RefreshAmount, ts.RefreshDuration);
+                        worldNow.RaiseTime(ts.AdvanceSeconds);
+                        short actualLive = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
+                        if (actualLive != ts.ExpectedLiveLevel)
+                            Debug.LogWarning($"[{ts.TestId}-Diag] {ts.Label} mismatch: live={actualLive}/{ts.ExpectedLiveLevel}.");
+                        CustomSkillTestHarness.Assert(actualLive == ts.ExpectedLiveLevel,
+                            $"{ts.TestId}: {ts.Label} expected LiveSkillLevel={ts.ExpectedLiveLevel}, got {actualLive}",
+                            ref passed, ref total, failures);
+                    }
 
-                    // 3D.3: Refresh same SourceId with +20 for 5 more seconds (expires at t=8s), then advance to t=6s
-                    CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestSkillA, SOURCE_TIMED_MOD, 20, 5u);
-                    worldNow.RaiseTime(3f);
-                    short liveAt6s = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
-                    if (liveAt6s != 45)
-                        Debug.LogWarning($"[3D.3-Diag] Refreshed timed modifier mismatch at t=6s: live={liveAt6s}/45.");
-                    CustomSkillTestHarness.Assert(liveAt6s == 45,
-                        $"3D.3: Refreshed timed modifier expected LiveSkillLevel=45 at t=6s, got {liveAt6s}",
-                        ref passed, ref total, failures);
-                    // 3D.4: Advance past refreshed expiration (t=9s > 8s) -> returns to 25
-                    worldNow.RaiseTime(3f);
-                    short liveAt9s = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
-                    if (liveAt9s != 25)
-                        Debug.LogWarning($"[3D.4-Diag] Timed modifier did not expire at t=9s: live={liveAt9s}/25.");
-                    CustomSkillTestHarness.Assert(liveAt9s == 25,
-                    $"3D.4: Timed modifier expected expired back to 25 at t=9s, got {liveAt9s}",
-                    ref passed, ref total, failures);
                 }
                 finally
                 {

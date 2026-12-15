@@ -96,8 +96,17 @@ namespace CustomSkillFramework
                 ref passed, ref total, failures);
 
             // 4F.3: Composite Multiplier scaling + Dictionary unregister ModMessages + HasAnyPacifyTriggers ref-count
+            VerifyCompositeScalingAndDictUnregister(player, cond1, ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Section 4F.3 helper: Verifies composite multiplier rounding, <see cref="SkillEventTriggerSystem.HasAnyPacifyTriggers"/>
+        /// reference counting, and dictionary-based trigger unregister mod messages.
+        /// </summary>
+        private static void VerifyCompositeScalingAndDictUnregister(PlayerEntity player, string activeCondToken, ref int passed, ref int total, List<string> failures)
+        {
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            string scaledCompExpr = $"CSF.SelfTest.ScaledComp + {cond1}";
+            string scaledCompExpr = $"CSF.SelfTest.ScaledComp + {activeCondToken}";
             SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, scaledCompExpr, 1, 2.5f);
             SkillEventTriggerSystem.FireEvent("CSF.SelfTest.ScaledComp", 2);
             short scaledCompUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
@@ -119,30 +128,30 @@ namespace CustomSkillFramework
                 { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA }
             }, out int dictUnregAllCustom);
 
-            if (player?.SkillUses != null)
-            {
-                SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, EVENT_DICT_V1, 1, 0f);
-                SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, "CSF.SelfTest.DictV2", 1, 0f);
-                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
-                {
-                    { SkillDefinitionKeys.VANILLA_SKILL, CustomSkillTestConstants.SKILL_STEALTH },
-                    { SkillDefinitionKeys.EVENT_KEY, EVENT_DICT_V1 }
-                }, out bool dictVUnregOneOk);
-                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, new Dictionary<string, object>
-                {
-                    { SkillDefinitionKeys.VANILLA_SKILL, CustomSkillTestConstants.SKILL_STEALTH }
-                }, out int dictVUnregAllCount);
+            if (player?.SkillUses == null)
+                return;
 
-                bool section4F3Ok = scaledCompUses == 6 &&
-                    !pacifyBefore && pacifyDuring && !pacifyAfterUnreg &&
-                    dictUnregOneOk && dictUnregAllCustom >= 1 &&
-                    dictVUnregOneOk && dictVUnregAllCount == 1;
-                if (!section4F3Ok)
-                    Debug.LogWarning($"[4F.3-Diag] Composite/DictUnreg/Pacify mismatch: compUses={scaledCompUses}/6, pacify={pacifyBefore}->{pacifyDuring}->{pacifyAfterUnreg}, dictUnreg={dictUnregOneOk}/{dictUnregAllCustom}, vanillaDict={dictVUnregOneOk}/{dictVUnregAllCount}");
-                CustomSkillTestHarness.Assert(section4F3Ok,
-                    $"4F.3: Composite multiplier / Dictionary unregister / HasAnyPacifyTriggers mismatch (compUses={scaledCompUses}/6, pacify={pacifyBefore}->{pacifyDuring}->{pacifyAfterUnreg}, dictUnreg={dictUnregOneOk}/{dictUnregAllCustom}, vanillaDict={dictVUnregOneOk}/{dictVUnregAllCount})",
-                    ref passed, ref total, failures);
-            }
+            SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, EVENT_DICT_V1, 1, 0f);
+            SkillEventTriggerSystem.RegisterVanillaTrigger(DFCareer.Skills.Stealth, "CSF.SelfTest.DictV2", 1, 0f);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
+            {
+                { SkillDefinitionKeys.VANILLA_SKILL, CustomSkillTestConstants.SKILL_STEALTH },
+                { SkillDefinitionKeys.EVENT_KEY, EVENT_DICT_V1 }
+            }, out bool dictVUnregOneOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_ALL_TRIGGERS_FOR_VANILLA_SKILL, new Dictionary<string, object>
+            {
+                { SkillDefinitionKeys.VANILLA_SKILL, CustomSkillTestConstants.SKILL_STEALTH }
+            }, out int dictVUnregAllCount);
+
+            bool section4F3Ok = scaledCompUses == 6 &&
+                !pacifyBefore && pacifyDuring && !pacifyAfterUnreg &&
+                dictUnregOneOk && dictUnregAllCustom >= 1 &&
+                dictVUnregOneOk && dictVUnregAllCount == 1;
+            if (!section4F3Ok)
+                Debug.LogWarning($"[4F.3-Diag] Composite/DictUnreg/Pacify mismatch: compUses={scaledCompUses}/6, pacify={pacifyBefore}->{pacifyDuring}->{pacifyAfterUnreg}, dictUnreg={dictUnregOneOk}/{dictUnregAllCustom}, vanillaDict={dictVUnregOneOk}/{dictVUnregAllCount}");
+            CustomSkillTestHarness.Assert(section4F3Ok,
+                $"4F.3: Composite multiplier / Dictionary unregister / HasAnyPacifyTriggers mismatch (compUses={scaledCompUses}/6, pacify={pacifyBefore}->{pacifyDuring}->{pacifyAfterUnreg}, dictUnreg={dictUnregOneOk}/{dictUnregAllCustom}, vanillaDict={dictVUnregOneOk}/{dictVUnregAllCount})",
+                ref passed, ref total, failures);
         }
         /// <summary>
         /// Section 4G: Verifies <see cref="PlayerActivityAndVitalsTicker"/> and subordinate pollers

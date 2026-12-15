@@ -37,7 +37,6 @@ namespace CustomSkillFramework
         private const string EVENT_MULTI_COMP = "CSF.SelfTest.MultiComp";
         private const string EVENT_BAD_VANILLA = "CSF.SelfTest.BadVanilla";
         private const string EVENT_FAN_OUT = "CSF.SelfTest.FanOut";
-        private const string COND_LOW_HEALTH = "LowHealth";
 
         /// <summary>
         /// Runs sections 4D and 4E sequentially against <paramref name="player"/>.
@@ -103,24 +102,35 @@ namespace CustomSkillFramework
                 "4D.2: One or more composite predicates failed P != !P consistency", ref passed, ref total, failures);
 
             // 4D.3: LowHealth predicate reacts dynamically to player.CurrentHealth
-            if (player != null && player.MaxHealth >= 10)
-            {
-                player.CurrentHealth = 1;
-                bool lowTrue = CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_LOW_HEALTH) &&
-                    CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_IS_LOW_HEALTH) &&
-                    !CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_NOT_LOW_HEALTH);
-                player.CurrentHealth = player.MaxHealth;
-                bool lowFalse = !CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_LOW_HEALTH) &&
-                    CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_NOT_LOW_HEALTH);
-                if (!lowTrue || !lowFalse)
-                    Debug.LogWarning($"[4D.3-Diag] LowHealth evaluation mismatch: lowTrue={lowTrue}, lowFalse={lowFalse}.");
-                CustomSkillTestHarness.Assert(lowTrue,
-                    "4D.3: LowHealth predicate did not evaluate true when CurrentHealth=1", ref passed, ref total, failures);
-                CustomSkillTestHarness.Assert(lowFalse,
-                    "4D.3: LowHealth predicate did not evaluate false when CurrentHealth=MaxHealth", ref passed, ref total, failures);
-            }
+            VerifyLowHealthPredicate(player, ref passed, ref total, failures);
 
             RunCompositeExpressionAndUnregisterChecks(ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Section 4D.3 helper: Verifies <c>LowHealth</c>, <c>IsLowHealth</c>, and <c>!LowHealth</c>
+        /// react dynamically when <paramref name="player"/> transitions between 1 HP and <c>MaxHealth</c>.
+        /// </summary>
+        private static void VerifyLowHealthPredicate(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        {
+            if (player == null || player.MaxHealth < 10)
+                return;
+
+            player.CurrentHealth = 1;
+            bool lowTrue = CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_LOW_HEALTH) &&
+                CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_IS_LOW_HEALTH) &&
+                !CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_NOT_LOW_HEALTH);
+
+            player.CurrentHealth = player.MaxHealth;
+            bool lowFalse = !CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_LOW_HEALTH) &&
+                CompositeEventEvaluator.EvaluateSingleCondition(CustomSkillTestConstants.COND_NOT_LOW_HEALTH);
+
+            if (!lowTrue || !lowFalse)
+                Debug.LogWarning($"[4D.3-Diag] LowHealth evaluation mismatch: lowTrue={lowTrue}, lowFalse={lowFalse}.");
+            CustomSkillTestHarness.Assert(lowTrue,
+                "4D.3: LowHealth predicate did not evaluate true when CurrentHealth=1", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(lowFalse,
+                "4D.3: LowHealth predicate did not evaluate false when CurrentHealth=MaxHealth", ref passed, ref total, failures);
         }
         /// <summary>
         /// Executes checks 4D.4 through 4D.6 covering multi-condition composite expressions,
@@ -187,55 +197,49 @@ namespace CustomSkillFramework
             if (player?.SkillUses == null)
                 return;
 
-            // 4E.1: Reject None, unknown string, and out-of-range integer vanilla skills
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
+            // 4E.1: Reject None, unknown string, and out-of-range integer vanilla skills (table-driven)
+            InvalidVanillaTriggerCase[] invalidCases = Suite04_TriggerAndCompositeTables.InvalidVanillaCases;
+            var failedInvalidVanilla = new List<string>();
+            for (int i = 0; i != invalidCases.Length; i++)
             {
-                { SkillDefinitionKeys.VANILLA_SKILL, DFCareer.Skills.None },
-                { SkillDefinitionKeys.EVENT_KEY, EVENT_BAD_VANILLA }
-            }, out bool badVanillaNone);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.VANILLA_SKILL, "NotAVanillaSkill" },
-                { SkillDefinitionKeys.EVENT_KEY, EVENT_BAD_VANILLA }
-            }, out bool badVanillaStr);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.VANILLA_SKILL, 999 },
-                { SkillDefinitionKeys.EVENT_KEY, EVENT_BAD_VANILLA }
-            }, out bool badVanillaInt);
-            if (badVanillaNone || badVanillaStr || badVanillaInt)
-                Debug.LogWarning($"[4E.1-Diag] Invalid VanillaSkill unexpectedly succeeded: none={badVanillaNone}, str={badVanillaStr}, int={badVanillaInt}.");
-            CustomSkillTestHarness.Assert(!badVanillaNone && !badVanillaStr && !badVanillaInt,
-                "4E.1: Invalid VanillaSkill inputs (None, unknown string, out-of-range int) should fail", ref passed, ref total, failures);
+                InvalidVanillaTriggerCase ic = invalidCases[i];
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
+                {
+                    { SkillDefinitionKeys.VANILLA_SKILL, ic.VanillaSkillPayload },
+                    { SkillDefinitionKeys.EVENT_KEY, EVENT_BAD_VANILLA }
+                }, out bool accepted);
+                if (accepted)
+                    failedInvalidVanilla.Add(ic.Label);
+            }
+            if (failedInvalidVanilla.Count != 0)
+                Debug.LogWarning($"[4E.1-Diag] Invalid VanillaSkill unexpectedly succeeded: [{string.Join(", ", failedInvalidVanilla)}]");
+            CustomSkillTestHarness.Assert(failedInvalidVanilla.Count == 0,
+                $"4E.1: Invalid VanillaSkill inputs should fail: [{string.Join(", ", failedInvalidVanilla)}]", ref passed, ref total, failures);
 
-            // 4E.2: Register vanilla triggers via int, spaced string, and duplicate enum replacement
+            // 4E.2: Register vanilla triggers via int, spaced string, and duplicate enum replacement (table-driven)
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillB].Uses = 0;
             SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillA, EVENT_FAN_OUT, 3, 0f);
             SkillEventTriggerSystem.RegisterTrigger(CustomSkillTestHarness.TestSkillB, EVENT_FAN_OUT, 5, 0f);
 
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
+            ValidVanillaTriggerCase[] validCases = Suite04_TriggerAndCompositeTables.ValidVanillaCases;
+            var failedValidVanilla = new List<string>();
+            for (int i = 0; i != validCases.Length; i++)
             {
-                { SkillDefinitionKeys.VANILLA_SKILL, (int)DFCareer.Skills.Stealth },
-                { SkillDefinitionKeys.EVENT_KEY, EVENT_FAN_OUT },
-                { SkillDefinitionKeys.FLAT_AMOUNT, (short)4 }
-            }, out bool vIntOk);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.VANILLA_SKILL, "Short Blade" },
-                { SkillDefinitionKeys.EVENT_KEY, EVENT_FAN_OUT },
-                { SkillDefinitionKeys.FLAT_AMOUNT, (short)6 }
-            }, out bool vStrOk);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.VANILLA_SKILL, DFCareer.Skills.ShortBlade },
-                { SkillDefinitionKeys.EVENT_KEY, EVENT_FAN_OUT },
-                { SkillDefinitionKeys.FLAT_AMOUNT, (short)7 }
-            }, out bool vDupReplaceOk);
-            if (!vIntOk || !vStrOk || !vDupReplaceOk)
-                Debug.LogWarning($"[4E.2-Diag] RegisterVanillaTrigger failed: int={vIntOk}, str={vStrOk}, dupReplace={vDupReplaceOk}.");
-            CustomSkillTestHarness.Assert(vIntOk && vStrOk && vDupReplaceOk,
-                "4E.2: RegisterVanillaTrigger (int, spaced string, duplicate replace) failed", ref passed, ref total, failures);
+                ValidVanillaTriggerCase vc = validCases[i];
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_VANILLA_TRIGGER, new Dictionary<string, object>
+                {
+                    { SkillDefinitionKeys.VANILLA_SKILL, vc.VanillaSkillPayload },
+                    { SkillDefinitionKeys.EVENT_KEY, EVENT_FAN_OUT },
+                    { SkillDefinitionKeys.FLAT_AMOUNT, vc.FlatAmount }
+                }, out bool regOk);
+                if (!regOk)
+                    failedValidVanilla.Add(vc.Label);
+            }
+            if (failedValidVanilla.Count != 0)
+                Debug.LogWarning($"[4E.2-Diag] RegisterVanillaTrigger failed: [{string.Join(", ", failedValidVanilla)}]");
+            CustomSkillTestHarness.Assert(failedValidVanilla.Count == 0,
+                $"4E.2: RegisterVanillaTrigger failed: [{string.Join(", ", failedValidVanilla)}]", ref passed, ref total, failures);
 
             // 4E.3: Multi-listener fan-out awards uses to all 4 listeners simultaneously
             SkillEventTriggerSystem.FireEvent(EVENT_FAN_OUT, 1);
