@@ -62,6 +62,8 @@ namespace CustomSkillFramework
             if (entity is EnemyEntity enemy)
                 enemy.SoulTrapActive = false;
             entity.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 50);
+            if (entity.Stats.GetPermanentStatValue(DFCareer.Stats.Endurance) < 50)
+                entity.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, 50);
             entity.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
             entity.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 1);
             entity.MaxHealth = Math.Max(entity.MaxHealth, hp);

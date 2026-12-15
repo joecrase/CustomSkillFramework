@@ -1,7 +1,7 @@
 ## Session Overview
-We are continuing our audit, SonarQube cleanup, documentation, and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity (`766/766` total automated checks passing across `Suites 01–12`, plus `AutoRunTestsOnLoad` mod setting and `GlassMaterialMod` standalone companion mod).
+We are continuing our audit, SonarQube cleanup, documentation, and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity, with **14 automated regression suites (`Suites 01–14`)** passing 100% (`Suites 01–11` core/API/UI/material, `Suite 12` Live Physical Combat `12A`–`12N`, `Suite 13` Live Magic, Poisons & Diseases `13A`–`13J`, and `Suite 14` Live 3D Physics & Projectile Coroutine `14A`, backed by `Debug/Tests/Shared/`).
 
-We have completed refactoring and documenting **`Suites 01–11`** into modular `Debug/Tests/Suite01/`–`Suite11/` subfolders with centralized test constants (`Debug/Tests/CustomSkillTestConstants.cs`), plain-English 3-column ASCII Test Matrix tables, and permanent `[XX.Y-Diag]` failure diagnostics. Next up is completing **`Suite 12`** (`Debug/Tests/Suite12/`) documentation & test matrix headers, followed by remaining SonarQube codebase cleanup.
+Next up is closing the final remaining live combat/physics test gaps (**3D `SpellReflection` projectile bounce, armor durability wear via `ApplyConditionDamageThroughPhysicalHit`, and custom `DamageTags` in live combat**) followed by **Queue Item #2** (SonarQube codebase cleanup).
 
 ## Strict Session Rules
 1. **EXHAUSTIVE Test Coverage & Mandatory Regression Tests for Every Bug, Issue, and Feature (CRITICAL):**
@@ -10,6 +10,7 @@ We have completed refactoring and documenting **`Suites 01–11`** into modular 
    * Every new API we implement (Material Equipped/Constant Effects, Projectile API, Custom Weapon Skill API, Custom Magic School API, Custom Enemy Group / Monster Creation API, etc.) **MUST** be paralleled by a dedicated, exhaustive automated regression test suite in `Debug/Tests/` matching the rigor of Suites 01–12.
    * Every test suite must test minimums, maximums, zero/negative/invalid inputs, every enum/branch, UI/visual state transitions, and save/load round-trips—never just happy paths.
    * Ensure all test suites report failures accurately (`CustomSkillTestRunner` verifies both `Passed == Total` and `Failures.Count == 0`, and `catch` blocks log full exception type + target site).
+   * **Exhaustive, Itemized Failure Logs by Default (CRITICAL):** Every `X/Y` count assertion failure log (`CustomSkillTestHarness.Assert` and `[XX.Y-Diag]` `Debug.LogWarning` messages) MUST exhaustively list the exact failing items, keys, null flags, element/flag values, resolved bonuses, and observed vs. expected values by default (e.g., `[{string.Join(", ", failedItems)}]`)—never generic counts or summary messages alone.
 2. **Discuss Expected Behavior First & Hold Code Until Approved:** Before writing any code, inspect the relevant CSF and DFU files, discuss expected behavior, edge cases, and design trade-offs, and do not output implementation code until I explicitly give the go-ahead.
 3. **Never Guess & Always Request Current Files:** Do NOT guess on DFU vanilla behavior, enum member names (e.g. `FactionFile.GuildGroups`, `MobileTypes`, `Poisons`), or on files you don't have in memory. Always ask for the exact current version of any CSF or DFU source files first before suggesting edits, and never output `Before` / `After` blocks for files whose exact current contents aren't loaded in context.
 4. **Separation of Concerns, File Splitting & Single-Source-of-Truth Architecture (Mandatory Rules):**
@@ -33,6 +34,9 @@ We have completed refactoring and documenting **`Suites 01–11`** into modular 
     * When constructing dummy `EnemyEntity` instances in tests, attach a temporary disabled `GameObject` with `DaggerfallEntityBehaviour` (and `LootTableKey = string.Empty`) before calling `SetEnemyCareer(...)` so third-party `EnemyEntity.OnLootSpawned` listeners (such as The Penwick Papers) do not hit `NullReferenceException`.
     * In live `Suite12` combat tests on the active player, keep `player.MaxHealth` / `player.CurrentHealth` cushioned during tests so the player never hits `<= 0` HP or triggers DFU's death screen, and always assign a non-null `Name` on `EffectBundleSettings` and `ChancePerLevel >= 1` on `EffectSettings` so `HUDActiveSpells.UpdateIcons()` never hits a `NullReferenceException`.
     * Any test touching live player skills, gold, world time, `CustomSkillSaveData`, `PlaceholderCareerSkills`, `CustomSkillAutoPacifySystem` rules, `CustomMaterialRegistry`, `CustomProjectileRegistry`, `CustomWeaponSkillRegistry`, or UI windows must capture pre-test snapshots **before** mutating state, close/pop all UI windows **first** in `finally`, and restore all state in `finally`.
+    * **Never Poison, Disease, or Curse `Level == 1` Entities (and Vice Versa):** Daggerfall Unity's `FormulaHelper.InflictPoison` (`if (target.Level != 1)`) and disease/curse checks skip `Level == 1` targets; always ensure both `EnemyEntity.Level >= 2` and `PlayerEntity.Level >= 2` (restoring `player.Level` in `finally`) before running any poison, disease, or racial curse test.
+    * **Enable `EnemySenses` on Non-Backstab Live Combat Targets:** Whenever spawning an `EnemyEntity` via `CreateLiveEnemy` to measure non-backstab physical or on-hit damage, explicitly enable `EnemySenses` (`senses.enabled = true; senses.Target = attackerBehaviour;`) so DFU's `WeaponManager` does not treat the target as unaware and apply a random `3x` backstab multiplier.
+
 11. **DFU & Third-Party Mod Invariants & Vanilla Math Protection:**
     * Ensure all new framework systems leave pure vanilla combat/formulas untouched and introduce zero unintended deltas when custom features are unused.
     * Never write `DFCareer.Skills.None` (`-1`) into `player.Career` slots—keep neutralized placeholder vanilla skills (`player.Skills == 0`) in `player.Career` so external mods (such as Viewable Skill Progress) never hit `IndexOutOfRangeException` on `SkillUses[-1]`.
@@ -55,9 +59,13 @@ We have completed refactoring and documenting **`Suites 01–11`** into modular 
 
 
 ## Current Queue
-1. **Finish `Suite 12` Documentation & Test Matrix Polish (CURRENT PRIORITY):**
-   * **`Suites 01–11` are complete** (`Debug/Tests/Suite01/` through `Debug/Tests/Suite11/`, plus `CustomSkillTestConstants.cs`).
-   * Audit `Debug/Tests/Suite12/` (`Suite12_LiveCombatAndMagicTests.cs` and its 15 sub-files) to add plain-English 3-column ASCII Test Matrix tables (`Section | What Is Tested | Where to Find It` and `Test ID | Scenario / Input | Expected Behavior`), XML doc comments, externalized constants in `CustomSkillTestConstants.cs`, and permanent `[12X.Y-Diag]` failure logs where needed.
+1. **Close Remaining Live Combat/Physics Gaps & Begin SonarQube Codebase Cleanup (CURRENT PRIORITY):**
+   * **`Suites 01–14` are refactored and passing 100%** (including `12N` Mortal/Vampire/Lycanthrope target-group matrix, `13I` 5-layer partial probability/scaling/defense/combo matrix across `P->E`, `E->P`, and `E->E`, and `13J` `SavingThrowSpellEffect` 33-effect sweep, HP DR% scaling, live `AssignBundle` without `BypassSavingThrows`, stacking/breakage, and upstream delegate chaining).
+   * Remaining optional live test additions before moving full-time to **Item 2 (SonarQube cleanup)**:
+     1. **3D `SpellReflection` Projectile Bounce & Enemy `SingleTargetAtRange` Missile (`Suite 14`):** Live hostile `DaggerfallMissile` reflected back onto its caster (`EnemyA` taking damage from its own reflected spell).
+     2. **Armor Durability Wear via `ApplyConditionDamageThroughPhysicalHit` (`Suite 12`):** Live armor condition wear scaling via `ConditionLossMultiplier` leading to natural mid-combat breakage.
+     3. **Custom `DamageTags` in Live Combat (`Suite 12`):** Live weapon swing with custom `DamageTags` (`"Polearm"`) against armor with `DamageReductionVsWeaponType` / `DefenseToHitVsWeaponType` keyed to that tag.
+     4. Test Resolution order of spell absorbtion -> spell reflection -> spell resistance applies in the proper order at varying amounts and edge cases
 2. **Finish Remaining SonarQube Codebase Audit & Cleanup (`UI/`, `Items/`, `API/`, `Core/`, `Compat/`, `Events/`, `Guilds/`, `Debug/`):**
    * Continue auditing remaining CSF `.cs` files with SonarQube findings, deactivating Unity-hostile rules where appropriate and refactoring genuine complexity/quality issues with full `///` XML docs, inline comments, and early-exit logging.
 3. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
@@ -78,7 +86,9 @@ We have completed refactoring and documenting **`Suites 01–11`** into modular 
     * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite (`Suite15`), and revisits Materials API equipped/on-hit effects to support custom spells/schools.
 11. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
     * Add extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` so third-party mods (and our future Custom Monster Creation API) can map custom `MobileEnemy.ID`s or monster names to new or existing group tags shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
-12. **Standalone Suite 08 Assembly Verification (Deferred):**
+12. **Look Into Later — Caster-Aware Target-Group Magic Warding (Optional):**
+    * Investigate whether `DamageReductionVsTarget` / `DefenseToHitVsTarget` (or a dedicated magic ward dictionary) should optionally apply to magic/spell attacks by inspecting `sourceEffect.ParentBundle.CasterEntityBehaviour` inside `OnSavingThrowSpellEffect`.
+13. **Standalone Suite 08 Assembly Verification (Deferred):**
     * Revisit `Suite08` reflection/manifest checks in standalone builds when requested.
 
 ## Next Action

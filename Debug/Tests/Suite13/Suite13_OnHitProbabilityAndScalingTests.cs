@@ -491,6 +491,40 @@ namespace CustomSkillFramework
                 }
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
 
+                // 2b. E -> E 40 swings: EnemyAttacker swings ComboSword at EnemyDefender wearing stacked PerPiece ward armor (with 0 player XP leak)
+                GameObject enemyAttGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13I_ComboAttacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 5000, new Vector3(1.5f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity enemyAtt);
+                int e2ePoisonHits = 0;
+                int e2eSpellHits = 0;
+                int xpBeforeE2E = CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState stBeforeE2E) ? stBeforeE2E.Uses : 0;
+                int xpAfterE2E = xpBeforeE2E;
+                try
+                {
+                    enemyAtt.Level = 5;
+                    enemyAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
+                    enemyAtt.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
+                    enemyAtt.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 100);
+                    enemyAtt.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 100);
+
+                    enemy.ItemEquipTable.Clear();
+                    enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
+                    enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
+
+                    for (int s = 0; s != 40; s++)
+                    {
+                        enemyEffMgr.CureAllPoisons();
+                        enemyEffMgr.ClearSpellBundles();
+                        LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
+                        LiveCombatTestFixtures.ExecuteLiveSwing(enemyAtt, enemyBeh, comboSword);
+                        if (CustomMaterialHitEffects.lastRolledPoisonSucceeded && enemyEffMgr.PoisonCount > 0) e2ePoisonHits++;
+                        if (CustomMaterialHitEffects.lastRolledEffectSucceeded) e2eSpellHits++;
+                    }
+                    xpAfterE2E = CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState stAfterE2E) ? stAfterE2E.Uses : 0;
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(enemyAttGo);
+                }
+
                 // 3. Selective block (BypassPoisonResistance=false vs +100 Poison ward), re-poison stacking, invalid effect key & blocked Daedric swing
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_POISON_IMMUNE), alwaysEquip: true, playEquipSounds: false);
@@ -533,14 +567,17 @@ namespace CustomSkillFramework
                     p2eXp == 80 &&
                     e2pPoisonHits >= 5 && e2pPoisonHits <= 35 &&
                     e2pSpellHits >= 5 && e2pSpellHits <= 35 &&
+                    e2ePoisonHits >= 5 && e2ePoisonHits <= 35 &&
+                    e2eSpellHits >= 5 && e2eSpellHits <= 35 &&
+                    xpAfterE2E == xpBeforeE2E &&
                     selectiveBlockedPoison &&
                     firstPoisonCount == 1 && secondPoisonCount >= 1 &&
                     invalidKeyGracefulOk && blockedNoTriggerOk;
 
                 if (!comboOk)
-                    Debug.LogWarning($"[13I.5-Diag] Combined matrix failed: p2e=({p2ePoisonHits},{p2eSpellHits},xp={p2eXp}/80), e2p=({e2pPoisonHits},{e2pSpellHits}), lastFx='{CustomMaterialHitEffects.lastRolledEffectName}'({CustomMaterialHitEffects.lastRolledEffectSucceeded}), sel={selectiveBlockedPoison}, rePois={firstPoisonCount}->{secondPoisonCount}, invKey={invalidKeyGracefulOk}, blk={blockedNoTriggerOk}");
+                    Debug.LogWarning($"[13I.5-Diag] Combined matrix failed: p2e=({p2ePoisonHits},{p2eSpellHits},xp={p2eXp}/80), e2p=({e2pPoisonHits},{e2pSpellHits}), e2e=({e2ePoisonHits},{e2eSpellHits},xpLeak={xpAfterE2E - xpBeforeE2E}), lastFx='{CustomMaterialHitEffects.lastRolledEffectName}'({CustomMaterialHitEffects.lastRolledEffectSucceeded}), sel={selectiveBlockedPoison}, rePois={firstPoisonCount}->{secondPoisonCount}, invKey={invalidKeyGracefulOk}, blk={blockedNoTriggerOk}");
 
-                CustomSkillTestHarness.Assert(comboOk, $"13I.5: Full P->E & E->P combined matrix failed (p2ePois={p2ePoisonHits}, p2eFx={p2eSpellHits}, xp={p2eXp}/80, e2pPois={e2pPoisonHits}, e2pFx={e2pSpellHits}, selBlk={selectiveBlockedPoison}, rePois={firstPoisonCount}->{secondPoisonCount}, invKey={invalidKeyGracefulOk}, blkNoTrig={blockedNoTriggerOk})", ref passed, ref total, failures);
+                CustomSkillTestHarness.Assert(comboOk, $"13I.5: Full P->E, E->P & E->E combined matrix failed (p2ePois={p2ePoisonHits}, p2eFx={p2eSpellHits}, xp={p2eXp}/80, e2pPois={e2pPoisonHits}, e2pFx={e2pSpellHits}, e2ePois={e2ePoisonHits}, e2eFx={e2eSpellHits}, e2eXpLeak={xpAfterE2E - xpBeforeE2E}, selBlk={selectiveBlockedPoison}, rePois={firstPoisonCount}->{secondPoisonCount}, invKey={invalidKeyGracefulOk}, blkNoTrig={blockedNoTriggerOk})", ref passed, ref total, failures);
             }
             finally
             {

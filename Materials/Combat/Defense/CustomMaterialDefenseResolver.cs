@@ -220,8 +220,7 @@ namespace CustomSkillFramework
 
             if (isElemental)
                 targetList.Add(CombatDomainKeys.ELEMENT_ELEMENTAL);
-            if (targetList.Count > 0)
-                targetList.Add(CombatDomainKeys.ELEMENT_ALL);
+            targetList.Add(CombatDomainKeys.ELEMENT_ALL);
         }
 
         private static int LookupBestElementValue(Dictionary<string, int> dict, List<string> keys)

@@ -121,7 +121,7 @@ namespace CustomSkillFramework
         internal const string SPELL_EFFECT_CONTINUOUS_DAMAGE_SPELL_POINTS = "ContinuousDamage-SpellPoints";
         internal const string SPELL_EFFECT_TRANSFER_HEALTH = "Transfer-Health";
         internal const string SPELL_EFFECT_TRANSFER_FATIGUE = "Transfer-Fatigue";
-        internal const string SPELL_EFFECT_TRANSFER_SPELL_POINTS = "Transfer-SpellPoints";
+        internal const string SPELL_EFFECT_TRANSFER_SPELL_POINTS = "Transfer-Magicka";
         internal const string SPELL_EFFECT_DRAIN_STRENGTH = "Drain-Strength";
         internal const string SPELL_EFFECT_SOUL_TRAP = "SoulTrap";
         internal const string SPELL_EFFECT_CHAMELEON_NORMAL = "Chameleon-Normal";
@@ -317,7 +317,6 @@ namespace CustomSkillFramework
             SPELL_EFFECT_CONTINUOUS_DAMAGE_SPELL_POINTS,
             SPELL_EFFECT_TRANSFER_HEALTH,
             SPELL_EFFECT_TRANSFER_FATIGUE,
-            SPELL_EFFECT_TRANSFER_SPELL_POINTS,
             SPELL_EFFECT_TRANSFER_STRENGTH,
             SPELL_EFFECT_TRANSFER_INTELLIGENCE,
             SPELL_EFFECT_TRANSFER_WILLPOWER,
@@ -450,6 +449,42 @@ namespace CustomSkillFramework
             SPELL_EFFECT_ELEM_RESIST_MAGICKA
         };
 
+        internal static readonly string[] ALL_SAVING_THROW_SPELL_EFFECT_KEYS =
+        {
+            HIT_EFFECT_PARALYZE,
+            HIT_EFFECT_SILENCE,
+            SPELL_EFFECT_CHARM,
+            SPELL_EFFECT_PACIFY_ANIMAL,
+            SPELL_EFFECT_PACIFY_UNDEAD,
+            SPELL_EFFECT_PACIFY_HUMANOID,
+            SPELL_EFFECT_PACIFY_DAEDRA,
+            SPELL_EFFECT_SOUL_TRAP,
+            HIT_EFFECT_DISINTEGRATE,
+            SPELL_EFFECT_DRAIN_STRENGTH,
+            SPELL_EFFECT_DRAIN_INTELLIGENCE,
+            SPELL_EFFECT_DRAIN_WILLPOWER,
+            SPELL_EFFECT_DRAIN_AGILITY,
+            SPELL_EFFECT_DRAIN_ENDURANCE,
+            SPELL_EFFECT_DRAIN_PERSONALITY,
+            SPELL_EFFECT_DRAIN_SPEED,
+            SPELL_EFFECT_DRAIN_LUCK,
+            SPELL_EFFECT_TRANSFER_HEALTH,
+            SPELL_EFFECT_TRANSFER_FATIGUE,
+            SPELL_EFFECT_TRANSFER_STRENGTH,
+            SPELL_EFFECT_TRANSFER_INTELLIGENCE,
+            SPELL_EFFECT_TRANSFER_WILLPOWER,
+            SPELL_EFFECT_TRANSFER_AGILITY,
+            SPELL_EFFECT_TRANSFER_ENDURANCE,
+            SPELL_EFFECT_TRANSFER_PERSONALITY,
+            SPELL_EFFECT_TRANSFER_SPEED,
+            SPELL_EFFECT_TRANSFER_LUCK,
+            SPELL_EFFECT_DAMAGE_HEALTH,
+            SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH,
+            SPELL_EFFECT_DAMAGE_FATIGUE,
+            SPELL_EFFECT_CONTINUOUS_DAMAGE_FATIGUE,
+            SPELL_EFFECT_DAMAGE_SPELL_POINTS,
+            SPELL_EFFECT_CONTINUOUS_DAMAGE_SPELL_POINTS
+        };
         internal static readonly string[] ALL_CLASSIC_DISEASE_KEYS =
         {
             DISEASE_BLOOD_ROT,
