@@ -30,6 +30,7 @@ namespace CustomSkillFramework
     /// 14A.3   | Hostile Shock spell missile hitting warded Player     | Player Shock ward (+15 DR) caps damage to 15..30 HP
     /// 14A.4   | Spawned Knight invoking EnemyAttack.MeleeDamage()     | Live enemy melee swing lands and reduces player HP
     /// 14A.5   | Live 3D ByTouch &amp; AreaAroundCaster Shock missiles     | Both missile delivery modes hit EnemyB across frames
+    /// 14A.6   | Hostile 3D Shock missile reflected back onto EnemyA   | EnemyB takes 0 dmg; EnemyA loses 45..60 HP (-15 DR)
     /// </code>
     /// </remarks>
     internal static class Suite14_LivePhysicsCoroutineTests
@@ -110,6 +111,7 @@ namespace CustomSkillFramework
                 state.Player = player;
                 state.PlayerBeh = playerBeh;
                 state.PlayerEffMgr = (EntityEffectManager)playerBeh.GetComponent(typeof(EntityEffectManager));
+                state.PlayerEffMgr?.ClearSpellBundles();
                 state.EnemyAGo = enemyAGo;
                 state.EnemyABeh = enemyABeh;
                 state.EnemyA = enemyA;
@@ -128,12 +130,19 @@ namespace CustomSkillFramework
                 yield return VerifySpellProjectileVsWardedPlayer(state);
                 VerifyEnemyAttackMeleeStrike(state, enemyAttack);
                 yield return VerifyByTouchAndAreaAroundCasterMissiles(state);
+                yield return Suite14_LiveMissileReflectionTests.VerifyLiveMissileSpellReflectionBounce(
+                    state.PlayerBeh, state.PlayerEffMgr,
+                    state.EnemyAGo, state.EnemyABeh, state.EnemyA,
+                    state.EnemyBGo, state.EnemyBBeh, state.EnemyB,
+                    state.Forward,
+                    (p, t, f) => { state.Passed += p; state.Total += t; state.Failures.AddRange(f); });
             }
             finally
             {
                 if (state.ActiveMissile != null) UnityEngine.Object.Destroy(state.ActiveMissile.gameObject);
                 if (enemyAGo != null) UnityEngine.Object.Destroy(enemyAGo);
                 if (enemyBGo != null) UnityEngine.Object.Destroy(enemyBGo);
+                state.PlayerEffMgr?.ClearSpellBundles();
                 LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE14_MATERIAL_PREFIX);
                 LiveCombatTestFixtures.RestorePlayerSnapshot(player, snap);
                 suiteWatch.Stop();

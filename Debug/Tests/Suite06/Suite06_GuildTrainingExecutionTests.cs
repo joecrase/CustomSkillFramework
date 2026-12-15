@@ -36,17 +36,12 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite06_GuildTrainingExecutionTests
     {
-        private const string FIELD_BINDING = "Binding";
-        private const string FIELD_DEFINITION = "Definition";
-        private const string FIELD_GUILD = "Guild";
-        private const string FIELD_TRAINING_WINDOW = "TrainingWindow";
-
         /// <summary>
         /// Runs Section 6C checks sequentially while snapshotting and restoring player gold, time, and fatigue.
         /// </summary>
         internal static void Run(ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillFrameworkMod.LogTrace("[Suite06][6C] Testing ExecuteCustomSkillTraining cooldown, gold, caps, overrides, and hidden locks...");
+            CustomSkillFrameworkMod.LogTrace("[Suite06][6C] Testing GuildTrainingSessionExecutor cooldown, gold, caps, overrides, and hidden locks...");
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             IGuild magesGuild = new MagesGuild();
             if (player == null || magesGuild == null)
@@ -83,10 +78,8 @@ namespace CustomSkillFramework
                 CustomGuildTrainingConfig.GlobalPriceMultiplier = 1.0f;
                 CustomGuildTrainingConfig.GlobalTrainingMax = null;
 
-                Type entryType = typeof(CustomGuildTrainingHook).GetNestedType("CustomTrainingEntry", BindingFlags.NonPublic);
-                MethodInfo execMethod = typeof(CustomGuildTrainingHook).GetMethod("ExecuteCustomSkillTraining", BindingFlags.Static | BindingFlags.NonPublic);
-                RunCooldownAndCapChecks(player, magesGuild, binding, entryType, execMethod, ref passed, ref total, failures);
-                RunOverrideMultiplierAndHiddenChecks(player, magesGuild, binding, entryType, execMethod, ref passed, ref total, failures);
+                RunCooldownAndCapChecks(player, magesGuild, binding, ref passed, ref total, failures);
+                RunOverrideMultiplierAndHiddenChecks(player, magesGuild, binding, ref passed, ref total, failures);
             }
             finally
             {
@@ -99,22 +92,22 @@ namespace CustomSkillFramework
                 Suite06_GuildRegistryAndPromotionTests.CleanupAllSuite06Artifacts();
             }
         }
-        private static object BuildTrainingEntry(Type entryType, GuildCustomSkillBinding binding, CustomSkillDefinition def, IGuild guild)
+
+        private static CustomTrainingEntry BuildTrainingEntry(GuildCustomSkillBinding binding, CustomSkillDefinition def, IGuild guild)
         {
-            object e = Activator.CreateInstance(entryType);
-            entryType.GetField(FIELD_BINDING).SetValue(e, binding);
-            entryType.GetField(FIELD_DEFINITION).SetValue(e, def);
-            entryType.GetField(FIELD_GUILD).SetValue(e, guild);
-            entryType.GetField(FIELD_TRAINING_WINDOW).SetValue(e, null);
-            return e;
+            return new CustomTrainingEntry
+            {
+                Binding = binding,
+                Definition = def,
+                Guild = guild,
+                TrainingWindow = null
+            };
         }
 
         private static void RunCooldownAndCapChecks(
             PlayerEntity player,
             IGuild magesGuild,
             GuildCustomSkillBinding binding,
-            Type entryType,
-            MethodInfo execMethod,
             ref int passed,
             ref int total,
             List<string> failures)
@@ -126,7 +119,7 @@ namespace CustomSkillFramework
             player.TimeOfLastSkillTraining = nowClassic > 100 ? nowClassic - 100 : nowClassic;
             player.GoldPieces = 50000;
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            execMethod.Invoke(null, new object[] { BuildTrainingEntry(entryType, binding, skillDef, magesGuild) });
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
             if (player.GoldPieces != 50000 || CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses != 0)
                 Debug.LogWarning($"[6C.1-Diag] Cooldown rejection failed: gold={player.GoldPieces}/50000, uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}/0.");
             CustomSkillTestHarness.Assert(player.GoldPieces == 50000 && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
@@ -136,7 +129,7 @@ namespace CustomSkillFramework
             player.TimeOfLastSkillTraining = nowClassic > 1000 ? nowClassic - 1000 : 0;
             int expectedVanillaCost = magesGuild.GetTrainingPrice();
             player.GoldPieces = Mathf.Max(0, expectedVanillaCost - 1);
-            execMethod.Invoke(null, new object[] { BuildTrainingEntry(entryType, binding, skillDef, magesGuild) });
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
             if (CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses != 0)
                 Debug.LogWarning($"[6C.2-Diag] Insufficient gold training awarded Uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}.");
             CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
@@ -145,7 +138,7 @@ namespace CustomSkillFramework
             // 6C.3: Vanilla cap boundary: Level == MaxTrainingSkill (50 == 50) MUST succeed
             player.GoldPieces = expectedVanillaCost + 500;
             uint timeBeforeTrain = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            execMethod.Invoke(null, new object[] { BuildTrainingEntry(entryType, binding, skillDef, magesGuild) });
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
             uint timeAfterTrain = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
             int goldSpent = (expectedVanillaCost + 500) - player.GoldPieces;
             short usesGained = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
@@ -162,7 +155,7 @@ namespace CustomSkillFramework
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
             player.TimeOfLastSkillTraining = timeAfterTrain > 1000 ? timeAfterTrain - 1000 : 0;
             int goldBeforeOverCap = player.GoldPieces;
-            execMethod.Invoke(null, new object[] { BuildTrainingEntry(entryType, binding, skillDef, magesGuild) });
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
             if (player.GoldPieces != goldBeforeOverCap || CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses != 0)
                 Debug.LogWarning($"[6C.4-Diag] Over-cap training (51 > 50) was not rejected: gold={player.GoldPieces}/{goldBeforeOverCap}.");
             CustomSkillTestHarness.Assert(player.GoldPieces == goldBeforeOverCap && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
@@ -173,8 +166,6 @@ namespace CustomSkillFramework
             PlayerEntity player,
             IGuild magesGuild,
             GuildCustomSkillBinding binding,
-            Type entryType,
-            MethodInfo execMethod,
             ref int passed,
             ref int total,
             List<string> failures)
@@ -190,7 +181,7 @@ namespace CustomSkillFramework
             int fatigueBeforeFree = player.CurrentFatigue;
             uint timeBeforeFree = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
             int goldBeforeFree = player.GoldPieces;
-            execMethod.Invoke(null, new object[] { BuildTrainingEntry(entryType, binding, skillDef, magesGuild) });
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
             uint timeAfterFree = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
             int fatigueDelta = fatigueBeforeFree - player.CurrentFatigue;
             bool overrideOk = player.GoldPieces == goldBeforeFree &&
@@ -200,9 +191,8 @@ namespace CustomSkillFramework
             if (!overrideOk)
                 Debug.LogWarning($"[6C.5-Diag] Per-binding overrides mismatch: gold={goldBeforeFree}->{player.GoldPieces}, mins={timeAfterFree - timeBeforeFree}/120, fatigueDelta={fatigueDelta}/25.");
             CustomSkillTestHarness.Assert(overrideOk,
-                $"6C.5: Per-binding TrainingPriceOverride=0, HoursPassedOverride=2, FatigueCostOverride=25 failed (gold={goldBeforeFree}->{player.GoldPieces}, mins={timeAfterFree - timeBeforeFree}, fatigueDelta={fatigueDelta}/25)",
-                ref passed, ref total, failures);
-
+$"6C.5: Per-binding TrainingPriceOverride=0, HoursPassedOverride=2, FatigueCostOverride=25 failed (gold={goldBeforeFree}->{player.GoldPieces}, mins={timeAfterFree - timeBeforeFree}, fatigueDelta={fatigueDelta}/25)",
+ref passed, ref total, failures);
             // 6C.6: VanillaPrice * GlobalPriceMultiplier(2.0f) + Locked hidden skill click rejection
             int expectedVanillaCost = magesGuild.GetTrainingPrice();
             binding.TrainingPriceOverride = -1;
@@ -210,12 +200,11 @@ namespace CustomSkillFramework
             CustomGuildTrainingConfig.GlobalPriceMultiplier = 2.0f;
             player.TimeOfLastSkillTraining = timeAfterFree > 1000 ? timeAfterFree - 1000 : 0;
             player.GoldPieces = 5000;
-            execMethod.Invoke(null, new object[] { BuildTrainingEntry(entryType, binding, skillDef, magesGuild) });
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
             int scaledGoldSpent = 5000 - player.GoldPieces;
             int expectedScaledGold = Mathf.CeilToInt(expectedVanillaCost * 2.0f);
             CustomGuildTrainingConfig.BaseGoldCostPerLevel = 0;
             CustomGuildTrainingConfig.GlobalPriceMultiplier = 1.0f;
-
             CustomSkillRegistry.Register(new CustomSkillDefinition
             {
                 SkillId = CustomSkillTestHarness.TestHiddenSkill,
@@ -231,12 +220,10 @@ namespace CustomSkillFramework
                 AvailableForTraining = true
             };
             CustomGuildRegistry.RegisterGuildSkill(lockedBinding);
-
             bool shownWhileHidden = CustomGuildRegistry.GetTrainingSkillsForGuild(magesGuild)
-                .Exists(b => b.SkillId == CustomSkillTestHarness.TestHiddenSkill);
+            .Exists(b => b.SkillId == CustomSkillTestHarness.TestHiddenSkill);
             int goldBeforeLocked = player.GoldPieces;
-            execMethod.Invoke(null, new object[] { BuildTrainingEntry(entryType, lockedBinding, CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestHiddenSkill], magesGuild) });
-
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(lockedBinding, CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestHiddenSkill], magesGuild));
             bool multAndLockedOk = scaledGoldSpent == expectedScaledGold &&
                 shownWhileHidden &&
                 player.GoldPieces == goldBeforeLocked &&

@@ -44,6 +44,13 @@ namespace CustomSkillFramework
         internal const string MAT_STSE_STACK_PIECE = "csf_s13_stse_stack_piece";
         internal const string MAT_STSE_HIGHEST_PIECE = "csf_s13_stse_highest_piece";
 
+        internal const string MAT_SDO_ALL_ELEM_VULN = "csf_s13_sdo_all_elem_vuln";
+        internal const string MAT_SDO_ALL_ELEM_DR_WARD = "csf_s13_sdo_all_elem_dr_ward";
+        internal const string MAT_SDO_ALL_ELEM_SAVE_IMM = "csf_s13_sdo_all_elem_save_imm";
+        internal const string MAT_SDO_MIXED_POS_NEG = "csf_s13_sdo_mixed_pos_neg";
+        internal const string MAT_SDO_PER_PIECE_WARD = "csf_s13_sdo_per_piece_ward";
+        internal const string MAT_SDO_PER_PIECE_VULN = "csf_s13_sdo_per_piece_vuln";
+
         internal static void RegisterPoisonAndEffectMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -236,6 +243,110 @@ namespace CustomSkillFramework
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_STSE_FIRE_EXTREME, DisplayName = "SunAegis", ArmorRating = 4, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 500 } } });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_STSE_STACK_PIECE, DisplayName = "RunicScale", ArmorRating = 4, DefenseStackMode = DefenseStackMode.PerPiece, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 10 } } });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_STSE_HIGHEST_PIECE, DisplayName = "RunicSolo", ArmorRating = 4, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 10 } } });
+        }
+
+        internal static void RegisterSpellDefenseOrderMaterials()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_SDO_ALL_ELEM_VULN,
+                DisplayName = "HexShroud",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_FIRE, -200 }, { CombatDomainKeys.ELEMENT_COLD, -200 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_POISON, -200 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, -200 }
+                },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_FIRE, -15 }, { CombatDomainKeys.ELEMENT_COLD, -15 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -15 }, { CombatDomainKeys.ELEMENT_POISON, -15 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, -15 }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_SDO_ALL_ELEM_DR_WARD,
+                DisplayName = "OmniAegis",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_FIRE, -200 }, { CombatDomainKeys.ELEMENT_COLD, -200 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_POISON, -200 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, -200 }
+                },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_FIRE, 15 }, { CombatDomainKeys.ELEMENT_COLD, 15 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, 15 }, { CombatDomainKeys.ELEMENT_POISON, 15 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, 15 }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_SDO_ALL_ELEM_SAVE_IMM,
+                DisplayName = "NullMantle",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_FIRE, 100 }, { CombatDomainKeys.ELEMENT_COLD, 100 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, 100 }, { CombatDomainKeys.ELEMENT_POISON, 100 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, 100 }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_SDO_MIXED_POS_NEG,
+                DisplayName = "PrismScales",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_FIRE, 100 }, { CombatDomainKeys.ELEMENT_COLD, -200 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_POISON, 100 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, -200 }
+                },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_COLD, 15 },
+                    { CombatDomainKeys.ELEMENT_SHOCK, -15 },
+                    { CombatDomainKeys.ELEMENT_MAGIC, -15 }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_SDO_PER_PIECE_WARD,
+                DisplayName = "VoltWeave",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_MAGIC, -200 }
+                },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_SHOCK, 10 }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_SDO_PER_PIECE_VULN,
+                DisplayName = "StaticBane",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_MAGIC, -200 }
+                },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.ELEMENT_SHOCK, -10 }
+                }
+            });
         }
     }
 }

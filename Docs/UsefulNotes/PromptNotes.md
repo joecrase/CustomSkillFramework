@@ -62,8 +62,6 @@ Recent completed milestones:
 
 
 ## Current Queue (Updated)
-1. **Immediate Bug Triage (`13H.1` `Damage-Fatigue` `P->E` intermittent `fat=300/300`) & Remaining Live Combat/Physics Test Gaps:**
-   * Inspect `Suite13_MagicMaterialExhaustiveMatrixTests.cs` (`VerifyExhaustiveOnHitSpellMatrix` / `CheckOnHitOutcome`) and `CustomMaterialHitEffects.cs` to resolve why `P->E` `Damage-Fatigue` left `fat=300/300` across 4 attempts (`image_ZqiJ0T.png`) root-first (**Rule 9**).
    * Remaining optional live test additions before moving full-time to **Item 2 (SonarQube cleanup)**:
      1. **3D `SpellReflection` Projectile Bounce & Enemy `SingleTargetAtRange` Missile (`Suite 14`):** Live hostile `DaggerfallMissile` reflected back onto its caster (`EnemyA` taking damage from its own reflected spell).
      2. **Armor Durability Wear via `ApplyConditionDamageThroughPhysicalHit` (`Suite 12`):** Live armor condition wear scaling via `ConditionLossMultiplier` leading to natural mid-combat breakage.

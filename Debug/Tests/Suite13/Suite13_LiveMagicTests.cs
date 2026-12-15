@@ -27,6 +27,7 @@ namespace CustomSkillFramework
     /// 13H     | Exhaustive magic school/element x material matrix     | Suite13_MagicMaterialExhaustiveMatrixTests.cs
     /// 13I     | 5-layer probability, scaling &amp; defense combo matrix | Suite13_OnHitProbabilityAndScalingTests.cs
     /// 13J     | SavingThrowSpellEffect 34-fx, P/E/E &amp; chaining    | Suite13_SavingThrowSpellEffectTests.cs
+    /// 13K     | 4-stage spell defense order &amp; 5-element cascades    | Suite13_SpellDefenseOrderTests.cs / CascadeTests
     /// </code>
 
     /// </remarks>
@@ -65,6 +66,7 @@ namespace CustomSkillFramework
                 RunSectionIsolated("Suite13.MagicMaterialExhaustiveMatrix", () => Suite13_MagicMaterialExhaustiveMatrixTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.OnHitProbabilityAndScaling", () => Suite13_OnHitProbabilityAndScalingTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.SavingThrowSpellEffect", () => Suite13_SavingThrowSpellEffectTests.Run(player, ref passed, ref total, failures), ref total, failures);
+                RunSectionIsolated("Suite13.SpellDefenseOrder", () => Suite13_SpellDefenseOrderTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 CustomSkillFrameworkMod.LogTrace($"[Suite13] Completed ({passed}/{total} checks passed).");
 
             }

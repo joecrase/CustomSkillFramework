@@ -244,7 +244,11 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_MagicMaterialExhaustiveMatrixTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_OnHitProbabilityAndScalingTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_SavingThrowSpellEffectTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_SpellDefenseScenarioMatrix.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_SpellDefenseOrderTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_SpellDefenseCascadeTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite14/Suite14_LivePhysicsCoroutineTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite14/Suite14_LiveMissileReflectionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/CustomSkillTestRunner.cs"
     ],
     "Dependencies": []
