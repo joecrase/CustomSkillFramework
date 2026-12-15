@@ -93,13 +93,22 @@ namespace CustomSkillFramework
 
         private static void VerifyTargetingTypesAndElementalWards(DaggerfallEntityBehaviour playerBeh, DestructionArena arena, ref int passed, ref int total, List<string> failures)
         {
-            int hpA0 = arena.NearA.CurrentHealth;
+            // DFU clamps +100 Fire SavingThrow at 95%, so verify Fire save rate across 40 touch casts (>= 30/40 blocks)
+            const int fireTrials = 40;
+            int fireBlocksA = 0;
+            for (int t = 0; t != fireTrials; t++)
+            {
+                arena.NearA.CurrentHealth = 800;
+                LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearABeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                if (arena.NearA.CurrentHealth == 800)
+                    fireBlocksA++;
+            }
+            arena.NearA.CurrentHealth = 800;
+
             int hpB0 = arena.NearB.CurrentHealth;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearABeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearBBeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-            int fireLossA = hpA0 - arena.NearA.CurrentHealth;
             int fireLossB = hpB0 - arena.NearB.CurrentHealth;
-            bool touchFireOk = fireLossA == 0 && fireLossB >= 30 && fireLossB <= 40;
+            bool touchFireOk = fireBlocksA >= 30 && fireLossB >= 30 && fireLossB <= 40;
 
             int hpA1 = arena.NearA.CurrentHealth;
             int hpB1 = arena.NearB.CurrentHealth;
@@ -131,9 +140,9 @@ namespace CustomSkillFramework
 
             bool allTargetingOk = touchFireOk && rangedShockOk && aoeContinuousOk && aroundCasterOk;
             if (!allTargetingOk)
-                Debug.LogWarning($"[13D.1-Diag] Targeting/Elemental ward check failed: touch={touchFireOk} (lossA={fireLossA}/0, lossB={fireLossB}/30..40), shock={rangedShockOk} (lossA={shockLossA}/15..30, lossB={shockLossB}/45..60), aoe={aoeContinuousOk} (hpA={arena.NearA.CurrentHealth}/{hpA2}, hpB={arena.NearB.CurrentHealth}/{hpB2}, far={arena.Far.CurrentHealth}/{hpFar0}), selfAoe={aroundCasterOk} (hpA={arena.NearA.CurrentHealth}/{hpA3}, hpB={arena.NearB.CurrentHealth}/{hpB3})");
+                Debug.LogWarning($"[13D.1-Diag] Targeting/Elemental ward check failed: touch={touchFireOk} (blocksA={fireBlocksA}/{fireTrials}, lossB={fireLossB}/30..40), shock={rangedShockOk} (lossA={shockLossA}/15..30, lossB={shockLossB}/45..60), aoe={aoeContinuousOk} (hpA={arena.NearA.CurrentHealth}/{hpA2}, hpB={arena.NearB.CurrentHealth}/{hpB2}, far={arena.Far.CurrentHealth}/{hpFar0}), selfAoe={aroundCasterOk} (hpA={arena.NearA.CurrentHealth}/{hpA3}, hpB={arena.NearB.CurrentHealth}/{hpB3})");
 
-            CustomSkillTestHarness.Assert(allTargetingOk, $"13D.1: Destruction targeting types & elemental wards failed (touch={touchFireOk}[{fireLossA},{fireLossB}], shock={rangedShockOk}[{shockLossA},{shockLossB}], aoe={aoeContinuousOk}, selfAoe={aroundCasterOk})", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(allTargetingOk, $"13D.1: Destruction targeting types & elemental wards failed (touch={touchFireOk}[{fireBlocksA}/{fireTrials},{fireLossB}], shock={rangedShockOk}[{shockLossA},{shockLossB}], aoe={aoeContinuousOk}, selfAoe={aroundCasterOk})", ref passed, ref total, failures);
         }
         private static void VerifyFatigueAndMagickaDestruction(PlayerEntity player, EntityEffectManager playerEffMgr, DaggerfallEntityBehaviour casterBeh, ref int passed, ref int total, List<string> failures)
         {

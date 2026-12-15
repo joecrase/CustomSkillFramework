@@ -72,16 +72,17 @@ namespace CustomSkillFramework
             EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
             int nullEffectPct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(null, target);
 
-            // 1. Paralysis Immunity Ward: Paralyze -> 0%, Silence (Magic) -> > 0% (no cross-flag bleed)
+            // 1. Paralysis Immunity Ward: Paralyze -> 95% DFU-clamped save rate, Silence (Magic) -> > 0% (no cross-flag bleed)
+            const int saveTrials = 40;
             target.ItemEquipTable.Clear();
             target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_PARALYSIS_IMM), alwaysEquip: true, playEquipSounds: false);
             IEntityEffect paraEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
             IEntityEffect silenceEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
-            int paraUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(paraEffect, target);
+            int paraSavesUnderParaWard = CountFullEffectSaves(paraEffect, target, saveTrials);
             int silenceUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceEffect, target);
             targetEffMgr.ClearSpellBundles();
 
-            // 2. "All" Immunity Ward across all 34 saving-throw spell effect keys
+            // 2. "All" Immunity Ward across all 34 saving-throw spell effect keys (>= 30/40 full saves each under DFU's 95% clamp)
             target.ItemEquipTable.Clear();
             target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_ALL_IMM), alwaysEquip: true, playEquipSounds: false);
             string[] allKeys = CombatDomainKeys.ALL_SAVING_THROW_SPELL_EFFECT_KEYS;
@@ -91,26 +92,26 @@ namespace CustomSkillFramework
             {
                 string key = allKeys[i];
                 IEntityEffect fx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, key, 20, 2);
-                int pct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fx, target);
+                int saves = CountFullEffectSaves(fx, target, saveTrials);
                 targetEffMgr.ClearSpellBundles();
-                if (pct == 0)
+                if (saves >= 30)
                     allBlockedCount++;
                 else
                 {
                     DFCareer.Elements diagElem = fx != null ? FormulaHelper.GetElementType(fx) : DFCareer.Elements.Magic;
                     DFCareer.EffectFlags diagFlags = fx != null ? FormulaHelper.GetEffectFlags(fx) : DFCareer.EffectFlags.None;
                     int diagMatBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, diagElem, diagFlags);
-                    Debug.LogWarning($"[13J.1-FxDiag] key='{key}' pct={pct} fxNull={fx == null} bundleNull={fx?.ParentBundle == null} elem={diagElem} flags={diagFlags} matBonus={diagMatBonus}");
-                    failedAllKeys.Add($"{key}={pct}%(fxNull={fx == null},e={diagElem},f={diagFlags},b={diagMatBonus})");
+                    Debug.LogWarning($"[13J.1-FxDiag] key='{key}' saves={saves}/{saveTrials} fxNull={fx == null} bundleNull={fx?.ParentBundle == null} elem={diagElem} flags={diagFlags} matBonus={diagMatBonus}");
+                    failedAllKeys.Add($"{key}={saves}/{saveTrials}(fxNull={fx == null},e={diagElem},f={diagFlags},b={diagMatBonus})");
                 }
             }
 
-            bool paraFlagMatched = (FormulaHelper.GetEffectFlags(paraEffect) & DFCareer.EffectFlags.Paralysis) != 0 ? paraUnderParaWard == 0 : paraUnderParaWard == 100;
+            bool paraFlagMatched = (FormulaHelper.GetEffectFlags(paraEffect) & DFCareer.EffectFlags.Paralysis) != 0 ? paraSavesUnderParaWard >= 30 : paraSavesUnderParaWard == 0;
             bool sweepOk = nullEffectPct == 100 && paraFlagMatched && silenceUnderParaWard > 0 && allBlockedCount == allKeys.Length;
             if (!sweepOk)
-                Debug.LogWarning($"[13J.1-Diag] SavingThrowSpellEffect sweep failed: null={nullEffectPct}/100, para={paraUnderParaWard}/0, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}]");
+                Debug.LogWarning($"[13J.1-Diag] SavingThrowSpellEffect sweep failed: null={nullEffectPct}/100, paraSaves={paraSavesUnderParaWard}/{saveTrials}, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}]");
 
-            CustomSkillTestHarness.Assert(sweepOk, $"13J.1: SavingThrowSpellEffect null guards & 34-effect sweep failed (null={nullEffectPct}/100, para={paraUnderParaWard}/0, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}])", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(sweepOk, $"13J.1: SavingThrowSpellEffect null guards & 34-effect sweep failed (null={nullEffectPct}/100, paraSaves={paraSavesUnderParaWard}/{saveTrials}, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}])", ref passed, ref total, failures);
         }
 
         private static void VerifyDirectHpDamageDrScalingAndClamping(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
@@ -216,21 +217,34 @@ namespace CustomSkillFramework
 
         private static bool AssignBundleWithoutBypassAndVerifyBlocked(DaggerfallEntityBehaviour casterBeh, DaggerfallEntityBehaviour targetBeh, DaggerfallEntity targetEnt, EntityEffectManager targetEffMgr)
         {
+            // DFU clamps +100 Magic SavingThrow at 95%, so verify across 30 trials (>= 22/30 blocks per effect)
+            const int trials = 30;
+            int silenceBlockedCount = 0;
+            int drainBlockedCount = 0;
+            for (int t = 0; t != trials; t++)
+            {
+                targetEnt.IsParalyzed = false;
+                targetEnt.IsSilenced = false;
+                targetEffMgr.CureAllAttributes();
+                targetEffMgr.ClearSpellBundles();
+
+                EntityEffectBundle silenceBundle = BuildSingleEffectBundle(casterBeh, targetBeh, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
+                EntityEffectBundle drainBundle = BuildSingleEffectBundle(casterBeh, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH, 30, 2);
+                targetEffMgr.AssignBundle(silenceBundle, AssignBundleFlags.None);
+                targetEffMgr.AssignBundle(drainBundle, AssignBundleFlags.None);
+                LiveCombatAssertionHelpers.FlushEffectManager(targetEffMgr, rounds: 1, secondsPerRound: 5);
+
+                if (!targetEnt.IsSilenced)
+                    silenceBlockedCount++;
+                if (targetEnt.Stats.GetLiveStatValue(DFCareer.Stats.Strength) == 50)
+                    drainBlockedCount++;
+            }
+
             targetEnt.IsParalyzed = false;
             targetEnt.IsSilenced = false;
             targetEffMgr.CureAllAttributes();
             targetEffMgr.ClearSpellBundles();
-
-            EntityEffectBundle silenceBundle = BuildSingleEffectBundle(casterBeh, targetBeh, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
-            EntityEffectBundle drainBundle = BuildSingleEffectBundle(casterBeh, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH, 30, 2);
-            targetEffMgr.AssignBundle(silenceBundle, AssignBundleFlags.None);
-            targetEffMgr.AssignBundle(drainBundle, AssignBundleFlags.None);
-            LiveCombatAssertionHelpers.FlushEffectManager(targetEffMgr, rounds: 1, secondsPerRound: 5);
-
-            bool blocked = !targetEnt.IsSilenced && targetEnt.Stats.GetLiveStatValue(DFCareer.Stats.Strength) == 50;
-            targetEffMgr.CureAllAttributes();
-            targetEffMgr.ClearSpellBundles();
-            return blocked;
+            return silenceBlockedCount >= 22 && drainBlockedCount >= 22;
         }
 
         private static void VerifyMultiPieceStackingAndBreakageOnSpellEffects(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
@@ -300,21 +314,37 @@ namespace CustomSkillFramework
                 // 2. Upstream returns 75 and equipped armor has 0 Magic save bonus -> CSF preserves upstream's 75%
                 simulatedUpstreamReturn = 75;
                 int whenMatBonusZero = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceFx, target);
-                // 3. Upstream returns 100 and equipped armor has +100 Magic save -> CSF overrides to 0%
+                // 3. Upstream returns 100 and equipped armor has +100 Magic save -> CSF overrides to 95%-clamped full saves (>= 30/40)
                 target.ItemEquipTable.Clear();
                 target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_MAGIC_IMM), alwaysEquip: true, playEquipSounds: false);
                 simulatedUpstreamReturn = 100;
-                int whenMatOverridesUpstream = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceFx, target);
-                bool chainOk = whenUpstreamZero == 0 && whenMatBonusZero == 75 && whenMatOverridesUpstream == 0;
+                const int overrideTrials = 40;
+                int overrideFullSaves = CountFullEffectSaves(silenceFx, target, overrideTrials);
+                bool chainOk = whenUpstreamZero == 0 && whenMatBonusZero == 75 && overrideFullSaves >= 30;
                 if (!chainOk)
-                    Debug.LogWarning($"[13J.5-Diag] Upstream chaining failed: up0={whenUpstreamZero}/0, mat0={whenMatBonusZero}/75, override={whenMatOverridesUpstream}/0");
-                CustomSkillTestHarness.Assert(chainOk, $"13J.5: Upstream SavingThrowSpellEffect delegate chaining failed (up0={whenUpstreamZero}/0, mat0={whenMatBonusZero}/75, override={whenMatOverridesUpstream}/0)", ref passed, ref total, failures);
+                    Debug.LogWarning($"[13J.5-Diag] Upstream chaining failed: up0={whenUpstreamZero}/0, mat0={whenMatBonusZero}/75, overrideSaves={overrideFullSaves}/{overrideTrials}");
+                CustomSkillTestHarness.Assert(chainOk, $"13J.5: Upstream SavingThrowSpellEffect delegate chaining failed (up0={whenUpstreamZero}/0, mat0={whenMatBonusZero}/75, overrideSaves={overrideFullSaves}/{overrideTrials})", ref passed, ref total, failures);
             }
             finally
             {
                 CustomMaterialMagicHooks.prevSavingThrowSpellEffect = savedPrev;
                 targetEffMgr?.ClearSpellBundles();
             }
+        }
+        /// <summary>
+        /// Evaluates <see cref="CustomMaterialMagicHooks.OnSavingThrowSpellEffect"/> across
+        /// <paramref name="trials"/> rolls and counts full saves (return value <c>0</c>) under
+        /// DFU's 95% saving-throw ceiling clamp.
+        /// </summary>
+        private static int CountFullEffectSaves(IEntityEffect effect, DaggerfallEntity target, int trials)
+        {
+            int fullSaves = 0;
+            for (int t = 0; t != trials; t++)
+            {
+                if (CustomMaterialMagicHooks.OnSavingThrowSpellEffect(effect, target) == 0)
+                    fullSaves++;
+            }
+            return fullSaves;
         }
 
 

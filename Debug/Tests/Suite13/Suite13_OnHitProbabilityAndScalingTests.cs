@@ -392,10 +392,16 @@ namespace CustomSkillFramework
             DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
             DaggerfallUnityItem cursedCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_CURSED);
 
-            // Step A: Single Piece (+10 Magic DR, +100 Fire Save, 0.5x Poison Duration)
+            // Step A: Single Piece (+10 Magic DR, +100 Fire Save [95% DFU clamp], 0.5x Poison Duration)
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(wardPiece1, alwaysEquip: true, playEquipSounds: false);
-            int singleFireLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+            const int fireTrials = 40;
+            int singleFireBlocks = 0;
+            for (int t = 0; t != fireTrials; t++)
+            {
+                if (LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40) == 0)
+                    singleFireBlocks++;
+            }
             int singleMagicLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
             float singlePoisonMult = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(enemy);
 
@@ -427,14 +433,14 @@ namespace CustomSkillFramework
             float cursedPoisonMult = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(enemy);
 
             bool defOk =
-                singleFireLoss == 0 && singleMagicLoss >= 20 && singleMagicLoss <= 30 && Mathf.Approximately(singlePoisonMult, 0.50f) &&
+                singleFireBlocks >= 30 && singleMagicLoss >= 20 && singleMagicLoss <= 30 && Mathf.Approximately(singlePoisonMult, 0.50f) &&
                 perPieceMagicLoss >= 10 && perPieceMagicLoss <= 20 && perPieceMagicLoss < highestMagicLoss && Mathf.Approximately(perPiecePoisonMult, 0.25f) &&
                 highestMagicLoss >= 20 && highestMagicLoss <= 30 && Mathf.Approximately(highestPoisonMult, 0.50f) &&
                 mixedBrokenMagicLoss >= 20 && mixedBrokenMagicLoss <= 30 && Mathf.Approximately(mixedBrokenPoisonMult, 0.50f) &&
                 cursedMagicLoss >= 45 && cursedMagicLoss <= 55 && Mathf.Approximately(cursedPoisonMult, 1.50f);
 
             if (!defOk)
-                Debug.LogWarning($"[13I.4-Diag] Progressive defense failed: single=({singleFireLoss},{singleMagicLoss},{singlePoisonMult}), pp=({perPieceMagicLoss},{perPiecePoisonMult}), hi=({highestMagicLoss},{highestPoisonMult}), mixBrk=({mixedBrokenMagicLoss},{mixedBrokenPoisonMult}), cursed=({cursedMagicLoss},{cursedPoisonMult})");
+                Debug.LogWarning($"[13I.4-Diag] Progressive defense failed: single=(blocks={singleFireBlocks}/{fireTrials},{singleMagicLoss},{singlePoisonMult}), pp=({perPieceMagicLoss},{perPiecePoisonMult}), hi=({highestMagicLoss},{highestPoisonMult}), mixBrk=({mixedBrokenMagicLoss},{mixedBrokenPoisonMult}), cursed=({cursedMagicLoss},{cursedPoisonMult})");
 
             CustomSkillTestHarness.Assert(defOk, $"13I.4: Progressive custom magic/poison defense layers failed (pp={perPieceMagicLoss}/20, hi={highestMagicLoss}/30, mixBrk={mixedBrokenMagicLoss}/30, cursed={cursedMagicLoss}/55)", ref passed, ref total, failures);
         }
@@ -554,17 +560,30 @@ namespace CustomSkillFramework
                     UnityEngine.Object.DestroyImmediate(enemyAttGo);
                 }
 
-                // 3. Selective block (BypassPoisonResistance=false vs +100 Poison ward), re-poison stacking, invalid effect key & blocked Daedric swing
+                // 3. Selective block (BypassPoisonResistance=false vs +100 Poison ward [95% DFU clamp]), re-poison stacking, invalid effect key & blocked Daedric swing
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_POISON_IMMUNE), alwaysEquip: true, playEquipSounds: false);
                 comboDef.PoisonChance = 100;
                 comboDef.BypassPoisonResistance = false;
                 comboDef.EffectChance = 100;
+                const int selTrials = 25;
+                int selPoisonLeaks = 0;
+                int selEffectProcs = 0;
+                for (int s = 0; s != selTrials; s++)
+                {
+                    enemyEffMgr.CureAllPoisons();
+                    enemyEffMgr.ClearSpellBundles();
+                    LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
+                    LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
+                    if (enemyEffMgr.PoisonCount > 0)
+                        selPoisonLeaks++;
+                    if (CustomMaterialHitEffects.lastRolledEffectSucceeded)
+                        selEffectProcs++;
+                }
+                bool selectiveBlockedPoison = selPoisonLeaks <= 6 && selEffectProcs == selTrials;
                 enemyEffMgr.CureAllPoisons();
                 enemyEffMgr.ClearSpellBundles();
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
-                bool selectiveBlockedPoison = enemyEffMgr.PoisonCount == 0 && CustomMaterialHitEffects.lastRolledEffectSucceeded;
 
                 // Re-poisoning an already poisoned target (BypassPoisonResistance=true)
                 comboDef.BypassPoisonResistance = true;

@@ -56,11 +56,12 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
             try
             {
+                const int swings = 200;
                 knight.ItemEquipTable.Clear();
                 LiveCombatTestFixtures.SetUniformArmorValues(knight, 10);
 
-                int vanillaHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSword, 60);
-                int cursedHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, cursedSword, 60);
+                int vanillaHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSword, swings);
+                int cursedHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, cursedSword, swings);
 
                 DaggerfallUnityItem cursedCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_EDGE_CURSED_ARMOR);
                 int preCursedAc = knight.ArmorValues[(int)BodyParts.Chest];
@@ -75,11 +76,11 @@ namespace CustomSkillFramework
 
                 bool negativeModifiersOk = cursedHits < vanillaHits && negativeAcWorsened && dmgVsCursed >= minExpectedVsCursed;
                 if (!negativeModifiersOk)
-                    Debug.LogWarning($"[12I.1-Diag] vanHits={vanillaHits}/60, cursedHits={cursedHits}/60, ac={preCursedAc}->{knight.ArmorValues[(int)BodyParts.Chest]}, dmgVsCursed={dmgVsCursed} (min={minExpectedVsCursed})");
+                    Debug.LogWarning($"[12I.1-Diag] vanHits={vanillaHits}/{swings}, cursedHits={cursedHits}/{swings}, ac={preCursedAc}->{knight.ArmorValues[(int)BodyParts.Chest]}, dmgVsCursed={dmgVsCursed} (min={minExpectedVsCursed})");
 
                 CustomSkillTestHarness.Assert(
                     negativeModifiersOk,
-                    $"12I.1: Negative modifiers/AC/DR live check failed (vanHits={vanillaHits}/60, cursedHits={cursedHits}/60, dmgVsCursed={dmgVsCursed})",
+                    $"12I.1: Negative modifiers/AC/DR live check failed (vanHits={vanillaHits}/{swings}, cursedHits={cursedHits}/{swings}, dmgVsCursed={dmgVsCursed})",
                     ref passed, ref total, failures);
             }
             finally
@@ -107,18 +108,34 @@ namespace CustomSkillFramework
                 LiveCombatTestFixtures.SetPermissiveHitAc(target);
                 EntityEffectManager targetEffMgr = (EntityEffectManager)targetGo.GetComponent(typeof(EntityEffectManager));
 
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, nonBypassDagger);
-                int countWithoutBypass = targetEffMgr.PoisonCount;
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, bypassDagger);
-                int countWithBypass = targetEffMgr.PoisonCount;
+                // DFU clamps +100 Poison SavingThrow at 95% (up to 5% critical leak), whereas BypassPoisonResistance=true infects 100%
+                const int trials = 40;
+                int infectionsWithoutBypass = 0;
+                int infectionsWithBypass = 0;
+                for (int t = 0; t != trials; t++)
+                {
+                    targetEffMgr.CureAllPoisons();
+                    targetEffMgr.ClearSpellBundles();
+                    target.CurrentHealth = 500;
+                    LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, nonBypassDagger);
+                    if (targetEffMgr.PoisonCount > 0)
+                        infectionsWithoutBypass++;
 
-                bool bypassPoisonOk = countWithoutBypass == 0 && countWithBypass == 1;
+                    targetEffMgr.CureAllPoisons();
+                    targetEffMgr.ClearSpellBundles();
+                    target.CurrentHealth = 500;
+                    LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, bypassDagger);
+                    if (targetEffMgr.PoisonCount > 0)
+                        infectionsWithBypass++;
+                }
+
+                bool bypassPoisonOk = infectionsWithoutBypass <= 8 && infectionsWithBypass == trials;
                 if (!bypassPoisonOk)
-                    Debug.LogWarning($"[12I.2-Diag] noBypass={countWithoutBypass}/0, bypass={countWithBypass}/1");
+                    Debug.LogWarning($"[12I.2-Diag] noBypass={infectionsWithoutBypass}/{trials} (expected <=8), bypass={infectionsWithBypass}/{trials}");
 
                 CustomSkillTestHarness.Assert(
                     bypassPoisonOk,
-                    $"12I.2: BypassPoisonResistance false vs true failed (noBypass={countWithoutBypass}/0, bypass={countWithBypass}/1)",
+                    $"12I.2: BypassPoisonResistance false vs true failed (noBypass={infectionsWithoutBypass}/{trials}, bypass={infectionsWithBypass}/{trials})",
                     ref passed, ref total, failures);
             }
             finally

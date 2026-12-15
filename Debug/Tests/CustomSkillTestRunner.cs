@@ -207,9 +207,13 @@ namespace CustomSkillFramework
             }
 
             isRunningFlag = true;
+            bool isUiSuite = string.Equals(suiteLabel, "10. End-to-End UI Suite", StringComparison.Ordinal);
+            // Seed deterministic PRNG for coroutine suites and restore live Random.state on completion
+            UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(isUiSuite ? 10010 : 10014);
             instance.StartCoroutine(coroutineFactory(() =>
             {
-                if (string.Equals(suiteLabel, "10. End-to-End UI Suite", StringComparison.Ordinal))
+                CustomSkillTestHarness.RestoreRng(prevRng);
+                if (isUiSuite)
                     uiSuiteRunning = false;
                 else
                     combatCoroutineRunning = false;
@@ -258,6 +262,8 @@ namespace CustomSkillFramework
         /// <seealso cref="CustomSkillTestHarness.RecordException"/>
         private static SuiteOutcome ExecuteSuiteSafely(NamedSuite suite)
         {
+            // Seed a per-suite deterministic PRNG state and restore live Random.state unconditionally
+            UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(10000 + suite.Number);
             try
             {
                 SuiteOutcome outcome = suite.Runner();
@@ -277,6 +283,10 @@ namespace CustomSkillFramework
                     Total = total,
                     Failures = failures
                 };
+            }
+            finally
+            {
+                CustomSkillTestHarness.RestoreRng(prevRng);
             }
         }
 

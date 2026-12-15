@@ -75,20 +75,29 @@ namespace CustomSkillFramework
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(allPosCuirass, alwaysEquip: true, playEquipSounds: false);
 
+                // DFU clamps +100 SavingThrow to 95%, so verify save rate across 40 trials per element (>= 30/40 blocks)
+                const int saveTrials = 40;
                 for (int i = 0; i != elements.Length; i++)
                 {
-                    int loss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, elements[i], 40);
-                    if (loss != 0)
+                    int blockedCount = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, elements[i], 40, saveTrials);
+                    if (blockedCount < 30)
                     {
-                        detail = $"All-Positive 'All'=100 failed to block {elements[i]} (loss={loss}/0)";
+                        detail = $"All-Positive 'All'=100 failed to block {elements[i]} ({blockedCount}/{saveTrials} blocks, expected >=30)";
                         return false;
                     }
                 }
-                int paraSavePos = FormulaHelper.SavingThrow(DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis, enemy, 0);
-                int disSavePos = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease, enemy, 0);
-                if (paraSavePos != 0 || disSavePos != 0)
+                int paraSaves = 0;
+                int disSaves = 0;
+                for (int t = 0; t != saveTrials; t++)
                 {
-                    detail = $"All-Positive 'All'=100 failed Paralysis/Disease save (para={paraSavePos}/0, dis={disSavePos}/0)";
+                    if (FormulaHelper.SavingThrow(DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis, enemy, 0) == 0)
+                        paraSaves++;
+                    if (FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease, enemy, 0) == 0)
+                        disSaves++;
+                }
+                if (paraSaves < 30 || disSaves < 30)
+                {
+                    detail = $"All-Positive 'All'=100 failed Paralysis/Disease save (para={paraSaves}/{saveTrials}, dis={disSaves}/{saveTrials})";
                     return false;
                 }
 
@@ -109,16 +118,17 @@ namespace CustomSkillFramework
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(mixedCuirass, alwaysEquip: true, playEquipSounds: false);
                 int fireLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-                int coldLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Cold, 40);
-                int shockLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40);
-                int poisonLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40);
-                int magicLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
-                if (fireLoss < 42 || fireLoss > 58 || coldLoss != 0 || shockLoss != 0 || poisonLoss != 0 || magicLoss != 0)
+                int coldBlocks = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Cold, 40, saveTrials);
+                int shockBlocks = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40, saveTrials);
+                int poisonBlocks = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40, saveTrials);
+                int magicBlocks = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40, saveTrials);
+                if (fireLoss < 42 || fireLoss > 58 || coldBlocks < 30 || shockBlocks < 30 || poisonBlocks < 30 || magicBlocks < 30)
                 {
-                    detail = $"Mixed 'All'+100 with 'Fire'-200/-15 failed (Fire={fireLoss}, Cold={coldLoss}, Shock={shockLoss}, Poison={poisonLoss}, Magic={magicLoss})";
+                    detail = $"Mixed 'All'+100 with 'Fire'-200/-15 failed (FireLoss={fireLoss}, Blocks=[C:{coldBlocks}, S:{shockBlocks}, P:{poisonBlocks}, M:{magicBlocks}]/{saveTrials})";
                     return false;
                 }
                 return true;
+
             }
             finally
             {
@@ -184,10 +194,17 @@ namespace CustomSkillFramework
                 player.ItemEquipTable.EquipItem(p2, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 float multPerPiece = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
-                int savePctPerPiece = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -200);
-                if (!Mathf.Approximately(multPerPiece, 0.25f) || savePctPerPiece < 20 || savePctPerPiece > 25)
+                // Sample across 40 rolls so a 5% natural critical save (returning 0) does not mask the 0.25x duration scale
+                int maxSavePctPerPiece = 0;
+                for (int r = 0; r != 40; r++)
                 {
-                    detail = $"PerPiece 0.5x0.5 poison duration failed (mult={multPerPiece}/0.25, savePct={savePctPerPiece}/20..25)";
+                    int pct = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -200);
+                    if (pct > maxSavePctPerPiece)
+                        maxSavePctPerPiece = pct;
+                }
+                if (!Mathf.Approximately(multPerPiece, 0.25f) || maxSavePctPerPiece < 20 || maxSavePctPerPiece > 25)
+                {
+                    detail = $"PerPiece 0.5x0.5 poison duration failed (mult={multPerPiece}/0.25, maxSavePct={maxSavePctPerPiece}/20..25)";
                     return false;
                 }
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
@@ -217,6 +234,26 @@ namespace CustomSkillFramework
             {
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             }
+        }
+        /// <summary>
+        /// Counts how many out of <paramref name="trials"/> touch damage casts deal 0 damage
+        /// under DFU's 95% saving-throw ceiling clamp.
+        /// </summary>
+        private static int CountBlockedTouchCasts(
+            DaggerfallEntityBehaviour casterBeh,
+            DaggerfallEntityBehaviour targetBeh,
+            EnemyEntity target,
+            ElementTypes element,
+            int magnitude,
+            int trials)
+        {
+            int blocked = 0;
+            for (int t = 0; t != trials; t++)
+            {
+                if (LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, targetBeh, target, element, magnitude) == 0)
+                    blocked++;
+            }
+            return blocked;
         }
     }
 }

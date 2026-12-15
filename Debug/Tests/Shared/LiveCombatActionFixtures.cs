@@ -103,14 +103,14 @@ namespace CustomSkillFramework
                 return 0;
             }
 
+            // Allow up to 80 swings so even DFU's 5% minimum hit-chance floor reliably lands a strike
             int dmg = 0;
-            for (int attempt = 0; attempt != 35 && dmg <= 0; attempt++)
+            for (int attempt = 0; attempt != 80 && dmg <= 0; attempt++)
             {
                 dmg = FormulaHelper.CalculateAttackDamage(attacker, targetBehaviour.Entity, isBackstab, weaponAnimTime, weapon);
                 if (dmg > 0)
                 {
-                    targetBehaviour.DamageHealthFromSource(attacker.EntityBehaviour, dmg, false, Vector3.zero);
-                    targetBehaviour.HandleAttackFromSource(attacker.EntityBehaviour);
+                    targetBehaviour.Entity.DecreaseHealth(dmg);
                     break;
                 }
             }

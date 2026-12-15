@@ -133,11 +133,17 @@ namespace CustomSkillFramework
             int savedLck = player.Stats.GetPermanentStatValue(DFCareer.Stats.Luck);
             DFCareer.Tolerance savedPoisonTol = player.Career != null ? player.Career.Poison : DFCareer.Tolerance.Normal;
             DFCareer.Tolerance savedMagicTol = player.Career != null ? player.Career.Magic : DFCareer.Tolerance.Normal;
-            int poisonPctWithHalfMult;
+            int poisonPctWithHalfMult = 0;
             try
             {
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(player, includeElements: true);
-                poisonPctWithHalfMult = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -500);
+                // Sample across 40 rolls so DFU's 5% minimum critical save floor (returning 0) cannot mask the 0.5x scale
+                for (int r = 0; r != 40; r++)
+                {
+                    int pct = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -500);
+                    if (pct > poisonPctWithHalfMult)
+                        poisonPctWithHalfMult = pct;
+                }
             }
             finally
             {

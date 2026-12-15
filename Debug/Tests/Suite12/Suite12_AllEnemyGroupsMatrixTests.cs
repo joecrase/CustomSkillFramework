@@ -252,16 +252,17 @@ namespace CustomSkillFramework
             int wardedDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, arena.Enemies[matchIdx], (int)BodyParts.Chest);
             int nonMatchToHitMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, arena.Enemies[nonMatchIdx], (int)BodyParts.Chest);
             int nonMatchDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, arena.Enemies[nonMatchIdx], (int)BodyParts.Chest);
+            const int swings = 200;
             arena.Enemies[matchIdx].Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
             LiveCombatTestFixtures.SetUniformArmorValues(player, 15);
-            int matchingGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, 120);
+            int matchingGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, swings);
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             int unwardedToHitMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, arena.Enemies[matchIdx], (int)BodyParts.Chest);
             LiveCombatTestFixtures.SetUniformArmorValues(player, 15);
-            int unwardedGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, 120);
+            int unwardedGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, swings);
             if (wardedToHitMod != -50 || wardedDr != 15 || nonMatchToHitMod != 0 || nonMatchDr != 0 || unwardedToHitMod != 0 || matchingGroupHits >= unwardedGroupHits)
             {
-                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) armor ward check failed (toHit={wardedToHitMod}/{unwardedToHitMod}, dr={wardedDr}/15, nonMatch=[{nonMatchToHitMod},{nonMatchDr}], hits={matchingGroupHits}/120 vs {unwardedGroupHits}/120)";
+                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) armor ward check failed (toHit={wardedToHitMod}/{unwardedToHitMod}, dr={wardedDr}/15, nonMatch=[{nonMatchToHitMod},{nonMatchDr}], hits={matchingGroupHits}/{swings} vs {unwardedGroupHits}/{swings})";
                 return false;
             }
 

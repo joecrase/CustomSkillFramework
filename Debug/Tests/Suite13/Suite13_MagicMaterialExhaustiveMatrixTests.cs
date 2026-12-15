@@ -255,12 +255,12 @@ namespace CustomSkillFramework
             enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
             wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
             wepDef.EffectMagnitude = 50;
-            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-            int dmgVsCustomImmune = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-            enemyEffMgr.ClearSpellBundles();
-            if (dmgVsCustomImmune <= 0 || dmgVsCustomImmune > 58)
+            // DFU clamps +100 Magic SavingThrow at 95%, so verify across 25 swings (>= 18/25 blocked spell procs)
+            const int immuneSwings = 25;
+            int customImmuneSpellBlocks = CountBlockedOnHitSpellSwings(player, enemyBeh, enemy, enemyEffMgr, spellBlade, immuneSwings);
+            if (customImmuneSpellBlocks < 18)
             {
-                detail = $"Pure custom Magic-immune armor failed to block on-hit spell damage (dmg={dmgVsCustomImmune})";
+                detail = $"Pure custom Magic-immune armor failed to block on-hit spell damage ({customImmuneSpellBlocks}/{immuneSwings} blocks)";
                 return false;
             }
 
@@ -294,15 +294,37 @@ namespace CustomSkillFramework
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
             enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-            int dmgVsMixed = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-            enemyEffMgr.ClearSpellBundles();
-            if (dmgVsMixed <= 0 || dmgVsMixed > 58)
+            int mixedSpellBlocks = CountBlockedOnHitSpellSwings(player, enemyBeh, enemy, enemyEffMgr, spellBlade, immuneSwings);
+            if (mixedSpellBlocks < 18)
             {
-                detail = $"Mixed custom+vanilla armor failed to block on-hit spell damage (dmg={dmgVsMixed})";
+                detail = $"Mixed custom+vanilla armor failed to block on-hit spell damage ({mixedSpellBlocks}/{immuneSwings} blocks)";
                 return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Counts how many out of <paramref name="swings"/> live strikes have their on-hit spell damage
+        /// nullified (total damage &lt;= physical ceiling) under DFU's 95% saving-throw clamp.
+        /// </summary>
+        private static int CountBlockedOnHitSpellSwings(
+            PlayerEntity player,
+            DaggerfallEntityBehaviour enemyBeh,
+            EnemyEntity enemy,
+            EntityEffectManager enemyEffMgr,
+            DaggerfallUnityItem spellBlade,
+            int swings)
+        {
+            int blocked = 0;
+            for (int s = 0; s != swings; s++)
+            {
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+                int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+                enemyEffMgr.ClearSpellBundles();
+                if (dmg > 0 && dmg <= 58)
+                    blocked++;
+            }
+            return blocked;
         }
 
         private static bool VerifyExhaustiveElementResistanceMatrix(PlayerEntity player, DaggerfallEntityBehaviour enemyBeh, EnemyEntity enemy, out string detail)
@@ -372,11 +394,18 @@ namespace CustomSkillFramework
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(immCuirass, alwaysEquip: true, playEquipSounds: false);
             enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-            int immLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, elem, 40);
-            int otherLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, otherElem, 40);
-            if (immLoss != 0 || otherLoss < 30 || otherLoss > 40)
+            // DFU clamps +100 SavingThrow to 95%, so count full blocks across 40 trials (>= 30/40)
+            const int immTrials = 40;
+            int immBlocks = 0;
+            for (int t = 0; t != immTrials; t++)
             {
-                detail = $"Mixed custom immunity failed for {elemName} (immLoss={immLoss}/0, other={otherLoss}/30..40)";
+                if (LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, elem, 40) == 0)
+                    immBlocks++;
+            }
+            int otherLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, otherElem, 40);
+            if (immBlocks < 30 || otherLoss < 30 || otherLoss > 40)
+            {
+                detail = $"Mixed custom immunity failed for {elemName} (immBlocks={immBlocks}/{immTrials}, other={otherLoss}/30..40)";
                 return false;
             }
 

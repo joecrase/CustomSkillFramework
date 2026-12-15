@@ -50,31 +50,33 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour _, out EnemyEntity knight);
             try
             {
+                // Use 200 simulated swings per comparison (>5 sigma separation across DFU's 5%..95% hit clamp)
+                const int swings = 200;
                 knight.ItemEquipTable.Clear();
                 LiveCombatTestFixtures.SetUniformArmorValues(knight, 40);
-                int vanillaHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSword, 60);
-                int accHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, accSword, 60);
+                int vanillaHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSword, swings);
+                int accHits = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, accSword, swings);
 
                 DaggerfallUnityItem evadeCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_HIT_EVADE_ARMOR);
                 knight.ItemEquipTable.EquipItem(evadeCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knight);
 
-                int accHitsVsEvade = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, accSword, 60);
-                int silverHammerHitsVsEvade = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSilverHammer, 60);
+                int accHitsVsEvade = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, accSword, swings);
+                int silverHammerHitsVsEvade = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSilverHammer, swings);
 
                 knight.ItemEquipTable.UnequipItem(evadeCuirass);
                 LiveCombatTestFixtures.SetUniformArmorValues(knight, 40);
-                int silverHammerHitsUnarmored = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSilverHammer, 60);
+                int silverHammerHitsUnarmored = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSilverHammer, swings);
 
                 bool hitChanceOk = accHits > vanillaHits &&
                                    accHitsVsEvade < accHits &&
                                    silverHammerHitsVsEvade < silverHammerHitsUnarmored;
                 if (!hitChanceOk)
-                    Debug.LogWarning($"[12E.1-Diag] van={vanillaHits}/60, acc={accHits}/60, accVsEvade={accHitsVsEvade}/60, agHammer={silverHammerHitsUnarmored}/60 -> vsEvade={silverHammerHitsVsEvade}/60");
+                    Debug.LogWarning($"[12E.1-Diag] van={vanillaHits}/{swings}, acc={accHits}/{swings}, accVsEvade={accHitsVsEvade}/{swings}, agHammer={silverHammerHitsUnarmored}/{swings} -> vsEvade={silverHammerHitsVsEvade}/{swings}");
 
                 CustomSkillTestHarness.Assert(
                     hitChanceOk,
-                    $"12E.1: Live ToHitVsTarget / DefenseToHitVs* statistical verification failed (van={vanillaHits}/60, acc={accHits}/60, accVsEvade={accHitsVsEvade}/60, agHammer={silverHammerHitsUnarmored}/60 -> vsEvade={silverHammerHitsVsEvade}/60)",
+                    $"12E.1: Live ToHitVsTarget / DefenseToHitVs* statistical verification failed (van={vanillaHits}/{swings}, acc={accHits}/{swings}, accVsEvade={accHitsVsEvade}/{swings}, agHammer={silverHammerHitsUnarmored}/{swings} -> vsEvade={silverHammerHitsVsEvade}/{swings})",
                     ref passed, ref total, failures);
             }
             finally

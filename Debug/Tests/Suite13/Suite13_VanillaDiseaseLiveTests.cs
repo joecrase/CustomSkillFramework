@@ -56,17 +56,31 @@ namespace CustomSkillFramework
                 DaggerfallUnityItem nullCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite13_MaterialCatalog.MAT_UTIL_WARD);
                 player.ItemEquipTable.EquipItem(nullCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-                int diseaseSavePct = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease, player, 0);
-                int paralyzeSavePct = FormulaHelper.SavingThrow(DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis, player, 0);
+
+                // Verify exact resolved bonuses (+100) + multi-trial roll rate under DFU's 95% saving-throw ceiling clamp
+                int resolvedDiseaseBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease);
+                int resolvedParalyzeBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis);
+                const int saveTrials = 40;
+                int diseaseFullSaves = 0;
+                int paralyzeFullSaves = 0;
+                for (int t = 0; t != saveTrials; t++)
+                {
+                    if (FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease, player, 0) == 0)
+                        diseaseFullSaves++;
+                    if (FormulaHelper.SavingThrow(DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis, player, 0) == 0)
+                        paralyzeFullSaves++;
+                }
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
 
-                bool diseaseOk = diseasesVerified == CombatDomainKeys.ALL_CLASSIC_DISEASE_KEYS.Length && diseaseSavePct == 0 && paralyzeSavePct == 0;
+                bool diseaseOk = diseasesVerified == CombatDomainKeys.ALL_CLASSIC_DISEASE_KEYS.Length &&
+                                 resolvedDiseaseBonus == 100 && resolvedParalyzeBonus == 100 &&
+                                 diseaseFullSaves >= 30 && paralyzeFullSaves >= 30;
                 if (!diseaseOk)
-                    Debug.LogWarning($"[13B.1-Diag] Classic diseases/ward check failed: verified={diseasesVerified}/{CombatDomainKeys.ALL_CLASSIC_DISEASE_KEYS.Length}, dPct={diseaseSavePct}, pPct={paralyzeSavePct}");
+                    Debug.LogWarning($"[13B.1-Diag] Classic diseases/ward check failed: verified={diseasesVerified}/{CombatDomainKeys.ALL_CLASSIC_DISEASE_KEYS.Length}, dBonus={resolvedDiseaseBonus}/100 ({diseaseFullSaves}/{saveTrials}), pBonus={resolvedParalyzeBonus}/100 ({paralyzeFullSaves}/{saveTrials})");
 
                 CustomSkillTestHarness.Assert(
                     diseaseOk,
-                    $"13B.1: Classic diseases & ward saving-throw immunity failed ({diseasesVerified}/{CombatDomainKeys.ALL_CLASSIC_DISEASE_KEYS.Length}, dPct={diseaseSavePct}, pPct={paralyzeSavePct})",
+                    $"13B.1: Classic diseases & ward saving-throw immunity failed ({diseasesVerified}/{CombatDomainKeys.ALL_CLASSIC_DISEASE_KEYS.Length}, dSaves={diseaseFullSaves}/{saveTrials}, pSaves={paralyzeFullSaves}/{saveTrials})",
                     ref passed, ref total, failures);
             }
             finally

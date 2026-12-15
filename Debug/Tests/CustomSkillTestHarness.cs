@@ -70,6 +70,29 @@ namespace CustomSkillFramework
             return gotCallback;
         }
 
+        /// <summary>
+        /// Snapshots the active <see cref="UnityEngine.Random.state"/> and seeds Unity's PRNG with
+        /// <paramref name="seed"/> so regression suite rolls are 100% reproducible across runs.
+        /// </summary>
+        /// <param name="seed">Deterministic PRNG seed assigned to the suite.</param>
+        /// <returns>The prior <see cref="UnityEngine.Random.State"/> to restore via <see cref="RestoreRng"/>.</returns>
+        internal static UnityEngine.Random.State BeginDeterministicRng(int seed)
+        {
+            UnityEngine.Random.State savedState = UnityEngine.Random.state;
+            UnityEngine.Random.InitState(seed);
+            return savedState;
+        }
+
+        /// <summary>
+        /// Restores a previously captured <see cref="UnityEngine.Random.State"/> so test suites never
+        /// alter live gameplay PRNG sequences after completion.
+        /// </summary>
+        /// <param name="savedState">The snapshot returned by <see cref="BeginDeterministicRng"/>.</param>
+        internal static void RestoreRng(UnityEngine.Random.State savedState)
+        {
+            UnityEngine.Random.state = savedState;
+        }
+
         internal static void Assert(bool condition, string message, ref int passed, ref int total, List<string> failures)
         {
             total++;

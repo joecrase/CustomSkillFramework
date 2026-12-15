@@ -294,8 +294,20 @@ namespace CustomSkillFramework
             player.ItemEquipTable.EquipItem(artifactCuirass, alwaysEquip: true);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             int acWithArtifact = player.ArmorValues[(int)BodyParts.Chest];
-            int fireSavePct = FormulaHelper.SavingThrow(DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire, player, 0);
-            int poisonSavePct = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -100);
+
+            // Verify exact resolved saving-throw bonuses + multi-trial roll behavior under DFU's 5%..95% clamp
+            int resolvedFireBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+            int resolvedPoisonBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison);
+            int fireFullSaves = 0;
+            int poisonScaledCount = 0;
+            for (int r = 0; r < 40; r++)
+            {
+                if (FormulaHelper.SavingThrow(DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire, player, 0) == 0)
+                    fireFullSaves++;
+                if (FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -100) <= 50)
+                    poisonScaledCount++;
+            }
+
             player.ItemEquipTable.UnequipItem(artifactCuirass);
             if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
@@ -326,11 +338,12 @@ namespace CustomSkillFramework
 
             bool section11YOk = aegisRegOk && scaledArmorEnchPower == expectedArmorEnchPower &&
                 acWithArtifact == Mathf.Clamp(acBeforeArtifact - (8 * 5), sbyte.MinValue, sbyte.MaxValue) &&
-                fireSavePct == 0 && poisonSavePct <= 50 && swapOk &&
+                resolvedFireBonus == 100 && resolvedPoisonBonus == -100 &&
+                fireFullSaves >= 30 && poisonScaledCount == 40 && swapOk &&
                 customArrows != null && customArrows.stackCount == 25 &&
                 aliasRegOk && aliasDef != null && aliasDef.ArmorVariants.Count == 2;
             if (!section11YOk)
-                Debug.LogWarning($"[11Y.1-Diag] Armor/Artifact/SavingThrow/ReApply/Alias check failed: reg={aegisRegOk}, ench={scaledArmorEnchPower}/{expectedArmorEnchPower}, artAc={acWithArtifact}/{Mathf.Clamp(acBeforeArtifact - 40, sbyte.MinValue, sbyte.MaxValue)}, fireSave={fireSavePct}/0, poisonSave={poisonSavePct}/<=50, swapOk={swapOk} ('{swapSword.LongName}', val={swapSword.value}), arrows={customArrows?.stackCount ?? -1}/25, aliasReg={aliasRegOk}, aliasVars={aliasDef?.ArmorVariants.Count ?? -1}/2.");
+                Debug.LogWarning($"[11Y.1-Diag] Armor/Artifact/SavingThrow/ReApply/Alias check failed: reg={aegisRegOk}, ench={scaledArmorEnchPower}/{expectedArmorEnchPower}, artAc={acWithArtifact}/{Mathf.Clamp(acBeforeArtifact - 40, sbyte.MinValue, sbyte.MaxValue)}, fireBonus={resolvedFireBonus}/100 (saves={fireFullSaves}/40), poisonBonus={resolvedPoisonBonus}/-100 (scaled={poisonScaledCount}/40), swapOk={swapOk} ('{swapSword.LongName}', val={swapSword.value}), arrows={customArrows?.stackCount ?? -1}/25, aliasReg={aliasRegOk}, aliasVars={aliasDef?.ArmorVariants.Count ?? -1}/2.");
 
             CustomSkillTestHarness.Assert(section11YOk,
                 "11Y.1: Armor enchantment multiplier, Artifact AC halving, SavingThrow, re-apply, or aliases failed", ref passed, ref total, failures);

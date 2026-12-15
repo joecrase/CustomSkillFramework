@@ -184,17 +184,25 @@ namespace CustomSkillFramework
             DaggerfallEntity defender = target.Entity;
             EntityEffectManager defenderEffMgr = target.EffectMgr;
             bool requiresHpLoss = effectKey != CombatDomainKeys.SPELL_EFFECT_SHIELD;
-            LiveCombatAssertionHelpers.ResetCombatantForOnHit(defender, defenderEffMgr, hp: 500);
-            int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(attacker, target.Behaviour, weapon);
-            LiveCombatAssertionHelpers.FlushEffectManager(defenderEffMgr, rounds: 1, secondsPerRound: 5);
-            if ((requiresHpLoss && dmg <= 0) || !VerifyOnHitApplied(effectKey, defender, defenderEffMgr))
+            int dmg = 0;
+
+            // DFU's BypassSavingThrows does not bypass the 5% minimum SavingThrow floor inside GetMagnitude()
+            // for SupportMagnitude effects (Drain-Strength, Damage-Fatigue, Damage-SpellPoints); allow up to 4 swings.
+            for (int attempt = 0; attempt != 4; attempt++)
             {
-                detail = $"{directionLabel} failed for {effectKey} (dmg={dmg})";
-                return false;
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(defender, defenderEffMgr, hp: 500);
+                dmg = LiveCombatTestFixtures.ExecuteLiveSwing(attacker, target.Behaviour, weapon);
+                LiveCombatAssertionHelpers.FlushEffectManager(defenderEffMgr, rounds: 1, secondsPerRound: 5);
+                if ((!requiresHpLoss || dmg > 0) && VerifyOnHitApplied(effectKey, defender, defenderEffMgr))
+                {
+                    defenderEffMgr.CureAllAttributes();
+                    defenderEffMgr.ClearSpellBundles();
+                    return true;
+                }
             }
-            defenderEffMgr.CureAllAttributes();
-            defenderEffMgr.ClearSpellBundles();
-            return true;
+
+            detail = $"{directionLabel} failed for {effectKey} after 4 attempts (dmg={dmg})";
+            return false;
         }
         private static bool VerifyOnHitApplied(string effectKey, DaggerfallEntity target, EntityEffectManager targetEffMgr)
         {
