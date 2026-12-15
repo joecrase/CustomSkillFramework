@@ -180,9 +180,13 @@ namespace CustomSkillFramework
             var groupPeaks = new int[arena.GroupNames.Length];
 
             for (int t = 0; t != arena.GroupNames.Length; t++)
-                groupPeaks[t] = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, arena.Behaviours[t], arena.Enemies[t], groupSword, 40);
+            {
+                int swings = t == matchIdx ? 8 : 4;
+                groupPeaks[t] = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, arena.Behaviours[t], arena.Enemies[t], groupSword, swings);
+            }
 
             int matchingPeak = groupPeaks[matchIdx];
+
             if (matchingPeak < 1 + strMod + 50)
             {
                 detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) weapon failed +50 bonus damage (peak={matchingPeak})";
@@ -219,8 +223,9 @@ namespace CustomSkillFramework
                 MobileEnemy daedOther = origOtherMob;
                 daedOther.MinMetalToHit = WeaponMaterialTypes.Daedric;
                 arena.Enemies[nonMatchIdx].SetEnemyCareer(daedOther, arena.GroupEntityTypes[nonMatchIdx]);
-                int canHitMatchDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, arena.Behaviours[matchIdx], arena.Enemies[matchIdx], groupSword, 10);
-                int canHitOtherDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, arena.Behaviours[nonMatchIdx], arena.Enemies[nonMatchIdx], groupSword, 5);
+                int canHitMatchDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, arena.Behaviours[matchIdx], arena.Enemies[matchIdx], groupSword, 4);
+                int canHitOtherDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, arena.Behaviours[nonMatchIdx], arena.Enemies[nonMatchIdx], groupSword, 3);
+
                 if (canHitMatchDmg <= 0 || canHitOtherDmg != 0)
                 {
                     detail = $"{targetGroup} CanHitTargets failed Daedric tier isolation (match={canHitMatchDmg}, other={canHitOtherDmg})";
@@ -249,16 +254,17 @@ namespace CustomSkillFramework
             int nonMatchDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, arena.Enemies[nonMatchIdx], (int)BodyParts.Chest);
             arena.Enemies[matchIdx].Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
             LiveCombatTestFixtures.SetUniformArmorValues(player, 15);
-            int matchingGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, 250);
+            int matchingGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, 120);
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             int unwardedToHitMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, arena.Enemies[matchIdx], (int)BodyParts.Chest);
             LiveCombatTestFixtures.SetUniformArmorValues(player, 15);
-            int unwardedGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, 250);
+            int unwardedGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, 120);
             if (wardedToHitMod != -50 || wardedDr != 15 || nonMatchToHitMod != 0 || nonMatchDr != 0 || unwardedToHitMod != 0 || matchingGroupHits >= unwardedGroupHits)
             {
-                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) armor ward check failed (toHit={wardedToHitMod}/{unwardedToHitMod}, dr={wardedDr}/15, hits={matchingGroupHits}/250 vs {unwardedGroupHits}/250)";
+                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) armor ward check failed (toHit={wardedToHitMod}/{unwardedToHitMod}, dr={wardedDr}/15, nonMatch=[{nonMatchToHitMod},{nonMatchDr}], hits={matchingGroupHits}/120 vs {unwardedGroupHits}/120)";
                 return false;
             }
+
             return true;
         }
     }

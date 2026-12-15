@@ -52,21 +52,30 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[13H.1-Diag] {onHitDetail}");
             CustomSkillTestHarness.Assert(onHitMatrixOk, $"13H.1: Exhaustive 15-spell ApplyEffectOnHit weapon matrix failed ({onHitDetail})", ref passed, ref total, failures);
 
-            bool onHitLoadoutsOk = VerifyOnHitWeaponsVsArmorLoadouts(player, out string loadoutDetail);
-            if (!onHitLoadoutsOk)
-                Debug.LogWarning($"[13H.2-Diag] {loadoutDetail}");
-            CustomSkillTestHarness.Assert(onHitLoadoutsOk, $"13H.2: ApplyEffectOnHit weapons vs Vanilla/Custom/Mixed armor loadouts failed ({loadoutDetail})", ref passed, ref total, failures);
+            GameObject arenaKnightGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13H_ArenaKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour arenaKnightBeh, out EnemyEntity arenaKnight);
+            try
+            {
+                bool onHitLoadoutsOk = VerifyOnHitWeaponsVsArmorLoadouts(player, arenaKnightGo, arenaKnightBeh, arenaKnight, out string loadoutDetail);
+                if (!onHitLoadoutsOk)
+                    Debug.LogWarning($"[13H.2-Diag] {loadoutDetail}");
+                CustomSkillTestHarness.Assert(onHitLoadoutsOk, $"13H.2: ApplyEffectOnHit weapons vs Vanilla/Custom/Mixed armor loadouts failed ({loadoutDetail})", ref passed, ref total, failures);
 
-            bool elementMatrixOk = VerifyExhaustiveElementResistanceMatrix(player, out string elemDetail);
-            if (!elementMatrixOk)
-                Debug.LogWarning($"[13H.3-Diag] {elemDetail}");
-            CustomSkillTestHarness.Assert(elementMatrixOk, $"13H.3: Exhaustive Element x Resistance/SavingThrow/Vulnerability spell matrix failed ({elemDetail})", ref passed, ref total, failures);
+                bool elementMatrixOk = VerifyExhaustiveElementResistanceMatrix(player, arenaKnightBeh, arenaKnight, out string elemDetail);
+                if (!elementMatrixOk)
+                    Debug.LogWarning($"[13H.3-Diag] {elemDetail}");
+                CustomSkillTestHarness.Assert(elementMatrixOk, $"13H.3: Exhaustive Element x Resistance/SavingThrow/Vulnerability spell matrix failed ({elemDetail})", ref passed, ref total, failures);
 
-            bool stackAndBreakOk = VerifyElementalStackingAndBreakage(player, out string stackDetail);
-            if (!stackAndBreakOk)
-                Debug.LogWarning($"[13H.4-Diag] {stackDetail}");
-            CustomSkillTestHarness.Assert(stackAndBreakOk, $"13H.4: Multi-piece custom+vanilla elemental stacking / breakage failed ({stackDetail})", ref passed, ref total, failures);
+                bool stackAndBreakOk = VerifyElementalStackingAndBreakage(player, arenaKnightBeh, arenaKnight, out string stackDetail);
+                if (!stackAndBreakOk)
+                    Debug.LogWarning($"[13H.4-Diag] {stackDetail}");
+                CustomSkillTestHarness.Assert(stackAndBreakOk, $"13H.4: Multi-piece custom+vanilla elemental stacking / breakage failed ({stackDetail})", ref passed, ref total, failures);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(arenaKnightGo);
+            }
         }
+
 
         private static bool VerifyExhaustiveOnHitSpellMatrix(PlayerEntity player, out string detail)
         {
@@ -89,6 +98,18 @@ namespace CustomSkillFramework
                 if (player.Career != null)
                     player.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
                 enemyAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
+                EnemyMotor defMotor = enemyDefGo.GetComponent<EnemyMotor>();
+                if (defMotor != null)
+                {
+                    defMotor.IsHostile = true;
+                    defMotor.MakeEnemyHostileToAttacker(player.EntityBehaviour);
+                }
+                EnemyMotor skelMotor = skelDefGo.GetComponent<EnemyMotor>();
+                if (skelMotor != null)
+                {
+                    skelMotor.IsHostile = true;
+                    skelMotor.MakeEnemyHostileToAttacker(player.EntityBehaviour);
+                }
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemyDef);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(skelDef);
                 LiveCombatAssertionHelpers.SetUniformPermanentStats(enemyDef, 50);
@@ -158,165 +179,169 @@ namespace CustomSkillFramework
         {
             detail = "OK";
             string key = CustomMaterialRegistry.GetMaterialForItem(weapon)?.ApplyEffectOnHit ?? string.Empty;
-            LiveCombatAssertionHelpers.ResetCombatantForOnHit(defEnt, defMgr);
-            int hpBefore = defEnt.CurrentHealth;
-            int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(attacker, defBeh, weapon);
-            LiveCombatAssertionHelpers.FlushEffectManager(defMgr, rounds: 3, secondsPerRound: 5);
+            int hpBefore = 2000;
+            int dmg = 0;
 
-            if (!CheckOnHitOutcome(key, defEnt, defMgr, hpBefore, dmg))
+            // DFU's AssignBundleFlags.BypassSavingThrows does not bypass the 5% minimum SavingThrow floor inside
+            // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 4 swings per check.
+            EnemyMotor defMotor = defBeh != null ? defBeh.GetComponent<EnemyMotor>() : null;
+            for (int attempt = 0; attempt != 4; attempt++)
             {
-                detail = $"{directionLabel} failed for {key} (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore})";
-                return false;
+                if (defMotor != null)
+                    defMotor.IsHostile = true;
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(defEnt, defMgr);
+                hpBefore = defEnt.CurrentHealth;
+                dmg = LiveCombatTestFixtures.ExecuteLiveSwing(attacker, defBeh, weapon);
+                LiveCombatAssertionHelpers.FlushEffectManager(defMgr, rounds: 1, secondsPerRound: 15);
+
+                if (CheckOnHitOutcome(key, defEnt, defMgr, hpBefore, dmg))
+                {
+                    if (defMgr != null && defMgr.EffectCount > 0)
+                    {
+                        defMgr.CureAllAttributes();
+                        defMgr.ClearSpellBundles();
+                    }
+                    return true;
+                }
             }
-            defMgr.CureAllAttributes();
-            defMgr.ClearSpellBundles();
-            return true;
+
+            detail = $"{directionLabel} failed for {key} after 4 attempts (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, fat={defEnt.CurrentFatigue}/300, mp={defEnt.CurrentMagicka}/300, bundles={defMgr?.EffectCount ?? -1})";
+            return false;
         }
 
-        private static bool VerifyOnHitWeaponsVsArmorLoadouts(PlayerEntity player, out string detail)
+        private static bool VerifyOnHitWeaponsVsArmorLoadouts(PlayerEntity player, GameObject enemyGo, DaggerfallEntityBehaviour enemyBeh, EnemyEntity enemy, out string detail)
         {
             detail = "OK";
             CustomMaterialDefinition wepDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_ONHIT_WEP);
             DaggerfallUnityItem spellBlade = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite13_MaterialCatalog.MAT_ONHIT_WEP);
-            GameObject enemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_L2_LoadoutEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
-            try
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
+
+            if (enemy.Career != null)
+                enemy.Career.Paralysis = DFCareer.Tolerance.Normal;
+
+            EntityEffectManager enemyEffMgr = enemyGo.GetComponent<EntityEffectManager>();
+            DaggerfallUnityItem vanillaCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
+            DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
+            DaggerfallUnityItem customMagicImmuneCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_MAGIC_IMMUNE);
+            DaggerfallUnityItem customMagicDrCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_MAGIC_DR15);
+            DaggerfallUnityItem customMagicVulnCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_MAGIC_VULN15);
+
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(vanillaCuirass, alwaysEquip: true, playEquipSounds: false);
+            enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
+            wepDef.EffectChance = 100;
+            wepDef.EffectDuration = 5;
+            wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
+            wepDef.EffectMagnitude = 50;
+            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+            int dmgVsVanilla = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+            enemyEffMgr.ClearSpellBundles();
+
+            wepDef.ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE;
+            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+            LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+            LiveCombatAssertionHelpers.FlushEffectManager(enemyEffMgr, rounds: 3, secondsPerRound: 5);
+            bool paraVsVanilla = enemy.IsParalyzed;
+            enemyEffMgr.ClearSpellBundles();
+            if (dmgVsVanilla < 45 || !paraVsVanilla)
             {
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
-                if (enemy.Career != null)
-                    enemy.Career.Paralysis = DFCareer.Tolerance.Normal;
-
-                EntityEffectManager enemyEffMgr = enemyGo.GetComponent<EntityEffectManager>();
-                DaggerfallUnityItem vanillaCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
-                DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
-                DaggerfallUnityItem customMagicImmuneCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_MAGIC_IMMUNE);
-                DaggerfallUnityItem customMagicDrCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_MAGIC_DR15);
-                DaggerfallUnityItem customMagicVulnCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_MAGIC_VULN15);
-
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(vanillaCuirass, alwaysEquip: true, playEquipSounds: false);
-                enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-                wepDef.EffectChance = 100;
-                wepDef.EffectDuration = 5;
-                wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
-                wepDef.EffectMagnitude = 50;
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-                int dmgVsVanilla = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-                enemyEffMgr.ClearSpellBundles();
-
-                wepDef.ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE;
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-                LiveCombatAssertionHelpers.FlushEffectManager(enemyEffMgr, rounds: 3, secondsPerRound: 5);
-                bool paraVsVanilla = enemy.IsParalyzed;
-                enemyEffMgr.ClearSpellBundles();
-                if (dmgVsVanilla < 45 || !paraVsVanilla)
-                {
-                    detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/45+, para={paraVsVanilla})";
-                    return false;
-                }
-
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
-                wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
-                wepDef.EffectMagnitude = 50;
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-                int dmgVsCustomImmune = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-                enemyEffMgr.ClearSpellBundles();
-                if (dmgVsCustomImmune <= 0 || dmgVsCustomImmune > 58)
-                {
-                    detail = $"Pure custom Magic-immune armor failed to block on-hit spell damage (dmg={dmgVsCustomImmune})";
-                    return false;
-                }
-
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(customMagicDrCuirass, alwaysEquip: true, playEquipSounds: false);
-                wepDef.EffectMagnitude = 40;
-                int minDrTotal = int.MaxValue;
-                for (int s = 0; s != 6; s++)
-                {
-                    LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-                    int d = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-                    if (d < minDrTotal) minDrTotal = d;
-                    enemyEffMgr.ClearSpellBundles();
-                }
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(customMagicVulnCuirass, alwaysEquip: true, playEquipSounds: false);
-                int maxVulnTotal = 0;
-                for (int s = 0; s != 6; s++)
-                {
-                    LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-                    int d = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-                    if (d > maxVulnTotal) maxVulnTotal = d;
-                    enemyEffMgr.ClearSpellBundles();
-                }
-                if (maxVulnTotal <= minDrTotal + 15)
-                {
-                    detail = $"Custom Magic DR vs Vuln on-hit spread failed (minDrTotal={minDrTotal}, maxVulnTotal={maxVulnTotal})";
-                    return false;
-                }
-
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
-                enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-                int dmgVsMixed = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-                enemyEffMgr.ClearSpellBundles();
-                if (dmgVsMixed <= 0 || dmgVsMixed > 58)
-                {
-                    detail = $"Mixed custom+vanilla armor failed to block on-hit spell damage (dmg={dmgVsMixed})";
-                    return false;
-                }
-                return true;
+                detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/45+, para={paraVsVanilla})";
+                return false;
             }
-            finally
+
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
+            wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
+            wepDef.EffectMagnitude = 50;
+            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+            int dmgVsCustomImmune = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+            enemyEffMgr.ClearSpellBundles();
+            if (dmgVsCustomImmune <= 0 || dmgVsCustomImmune > 58)
             {
-                UnityEngine.Object.DestroyImmediate(enemyGo);
+                detail = $"Pure custom Magic-immune armor failed to block on-hit spell damage (dmg={dmgVsCustomImmune})";
+                return false;
             }
+
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(customMagicDrCuirass, alwaysEquip: true, playEquipSounds: false);
+            wepDef.EffectMagnitude = 40;
+            int minDrTotal = int.MaxValue;
+            for (int s = 0; s != 6; s++)
+            {
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+                int d = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+                if (d < minDrTotal) minDrTotal = d;
+                enemyEffMgr.ClearSpellBundles();
+            }
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(customMagicVulnCuirass, alwaysEquip: true, playEquipSounds: false);
+            int maxVulnTotal = 0;
+            for (int s = 0; s != 6; s++)
+            {
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+                int d = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+                if (d > maxVulnTotal) maxVulnTotal = d;
+                enemyEffMgr.ClearSpellBundles();
+            }
+            if (maxVulnTotal <= minDrTotal + 15)
+            {
+                detail = $"Custom Magic DR vs Vuln on-hit spread failed (minDrTotal={minDrTotal}, maxVulnTotal={maxVulnTotal})";
+                return false;
+            }
+
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
+            enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
+            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+            int dmgVsMixed = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+            enemyEffMgr.ClearSpellBundles();
+            if (dmgVsMixed <= 0 || dmgVsMixed > 58)
+            {
+                detail = $"Mixed custom+vanilla armor failed to block on-hit spell damage (dmg={dmgVsMixed})";
+                return false;
+            }
+            return true;
         }
 
-        private static bool VerifyExhaustiveElementResistanceMatrix(PlayerEntity player, out string detail)
+        private static bool VerifyExhaustiveElementResistanceMatrix(PlayerEntity player, DaggerfallEntityBehaviour enemyBeh, EnemyEntity enemy, out string detail)
         {
             detail = "OK";
-            GameObject enemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_L3_ElemEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
-            try
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
+            DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
+
+
+            ElementTypes[] elements = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS;
+            string[] elementNames = CombatDomainKeys.ALL_FIVE_ELEMENT_NAMES;
+            for (int e = 0; e != elements.Length; e++)
             {
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
-                DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
-
-                ElementTypes[] elements = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS;
-                string[] elementNames = CombatDomainKeys.ALL_FIVE_ELEMENT_NAMES;
-                for (int e = 0; e != elements.Length; e++)
+                var trial = new ElementTrialCase
                 {
-                    var trial = new ElementTrialCase
-                    {
-                        Element = elements[e],
-                        ElementName = elementNames[e],
-                        OtherElement = elements[(e + 1) % elements.Length]
-                    };
-                    if (!VerifySingleElementFourModes(player.EntityBehaviour, enemyBeh, enemy, vanillaGreaves, trial, out detail))
-                        return false;
-                }
-
-                DaggerfallUnityItem elemAllCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_ELEM_CATCHALL);
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(elemAllCuirass, alwaysEquip: true, playEquipSounds: false);
-                int fLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-                int cLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Cold, 40);
-                int sLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40);
-                int pLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40);
-                int mLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
-                if (fLoss < 20 || fLoss > 32 || cLoss < 20 || cLoss > 32 || sLoss < 20 || sLoss > 32 || pLoss < 32 || pLoss > 40 || mLoss < 32 || mLoss > 40)
-                {
-                    detail = $"Elemental catch-all failed (F={fLoss}, C={cLoss}, S={sLoss}, P={pLoss}, M={mLoss})";
+                    Element = elements[e],
+                    ElementName = elementNames[e],
+                    OtherElement = elements[(e + 1) % elements.Length]
+                };
+                if (!VerifySingleElementFourModes(player.EntityBehaviour, enemyBeh, enemy, vanillaGreaves, trial, out detail))
                     return false;
-                }
-                return true;
             }
-            finally
+
+            DaggerfallUnityItem elemAllCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_ELEM_CATCHALL);
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(elemAllCuirass, alwaysEquip: true, playEquipSounds: false);
+            int fLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+            int cLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Cold, 40);
+            int sLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40);
+            int pLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40);
+            int mLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
+            if (fLoss < 20 || fLoss > 32 || cLoss < 20 || cLoss > 32 || sLoss < 20 || sLoss > 32 || pLoss < 32 || pLoss > 40 || mLoss < 32 || mLoss > 40)
             {
-                UnityEngine.Object.DestroyImmediate(enemyGo);
+                detail = $"Elemental catch-all failed (F={fLoss}, C={cLoss}, S={sLoss}, P={pLoss}, M={mLoss})";
+                return false;
             }
+            return true;
         }
+
+
+
 
         private static bool VerifySingleElementFourModes(DaggerfallEntityBehaviour casterBeh, DaggerfallEntityBehaviour enemyBeh, EnemyEntity enemy, DaggerfallUnityItem vanillaGreaves, ElementTrialCase trial, out string detail)
         {
@@ -373,45 +398,38 @@ namespace CustomSkillFramework
             return true;
         }
 
-        private static bool VerifyElementalStackingAndBreakage(PlayerEntity player, out string detail)
+        private static bool VerifyElementalStackingAndBreakage(PlayerEntity player, DaggerfallEntityBehaviour enemyBeh, EnemyEntity enemy, out string detail)
         {
             detail = "OK";
-            GameObject enemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_L4_StackEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
-            try
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
+            CustomMaterialDefinition pieceDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
+            DaggerfallUnityItem fireCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
+            DaggerfallUnityItem fireHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
+            DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
+
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
+            enemy.ItemEquipTable.EquipItem(fireHelm, alwaysEquip: true, playEquipSounds: false);
+            enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
+
+            pieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+            int perPieceLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+
+            pieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+            int highestLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+
+            fireCuirass.currentCondition = 0;
+            fireHelm.currentCondition = 0;
+            int brokenLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+
+            if (perPieceLoss < 10 || perPieceLoss > 24 || highestLoss < 20 || highestLoss > 34 || brokenLoss < 32 || brokenLoss > 40)
             {
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
-                CustomMaterialDefinition pieceDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
-                DaggerfallUnityItem fireCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
-                DaggerfallUnityItem fireHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
-                DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
-
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
-                enemy.ItemEquipTable.EquipItem(fireHelm, alwaysEquip: true, playEquipSounds: false);
-                enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-
-                pieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-                int perPieceLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-
-                pieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
-                int highestLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-
-                fireCuirass.currentCondition = 0;
-                fireHelm.currentCondition = 0;
-                int brokenLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-
-                if (perPieceLoss < 10 || perPieceLoss > 24 || highestLoss < 20 || highestLoss > 34 || brokenLoss < 32 || brokenLoss > 40)
-                {
-                    detail = $"Stacking/breakage loss mismatch (perPiece={perPieceLoss}/10..24, highest={highestLoss}/20..34, broken={brokenLoss}/32..40)";
-                    return false;
-                }
-                return true;
+                detail = $"Stacking/breakage loss mismatch (perPiece={perPieceLoss}/10..24, highest={highestLoss}/20..34, broken={brokenLoss}/32..40)";
+                return false;
             }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(enemyGo);
-            }
+            return true;
         }
+
 
         private static bool CheckOnHitOutcome(string effectKey, DaggerfallEntity target, EntityEffectManager targetEffMgr, int hpBefore, int physicalDmgDealt)
         {

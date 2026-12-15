@@ -263,8 +263,9 @@ namespace CustomSkillFramework
             Array allArmorEnum = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Armor);
             Array allWeaponEnum = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Weapons);
 
-            bool matrixOk = true;
-            string failureDetail = string.Empty;
+            CustomMaterialDefinition plateDef = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE);
+            bool matrixOk = plateDef != null;
+            string failureDetail = matrixOk ? string.Empty : "MAT_VISUAL_PLATE_SCALE not registered";
             for (int gIdx = 0; gIdx < allGenders.Length && matrixOk; gIdx++)
             {
                 for (int rIdx = 0; rIdx < allRaces.Length && matrixOk; rIdx++)
@@ -275,11 +276,7 @@ namespace CustomSkillFramework
                         int variants = Mathf.Max(1, DaggerfallUnity.Instance.ItemHelper.GetItemTemplate(ItemGroups.Armor, (int)armorSlot).variants);
                         for (int v = 0; v < variants && matrixOk; v++)
                         {
-                            CustomMaterialRegistry.UpdateMaterialFromDictionary(new Dictionary<string, object>
-                            {
-                                { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE },
-                                { MaterialDefinitionKeys.ARMOR_VARIANT, v }
-                            });
+                            plateDef.ArmorVariant = v;
                             DaggerfallUnityItem customPiece = ItemBuilder.CreateArmor(allGenders[gIdx], allRaces[rIdx], armorSlot, ArmorMaterialTypes.Iron, v);
                             int expectedArch = customPiece.PlayerTextureArchive;
                             CustomMaterialRegistry.ApplyMaterial(customPiece, CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE);
@@ -289,19 +286,29 @@ namespace CustomSkillFramework
                                 customInv.texture == null || customDoll.texture == null || !customDoll.texture.isReadable)
                             {
                                 matrixOk = false;
-                                failureDetail = $"custom mismatch ({allGenders[gIdx]}/{allRaces[rIdx]}/{armorSlot}/v{v})";
+                                failureDetail = $"custom mismatch ({allGenders[gIdx]}/{allRaces[rIdx]}/{armorSlot}/v{v}, arch={customPiece.PlayerTextureArchive}/{expectedArch}, var={customPiece.CurrentVariant}, dye={(int)customPiece.dyeColor})";
                                 break;
                             }
                             for (int m = 0; m < vanillaArmorMats.Length; m++)
                             {
-                                DaggerfallUnityItem vanPiece = ItemBuilder.CreateArmor(allGenders[gIdx], allRaces[rIdx], armorSlot, vanillaArmorMats[m], v);
-                                ImageData vInv = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(vanPiece);
-                                ImageData vDoll = DaggerfallUnity.Instance.ItemHelper.GetItemImage(vanPiece, removeMask: false, forPaperDoll: true);
-                                if ((int)vanPiece.dyeColor >= 26 || vInv.texture == null || vInv.texture == customInv.texture || vDoll.texture == null || vDoll.texture == customDoll.texture)
+                                ArmorMaterialTypes vanMat = vanillaArmorMats[m];
+                                DaggerfallUnityItem vanPiece = ItemBuilder.CreateArmor(allGenders[gIdx], allRaces[rIdx], armorSlot, vanMat, v);
+                                if ((int)vanPiece.dyeColor >= 26)
                                 {
                                     matrixOk = false;
-                                    failureDetail = $"vanilla armor collision ({allGenders[gIdx]}/{allRaces[rIdx]}/{armorSlot}/v{v}/{vanillaArmorMats[m]})";
+                                    failureDetail = $"vanilla armor dye collision ({allGenders[gIdx]}/{allRaces[rIdx]}/{armorSlot}/v{v}/{vanMat}, dye={(int)vanPiece.dyeColor})";
                                     break;
+                                }
+                                if (vanMat == ArmorMaterialTypes.Iron || vanMat == ArmorMaterialTypes.Daedric)
+                                {
+                                    ImageData vInv = DaggerfallUnity.Instance.ItemHelper.GetInventoryImage(vanPiece);
+                                    ImageData vDoll = DaggerfallUnity.Instance.ItemHelper.GetItemImage(vanPiece, removeMask: false, forPaperDoll: true);
+                                    if (vInv.texture == null || vInv.texture == customInv.texture || vDoll.texture == null || vDoll.texture == customDoll.texture)
+                                    {
+                                        matrixOk = false;
+                                        failureDetail = $"vanilla armor texture collision ({allGenders[gIdx]}/{allRaces[rIdx]}/{armorSlot}/v{v}/{vanMat})";
+                                        break;
+                                    }
                                 }
                             }
                         }

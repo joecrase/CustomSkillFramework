@@ -103,20 +103,26 @@ namespace CustomSkillFramework
                                       playerEffMgr.FindIncumbentEffect<SpellResistance>() != null;
             playerEffMgr.ClearSpellBundles();
 
-            bool charmPacifyOk =
-                VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.Knight, EntityTypes.EnemyClass, CombatDomainKeys.SPELL_EFFECT_CHARM) &&
-                VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.Rat, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_ANIMAL) &&
-                VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_UNDEAD) &&
-                VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_HUMANOID) &&
-                VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.Daedroth, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_DAEDRA);
+            var failedPacifyKeys = new List<string>();
+            if (!VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.Knight, EntityTypes.EnemyClass, CombatDomainKeys.SPELL_EFFECT_CHARM))
+                failedPacifyKeys.Add(CombatDomainKeys.SPELL_EFFECT_CHARM);
+            if (!VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.Rat, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_ANIMAL))
+                failedPacifyKeys.Add(CombatDomainKeys.SPELL_EFFECT_PACIFY_ANIMAL);
+            if (!VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_UNDEAD))
+                failedPacifyKeys.Add(CombatDomainKeys.SPELL_EFFECT_PACIFY_UNDEAD);
+            if (!VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_HUMANOID))
+                failedPacifyKeys.Add(CombatDomainKeys.SPELL_EFFECT_PACIFY_HUMANOID);
+            if (!VerifyPacifyOrCharm(player.EntityBehaviour, MobileTypes.Daedroth, EntityTypes.EnemyMonster, CombatDomainKeys.SPELL_EFFECT_PACIFY_DAEDRA))
+                failedPacifyKeys.Add(CombatDomainKeys.SPELL_EFFECT_PACIFY_DAEDRA);
 
+            bool charmPacifyOk = failedPacifyKeys.Count == 0;
             bool thaumaturgyOk = waterWalkOk && reflectAndResistOk && charmPacifyOk;
             if (!thaumaturgyOk)
-                Debug.LogWarning($"[13G.2-Diag] Thaumaturgy failed: waterWalk={waterWalkOk}, reflectAndResist={reflectAndResistOk}, charmPacify={charmPacifyOk}");
+                Debug.LogWarning($"[13G.2-Diag] Thaumaturgy failed: waterWalk={waterWalkOk}, reflectAndResist={reflectAndResistOk}, failedPacify=[{string.Join(", ", failedPacifyKeys)}]");
 
             CustomSkillTestHarness.Assert(
                 thaumaturgyOk,
-                $"13G.2: Thaumaturgy effects failed (waterWalk={waterWalkOk}, reflectAndResist={reflectAndResistOk}, charmPacify={charmPacifyOk})",
+                $"13G.2: Thaumaturgy effects failed (waterWalk={waterWalkOk}, reflectAndResist={reflectAndResistOk}, failedPacify=[{string.Join(", ", failedPacifyKeys)}])",
                 ref passed, ref total, failures);
         }
 

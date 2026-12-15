@@ -50,7 +50,8 @@ namespace CustomSkillFramework
             }
 
             LiveCombatTestFixtures.PlayerSnapshot snapshot = LiveCombatTestFixtures.CapturePlayerSnapshot(player);
-            LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE12_MATERIAL_PREFIX);
+            if (CustomMaterialRegistry.DefinitionsById.ContainsKey(Suite12_MaterialCatalog.MAT_PVE_WEP))
+                LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE12_MATERIAL_PREFIX);
 
             try
             {

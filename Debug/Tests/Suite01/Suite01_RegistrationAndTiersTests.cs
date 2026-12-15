@@ -46,10 +46,8 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite01_RegistrationAndTiersTests
     {
-        private const string EVENT_INLINE_TRIG = "CSF.SelfTest.InlineTrig";
-        private const string EVENT_SHOULD_NOT_EXIST = "CSF.SelfTest.ShouldNotExist";
-
         /// <summary>
+
         /// Runs sections 1A, 1B, and 1C sequentially, leaving <see cref="CustomSkillTestHarness.TestSkillA"/>
         /// registered at Primary tier (level 33) with 12 uses as setup for section 1D.
         /// </summary>
@@ -172,12 +170,12 @@ namespace CustomSkillFramework
                     {
                         new Dictionary<string, object>
                         {
-                            { SkillDefinitionKeys.EVENT_KEY, EVENT_INLINE_TRIG },
+                            { SkillDefinitionKeys.EVENT_KEY, CustomSkillTestConstants.EVENT_INLINE_TRIG },
                             { SkillDefinitionKeys.FLAT_AMOUNT, (short)3 }
                         }
                     }
                 },
-                {
+{
                     SkillDefinitionKeys.GUILDS, new List<Dictionary<string, object>>
                     {
                         new Dictionary<string, object>
@@ -200,7 +198,7 @@ namespace CustomSkillFramework
                 "1B.1: String GoverningStat ('agility') did not parse to DFCareer.Stats.Agility", ref passed, ref total, failures);
 
             // 1B.2: Verify inline trigger fires and increments Uses by +3
-            SkillEventTriggerSystem.FireEvent(EVENT_INLINE_TRIG, 1);
+            SkillEventTriggerSystem.FireEvent(CustomSkillTestConstants.EVENT_INLINE_TRIG, 1);
             short usesAfterInlineTrig = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
             if (usesAfterInlineTrig != 3)
                 Debug.LogWarning($"[1B.2-Diag] Inline trigger expected +3 uses, got {usesAfterInlineTrig}.");
@@ -219,7 +217,7 @@ namespace CustomSkillFramework
             {
                 { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillB },
                 { SkillDefinitionKeys.GOVERNING_STAT, (int)DFCareer.Stats.Endurance },
-                { SkillDefinitionKeys.GUILDS, new List<string> { "Fighters Guild" } }
+                { SkillDefinitionKeys.GUILDS, new List<string> { CustomSkillTestConstants.GUILD_FIGHTERS_NAME } }
             };
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, payloadB, out bool regOkB);
             CustomSkillDefinition defB = regOkB ? CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillB] : null;
@@ -246,13 +244,13 @@ namespace CustomSkillFramework
                 {
                     SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
                     {
-                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, EVENT_SHOULD_NOT_EXIST }, { SkillDefinitionKeys.FLAT_AMOUNT, (short)99 } }
+                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, CustomSkillTestConstants.EVENT_SHOULD_NOT_EXIST }, { SkillDefinitionKeys.FLAT_AMOUNT, (short)99 } }
                     }
                 },
-                { SkillDefinitionKeys.GUILDS, new List<string> { "Mages Guild" } }
+                { SkillDefinitionKeys.GUILDS, new List<string> { CustomSkillTestConstants.GUILD_MAGES_NAME } }
             }, out bool dupIdOk);
             short usesBeforeRejectedFire = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            SkillEventTriggerSystem.FireEvent(EVENT_SHOULD_NOT_EXIST, 1);
+            SkillEventTriggerSystem.FireEvent(CustomSkillTestConstants.EVENT_SHOULD_NOT_EXIST, 1);
             short usesAfterRejectedFire = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
             int leakedGuilds = CustomGuildRegistry.UnregisterAllForSkill(CustomSkillTestHarness.TestSkillA);
             if (dupIdOk || usesAfterRejectedFire != usesBeforeRejectedFire || leakedGuilds != 0)
@@ -275,13 +273,14 @@ namespace CustomSkillFramework
                 "1B.7: Duplicate DisplayName (case-insensitive) across different SkillId should fail", ref passed, ref total, failures);
 
             // 1B.8: Case-insensitive FindDefinition lookup by SkillId, DisplayName, and unknown key
-            bool lookupOk = CustomSkillRegistry.FindDefinition(CustomSkillTestHarness.TestSkillA) != null &&
-                CustomSkillRegistry.FindDefinition("CSF SELFTEST SKILL A") != null &&
-                CustomSkillRegistry.FindDefinition("NonExistentSkillXYZ") == null;
+            bool byIdFound = CustomSkillRegistry.FindDefinition(CustomSkillTestHarness.TestSkillA) != null;
+            bool byNameFound = CustomSkillRegistry.FindDefinition("CSF SELFTEST SKILL A") != null;
+            bool unknownNull = CustomSkillRegistry.FindDefinition(CustomSkillTestConstants.NON_EXISTENT_SKILL) == null;
+            bool lookupOk = byIdFound && byNameFound && unknownNull;
             if (!lookupOk)
-                Debug.LogWarning("[1B.8-Diag] FindDefinition lookup by ID/DisplayName/Unknown returned unexpected results.");
+                Debug.LogWarning($"[1B.8-Diag] FindDefinition lookup mismatch: byIdFound={byIdFound}, byNameFound={byNameFound}, unknownNull={unknownNull}");
             CustomSkillTestHarness.Assert(lookupOk,
-            "1B.8: FindDefinition lookup by ID/DisplayName failed", ref passed, ref total, failures);
+                $"1B.8: FindDefinition lookup failed (byId={byIdFound}, byName={byNameFound}, unknownNull={unknownNull})", ref passed, ref total, failures);
         }
         /// <summary>
         /// Section 1C: Verifies all four <see cref="CustomSkillTier"/> starting values, <c>Uses</c> reset on tier change,
@@ -332,8 +331,8 @@ namespace CustomSkillFramework
                 "1C.4: Primary tier starting value expected 33 and Uses reset to 0", ref passed, ref total, failures);
 
             // 1C.5: Zero and negative TallySkill amounts must be ignored
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, (short)0 });
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, (short)-10 });
+            CustomSkillRegistry.TallySkill(CustomSkillTestHarness.TestSkillA, 0);
+            CustomSkillRegistry.TallySkill(CustomSkillTestHarness.TestSkillA, -10);
             short usesAfterIgnored = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
             if (usesAfterIgnored != 0)
                 Debug.LogWarning($"[1C.5-Diag] Zero/negative TallySkill altered Uses to {usesAfterIgnored} (expected 0).");
@@ -341,7 +340,7 @@ namespace CustomSkillFramework
                 "1C.5: TallySkill with 0 or negative amount should be ignored", ref passed, ref total, failures);
 
             // 1C.6: Positive TallySkill increment
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, (short)12 });
+            CustomSkillRegistry.TallySkill(CustomSkillTestHarness.TestSkillA, 12);
             short usesAfterAdd = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
             if (usesAfterAdd != 12)
                 Debug.LogWarning($"[1C.6-Diag] TallySkill(+12) yielded Uses={usesAfterAdd} (expected 12).");
@@ -349,7 +348,7 @@ namespace CustomSkillFramework
                 "1C.6: TallySkill(+12) did not set Uses to 12", ref passed, ref total, failures);
 
             // 1C.7: Overflow TallySkill clamp to short.MaxValue
-            ModManager.Instance.SendModMessage(CustomSkillFrameworkMod.ModTitle, ModMessageNames.TALLY_SKILL, new object[] { CustomSkillTestHarness.TestSkillA, short.MaxValue });
+            CustomSkillRegistry.TallySkill(CustomSkillTestHarness.TestSkillA, short.MaxValue);
             short usesAfterOverflow = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
             if (usesAfterOverflow != short.MaxValue)
                 Debug.LogWarning($"[1C.7-Diag] TallySkill overflow yielded Uses={usesAfterOverflow} (expected {short.MaxValue}).");

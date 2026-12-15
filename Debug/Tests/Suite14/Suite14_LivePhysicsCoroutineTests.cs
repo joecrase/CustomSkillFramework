@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using DaggerfallConnect;
 using DaggerfallConnect.Arena2;
@@ -58,6 +59,7 @@ namespace CustomSkillFramework
 
         internal static IEnumerator Run(Action onCompleted)
         {
+            var suiteWatch = Stopwatch.StartNew();
             var state = new CoroutineTestState();
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             DaggerfallEntityBehaviour playerBeh = GameManager.Instance?.PlayerEntityBehaviour;
@@ -65,9 +67,10 @@ namespace CustomSkillFramework
             if (player == null || playerBeh == null)
             {
                 const string missingMsg = "14A.0: PlayerEntity or PlayerEntityBehaviour is null.";
-                Debug.LogWarning($"[14A.0-Diag] {missingMsg}");
+                UnityEngine.Debug.LogWarning($"[14A.0-Diag] {missingMsg}");
                 state.Failures.Add(missingMsg);
-                LogOutcome(state.Passed, state.Total, state.Failures);
+                suiteWatch.Stop();
+                LogOutcome(state.Passed, state.Total, state.Failures, suiteWatch.ElapsedMilliseconds);
                 onCompleted?.Invoke();
                 yield break;
             }
@@ -133,7 +136,8 @@ namespace CustomSkillFramework
                 if (enemyBGo != null) UnityEngine.Object.Destroy(enemyBGo);
                 LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE14_MATERIAL_PREFIX);
                 LiveCombatTestFixtures.RestorePlayerSnapshot(player, snap);
-                LogOutcome(state.Passed, state.Total, state.Failures);
+                suiteWatch.Stop();
+                LogOutcome(state.Passed, state.Total, state.Failures, suiteWatch.ElapsedMilliseconds);
                 onCompleted?.Invoke();
             }
         }
@@ -170,7 +174,7 @@ namespace CustomSkillFramework
 
             bool arrowHitOk = state.EnemyA.CurrentHealth != hpBeforeArrow;
             if (!arrowHitOk)
-                Debug.LogWarning($"[14A.1-Diag] Arrow missile failed: hp={state.EnemyA.CurrentHealth}/{hpBeforeArrow}, arrowPrefabNull={arrowPrefab == null}");
+                UnityEngine.Debug.LogWarning($"[14A.1-Diag] Arrow missile failed: hp={state.EnemyA.CurrentHealth}/{hpBeforeArrow}, arrowPrefabNull={arrowPrefab == null}");
 
             CustomSkillTestHarness.Assert(
                 arrowHitOk,
@@ -193,7 +197,7 @@ namespace CustomSkillFramework
             bool aoeMissileOk = lossA >= 15 && lossA <= 30 && lossB >= 15 && lossB <= 45;
 
             if (!aoeMissileOk)
-                Debug.LogWarning($"[14A.2-Diag] AreaAtRange Shock missile failed: lossA={lossA}/15..30, lossB={lossB}/20..45");
+                UnityEngine.Debug.LogWarning($"[14A.2-Diag] AreaAtRange Shock missile failed: hpA={hpA0}->{state.EnemyA.CurrentHealth} (lossA={lossA}/15..30), hpB={hpB0}->{state.EnemyB.CurrentHealth} (lossB={lossB}/15..45)");
 
             CustomSkillTestHarness.Assert(
                 aoeMissileOk,
@@ -233,7 +237,7 @@ namespace CustomSkillFramework
             int playerReflectedLoss = playerHpBeforeReflect - state.Player.CurrentHealth;
             bool reflectMissileOk = playerReflectedLoss >= 15 && playerReflectedLoss <= 30;
             if (!reflectMissileOk)
-                Debug.LogWarning($"[14A.3-Diag] Spell projectile vs warded player failed: loss={playerReflectedLoss}/~25");
+                UnityEngine.Debug.LogWarning($"[14A.3-Diag] Spell projectile vs warded player failed: playerHp={playerHpBeforeReflect}->{state.Player.CurrentHealth} (loss={playerReflectedLoss}/15..30)");
 
             CustomSkillTestHarness.Assert(
                 reflectMissileOk,
@@ -268,7 +272,7 @@ namespace CustomSkillFramework
 
             bool enemyMeleeOk = state.Player.CurrentHealth != playerHpBeforeEnemyMelee;
             if (!enemyMeleeOk)
-                Debug.LogWarning($"[14A.4-Diag] EnemyAttack.MeleeDamage failed: hp={state.Player.CurrentHealth}/{playerHpBeforeEnemyMelee}");
+                UnityEngine.Debug.LogWarning($"[14A.4-Diag] EnemyAttack.MeleeDamage failed: hp={state.Player.CurrentHealth}/{playerHpBeforeEnemyMelee}");
 
             CustomSkillTestHarness.Assert(
                 enemyMeleeOk,
@@ -295,7 +299,7 @@ namespace CustomSkillFramework
 
             bool touchAndAroundOk = state.EnemyB.CurrentHealth != hpTouchBefore && state.EnemyB.CurrentHealth != hpAroundBefore;
             if (!touchAndAroundOk)
-                Debug.LogWarning($"[14A.5-Diag] ByTouch/AreaAroundCaster missile failed: start={hpTouchBefore}, afterTouch={hpAroundBefore}, final={state.EnemyB.CurrentHealth}");
+                UnityEngine.Debug.LogWarning($"[14A.5-Diag] ByTouch/AreaAroundCaster missile failed: start={hpTouchBefore}, afterTouch={hpAroundBefore}, final={state.EnemyB.CurrentHealth}");
 
             CustomSkillTestHarness.Assert(
                 touchAndAroundOk,
@@ -366,11 +370,11 @@ namespace CustomSkillFramework
             }, casterBeh);
         }
 
-        private static void LogOutcome(int passed, int total, List<string> failures)
+        private static void LogOutcome(int passed, int total, List<string> failures, long elapsedMs)
         {
             bool ok = passed == total && failures.Count == 0;
             string tag = ok ? "[PASS]" : "[FAIL]";
-            Wenzil.Console.Console.Log($"{tag} 14. Live 3D Physics, Projectiles & EnemyAttack Coroutine ({passed}/{total} checks)");
+            Wenzil.Console.Console.Log($"{tag} 14. Live 3D Physics, Projectiles & EnemyAttack Coroutine ({passed}/{total} checks, {elapsedMs}ms)");
             for (int i = 0; i != failures.Count; i++)
             {
                 Wenzil.Console.Console.Log($"       -> {failures[i]}");

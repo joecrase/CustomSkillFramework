@@ -33,8 +33,6 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite01_SchemaAndHelpersTests
     {
-        private const string SOURCE_API_MOD = "CSF.SelfTest.ApiMod";
-
         /// <summary>
         /// Runs sections 1F and 1G sequentially.
         /// </summary>
@@ -52,7 +50,11 @@ namespace CustomSkillFramework
         /// across all <see cref="CustomSkillDefinition"/>, <see cref="GuildCustomSkillBinding"/>, and
         /// <see cref="SkillTriggerBinding"/> properties, plus query and modifier <c>ModMessage</c> endpoints.
         /// </summary>
+        /// <param name="passed">Running count of passed assertions.</param>
+        /// <param name="total">Running count of total assertions executed.</param>
+        /// <param name="failures">Mutable list collecting failure messages.</param>
         private static void RunSection1F(ref int passed, ref int total, List<string> failures)
+
         {
             CustomSkillFrameworkMod.LogTrace("[Suite01][1F] Testing DefinitionFieldMapper mapping for CustomSkillDefinition, GuildCustomSkillBinding, and SkillTriggerBinding...");
             CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestSkillA);
@@ -74,8 +76,8 @@ namespace CustomSkillFramework
                 { SkillDefinitionKeys.ADVANCED_BOOK_TITLE, "Schema Codex" },
                 { SkillDefinitionKeys.IS_MAGIC_SKILL, true },
                 { SkillDefinitionKeys.START_HIDDEN, true },
-                { SkillDefinitionKeys.UNLOCK_EVENT_KEY, "CSF.SelfTest.PrimaryUnlock" },
-                { SkillDefinitionKeys.UNLOCK_EVENT_KEYS, new List<string> { "CSF.SelfTest.SecondaryUnlock" } },
+                { SkillDefinitionKeys.UNLOCK_EVENT_KEY, CustomSkillTestConstants.EVENT_PRIMARY_UNLOCK },
+                { SkillDefinitionKeys.UNLOCK_EVENT_KEYS, new List<string> { CustomSkillTestConstants.EVENT_SECONDARY_UNLOCK } },
                 { SkillDefinitionKeys.UNLOCK_MESSAGE, "Unlocked %s via schema!" },
                 { SkillDefinitionKeys.LOCKED_GUILD_TRAINING_MESSAGE, "Schema locked training!" },
                 { SkillDefinitionKeys.ALLOW_LOOT_WHILE_HIDDEN, true },
@@ -102,7 +104,7 @@ namespace CustomSkillFramework
                     {
                         new Dictionary<string, object>
                         {
-                            { SkillDefinitionKeys.EVENT_KEY, "CSF.SelfTest.SchemaTrig" },
+                            { SkillDefinitionKeys.EVENT_KEY, CustomSkillTestConstants.EVENT_SCHEMA_TRIG },
                             { SkillDefinitionKeys.FLAT_AMOUNT, (short)2 },
                             { SkillDefinitionKeys.MULTIPLIER, 1.5f }
                         }
@@ -124,42 +126,53 @@ namespace CustomSkillFramework
 
             // Unlock skill so trigger fires: Flat 2 + Round(4 * 1.5 = 6) = 8 uses
             SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestSkillA, showNotification: false);
-            SkillEventTriggerSystem.FireEvent("CSF.SelfTest.SchemaTrig", 4);
+            SkillEventTriggerSystem.FireEvent(CustomSkillTestConstants.EVENT_SCHEMA_TRIG, 4);
             short schemaUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA]?.Uses ?? -1;
 
             // 1F.1: Verify every mapped property across Skill, Guild, and Trigger bindings
-            bool schemaFieldsOk =
-                schemaSkillOk && mappedSkill != null &&
-                mappedSkill.GoverningStat == DFCareer.Stats.Willpower &&
-                Mathf.Approximately(mappedSkill.AdvancementMultiplier, 1.75f) &&
-                mappedSkill.StartingValueMisc == 6 &&
-                mappedSkill.StartingValueMinor == 14 &&
-                mappedSkill.StartingValueMajor == 22 &&
-                mappedSkill.StartingValuePrimary == 31 &&
-                !mappedSkill.AllowLootEnchantments &&
-                !mappedSkill.AllowSkillBook &&
-                mappedSkill.BasicBookTitle == "Schema Primer" &&
-                mappedSkill.AdvancedBookTitle == "Schema Codex" &&
-                mappedSkill.IsMagicSkill &&
-                mappedSkill.StartHidden &&
-                mappedSkill.UnlockEventKey == "CSF.SelfTest.PrimaryUnlock" &&
-                mappedSkill.UnlockEventKeys.Contains("CSF.SelfTest.SecondaryUnlock") &&
-                mappedSkill.AllowLootWhileHidden &&
-                mappedSkill.AllowBookWhileHidden &&
-                mappedSkill.ShowInGuildTrainingWhileHidden &&
-                mappedGuild != null &&
-                !mappedGuild.CountsForRank &&
-                mappedGuild.MaxTrainingSkill == 65 &&
-                mappedGuild.TrainingPriceOverride == 250 &&
-                mappedGuild.TrainingMaxOverride == 70 &&
-                Mathf.Approximately(mappedGuild.HoursPassedOverride, 2.5f) &&
-                mappedGuild.FatigueCostOverride == 15 &&
-                schemaUses == 8;
+            var failedSchemaFields = new List<string>();
+            if (!schemaSkillOk || mappedSkill == null)
+                failedSchemaFields.Add($"registerOk={schemaSkillOk}, mappedSkillNull={mappedSkill == null}");
+            else
+            {
+                if (mappedSkill.GoverningStat != DFCareer.Stats.Willpower) failedSchemaFields.Add($"GoverningStat={mappedSkill.GoverningStat}/Willpower");
+                if (!Mathf.Approximately(mappedSkill.AdvancementMultiplier, 1.75f)) failedSchemaFields.Add($"AdvancementMultiplier={mappedSkill.AdvancementMultiplier}/1.75");
+                if (mappedSkill.StartingValueMisc != 6) failedSchemaFields.Add($"StartingValueMisc={mappedSkill.StartingValueMisc}/6");
+                if (mappedSkill.StartingValueMinor != 14) failedSchemaFields.Add($"StartingValueMinor={mappedSkill.StartingValueMinor}/14");
+                if (mappedSkill.StartingValueMajor != 22) failedSchemaFields.Add($"StartingValueMajor={mappedSkill.StartingValueMajor}/22");
+                if (mappedSkill.StartingValuePrimary != 31) failedSchemaFields.Add($"StartingValuePrimary={mappedSkill.StartingValuePrimary}/31");
+                if (mappedSkill.AllowLootEnchantments) failedSchemaFields.Add("AllowLootEnchantments=true/false");
+                if (mappedSkill.AllowSkillBook) failedSchemaFields.Add("AllowSkillBook=true/false");
+                if (mappedSkill.BasicBookTitle != "Schema Primer") failedSchemaFields.Add($"BasicBookTitle='{mappedSkill.BasicBookTitle}'");
+                if (mappedSkill.AdvancedBookTitle != "Schema Codex") failedSchemaFields.Add($"AdvancedBookTitle='{mappedSkill.AdvancedBookTitle}'");
+                if (!mappedSkill.IsMagicSkill) failedSchemaFields.Add("IsMagicSkill=false/true");
+                if (!mappedSkill.StartHidden) failedSchemaFields.Add("StartHidden=false/true");
+                if (mappedSkill.UnlockEventKey != CustomSkillTestConstants.EVENT_PRIMARY_UNLOCK) failedSchemaFields.Add($"UnlockEventKey='{mappedSkill.UnlockEventKey}'");
+                if (!mappedSkill.UnlockEventKeys.Contains(CustomSkillTestConstants.EVENT_SECONDARY_UNLOCK)) failedSchemaFields.Add("UnlockEventKeys missing SecondaryUnlock");
+                if (!mappedSkill.AllowLootWhileHidden) failedSchemaFields.Add("AllowLootWhileHidden=false/true");
+                if (!mappedSkill.AllowBookWhileHidden) failedSchemaFields.Add("AllowBookWhileHidden=false/true");
+                if (!mappedSkill.ShowInGuildTrainingWhileHidden) failedSchemaFields.Add("ShowInGuildTrainingWhileHidden=false/true");
+            }
+            if (mappedGuild == null)
+                failedSchemaFields.Add("mappedGuild=null");
+            else
+            {
+                if (mappedGuild.CountsForRank) failedSchemaFields.Add("Guild.CountsForRank=true/false");
+                if (mappedGuild.MaxTrainingSkill != 65) failedSchemaFields.Add($"Guild.MaxTrainingSkill={mappedGuild.MaxTrainingSkill}/65");
+                if (mappedGuild.TrainingPriceOverride != 250) failedSchemaFields.Add($"Guild.TrainingPriceOverride={mappedGuild.TrainingPriceOverride}/250");
+                if (mappedGuild.TrainingMaxOverride != 70) failedSchemaFields.Add($"Guild.TrainingMaxOverride={mappedGuild.TrainingMaxOverride}/70");
+                if (!Mathf.Approximately(mappedGuild.HoursPassedOverride, 2.5f)) failedSchemaFields.Add($"Guild.HoursPassedOverride={mappedGuild.HoursPassedOverride}/2.5");
+                if (mappedGuild.FatigueCostOverride != 15) failedSchemaFields.Add($"Guild.FatigueCostOverride={mappedGuild.FatigueCostOverride}/15");
+            }
+            if (schemaUses != 8) failedSchemaFields.Add($"Trigger.Uses={schemaUses}/8");
+
+            bool schemaFieldsOk = failedSchemaFields.Count == 0;
             if (!schemaFieldsOk)
-                Debug.LogWarning($"[1F.1-Diag] DefinitionFieldMapper mapping mismatch: ok={schemaSkillOk}, uses={schemaUses}/8, guildNull={mappedGuild == null}");
+                Debug.LogWarning($"[1F.1-Diag] DefinitionFieldMapper mapping mismatches: [{string.Join(", ", failedSchemaFields)}]");
             CustomSkillTestHarness.Assert(schemaFieldsOk,
-                $"1F.1: DefinitionFieldMapper mapping mismatch for Skill/Guild/Trigger (ok={schemaSkillOk}, uses={schemaUses})",
+                $"1F.1: DefinitionFieldMapper mapping mismatches: [{string.Join(", ", failedSchemaFields)}]",
                 ref passed, ref total, failures);
+
             // 1F.2: Verify ModMessage query & modifier endpoints (GetSkillLevel, ModifySkill, GetLiveSkillLevel, GetSkillTier, RemoveSkillModifier, RollSkillCheck)
             CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Major);
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_SKILL_LEVEL, CustomSkillTestHarness.TestSkillA, out short baseLvlMsg);
@@ -167,7 +180,7 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.MODIFY_SKILL, new Dictionary<string, object>
             {
                 { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
-                { ModPayloadKeys.SOURCE_ID, SOURCE_API_MOD },
+                { ModPayloadKeys.SOURCE_ID, CustomSkillTestConstants.SOURCE_API_MOD },
                 { ModPayloadKeys.AMOUNT, 10 }
             }, out bool modAddMsgOk);
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_LIVE_SKILL_LEVEL, CustomSkillTestHarness.TestSkillA, out short liveLvlMsg);
@@ -177,7 +190,8 @@ namespace CustomSkillFramework
                 { ModPayloadKeys.DIFFICULTY, -100 },
                 { ModPayloadKeys.INCLUDE_STATS, false }
             }, out Dictionary<string, object> checkMsgRes);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REMOVE_SKILL_MODIFIER, new object[] { CustomSkillTestHarness.TestSkillA, SOURCE_API_MOD }, out bool modRemMsgOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REMOVE_SKILL_MODIFIER, new object[] { CustomSkillTestHarness.TestSkillA, CustomSkillTestConstants.SOURCE_API_MOD }, out bool modRemMsgOk);
+
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_LIVE_SKILL_LEVEL, CustomSkillTestHarness.TestSkillA, out short restoredLiveLvlMsg);
             bool modMsgRoundTripOk =
             baseLvlMsg == 22 &&
@@ -199,6 +213,9 @@ namespace CustomSkillFramework
         /// CSV and mixed enumerable list population, null vs. empty array semantics,
         /// typed and raw <see cref="Hashtable"/> integer dictionaries, and enum parsing edge cases.
         /// </summary>
+        /// <param name="passed">Running count of passed assertions.</param>
+        /// <param name="total">Running count of total assertions executed.</param>
+        /// <param name="failures">Mutable list collecting failure messages.</param>
         private static void RunSection1G(ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite01][1G] Testing DefinitionCollectionHelpers edge cases (strings, enumerables, arrays, int dicts, enums)...");
@@ -255,7 +272,7 @@ namespace CustomSkillFramework
                 parsedMixedInts.Count == 2 && parsedMixedInts[0] == 42 && parsedMixedInts[1] == 7 &&
                 parsedEnumStrings.Count == 2 && parsedEnumStrings[0] == "one" && parsedEnumStrings[1] == "two";
             if (!listsOk)
-                Debug.LogWarning($"[1G.2-Diag] PopulateList mismatch: csvStr={parsedCsvStrings.Count}, csvInt={parsedCsvInts.Count}, mixInt={parsedMixedInts.Count}, enumStr={parsedEnumStrings.Count}");
+                Debug.LogWarning($"[1G.2-Diag] PopulateList mismatch: csvStr=[{string.Join(",", parsedCsvStrings)}], csvInt=[{string.Join(",", parsedCsvInts)}], mixInt=[{string.Join(",", parsedMixedInts)}], enumStr=[{string.Join(",", parsedEnumStrings)}]");
             CustomSkillTestHarness.Assert(listsOk,
                 "1G.2: PopulateList CSV and mixed enumerable parsing failed", ref passed, ref total, failures);
 
@@ -275,9 +292,17 @@ namespace CustomSkillFramework
             var parsedIntDict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             DefinitionCollectionHelpers.PopulateIntDict(helperPayload, "typed_int_dict", parsedIntDict);
             DefinitionCollectionHelpers.PopulateIntDict(helperPayload, "raw_int_dict", parsedIntDict);
-            bool dictOk = parsedIntDict.Count == 3 && parsedIntDict["Fire"] == 15 && parsedIntDict["Frost"] == 20 && parsedIntDict["Shock"] == 12;
+            bool dictOk = parsedIntDict.Count == 3 &&
+                parsedIntDict.TryGetValue("Fire", out int fireVal) && fireVal == 15 &&
+                parsedIntDict.TryGetValue("Frost", out int frostVal) && frostVal == 20 &&
+                parsedIntDict.TryGetValue("Shock", out int shockVal) && shockVal == 12;
             if (!dictOk)
-                Debug.LogWarning($"[1G.4-Diag] PopulateIntDict mismatch: count={parsedIntDict.Count} (expected 3).");
+            {
+                var entries = new List<string>();
+                foreach (var kvp in parsedIntDict)
+                    entries.Add($"{kvp.Key}={kvp.Value}");
+                Debug.LogWarning($"[1G.4-Diag] PopulateIntDict mismatch: count={parsedIntDict.Count}/3, entries=[{string.Join(", ", entries)}]");
+            }
             CustomSkillTestHarness.Assert(dictOk,
                 "1G.4: PopulateIntDict typed and raw Hashtable parsing failed", ref passed, ref total, failures);
 

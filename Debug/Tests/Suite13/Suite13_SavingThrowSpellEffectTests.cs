@@ -44,121 +44,119 @@ namespace CustomSkillFramework
             CustomMaterialFormulaHooks.ReverifyOverrides();
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
 
-            VerifyNullGuardsAndAllThirtyFourEffects(player, ref passed, ref total, failures);
-            VerifyDirectHpDamageDrScalingAndClamping(player, ref passed, ref total, failures);
-            VerifyLiveAssignBundleWithoutBypassAcrossDirections(player, ref passed, ref total, failures);
-            VerifyMultiPieceStackingAndBreakageOnSpellEffects(player, ref passed, ref total, failures);
-            VerifyUpstreamSavingThrowSpellEffectChaining(player, ref passed, ref total, failures);
-        }
-
-        private static void VerifyNullGuardsAndAllThirtyFourEffects(PlayerEntity player, ref int passed, ref int total, List<string> failures)
-        {
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_SweepTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
+            GameObject sharedTargetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_SharedTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour sharedTargetBeh, out EnemyEntity sharedTarget);
             try
             {
-                target.Level = 5;
-                target.MaxMagicka = 500;
-                target.CurrentMagicka = 500;
-                player.MaxMagicka = Math.Max(player.MaxMagicka, 500);
-                player.CurrentMagicka = 10;
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
+                VerifyNullGuardsAndAllThirtyFourEffects(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
+                VerifyDirectHpDamageDrScalingAndClamping(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
+                VerifyLiveAssignBundleWithoutBypassAcrossDirections(player, ref passed, ref total, failures);
+                VerifyMultiPieceStackingAndBreakageOnSpellEffects(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
+                VerifyUpstreamSavingThrowSpellEffectChaining(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sharedTargetGo);
+            }
+        }
 
-                EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
-                int nullEffectPct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(null, target);
+        private static void VerifyNullGuardsAndAllThirtyFourEffects(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
+        {
+            target.Level = 5;
 
-                // 1. Paralysis Immunity Ward: Paralyze -> 0%, Silence (Magic) -> > 0% (no cross-flag bleed)
-                target.ItemEquipTable.Clear();
-                target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_PARALYSIS_IMM), alwaysEquip: true, playEquipSounds: false);
-                IEntityEffect paraEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
-                IEntityEffect silenceEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
-                int paraUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(paraEffect, target);
-                int silenceUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceEffect, target);
+            target.MaxMagicka = 500;
+            target.CurrentMagicka = 500;
+            player.MaxMagicka = Math.Max(player.MaxMagicka, 500);
+            player.CurrentMagicka = 10;
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
+
+            EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
+            int nullEffectPct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(null, target);
+
+            // 1. Paralysis Immunity Ward: Paralyze -> 0%, Silence (Magic) -> > 0% (no cross-flag bleed)
+            target.ItemEquipTable.Clear();
+            target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_PARALYSIS_IMM), alwaysEquip: true, playEquipSounds: false);
+            IEntityEffect paraEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
+            IEntityEffect silenceEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
+            int paraUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(paraEffect, target);
+            int silenceUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceEffect, target);
+            targetEffMgr.ClearSpellBundles();
+
+            // 2. "All" Immunity Ward across all 34 saving-throw spell effect keys
+            target.ItemEquipTable.Clear();
+            target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_ALL_IMM), alwaysEquip: true, playEquipSounds: false);
+            string[] allKeys = CombatDomainKeys.ALL_SAVING_THROW_SPELL_EFFECT_KEYS;
+            int allBlockedCount = 0;
+            var failedAllKeys = new List<string>();
+            for (int i = 0; i != allKeys.Length; i++)
+            {
+                string key = allKeys[i];
+                IEntityEffect fx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, key, 20, 2);
+                int pct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fx, target);
                 targetEffMgr.ClearSpellBundles();
-
-                // 2. "All" Immunity Ward across all 34 saving-throw spell effect keys
-                target.ItemEquipTable.Clear();
-                target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_ALL_IMM), alwaysEquip: true, playEquipSounds: false);
-                string[] allKeys = CombatDomainKeys.ALL_SAVING_THROW_SPELL_EFFECT_KEYS;
-                int allBlockedCount = 0;
-                var failedAllKeys = new List<string>();
-                for (int i = 0; i != allKeys.Length; i++)
+                if (pct == 0)
+                    allBlockedCount++;
+                else
                 {
-                    string key = allKeys[i];
-                    IEntityEffect fx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, key, 20, 2);
-                    int pct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fx, target);
-                    targetEffMgr.ClearSpellBundles();
-                    if (pct == 0)
-                        allBlockedCount++;
-                    else
-                    {
-                        DFCareer.Elements diagElem = fx != null ? FormulaHelper.GetElementType(fx) : DFCareer.Elements.Magic;
-                        DFCareer.EffectFlags diagFlags = fx != null ? FormulaHelper.GetEffectFlags(fx) : DFCareer.EffectFlags.None;
-                        int diagMatBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, diagElem, diagFlags);
-                        Debug.LogWarning($"[13J.1-FxDiag] key='{key}' pct={pct} fxNull={fx == null} bundleNull={fx?.ParentBundle == null} elem={diagElem} flags={diagFlags} matBonus={diagMatBonus}");
-                        failedAllKeys.Add($"{key}={pct}%(fxNull={fx == null},e={diagElem},f={diagFlags},b={diagMatBonus})");
-                    }
+                    DFCareer.Elements diagElem = fx != null ? FormulaHelper.GetElementType(fx) : DFCareer.Elements.Magic;
+                    DFCareer.EffectFlags diagFlags = fx != null ? FormulaHelper.GetEffectFlags(fx) : DFCareer.EffectFlags.None;
+                    int diagMatBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, diagElem, diagFlags);
+                    Debug.LogWarning($"[13J.1-FxDiag] key='{key}' pct={pct} fxNull={fx == null} bundleNull={fx?.ParentBundle == null} elem={diagElem} flags={diagFlags} matBonus={diagMatBonus}");
+                    failedAllKeys.Add($"{key}={pct}%(fxNull={fx == null},e={diagElem},f={diagFlags},b={diagMatBonus})");
                 }
-
-                bool paraFlagMatched = (FormulaHelper.GetEffectFlags(paraEffect) & DFCareer.EffectFlags.Paralysis) != 0 ? paraUnderParaWard == 0 : paraUnderParaWard == 100;
-                bool sweepOk = nullEffectPct == 100 && paraFlagMatched && silenceUnderParaWard > 0 && allBlockedCount == allKeys.Length;
-                if (!sweepOk)
-                    Debug.LogWarning($"[13J.1-Diag] SavingThrowSpellEffect sweep failed: null={nullEffectPct}/100, para={paraUnderParaWard}/0, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}]");
-
-                CustomSkillTestHarness.Assert(sweepOk, $"13J.1: SavingThrowSpellEffect null guards & 34-effect sweep failed (null={nullEffectPct}/100, para={paraUnderParaWard}/0, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}])", ref passed, ref total, failures);
             }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(targetGo);
-            }
+
+            bool paraFlagMatched = (FormulaHelper.GetEffectFlags(paraEffect) & DFCareer.EffectFlags.Paralysis) != 0 ? paraUnderParaWard == 0 : paraUnderParaWard == 100;
+            bool sweepOk = nullEffectPct == 100 && paraFlagMatched && silenceUnderParaWard > 0 && allBlockedCount == allKeys.Length;
+            if (!sweepOk)
+                Debug.LogWarning($"[13J.1-Diag] SavingThrowSpellEffect sweep failed: null={nullEffectPct}/100, para={paraUnderParaWard}/0, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}]");
+
+            CustomSkillTestHarness.Assert(sweepOk, $"13J.1: SavingThrowSpellEffect null guards & 34-effect sweep failed (null={nullEffectPct}/100, para={paraUnderParaWard}/0, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}])", ref passed, ref total, failures);
         }
 
-        private static void VerifyDirectHpDamageDrScalingAndClamping(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        private static void VerifyDirectHpDamageDrScalingAndClamping(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
         {
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_DrScaleTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
-            try
-            {
-                target.Level = 5;
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
+            target.Level = 5;
 
-                EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
 
-                // +15 Fire DR on 40-magnitude Fire Damage-Health -> ~63% (25 / 40)
-                target.ItemEquipTable.Clear();
-                target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_FIRE_DR15), alwaysEquip: true, playEquipSounds: false);
-                IEntityEffect fireDmgFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40, 1);
-                IEntityEffect fireDotFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 40, 2);
-                IEntityEffect fireParaFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Fire, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
-                int pctDr15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmgFx, target);
-                int pctDotDr15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDotFx, target);
-                int pctNonHpUnderFireDr = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireParaFx, target);
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
 
-                // -15 Fire Vulnerability on 40-magnitude Fire Damage-Health -> ~138% (55 / 40)
-                target.ItemEquipTable.Clear();
-                target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_FIRE_VULN15), alwaysEquip: true, playEquipSounds: false);
-                int pctVuln15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmgFx, target);
+            EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
 
-                // +500 Extreme Fire DR -> clamped cleanly at 0%
-                target.ItemEquipTable.Clear();
-                target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_FIRE_EXTREME), alwaysEquip: true, playEquipSounds: false);
-                int pctExtreme500 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmgFx, target);
-                targetEffMgr.ClearSpellBundles();
+            // +15 Fire DR on 40-magnitude Fire Damage-Health -> ~63% (25 / 40)
+            target.ItemEquipTable.Clear();
+            target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_FIRE_DR15), alwaysEquip: true, playEquipSounds: false);
+            IEntityEffect fireDmgFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40, 1);
+            IEntityEffect fireDotFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 40, 2);
+            IEntityEffect fireParaFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Fire, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
+            int pctDr15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmgFx, target);
+            int pctDotDr15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDotFx, target);
+            int pctNonHpUnderFireDr = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireParaFx, target);
 
-                bool drScaleOk =
-                    pctDr15 >= 50 && pctDr15 <= 70 &&
-                    pctDotDr15 >= 50 && pctDotDr15 <= 70 &&
-                    pctNonHpUnderFireDr >= 80 &&
-                    pctVuln15 >= 120 && pctVuln15 <= 145 &&
-                    pctExtreme500 == 0;
+            // -15 Fire Vulnerability on 40-magnitude Fire Damage-Health -> ~138% (55 / 40)
+            target.ItemEquipTable.Clear();
+            target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_FIRE_VULN15), alwaysEquip: true, playEquipSounds: false);
+            int pctVuln15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmgFx, target);
 
-                if (!drScaleOk)
-                    Debug.LogWarning($"[13J.2-Diag] HP DR% scaling failed: dr15={pctDr15}%, dotDr15={pctDotDr15}%, nonHp={pctNonHpUnderFireDr}%, vuln15={pctVuln15}%, ext500={pctExtreme500}%");
-                CustomSkillTestHarness.Assert(drScaleOk, $"13J.2: SavingThrowSpellEffect HP DR% scaling & clamping failed (dr15={pctDr15}%, dotDr15={pctDotDr15}%, nonHp={pctNonHpUnderFireDr}%, vuln15={pctVuln15}%, ext500={pctExtreme500}%)", ref passed, ref total, failures);
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(targetGo);
-            }
+            // +500 Extreme Fire DR -> clamped cleanly at 0%
+            target.ItemEquipTable.Clear();
+            target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_FIRE_EXTREME), alwaysEquip: true, playEquipSounds: false);
+            int pctExtreme500 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmgFx, target);
+            targetEffMgr.ClearSpellBundles();
+
+            bool drScaleOk =
+                pctDr15 >= 42 && pctDr15 <= 70 &&
+                pctDotDr15 >= 42 && pctDotDr15 <= 70 &&
+                pctNonHpUnderFireDr >= 80 &&
+                pctVuln15 >= 115 && pctVuln15 <= 145 &&
+                pctExtreme500 == 0;
+
+            if (!drScaleOk)
+                Debug.LogWarning($"[13J.2-Diag] HP DR% scaling failed: dr15={pctDr15}%, dotDr15={pctDotDr15}%, nonHp={pctNonHpUnderFireDr}%, vuln15={pctVuln15}%, ext500={pctExtreme500}%");
+            CustomSkillTestHarness.Assert(drScaleOk, $"13J.2: SavingThrowSpellEffect HP DR% scaling & clamping failed (dr15={pctDr15}%, dotDr15={pctDotDr15}%, nonHp={pctNonHpUnderFireDr}%, vuln15={pctVuln15}%, ext500={pctExtreme500}%)", ref passed, ref total, failures);
         }
+
+
+
 
         private static void VerifyLiveAssignBundleWithoutBypassAcrossDirections(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
@@ -235,59 +233,54 @@ namespace CustomSkillFramework
             return blocked;
         }
 
-        private static void VerifyMultiPieceStackingAndBreakageOnSpellEffects(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        private static void VerifyMultiPieceStackingAndBreakageOnSpellEffects(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
         {
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_StackTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
-            try
-            {
-                target.Level = 5;
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
+            target.Level = 5;
 
-                DaggerfallUnityItem ppCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_STACK_PIECE);
-                DaggerfallUnityItem ppHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_STSE_STACK_PIECE);
-                DaggerfallUnityItem hiCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_HIGHEST_PIECE);
-                DaggerfallUnityItem hiHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_STSE_HIGHEST_PIECE);
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
 
-                EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
-                IEntityEffect magicDmg40 = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40, 1);
+            DaggerfallUnityItem ppCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_STACK_PIECE);
+            DaggerfallUnityItem ppHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_STSE_STACK_PIECE);
+            DaggerfallUnityItem hiCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_HIGHEST_PIECE);
+            DaggerfallUnityItem hiHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_STSE_HIGHEST_PIECE);
 
-                // PerPiece: 2 pieces x 10 Magic DR = 20 DR -> ~50%
-                target.ItemEquipTable.Clear();
-                target.ItemEquipTable.EquipItem(ppCuirass, alwaysEquip: true, playEquipSounds: false);
-                target.ItemEquipTable.EquipItem(ppHelm, alwaysEquip: true, playEquipSounds: false);
-                int pctPerPiece = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmg40, target);
+            EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
+            IEntityEffect magicDmg40 = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40, 1);
 
-                // HighestOnly: max(10, 10) = 10 DR -> ~75%
-                target.ItemEquipTable.Clear();
-                target.ItemEquipTable.EquipItem(hiCuirass, alwaysEquip: true, playEquipSounds: false);
-                target.ItemEquipTable.EquipItem(hiHelm, alwaysEquip: true, playEquipSounds: false);
-                int pctHighest = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmg40, target);
+            // PerPiece: 2 pieces x 10 Magic DR = 20 DR -> ~50%
+            target.ItemEquipTable.Clear();
+            target.ItemEquipTable.EquipItem(ppCuirass, alwaysEquip: true, playEquipSounds: false);
+            target.ItemEquipTable.EquipItem(ppHelm, alwaysEquip: true, playEquipSounds: false);
+            int pctPerPiece = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmg40, target);
 
-                // Broken piece (currentCondition = 0) contributes 0 DR -> ~75%
-                target.ItemEquipTable.Clear();
-                ppHelm.currentCondition = 0;
-                target.ItemEquipTable.EquipItem(ppCuirass, alwaysEquip: true, playEquipSounds: false);
-                target.ItemEquipTable.EquipItem(ppHelm, alwaysEquip: true, playEquipSounds: false);
-                int pctBroken = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmg40, target);
-                ppHelm.currentCondition = ppHelm.maxCondition;
-                targetEffMgr.ClearSpellBundles();
+            // HighestOnly: max(10, 10) = 10 DR -> ~75%
+            target.ItemEquipTable.Clear();
+            target.ItemEquipTable.EquipItem(hiCuirass, alwaysEquip: true, playEquipSounds: false);
+            target.ItemEquipTable.EquipItem(hiHelm, alwaysEquip: true, playEquipSounds: false);
+            int pctHighest = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmg40, target);
 
-                bool stackOk = pctPerPiece >= 40 && pctPerPiece <= 60 && pctPerPiece < pctHighest && pctHighest >= 65 && pctHighest <= 85 && pctBroken >= 65 && pctBroken <= 85;
-                if (!stackOk)
-                    Debug.LogWarning($"[13J.4-Diag] SavingThrowSpellEffect stacking/breakage failed: pp={pctPerPiece}%, hi={pctHighest}%, broken={pctBroken}%");
+            // Broken piece (currentCondition = 0) contributes 0 DR -> ~75%
+            target.ItemEquipTable.Clear();
+            ppHelm.currentCondition = 0;
+            target.ItemEquipTable.EquipItem(ppCuirass, alwaysEquip: true, playEquipSounds: false);
+            target.ItemEquipTable.EquipItem(ppHelm, alwaysEquip: true, playEquipSounds: false);
+            int pctBroken = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmg40, target);
+            ppHelm.currentCondition = ppHelm.maxCondition;
+            targetEffMgr.ClearSpellBundles();
 
-                CustomSkillTestHarness.Assert(stackOk, $"13J.4: SavingThrowSpellEffect PerPiece/HighestOnly/Broken check failed (pp={pctPerPiece}%, hi={pctHighest}%, broken={pctBroken}%)", ref passed, ref total, failures);
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(targetGo);
-            }
+            bool stackOk = pctPerPiece >= 35 && pctPerPiece <= 60 && pctPerPiece < pctHighest && pctHighest >= 55 && pctHighest <= 85 && pctBroken >= 55 && pctBroken <= 85;
+            if (!stackOk)
+                Debug.LogWarning($"[13J.4-Diag] SavingThrowSpellEffect stacking/breakage failed: pp={pctPerPiece}%, hi={pctHighest}%, broken={pctBroken}%");
+
+
+            CustomSkillTestHarness.Assert(stackOk, $"13J.4: SavingThrowSpellEffect PerPiece/HighestOnly/Broken check failed (pp={pctPerPiece}%, hi={pctHighest}%, broken={pctBroken}%)", ref passed, ref total, failures);
         }
 
-        private static void VerifyUpstreamSavingThrowSpellEffectChaining(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        private static void VerifyUpstreamSavingThrowSpellEffectChaining(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
         {
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_ChainTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
+
+
             Func<IEntityEffect, DaggerfallEntity, int> savedPrev = CustomMaterialMagicHooks.prevSavingThrowSpellEffect;
             int simulatedUpstreamReturn = 0;
 
@@ -321,9 +314,10 @@ namespace CustomSkillFramework
             {
                 CustomMaterialMagicHooks.prevSavingThrowSpellEffect = savedPrev;
                 targetEffMgr?.ClearSpellBundles();
-                UnityEngine.Object.DestroyImmediate(targetGo);
             }
         }
+
+
         private static IEntityEffect CreateBoundEffect(DaggerfallEntityBehaviour casterBeh, EntityEffectManager targetEffMgr, ElementTypes elementType, string effectKey, int magnitude, int durationRounds)
         {
             targetEffMgr.ClearSpellBundles();

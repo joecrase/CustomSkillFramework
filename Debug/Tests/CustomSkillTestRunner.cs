@@ -136,6 +136,7 @@ namespace CustomSkillFramework
                                         string.Equals(filter, "ui", StringComparison.OrdinalIgnoreCase);
 
             NamedSuite[] allSuites = GetRegisteredSyncSuites();
+            var suiteWatch = new Stopwatch();
             for (int i = 0; i < allSuites.Length; i++)
             {
                 NamedSuite s = allSuites[i];
@@ -147,7 +148,9 @@ namespace CustomSkillFramework
                     continue;
 
                 ranCount++;
+                suiteWatch.Restart();
                 SuiteOutcome outcome = ExecuteSuiteSafely(s);
+                suiteWatch.Stop();
                 totalPassed += outcome.Passed;
                 totalChecks += outcome.Total;
 
@@ -156,7 +159,7 @@ namespace CustomSkillFramework
                     failedSuites++;
 
                 string tag = suitePassed ? "[PASS]" : "[FAIL]";
-                report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks)");
+                report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks, {suiteWatch.ElapsedMilliseconds}ms)");
 
                 if (outcome.Failures != null)
                 {

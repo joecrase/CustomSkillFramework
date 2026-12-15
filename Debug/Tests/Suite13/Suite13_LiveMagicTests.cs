@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using UnityEngine;
@@ -41,16 +42,19 @@ namespace CustomSkillFramework
             if (player == null || player.EntityBehaviour == null)
             {
                 const string missingPlayerMsg = "13.0: PlayerEntity or PlayerEntityBehaviour is null; cannot run live magic tests.";
-                Debug.LogWarning($"[13.0-Diag] {missingPlayerMsg}");
+                UnityEngine.Debug.LogWarning($"[13.0-Diag] {missingPlayerMsg}");
                 failures.Add(missingPlayerMsg);
                 return new SuiteOutcome { Name = "13. Live Magic, Poisons & Diseases", Passed = 0, Total = 1, Failures = failures };
             }
 
             LiveCombatTestFixtures.PlayerSnapshot snapshot = LiveCombatTestFixtures.CapturePlayerSnapshot(player);
-            LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE13_MATERIAL_PREFIX);
+            StackTraceLogType savedLogStackTrace = Application.GetStackTraceLogType(LogType.Log);
+            if (CustomMaterialRegistry.DefinitionsById.ContainsKey(Suite13_MaterialCatalog.MAT_POISON_WEP))
+                LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE13_MATERIAL_PREFIX);
 
             try
             {
+                Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
                 RunSectionIsolated("Suite13.VanillaPoisons", () => Suite13_VanillaPoisonLiveTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.VanillaDiseases", () => Suite13_VanillaDiseaseLiveTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.MaterialOnHitEffects", () => Suite13_MaterialOnHitEffectLiveTests.Run(player, ref passed, ref total, failures), ref total, failures);
@@ -70,6 +74,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                Application.SetStackTraceLogType(LogType.Log, savedLogStackTrace);
                 LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE13_MATERIAL_PREFIX);
                 LiveCombatTestFixtures.RestorePlayerSnapshot(player, snapshot);
             }
@@ -79,10 +84,17 @@ namespace CustomSkillFramework
 
         private static void RunSectionIsolated(string sectionName, Action body, ref int total, List<string> failures)
         {
+            var secWatch = Stopwatch.StartNew();
             CustomSkillTestHarness.RunSection(sectionName, () =>
             {
                 try { body(); }
-                finally { LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE13_MATERIAL_PREFIX); }
+                finally
+                {
+                    LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE13_MATERIAL_PREFIX);
+                    secWatch.Stop();
+                    if (secWatch.ElapsedMilliseconds > 250)
+                        CustomSkillFrameworkMod.LogTrace($"[Suite13][{sectionName}] Completed in {secWatch.ElapsedMilliseconds}ms.");
+                }
             }, ref total, failures);
         }
     }

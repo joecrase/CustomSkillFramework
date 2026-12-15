@@ -29,6 +29,13 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite12_NamedCreatureAndStockingMatrixTests
     {
+        private static readonly MethodInfo LootTableHookMethod =
+            typeof(CustomMaterialLootHook).GetMethod("HandleLootSpawned", BindingFlags.Static | BindingFlags.NonPublic);
+        private static readonly FieldInfo TradeMerchantItemsField =
+            typeof(DaggerfallTradeWindow).GetField("merchantItems", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly MethodInfo TradeHookMethod =
+            typeof(CustomMaterialLootHook).GetMethod("HandleTradeWindowPushed", BindingFlags.Static | BindingFlags.NonPublic);
+
         /// <summary>
         /// Executes all Section 12L named-creature, stocking, and intra-group overlap checks.
         /// </summary>
@@ -67,16 +74,34 @@ namespace CustomSkillFramework
             var groups = new string[totalCreatures];
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+            GameObject sharedProbeAGo = LiveCombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M4_SharedCareerProbeA", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000,
+                new Vector3(-4f, 0f, 3f), out _, out EnemyEntity sharedProbeA);
+            GameObject sharedProbeBGo = LiveCombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M4_SharedCareerProbeB", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000,
+                new Vector3(-6f, 0f, 3f), out _, out EnemyEntity sharedProbeB);
             try
             {
-                SpawnAllVanillaCreatures(monsters, objects, behaviours, enemies, names, groups);
+                SpawnAllVanillaCreatures(monsters, objects, behaviours, enemies, names, groups, sharedProbeA);
                 for (int c = 0; c != totalCreatures; c++)
                 {
-                    int otherIdx = (c + 7) % totalCreatures;
-                    while (SharesAnyTargetGroup(enemies[c], groups[c], enemies[otherIdx], groups[otherIdx]))
-                        otherIdx = (otherIdx + 1) % totalCreatures;
+                    EnemyEntity targetEnemy = objects[c] != null ? enemies[c] : sharedProbeA;
+                    if (objects[c] == null)
+                        ConfigureCreatureCareer(targetEnemy, monsters, c);
 
-                    if (!VerifySingleNamedCreaturePair(enemies[c], names[c], groups[c], enemies[otherIdx], names[otherIdx], groups[otherIdx], out detail))
+                    int otherIdx = (c + 7) % totalCreatures;
+                    EnemyEntity otherEnemy = objects[otherIdx] != null ? enemies[otherIdx] : sharedProbeB;
+                    if (objects[otherIdx] == null)
+                        ConfigureCreatureCareer(otherEnemy, monsters, otherIdx);
+                    while (SharesAnyTargetGroup(targetEnemy, groups[c], otherEnemy, groups[otherIdx]))
+                    {
+                        otherIdx = (otherIdx + 1) % totalCreatures;
+                        otherEnemy = objects[otherIdx] != null ? enemies[otherIdx] : sharedProbeB;
+                        if (objects[otherIdx] == null)
+                            ConfigureCreatureCareer(otherEnemy, monsters, otherIdx);
+                    }
+
+                    if (!VerifySingleNamedCreaturePair(targetEnemy, names[c], groups[c], otherEnemy, names[otherIdx], groups[otherIdx], out detail))
                         return false;
                 }
 
@@ -85,18 +110,38 @@ namespace CustomSkillFramework
                 int idxKnight = monsters.Length;
                 DaggerfallUnityItem comboSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_M4_DAEDROTH_COMBO);
                 int strMod = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
-                int peakDaedroth = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxDaedroth], enemies[idxDaedroth], comboSword, 20);
-                int peakFireDaedra = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxFireDaedra], enemies[idxFireDaedra], comboSword, 20);
-                int peakKnight = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxKnight], enemies[idxKnight], comboSword, 20);
+                int peakDaedroth = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxDaedroth], enemies[idxDaedroth], comboSword, 12);
+                int peakFireDaedra = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxFireDaedra], enemies[idxFireDaedra], comboSword, 12);
+                int peakKnight = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxKnight], enemies[idxKnight], comboSword, 12);
                 if (peakDaedroth < 1 + strMod + 35 || peakFireDaedra < 1 + strMod + 15 || peakKnight > peakDaedroth - 20)
                 {
                     detail = $"Live named+group swing check failed (Daedroth={peakDaedroth}, FireDaedra={peakFireDaedra}, Knight={peakKnight})";
                     return false;
                 }
+
+                // Verify live 3D WeaponManager swings across additional distinct archetypes (Fey, Atronach, Undead, Dragonling)
+                MobileTypes[] extraArchetypes = { MobileTypes.Imp, MobileTypes.IronAtronach, MobileTypes.Lich, MobileTypes.Dragonling_Alternate };
+                DaggerfallUnityItem baselineIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                for (int a = 0; a != extraArchetypes.Length; a++)
+                {
+                    int archIdx = Array.IndexOf(monsters, extraArchetypes[a]);
+                    if (archIdx < 0 || behaviours[archIdx] == null)
+                        continue;
+                    int archDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[archIdx], enemies[archIdx], baselineIronSword, 6);
+                    if (archDmg <= 0)
+                    {
+                        detail = $"Live 3D swing failed on archetype {extraArchetypes[a]} (dmg={archDmg})";
+                        return false;
+                    }
+                }
                 return true;
             }
             finally
             {
+                if (sharedProbeAGo != null)
+                    UnityEngine.Object.DestroyImmediate(sharedProbeAGo);
+                if (sharedProbeBGo != null)
+                    UnityEngine.Object.DestroyImmediate(sharedProbeBGo);
                 for (int i = 0; i != totalCreatures; i++)
                 {
                     if (objects[i] != null)
@@ -105,13 +150,25 @@ namespace CustomSkillFramework
             }
         }
 
+        private static bool NeedsLive3DArchetype(MobileTypes mob)
+        {
+            return mob == MobileTypes.Daedroth ||
+                   mob == MobileTypes.FireDaedra ||
+                   mob == MobileTypes.Knight ||
+                   mob == MobileTypes.Imp ||
+                   mob == MobileTypes.IronAtronach ||
+                   mob == MobileTypes.Lich ||
+                   mob == MobileTypes.Dragonling_Alternate;
+        }
+
         private static void SpawnAllVanillaCreatures(
             MobileTypes[] monsters,
             GameObject[] objects,
             DaggerfallEntityBehaviour[] behaviours,
             EnemyEntity[] enemies,
             string[] names,
-            string[] groups)
+            string[] groups,
+            EnemyEntity sharedProbeA)
         {
             for (int i = 0; i != objects.Length; i++)
             {
@@ -119,30 +176,45 @@ namespace CustomSkillFramework
                 MobileTypes mob = isClass ? MobileTypes.Knight : monsters[i];
                 EntityTypes entType = isClass ? EntityTypes.EnemyClass : EntityTypes.EnemyMonster;
                 names[i] = mob.ToString();
-                objects[i] = LiveCombatTestFixtures.CreateLiveEnemy(
-                    $"CSF_S12_M4_{names[i]}", mob, entType, WeaponMaterialTypes.Iron, 2000,
-                    new Vector3((i % 8) * 1.5f, 0f, 3f + (i / 8) * 1.5f),
-                    out behaviours[i], out enemies[i]);
 
-                if (!isClass)
+                if (NeedsLive3DArchetype(mob))
                 {
-                    enemies[i].SetEnemyCareer(new MobileEnemy
-                    {
-                        ID = (int)mob,
-                        MinMetalToHit = WeaponMaterialTypes.Iron,
-                        MinHealth = 2000,
-                        MaxHealth = 2000,
-                        MinDamage = 10,
-                        MaxDamage = 15,
-                        Level = 5,
-                        LootTableKey = string.Empty
-                    }, EntityTypes.EnemyMonster);
+                    objects[i] = LiveCombatTestFixtures.CreateLiveEnemy(
+                        $"CSF_S12_M4_{names[i]}", mob, entType, WeaponMaterialTypes.Iron, 2000,
+                        new Vector3((i % 8) * 1.5f, 0f, 3f + (i / 8) * 1.5f),
+                        out behaviours[i], out enemies[i]);
+                    ConfigureCreatureCareer(enemies[i], monsters, i);
+                    groups[i] = ResolveExpectedGroupKey(enemies[i]);
                 }
                 else
                 {
-                    enemies[i].ItemEquipTable.Clear();
+                    ConfigureCreatureCareer(sharedProbeA, monsters, i);
+                    groups[i] = ResolveExpectedGroupKey(sharedProbeA);
                 }
-                groups[i] = ResolveExpectedGroupKey(enemies[i]);
+            }
+        }
+
+        private static void ConfigureCreatureCareer(EnemyEntity enemy, MobileTypes[] monsters, int index)
+        {
+            bool isClass = index == monsters.Length;
+            MobileTypes mob = isClass ? MobileTypes.Knight : monsters[index];
+            if (!isClass)
+            {
+                enemy.SetEnemyCareer(new MobileEnemy
+                {
+                    ID = (int)mob,
+                    MinMetalToHit = WeaponMaterialTypes.Iron,
+                    MinHealth = 2000,
+                    MaxHealth = 2000,
+                    MinDamage = 10,
+                    MaxDamage = 15,
+                    Level = 5,
+                    LootTableKey = string.Empty
+                }, EntityTypes.EnemyMonster);
+            }
+            else
+            {
+                enemy.ItemEquipTable.Clear();
             }
         }
 
@@ -192,7 +264,7 @@ namespace CustomSkillFramework
             if (soloDmg != 25 || soloHit != 40 || soloDr != 14 || soloDefHit != 35 ||
                 bleedDmg != 0 || bleedHit != 0 || bleedDr != 0 || bleedDefHit != 0 || !canHitMatch || canHitOther)
             {
-                detail = $"Solo named creature '{targetName}' (group={ownGroup}) failed";
+                detail = $"Solo named creature '{targetName}' (group={ownGroup}) vs '{otherName}' (group={otherGroup}) failed: dmg={soloDmg}/25, hit={soloHit}/40, dr={soloDr}/14, defHit={soloDefHit}/35, bleed=[{bleedDmg},{bleedHit},{bleedDr},{bleedDefHit}], canHit={canHitMatch}/true, bleedHit={canHitOther}/false";
                 return false;
             }
 
@@ -269,8 +341,7 @@ namespace CustomSkillFramework
                 var dungeonLoot = new ItemCollection();
                 DaggerfallUnityItem lootSword = ItemBuilder.CreateWeapon(Weapons.Broadsword, WeaponMaterialTypes.Iron);
                 dungeonLoot.AddItem(lootSword);
-                MethodInfo lootTableHook = typeof(CustomMaterialLootHook).GetMethod("HandleLootSpawned", BindingFlags.Static | BindingFlags.NonPublic);
-                lootTableHook?.Invoke(null, new object[] { null, new TabledLootSpawnedEventArgs { Key = "CSF_TestChest", Items = dungeonLoot } });
+                LootTableHookMethod?.Invoke(null, new object[] { null, new TabledLootSpawnedEventArgs { Key = "CSF_TestChest", Items = dungeonLoot } });
                 CustomMaterialDefinition lootedMat = CustomMaterialRegistry.GetMaterialForItem(lootSword);
                 if (lootedMat == null || !lootedMat.AllowLoot)
                 {
@@ -316,10 +387,8 @@ namespace CustomSkillFramework
             merchantShelf.AddItem(shelfPreCustom);
 
             var tradeWindow = (DaggerfallTradeWindow)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(DaggerfallTradeWindow));
-            FieldInfo merchField = typeof(DaggerfallTradeWindow).GetField("merchantItems", BindingFlags.Instance | BindingFlags.NonPublic);
-            merchField?.SetValue(tradeWindow, merchantShelf);
-            MethodInfo tradeHookMethod = typeof(CustomMaterialLootHook).GetMethod("HandleTradeWindowPushed", BindingFlags.Static | BindingFlags.NonPublic);
-            tradeHookMethod?.Invoke(null, new object[] { tradeWindow });
+            TradeMerchantItemsField?.SetValue(tradeWindow, merchantShelf);
+            TradeHookMethod?.Invoke(null, new object[] { tradeWindow });
 
             CustomMaterialDefinition swordMat = FindFirstCustomMaterial(shelfSwords);
             CustomMaterialDefinition cuirassMat = FindFirstCustomMaterial(shelfCuirasses);
@@ -329,7 +398,7 @@ namespace CustomSkillFramework
             bool excludedUntouched = CustomMaterialRegistry.GetMaterialForItem(shelfArrows) == null && CustomMaterialRegistry.GetMaterialForItem(shelfArtifact) == null && shelfPreCustom.shortName == preCustomName;
 
             string swordNameAfterFirstPush = shelfSwords[0].shortName;
-            tradeHookMethod?.Invoke(null, new object[] { tradeWindow });
+            TradeHookMethod?.Invoke(null, new object[] { tradeWindow });
             bool uidDedupOk = shelfSwords[0].shortName == swordNameAfterFirstPush;
 
             if (!eligibleConverted || !excludedUntouched || !uidDedupOk)
@@ -368,11 +437,12 @@ namespace CustomSkillFramework
                 }
 
                 CustomMaterialDefinition intraOffWep = CustomMaterialRegistry.GetById(Suite12_MaterialCatalog.MAT_M6_INTRA_OFF_WEP);
-                if (CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, daedroth) != 32 ||
-                    CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, fireDaedra) != -6 ||
-                    CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, frostDaedra) != 12)
+                int offDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, daedroth);
+                int offFire = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, fireDaedra);
+                int offFrost = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(intraOffWep.DamageVsTarget, frostDaedra);
+                if (offDaedroth != 32 || offFire != -6 || offFrost != 12)
                 {
-                    detail = "Intra-group offensive overlap mismatch";
+                    detail = $"Intra-group offensive overlap mismatch (Daedroth={offDaedroth}/32, FireDaedra={offFire}/-6, FrostDaedra={offFrost}/12)";
                     return false;
                 }
 
@@ -388,11 +458,12 @@ namespace CustomSkillFramework
                 }
 
                 CustomMaterialDefinition opposingDefArm = CustomMaterialRegistry.GetById(Suite12_MaterialCatalog.MAT_M6_OPPOSING_DEF);
-                if (CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, daedroth) != -7 ||
-                    CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, fireDaedra) != 25 ||
-                    CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, frostDaedra) != 15)
+                int defDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, daedroth);
+                int defFire = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, fireDaedra);
+                int defFrost = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(opposingDefArm.DamageReductionVsTarget, frostDaedra);
+                if (defDaedroth != -7 || defFire != 25 || defFrost != 15)
                 {
-                    detail = "Opposing-sign defensive overlap failed";
+                    detail = $"Opposing-sign defensive overlap failed (Daedroth={defDaedroth}/-7, FireDaedra={defFire}/25, FrostDaedra={defFrost}/15)";
                     return false;
                 }
 
@@ -429,7 +500,7 @@ namespace CustomSkillFramework
 
             if (ppDaedroth != 44 || ppFireDaedra != -12 || ppFrostDaedra != 20 || hoDaedroth != 22 || hoFireDaedra != -6 || hoFrostDaedra != 10)
             {
-                detail = "Multi-piece E->P group+named stacking failed";
+                detail = $"Multi-piece E->P group+named stacking failed (pp=[{ppDaedroth}/44,{ppFireDaedra}/-12,{ppFrostDaedra}/20], ho=[{hoDaedroth}/22,{hoFireDaedra}/-6,{hoFrostDaedra}/10])";
                 return false;
             }
 

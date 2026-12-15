@@ -143,12 +143,13 @@ namespace CustomSkillFramework
                              noPlayerLeak;
 
                 if (!allOk)
-                    Debug.LogWarning($"[12C.1-Diag] EvE loadout matrix failed: allCust={allCustomSynced}, mix={mixedSynced}, allVan={allVanillaNoCustom}, noLeak={noPlayerLeak} (uses={leakedUses})");
+                    Debug.LogWarning($"[12C.1-Diag] EvE loadout matrix failed: allCust={allCustomSynced}, mix={mixedSynced}, allVan={allVanillaNoCustom}, chestAc={humDef.ArmorValues[(int)BodyParts.Chest]}, legsAc={humDef.ArmorValues[(int)BodyParts.Legs]}, dmgs=[melee={dmgCustomMelee}, bow={dmgCustomBow}, hammer={dmgVanillaHammer}, mon={dmgMonster}, custVsVan={dmgCustomVsVan}, vanVsVan={dmgVanVsVan}], noLeak={noPlayerLeak} (uses={leakedUses})");
 
                 CustomSkillTestHarness.Assert(
                     allOk,
-                    $"12C.1: Enemy->Enemy loadout matrix failed (allCust={allCustomSynced}, mix={mixedSynced}, allVan={allVanillaNoCustom}, noLeak={noPlayerLeak})",
+                    $"12C.1: Enemy->Enemy loadout matrix failed (allCust={allCustomSynced}, mix={mixedSynced}, allVan={allVanillaNoCustom}, dmgs=[{dmgCustomMelee},{dmgCustomBow},{dmgVanillaHammer},{dmgMonster},{dmgCustomVsVan},{dmgVanVsVan}], noLeak={noPlayerLeak})",
                     ref passed, ref total, failures);
+
             }
             finally
             {

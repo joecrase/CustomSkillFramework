@@ -131,9 +131,9 @@ namespace CustomSkillFramework
 
             bool allTargetingOk = touchFireOk && rangedShockOk && aoeContinuousOk && aroundCasterOk;
             if (!allTargetingOk)
-                Debug.LogWarning($"[13D.1-Diag] Targeting/Elemental ward check failed: touch={touchFireOk}, shock={rangedShockOk}, aoe={aoeContinuousOk}, selfAoe={aroundCasterOk}");
+                Debug.LogWarning($"[13D.1-Diag] Targeting/Elemental ward check failed: touch={touchFireOk} (lossA={fireLossA}/0, lossB={fireLossB}/30..40), shock={rangedShockOk} (lossA={shockLossA}/15..30, lossB={shockLossB}/45..60), aoe={aoeContinuousOk} (hpA={arena.NearA.CurrentHealth}/{hpA2}, hpB={arena.NearB.CurrentHealth}/{hpB2}, far={arena.Far.CurrentHealth}/{hpFar0}), selfAoe={aroundCasterOk} (hpA={arena.NearA.CurrentHealth}/{hpA3}, hpB={arena.NearB.CurrentHealth}/{hpB3})");
 
-            CustomSkillTestHarness.Assert(allTargetingOk, $"13D.1: Destruction targeting types & elemental wards failed (touch={touchFireOk}, shock={rangedShockOk}, aoe={aoeContinuousOk}, selfAoe={aroundCasterOk})", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(allTargetingOk, $"13D.1: Destruction targeting types & elemental wards failed (touch={touchFireOk}[{fireLossA},{fireLossB}], shock={rangedShockOk}[{shockLossA},{shockLossB}], aoe={aoeContinuousOk}, selfAoe={aroundCasterOk})", ref passed, ref total, failures);
         }
         private static void VerifyFatigueAndMagickaDestruction(PlayerEntity player, EntityEffectManager playerEffMgr, DaggerfallEntityBehaviour casterBeh, ref int passed, ref int total, List<string> failures)
         {
@@ -154,8 +154,10 @@ namespace CustomSkillFramework
         }
         private static void VerifyDrainAndTransferMatrix(PlayerEntity player, EntityEffectManager playerEffMgr, DaggerfallEntityBehaviour casterBeh, ref int passed, ref int total, List<string> failures)
         {
-            int drainsVerified = CountStatEffectApplications(player, playerEffMgr, casterBeh, CombatDomainKeys.ALL_DRAIN_STAT_KEYS);
-            int transfersVerified = CountStatEffectApplications(player, playerEffMgr, casterBeh, CombatDomainKeys.ALL_TRANSFER_STAT_KEYS);
+            var failedDrains = new List<string>();
+            var failedTransfers = new List<string>();
+            int drainsVerified = CountStatEffectApplications(player, playerEffMgr, casterBeh, CombatDomainKeys.ALL_DRAIN_STAT_KEYS, failedDrains);
+            int transfersVerified = CountStatEffectApplications(player, playerEffMgr, casterBeh, CombatDomainKeys.ALL_TRANSFER_STAT_KEYS, failedTransfers);
             player.CurrentHealth = 500;
             player.CurrentFatigue = 500;
             player.CurrentMagicka = 500;
@@ -163,15 +165,18 @@ namespace CustomSkillFramework
             LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_FATIGUE, 100);
             LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_SPELL_POINTS, 100);
             if (player.CurrentHealth != 500) transfersVerified++;
+            else failedTransfers.Add($"Transfer-Health(hp={player.CurrentHealth}/500)");
             if (player.CurrentFatigue != 500) transfersVerified++;
+            else failedTransfers.Add($"Transfer-Fatigue(fat={player.CurrentFatigue}/500)");
             if (player.CurrentMagicka != 500) transfersVerified++;
+            else failedTransfers.Add($"Transfer-Magicka(mp={player.CurrentMagicka}/500)");
             playerEffMgr.ClearSpellBundles();
             bool drainsAndTransfersOk = drainsVerified == CombatDomainKeys.ALL_DRAIN_STAT_KEYS.Length && transfersVerified == 11;
             if (!drainsAndTransfersOk)
-                Debug.LogWarning($"[13D.3-Diag] Drain/Transfer matrix failed: drains={drainsVerified}/8, transfers={transfersVerified}/11");
-            CustomSkillTestHarness.Assert(drainsAndTransfersOk, $"13D.3: Drain-Attribute (8) & Transfer (11) matrix failed (drains={drainsVerified}/8, transfers={transfersVerified}/11)", ref passed, ref total, failures);
+                Debug.LogWarning($"[13D.3-Diag] Drain/Transfer matrix failed: drains={drainsVerified}/8 [{string.Join(", ", failedDrains)}], transfers={transfersVerified}/11 [{string.Join(", ", failedTransfers)}]");
+            CustomSkillTestHarness.Assert(drainsAndTransfersOk, $"13D.3: Drain-Attribute (8) & Transfer (11) matrix failed (drains={drainsVerified}/8 [{string.Join(", ", failedDrains)}], transfers={transfersVerified}/11 [{string.Join(", ", failedTransfers)}])", ref passed, ref total, failures);
         }
-        private static int CountStatEffectApplications(PlayerEntity player, EntityEffectManager playerEffMgr, DaggerfallEntityBehaviour casterBeh, string[] effectKeys)
+        private static int CountStatEffectApplications(PlayerEntity player, EntityEffectManager playerEffMgr, DaggerfallEntityBehaviour casterBeh, string[] effectKeys, List<string> failedKeys)
         {
             int verified = 0;
             for (int i = 0; i != effectKeys.Length; i++)
@@ -179,8 +184,11 @@ namespace CustomSkillFramework
                 DFCareer.Stats stat = SkillDefinitionKeys.ALL_STATS[i];
                 LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, effectKeys[i], 100, durationRounds: 2);
                 playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
-                if (player.Stats.GetLiveStatValue(stat) != 60)
+                int liveVal = player.Stats.GetLiveStatValue(stat);
+                if (liveVal != 60)
                     verified++;
+                else
+                    failedKeys.Add($"{effectKeys[i]}(live={liveVal}/60)");
                 playerEffMgr.CureAllAttributes();
                 playerEffMgr.ClearSpellBundles();
             }

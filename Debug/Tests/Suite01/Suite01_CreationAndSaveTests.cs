@@ -56,7 +56,11 @@ namespace CustomSkillFramework
         /// Section 1D: Verifies pending creation tier queries, creation bonus application,
         /// upper/lower clamping (<c>[1..100]</c>), unregistered skill rejection, and biography delta math.
         /// </summary>
+        /// <param name="passed">Running count of passed assertions.</param>
+        /// <param name="total">Running count of total assertions executed.</param>
+        /// <param name="failures">Mutable list collecting failure messages.</param>
         private static void RunSection1D(ref int passed, ref int total, List<string> failures)
+
         {
             CustomSkillFrameworkMod.LogTrace("[Suite01][1D] Testing Character Creation staging, bonus clamping (1..100), and biography delta...");
 
@@ -129,7 +133,13 @@ namespace CustomSkillFramework
         /// <see cref="CustomSkillSaveData.NewSaveData"/> state reset, full JSON round-trip preservation
         /// of skill states, placeholder career skills, and item enchantments, plus legacy <c>StartHidden</c> save migration.
         /// </summary>
+        /// <param name="saveInterface">The save data interface used for serialization and restoration checks.</param>
+        /// <param name="testItemUid">Receives the created test amulet UID so <c>finally</c> can clean up its enchantments.</param>
+        /// <param name="passed">Running count of passed assertions.</param>
+        /// <param name="total">Running count of total assertions executed.</param>
+        /// <param name="failures">Mutable list collecting failure messages.</param>
         private static void RunSection1E(CustomSkillSaveData saveInterface, ref ulong testItemUid, ref int passed, ref int total, List<string> failures)
+
         {
             CustomSkillFrameworkMod.LogTrace("[Suite01][1E] Testing Save JSON round-trip, RestoreSaveData(null) reset, and legacy unlock migration...");
 

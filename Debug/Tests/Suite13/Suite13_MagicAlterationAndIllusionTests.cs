@@ -81,40 +81,51 @@ namespace CustomSkillFramework
             playerEffMgr.ClearSpellBundles();
 
             int elemResVerified = 0;
+            var failedElemRes = new List<string>();
             for (int i = 0; i != CombatDomainKeys.ALL_ELEMENTAL_RESIST_KEYS.Length; i++)
             {
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.ALL_ELEMENTAL_RESIST_KEYS[i], 20, durationRounds: 2);
+                string key = CombatDomainKeys.ALL_ELEMENTAL_RESIST_KEYS[i];
+                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, key, 20, durationRounds: 2);
                 if (playerEffMgr.FindIncumbentEffect<ElementalResistance>() != null)
                     elemResVerified++;
+                else
+                    failedElemRes.Add(key);
                 playerEffMgr.ClearSpellBundles();
             }
 
             bool alterationOk = paralyzeOk && shieldOk && slowfallOk && waterBreathOk && climbJumpOk && elemResVerified == 5;
             if (!alterationOk)
-                Debug.LogWarning($"[13F.1-Diag] Alteration failed: para={paralyzeOk}, shield={shieldOk}, slowfall={slowfallOk}, waterBreath={waterBreathOk}, climbJump={climbJumpOk}, elemRes={elemResVerified}/5");
+                Debug.LogWarning($"[13F.1-Diag] Alteration failed: para={paralyzeOk}, shield={shieldOk}, slowfall={slowfallOk}, waterBreath={waterBreathOk}, climbJump={climbJumpOk}, elemRes={elemResVerified}/5 [{string.Join(", ", failedElemRes)}]");
 
             CustomSkillTestHarness.Assert(
                 alterationOk,
-                $"13F.1: Alteration effects failed (para={paralyzeOk}, shield={shieldOk}, slowfall={slowfallOk}, waterBreath={waterBreathOk}, climbJump={climbJumpOk}, elemRes={elemResVerified}/5)",
+                $"13F.1: Alteration effects failed (para={paralyzeOk}, shield={shieldOk}, slowfall={slowfallOk}, waterBreath={waterBreathOk}, climbJump={climbJumpOk}, elemRes={elemResVerified}/5 [{string.Join(", ", failedElemRes)}])",
                 ref passed, ref total, failures);
         }
 
         private static void VerifyIllusionEffects(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)
         {
-            bool illusionOk =
-                VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_CHAMELEON_NORMAL, MagicalConcealmentFlags.BlendingNormal) &&
-                VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE, MagicalConcealmentFlags.BlendingTrue) &&
-                VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_NORMAL, MagicalConcealmentFlags.InvisibleNormal) &&
-                VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE, MagicalConcealmentFlags.InvisibleTrue) &&
-                VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_SHADOW_NORMAL, MagicalConcealmentFlags.ShadeNormal) &&
-                VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE, MagicalConcealmentFlags.ShadeTrue);
+            var failedConcealments = new List<string>();
+            if (!VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_CHAMELEON_NORMAL, MagicalConcealmentFlags.BlendingNormal))
+                failedConcealments.Add(CombatDomainKeys.SPELL_EFFECT_CHAMELEON_NORMAL);
+            if (!VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE, MagicalConcealmentFlags.BlendingTrue))
+                failedConcealments.Add(CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE);
+            if (!VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_NORMAL, MagicalConcealmentFlags.InvisibleNormal))
+                failedConcealments.Add(CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_NORMAL);
+            if (!VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE, MagicalConcealmentFlags.InvisibleTrue))
+                failedConcealments.Add(CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE);
+            if (!VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_SHADOW_NORMAL, MagicalConcealmentFlags.ShadeNormal))
+                failedConcealments.Add(CombatDomainKeys.SPELL_EFFECT_SHADOW_NORMAL);
+            if (!VerifyConcealmentFlag(player, playerEffMgr, CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE, MagicalConcealmentFlags.ShadeTrue))
+                failedConcealments.Add(CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE);
 
+            bool illusionOk = failedConcealments.Count == 0;
             if (!illusionOk)
-                Debug.LogWarning("[13F.2-Diag] Illusion concealment flags check failed.");
+                Debug.LogWarning($"[13F.2-Diag] Illusion concealment flags failed: [{string.Join(", ", failedConcealments)}]");
 
             CustomSkillTestHarness.Assert(
                 illusionOk,
-                "13F.2: Illusion concealment flags (Chameleon/Invisibility/Shadow Normal & True) failed",
+                $"13F.2: Illusion concealment flags failed: [{string.Join(", ", failedConcealments)}]",
                 ref passed, ref total, failures);
         }
 

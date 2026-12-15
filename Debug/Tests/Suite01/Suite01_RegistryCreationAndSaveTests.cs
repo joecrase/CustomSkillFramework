@@ -65,7 +65,11 @@ namespace CustomSkillFramework
             int total = 0;
             var failures = new List<string>();
             CustomSkillFrameworkMod.LogTrace("[Suite01] Starting exhaustive Registry, Creation & Save tests...");
-            CustomSkillTestHarness.CleanupTestArtifacts();
+            if (CustomSkillRegistry.Definitions.ContainsKey(CustomSkillTestHarness.TestSkillA) ||
+                CustomSkillRegistry.Definitions.ContainsKey(CustomSkillTestHarness.TestSkillB))
+            {
+                CustomSkillTestHarness.CleanupTestArtifacts();
+            }
 
             // Capture pre-test snapshots so live save state and vanilla player skills are untouched after the suite runs
             List<DFCareer.Skills> origPlaceholders = CharacterCreationStaging.ExportPlaceholderCareerSkills();

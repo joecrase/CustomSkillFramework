@@ -119,7 +119,7 @@ namespace CustomSkillFramework
                     (int)saveLoadCuirass.dyeColor >= 26 && (int)saveLoadSword.dyeColor >= 26 &&
                     postLoadDollImg.texture != null && postLoadDollImg.texture.isReadable && postLoadInvSwordImg.texture != null;
                 if (!section11ACOk)
-                    Debug.LogWarning($"[11AC.1-Diag] Save/load tint restoration failed: evicted={evictedBeforeLoad}, afterLoad={restoredAfterSaveLoad}, afterLate={restoredAfterLateRegister}.");
+                    Debug.LogWarning($"[11AC.1-Diag] Save/load tint restoration failed: evicted={evictedBeforeLoad}, afterLoad={restoredAfterSaveLoad}, afterLate={restoredAfterLateRegister}, armorDye={(int)saveLoadCuirass.dyeColor}, wepDye={(int)saveLoadSword.dyeColor}, dollTex={postLoadDollImg.texture != null}, dollReadable={postLoadDollImg.texture != null && postLoadDollImg.texture.isReadable}, swTex={postLoadInvSwordImg.texture != null}.");
                 CustomSkillTestHarness.Assert(section11ACOk,
                     "11AC.1: Save/load custom item tint restoration failed", ref passed, ref total, failures);
             }
@@ -255,13 +255,13 @@ namespace CustomSkillFramework
                     evePenetratedDaedra = CustomMaterialCombatHooks.OnCalculateAttackDamage(humAtt, daedraDef, false, 100, blightSword);
 
                 int leakedPlayerUses = CustomSkillRegistry.ActiveStates.TryGetValue(eveLeakSkillId, out CustomSkillState leakState) ? leakState.Uses : 0;
+                bool outHudHasAttack = CombatToHitHudOverlay.GetLastAttackSnapshotForTest().HasAttack;
+                bool inHudHasAttack = CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest().HasAttack;
                 bool section11ADOk = humDefAcSynced && eveDmg1 > 0 && humDefEffects.PoisonCount == 1 &&
                     eveDmg4 > 0 && eveBlockedByDaedra == 0 && evePenetratedDaedra > 0 &&
-                    !CombatToHitHudOverlay.GetLastAttackSnapshotForTest().HasAttack &&
-                    !CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest().HasAttack &&
-                    leakedPlayerUses == 0;
+                    !outHudHasAttack && !inHudHasAttack && leakedPlayerUses == 0;
                 if (!section11ADOk)
-                    Debug.LogWarning($"[11AD.1-Diag] Enemy vs Enemy combat failed: c1={eveDmg1}, c4={eveDmg4}, daedra={eveBlockedByDaedra}/{evePenetratedDaedra}, leakUses={leakedPlayerUses}.");
+                    Debug.LogWarning($"[11AD.1-Diag] Enemy vs Enemy combat failed: acSynced={humDefAcSynced}, c1={eveDmg1}, poisonCnt={humDefEffects.PoisonCount}/1, c4={eveDmg4}, daedra={eveBlockedByDaedra}/{evePenetratedDaedra}, outHud={outHudHasAttack}, inHud={inHudHasAttack}, leakUses={leakedPlayerUses}.");
                 CustomSkillTestHarness.Assert(section11ADOk,
                 "11AD.1: Enemy vs Enemy combat matrix or player HUD/trigger isolation check failed", ref passed, ref total, failures);
             }
@@ -428,7 +428,7 @@ namespace CustomSkillFramework
                 compactCol.Contains("Saves(Fire:+20)") && compactCol.Contains("ElemDR(Shock:+10)") &&
                 expandedJoined.Contains("DmgVs: Undead +4") && expandedJoined.Contains("OnHit Poison: 50% Nux_Vomica");
             if (!formatterOk)
-                Debug.LogWarning($"[11AF.1-Diag] MaterialModifierFormatter mismatch: compact='{compactCol}', expanded='{expandedJoined}'.");
+                Debug.LogWarning($"[11AF.1-Diag] MaterialModifierFormatter mismatch: nullCol='{nullColText}', defaultCol='{defaultColText}', compact='{compactCol}', expanded='{expandedJoined}'.");
             CustomSkillTestHarness.Assert(formatterOk,
                 "11AF.1: MaterialModifierFormatter compact/expanded formatting or null/default handling failed",
                 ref passed, ref total, failures);

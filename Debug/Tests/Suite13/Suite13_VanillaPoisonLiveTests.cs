@@ -51,51 +51,50 @@ namespace CustomSkillFramework
             CustomMaterialDefinition poisonWepDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_POISON_WEP);
 
             uint savedClassicTime = DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.ToClassicDaggerfallTime();
+            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy(
+                "CSF_S13_PoisonTarget", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 500, new Vector3(0f, 0f, 3f),
+                out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             try
             {
+                EntityEffectManager effMgr = targetGo.GetComponent<EntityEffectManager>();
                 for (int pIdx = 0; pIdx != CombatDomainKeys.ALL_VANILLA_POISONS.Length; pIdx++)
                 {
                     Poisons poison = CombatDomainKeys.ALL_VANILLA_POISONS[pIdx];
                     poisonWepDef.ApplyPoisonOnHit = poison;
 
-                    GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                        $"CSF_S13_PoisonTarget_{poison}", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 500, new Vector3(0f, 0f, 3f),
-                        out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
-                    try
-                    {
-                        LiveCombatTestFixtures.SetPermissiveHitAc(target);
-                        LiveCombatAssertionHelpers.SetUniformPermanentStats(target, 50);
-                        target.MaxHealth = 500;
-                        target.CurrentHealth = 500;
-                        target.CurrentFatigue = 250;
-                        target.MaxMagicka = 500;
-                        target.CurrentMagicka = 250;
+                    effMgr?.CureAllPoisons();
+                    effMgr?.CureAllAttributes();
+                    effMgr?.ClearSpellBundles();
+                    LiveCombatTestFixtures.SetPermissiveHitAc(target);
+                    LiveCombatAssertionHelpers.SetUniformPermanentStats(target, 50);
+                    effMgr?.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
+                    target.MaxHealth = 500;
+                    target.CurrentHealth = 500;
+                    target.CurrentFatigue = 250;
+                    target.MaxMagicka = 500;
+                    target.CurrentMagicka = 250;
 
-                        EntityEffectManager effMgr = targetGo.GetComponent<EntityEffectManager>();
-                        int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, viperDagger);
-                        int hpAfterHit = target.CurrentHealth;
+                    int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, viperDagger);
+                    int hpAfterHit = target.CurrentHealth;
 
-                        DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(15 * 60);
-                        effMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
-                        effMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
+                    DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(15 * 60);
+                    effMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
+                    effMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
 
-                        bool infected = dmg > 0 && effMgr != null && effMgr.PoisonCount == 1;
-                        bool effectApplied = VerifyPoisonPhysiologicalEffect(poison, target, hpAfterHit, 250, 250);
-                        if (infected && effectApplied)
-                            poisonsVerified++;
-                        else
-                            failedPoisons.Add($"{poison}(inf={infected},fx={effectApplied})");
-                    }
-                    finally
-                    {
-                        UnityEngine.Object.DestroyImmediate(targetGo);
-                    }
+                    bool infected = dmg > 0 && effMgr != null && effMgr.PoisonCount == 1;
+                    bool effectApplied = VerifyPoisonPhysiologicalEffect(poison, target, hpAfterHit, 250, 250);
+                    if (infected && effectApplied)
+                        poisonsVerified++;
+                    else
+                        failedPoisons.Add($"{poison}(inf={infected},fx={effectApplied})");
                 }
             }
             finally
             {
+                UnityEngine.Object.DestroyImmediate(targetGo);
                 DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.FromClassicDaggerfallTime(savedClassicTime);
             }
+
 
             bool allPoisonsOk = poisonsVerified == CombatDomainKeys.ALL_VANILLA_POISONS.Length;
             if (!allPoisonsOk)

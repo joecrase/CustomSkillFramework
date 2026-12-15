@@ -136,7 +136,8 @@ namespace CustomSkillFramework
                     usesAfterHit == 5 && string.Equals(recordedKillMat, CustomSkillTestConstants.MAT_ONHIT_FX, StringComparison.Ordinal) &&
                     usesAfterKill == 14 && bundlesAfterZero == bundlesBeforeZero;
                 if (!section11XOk)
-                    Debug.LogWarning($"[11X.1-Diag] On-hit effects or material events mismatch: dmg={observedHitDmg}, hitUses={usesAfterHit}/5, killUses={usesAfterKill}/14.");
+                    Debug.LogWarning($"[11X.1-Diag] On-hit effects or material events mismatch: reg={matListenerRegOk}, dmg={observedHitDmg}, poisonCnt={fxEffectMgr.PoisonCount}/1, bundles={fxEffectMgr.EffectBundles?.Length ?? -1}/>=2, hitUses={usesAfterHit}/5, killMat='{recordedKillMat}', killUses={usesAfterKill}/14, zeroBundles={bundlesBeforeZero}->{bundlesAfterZero}.");
+
                 CustomSkillTestHarness.Assert(section11XOk,
                     "11X.1: On-hit poison/spell effects or OnMaterialHit/OnMaterialKill events failed", ref passed, ref total, failures);
             }
@@ -250,7 +251,8 @@ namespace CustomSkillFramework
                     reconstructedRoll >= 1 && reconstructedRoll <= 16 &&
                     accText.Contains("MatVs +12%") && dmgText.Contains("Edged vs Skeleton (÷2)");
                 if (!section11ZOk)
-                    Debug.LogWarning($"[11Z.1-Diag] Outgoing Combat HUD check failed (persist={crosshairPersistenceOk}, breakdown={crosshairBreakdownOk}, mix={mixedOk}, roll={reconstructedRoll}).");
+                    Debug.LogWarning($"[11Z.1-Diag] Outgoing Combat HUD check failed: persist={crosshairPersistenceOk}, breakdown={crosshairBreakdownOk} ('{crosshairBreakdown}'), mix={mixedOk} (chest={chestMix.TotalToHitMod}/{chestMix.TotalDamageReduction}, mace={maceMix.TotalToHitMod}/{maceMix.TotalDamageReduction}), dmg={observedDmg}, hasAtk={hudSnap.HasAttack}, isHit={hudSnap.IsHit}, skelHalf={hudSnap.IsSkeletonEdgedHalf}, roll={reconstructedRoll}, acc='{accText}', dmgText='{dmgText}'.");
+
                 CustomSkillTestHarness.Assert(section11ZOk,
                     "11Z.1: Outgoing Combat HUD crosshair persistence, breakdown, or die-roll reconstruction failed", ref passed, ref total, failures);
             }
@@ -347,7 +349,8 @@ namespace CustomSkillFramework
                     rawRoll1 >= dreadClaymore.GetBaseDamageMin() && rawRoll1 <= dreadClaymore.GetBaseDamageMax() &&
                     acc1.Contains("EnemyMatVs +10%") && dmgText1.Contains("YourFlatDR -2");
                 if (!section11AAOk)
-                    Debug.LogWarning($"[11AA.1-Diag] Incoming HUD check failed: modes={consoleModesOk}, dmg={dmgCombo1}, roll={rawRoll1}.");
+                    Debug.LogWarning($"[11AA.1-Diag] Incoming HUD check failed: modes={consoleModesOk} (all={modeAll},out={modeOut},in={modeIn},form={modeFormulas},off={modeOff}), dmg={dmgCombo1}, hasAtk={snap1.HasAttack}, isHit={snap1.IsHit}, roll={rawRoll1}/{dreadClaymore.GetBaseDamageMin()}..{dreadClaymore.GetBaseDamageMax()}, acc='{acc1}', dmgText='{dmgText1}'.");
+
                 CustomSkillTestHarness.Assert(section11AAOk,
                     "11AA.1: Incoming HUD / Enemy->Player combo or console mode switching failed", ref passed, ref total, failures);
             }
@@ -424,7 +427,8 @@ namespace CustomSkillFramework
                 string.Equals(mockOutSnap.ExternalDamageProvider, mockTitle, StringComparison.Ordinal) &&
                 mockOutRoll >= 1 && mockOutRoll <= 16;
                 if (!spyOk)
-                    Debug.LogWarning($"[11AB.1-Diag] Third-party overhaul spy mismatch: outDelta={mockOutSnap.WeaponAdjHitDelta}/{mockOutSnap.ExternalDamageDelta}, roll={mockOutRoll}.");
+                    Debug.LogWarning($"[11AB.1-Diag] Third-party overhaul spy mismatch: dmg={mockOutDmg}, hitDelta={mockOutSnap.WeaponAdjHitDelta}/-7, dmgDelta={mockOutSnap.ExternalDamageDelta}/5, provider='{mockOutSnap.ExternalDamageProvider}'/'{mockTitle}', roll={mockOutRoll}.");
+
                 CustomSkillTestHarness.Assert(spyOk,
                 "11AB.1: Third-party combat overhaul spy/attribution check failed", ref passed, ref total, failures);
             }

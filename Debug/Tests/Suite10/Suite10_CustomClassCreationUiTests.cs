@@ -34,7 +34,23 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite10_CustomClassCreationUiTests
     {
+        private static readonly FieldInfo SkillButtonsField =
+            typeof(CreateCharCustomClass).GetField("skillButtons", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo ExitBtnField =
+            typeof(CreateCharCustomClass).GetField("exitButton", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo ListBoxOnUseField =
+            typeof(ListBox).GetField(CustomSkillTestConstants.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo SummaryRolloutField =
+            typeof(CreateCharSummary).GetField(CustomSkillTestConstants.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo BonusRolloutField =
+            typeof(CreateCharAddBonusSkills).GetField(CustomSkillTestConstants.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo LastNeutralizedIdField =
+            typeof(CustomClassCreationHook).GetField("lastNeutralizedPlayerInstanceId", BindingFlags.Static | BindingFlags.NonPublic);
+        private static readonly FieldInfo OriginalPlaceholderBaseMapField =
+            typeof(CustomClassCreationHook).GetField("originalPlaceholderBaseValues", BindingFlags.Static | BindingFlags.NonPublic);
+
         internal static IEnumerator Run(
+
             Action<(int passed, int total)> addPassed,
             Action<(int passed, int total)> addTotal,
             List<string> failures)
@@ -87,13 +103,10 @@ namespace CustomSkillFramework
             DaggerfallUI.UIManager.PushWindow(customClassWin);
             yield return null;
 
-            FieldInfo skillButtonsField = typeof(CreateCharCustomClass).GetField("skillButtons", BindingFlags.Instance | BindingFlags.NonPublic);
-            FieldInfo onUseField = typeof(ListBox).GetField(CustomSkillTestConstants.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
-            FieldInfo exitBtnField = typeof(CreateCharCustomClass).GetField("exitButton", BindingFlags.Instance | BindingFlags.NonPublic);
-            Button[] slotButtons = skillButtonsField?.GetValue(customClassWin) as Button[];
+            Button[] slotButtons = SkillButtonsField?.GetValue(customClassWin) as Button[];
             if (slotButtons == null || slotButtons.Length < CustomSkillTestConstants.STRESS_SLOT_COUNT)
             {
-                Debug.LogWarning($"[10E.1-Diag] [{scenarioName}] skillButtons missing on CreateCharCustomClass.");
+                Debug.LogWarning($"[10E.1-Diag] [{scenarioName}] skillButtons missing on CreateCharCustomClass (count={slotButtons?.Length ?? -1}).");
                 CustomSkillTestHarness.Assert(false, $"10E.1 [{scenarioName}]: skillButtons missing", ref localPassed, ref localTotal, failures);
                 addPassed((localPassed, localTotal));
                 addTotal((localPassed, localTotal));
@@ -101,7 +114,7 @@ namespace CustomSkillFramework
             }
 
             if (testSwapBackOnSlot0)
-                yield return ExecuteSlot0SwapBack(slotButtons[0], onUseField);
+                yield return ExecuteSlot0SwapBack(slotButtons[0], ListBoxOnUseField);
 
             var expectedSlotText = new string[CustomSkillTestConstants.STRESS_SLOT_COUNT];
             for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
@@ -116,17 +129,17 @@ namespace CustomSkillFramework
                 {
                     int hiddenInClassPicker = Suite10_UiTestHelpers.FindListBoxItemIndex(picker.ListBox, CustomSkillTestConstants.SKILL_NAME_HIDDEN);
                     if (hiddenInClassPicker >= 0)
-                        Debug.LogWarning($"[10E.1-Diag] [{scenarioName}] Locked hidden skill appeared in Custom Class picker.");
+                        Debug.LogWarning($"[10E.1-Diag] [{scenarioName}] Locked hidden skill appeared in Custom Class picker at index {hiddenInClassPicker}.");
                     CustomSkillTestHarness.Assert(hiddenInClassPicker < 0,
                         $"10E.1 [{scenarioName}]: Locked hidden skill must not appear in Custom Class skill picker",
                         ref localPassed, ref localTotal, failures);
                 }
 
-                SelectSlotEntry(picker, slot, customSlotMask[slot], expectedSlotText, onUseField);
+                SelectSlotEntry(picker, slot, customSlotMask[slot], expectedSlotText, ListBoxOnUseField);
                 yield return null;
             }
 
-            Button exitBtn = exitBtnField?.GetValue(customClassWin) as Button;
+            Button exitBtn = ExitBtnField?.GetValue(customClassWin) as Button;
             exitBtn?.TriggerMouseClick();
             yield return null;
 
@@ -229,8 +242,7 @@ namespace CustomSkillFramework
             yield return null;
             yield return null;
 
-            FieldInfo sumRolloutField = typeof(CreateCharSummary).GetField(CustomSkillTestConstants.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
-            SkillsRollout sumRollout = sumRolloutField?.GetValue(summaryWin) as SkillsRollout;
+            SkillsRollout sumRollout = SummaryRolloutField?.GetValue(summaryWin) as SkillsRollout;
             bool summaryAllMatched = Suite10_UiTestHelpers.VerifyRolloutLabels(sumRollout, expectedSlotText, out string sumMismatchDetail);
             if (!summaryAllMatched)
                 Debug.LogWarning($"[10E.2-Diag] [{scenarioName}] CreateCharSummary rollout mismatch: {sumMismatchDetail}");
@@ -245,8 +257,7 @@ namespace CustomSkillFramework
             yield return null;
             yield return null;
 
-            FieldInfo bonusRolloutField = typeof(CreateCharAddBonusSkills).GetField(CustomSkillTestConstants.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
-            SkillsRollout bonusRollout = bonusRolloutField?.GetValue(bonusWin) as SkillsRollout;
+            SkillsRollout bonusRollout = BonusRolloutField?.GetValue(bonusWin) as SkillsRollout;
             bool bonusAllMatched = Suite10_UiTestHelpers.VerifyRolloutLabels(bonusRollout, expectedSlotText, out string bonusMismatchDetail);
             if (!bonusAllMatched)
                 Debug.LogWarning($"[10F.1-Diag] [{scenarioName}] CreateCharAddBonusSkills rollout mismatch: {bonusMismatchDetail}");
@@ -269,10 +280,8 @@ namespace CustomSkillFramework
             List<string> failures)
         {
             List<DFCareer.Skills> origPlaceholders = CharacterCreationStaging.ExportPlaceholderCareerSkills();
-            FieldInfo lastIdField = typeof(CustomClassCreationHook).GetField("lastNeutralizedPlayerInstanceId", BindingFlags.Static | BindingFlags.NonPublic);
-            FieldInfo origBaseMapField = typeof(CustomClassCreationHook).GetField("originalPlaceholderBaseValues", BindingFlags.Static | BindingFlags.NonPublic);
-            int prevNeutralizedId = lastIdField != null ? (int)lastIdField.GetValue(null) : 0;
-            var origBaseMap = origBaseMapField?.GetValue(null) as Dictionary<DFCareer.Skills, short>;
+            int prevNeutralizedId = LastNeutralizedIdField != null ? (int)LastNeutralizedIdField.GetValue(null) : 0;
+            var origBaseMap = OriginalPlaceholderBaseMapField?.GetValue(null) as Dictionary<DFCareer.Skills, short>;
             var savedBaseMap = origBaseMap != null ? new Dictionary<DFCareer.Skills, short>(origBaseMap) : new Dictionary<DFCareer.Skills, short>();
 
             try
@@ -299,7 +308,7 @@ namespace CustomSkillFramework
                 CustomClassCreationHook.FinalizeCustomSkillsOnCreatedCharacter(tempPlayer);
                 CustomClassCreationHook.NeutralizeAndRestorePlaceholderSkills(tempPlayer);
 
-                bool tiersAndLevelsOk = true;
+                var finalizationIssues = new List<string>();
                 for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
                 {
                     if (!customSlotMask[slot])
@@ -307,50 +316,48 @@ namespace CustomSkillFramework
                     string sid = Suite10_UiTestHelpers.GetStressSkillId(slot);
                     CustomSkillTier expectedTier = CustomCreateCharCustomClassHook.GetTierForSlotIndex(slot);
                     short expectedLevel = slot == 0 ? (short)1 : (slot == 2 ? (short)33 : (short)(30 - slot));
-                    if (!CustomSkillRegistry.ActiveStates.TryGetValue(sid, out CustomSkillState st) ||
-                        st.Tier != expectedTier || st.Level != expectedLevel)
-                    {
-                        tiersAndLevelsOk = false;
-                        break;
-                    }
+                    if (!CustomSkillRegistry.ActiveStates.TryGetValue(sid, out CustomSkillState st))
+                        finalizationIssues.Add($"slot{slot}({sid}) missing state");
+                    else if (st.Tier != expectedTier || st.Level != expectedLevel)
+                        finalizationIssues.Add($"slot{slot}({sid}) tier={st.Tier}/{expectedTier} lvl={st.Level}/{expectedLevel}");
                 }
 
-                bool careerAndPlaceholdersZeroed = true;
                 for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
                 {
                     if (!customSlotMask[slot])
                         continue;
                     DFCareer.Skills slotSkill = CustomCreateCharCustomClassHook.GetCareerSlotSkill(tempPlayer.Career, slot);
                     if (slotSkill == DFCareer.Skills.None || !CharacterCreationStaging.IsPlaceholderSkill(slotSkill))
-                    {
-                        careerAndPlaceholdersZeroed = false;
-                        break;
-                    }
+                        finalizationIssues.Add($"slot{slot} careerSkill={slotSkill} not placeholder");
                 }
 
                 for (int i = 0; i < customPlaceholders.Count; i++)
                 {
                     DFCareer.Skills ph = customPlaceholders[i];
-                    if (tempPlayer.Skills.GetPermanentSkillValue(ph) != 0 || !CharacterCreationStaging.IsPlaceholderSkill(ph))
-                    {
-                        careerAndPlaceholdersZeroed = false;
-                        break;
-                    }
+                    short phVal = tempPlayer.Skills.GetPermanentSkillValue(ph);
+                    if (phVal != 0 || !CharacterCreationStaging.IsPlaceholderSkill(ph))
+                        finalizationIssues.Add($"placeholder {ph} val={phVal}/0 isPh={CharacterCreationStaging.IsPlaceholderSkill(ph)}");
                 }
 
+                if (CharacterCreationStaging.HasPendingCreationSlots)
+                    finalizationIssues.Add("HasPendingCreationSlots=true");
+
                 int combinedSum = SkillAdvancementFormulas.ComputeCombinedLevelUpSkillSum(tempPlayer);
-                bool finalizationOk = tiersAndLevelsOk && careerAndPlaceholdersZeroed &&
-                    !CharacterCreationStaging.HasPendingCreationSlots && combinedSum > 0;
+                if (combinedSum <= 0)
+                    finalizationIssues.Add($"combinedSum={combinedSum}/<=0");
+
+                bool finalizationOk = finalizationIssues.Count == 0;
                 if (!finalizationOk)
-                    Debug.LogWarning($"[10E.3-Diag] [{scenarioName}] OnStartGame finalization failed: tiers={tiersAndLevelsOk}, zeroed={careerAndPlaceholdersZeroed}, sum={combinedSum}.");
+                    Debug.LogWarning($"[10E.3-Diag] [{scenarioName}] OnStartGame finalization failed: [{string.Join(", ", finalizationIssues)}]");
                 CustomSkillTestHarness.Assert(finalizationOk,
-                    $"10E.3 [{scenarioName}]: OnStartGame finalization failed (tiersAndLevels={tiersAndLevelsOk}, placeholdersZeroed={careerAndPlaceholdersZeroed}, sum={combinedSum})",
+                    $"10E.3 [{scenarioName}]: OnStartGame finalization failed: [{string.Join(", ", finalizationIssues)}]",
                     ref passed, ref total, failures);
             }
             finally
             {
                 CharacterCreationStaging.SetPlaceholderCareerSkills(origPlaceholders);
-                lastIdField?.SetValue(null, prevNeutralizedId);
+                LastNeutralizedIdField?.SetValue(null, prevNeutralizedId);
+
                 if (origBaseMap != null)
                 {
                     origBaseMap.Clear();

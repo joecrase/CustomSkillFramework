@@ -94,8 +94,10 @@ namespace CustomSkillFramework
             bool crudBeforeUnregOk = updateOk && queriedMat != null && Convert.ToInt32(queriedMat[MaterialDefinitionKeys.DAMAGE_MODIFIER]) == 6 &&
                 allMats != null && allMats.Exists(m => string.Equals(m[MaterialDefinitionKeys.MATERIAL_ID] as string, CustomSkillTestConstants.MAT_DAEDRABANE, StringComparison.OrdinalIgnoreCase));
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_MATERIAL, CustomSkillTestConstants.MAT_DAEDRABANE, out bool unregOk);
-            if (!crudBeforeUnregOk || !unregOk || CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_DAEDRABANE) != null)
-                Debug.LogWarning($"[11B.1-Diag] Material CRUD/Unregister mismatch: crud={crudBeforeUnregOk}, unreg={unregOk}.");
+            bool stillExistsAfterUnreg = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_DAEDRABANE) != null;
+            if (!crudBeforeUnregOk || !unregOk || stillExistsAfterUnreg)
+                Debug.LogWarning($"[11B.1-Diag] Material CRUD/Unregister mismatch: update={updateOk}, queriedNull={queriedMat == null}, listNull={allMats == null}, unreg={unregOk}, stillExists={stillExistsAfterUnreg}.");
+
             CustomSkillTestHarness.Assert(crudBeforeUnregOk && unregOk && CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_DAEDRABANE) == null,
                 "11B.1: UpdateMaterial, GetMaterial, GetRegisteredMaterials, or UnregisterMaterial failed", ref passed, ref total, failures);
 
@@ -170,7 +172,8 @@ namespace CustomSkillFramework
                 !restoredFallback.AllowLoot && !restoredFallback.AllowShops &&
                 liveAfterFallback != null && !liveAfterFallback.IsFallback && liveAfterFallback.DamageModifier == 11;
             if (!fallbackOk)
-                Debug.LogWarning($"[11K.1-Diag] Fallback material save/load or live override failed: fb={restoredFallback?.IsFallback}, liveDmg={liveAfterFallback?.DamageModifier}.");
+                Debug.LogWarning($"[11K.1-Diag] Fallback material save/load or live override failed: fbNull={restoredFallback == null}, isFb={restoredFallback?.IsFallback}, val={restoredFallback?.MaterialValue}/{savedMatValue}, dmg={restoredFallback?.DamageModifier}/7, ar={restoredFallback?.ArmorRating}/9, loot={restoredFallback?.AllowLoot}, shops={restoredFallback?.AllowShops}, liveIsFb={liveAfterFallback?.IsFallback}, liveDmg={liveAfterFallback?.DamageModifier}/11.");
+
             CustomSkillTestHarness.Assert(fallbackOk,
                 "11K.1: Fallback material save/load restoration or live-registration precedence failed", ref passed, ref total, failures);
 
@@ -262,7 +265,8 @@ namespace CustomSkillFramework
                 schemaRestored != null && schemaRestored.IsFallback && !schemaRestored.CanBeRepaired &&
                 string.Equals(schemaRestored.UnrepairableMessage, "Cannot hammer SchemaAlloy.", StringComparison.Ordinal);
             if (!schemaOk)
-                Debug.LogWarning($"[11T.1-Diag] DefinitionFieldMapper round-trip failed: reg={schemaRegOk}, upd={schemaUpdOk}.");
+                Debug.LogWarning($"[11T.1-Diag] DefinitionFieldMapper round-trip failed: reg={schemaRegOk}, upd={schemaUpdOk}, exportedNull={schemaExported == null}, directNull={directExport == null}, name='{schemaExported?[MaterialDefinitionKeys.DISPLAY_NAME]}', poison={schemaExported?[MaterialDefinitionKeys.POISON_CHANCE]}/100, valMult={schemaExported?[MaterialDefinitionKeys.VALUE_MULTIPLIER]}/0.0001, fbNull={schemaRestored == null}, isFb={schemaRestored?.IsFallback}, canRep={schemaRestored?.CanBeRepaired}.");
+
             CustomSkillTestHarness.Assert(schemaOk,
                 "11T.1: DefinitionFieldMapper round-trip parse/clamp/export failed", ref passed, ref total, failures);
 
@@ -326,7 +330,8 @@ namespace CustomSkillFramework
                 customArrows != null && customArrows.stackCount == 25 &&
                 aliasRegOk && aliasDef != null && aliasDef.ArmorVariants.Count == 2;
             if (!section11YOk)
-                Debug.LogWarning($"[11Y.1-Diag] Armor/Artifact/SavingThrow/ReApply/Alias check failed (ench={scaledArmorEnchPower}/{expectedArmorEnchPower}, fireSave={fireSavePct}).");
+                Debug.LogWarning($"[11Y.1-Diag] Armor/Artifact/SavingThrow/ReApply/Alias check failed: reg={aegisRegOk}, ench={scaledArmorEnchPower}/{expectedArmorEnchPower}, artAc={acWithArtifact}/{Mathf.Clamp(acBeforeArtifact - 40, sbyte.MinValue, sbyte.MaxValue)}, fireSave={fireSavePct}/0, poisonSave={poisonSavePct}/<=50, swapOk={swapOk} ('{swapSword.LongName}', val={swapSword.value}), arrows={customArrows?.stackCount ?? -1}/25, aliasReg={aliasRegOk}, aliasVars={aliasDef?.ArmorVariants.Count ?? -1}/2.");
+
             CustomSkillTestHarness.Assert(section11YOk,
                 "11Y.1: Armor enchantment multiplier, Artifact AC halving, SavingThrow, re-apply, or aliases failed", ref passed, ref total, failures);
         }

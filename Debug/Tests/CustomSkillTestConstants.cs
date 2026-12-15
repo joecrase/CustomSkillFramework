@@ -23,6 +23,16 @@ namespace CustomSkillFramework
         internal const string NON_EXISTENT_SKILL = "CSF.NonExistent";
         internal const string UNREGISTERED_SKILL = "CSF.Unregistered.Skill";
 
+        // Suite 01 Registration, Schema & Trigger Constants
+        internal const string EVENT_INLINE_TRIG = "CSF.SelfTest.InlineTrig";
+        internal const string EVENT_SHOULD_NOT_EXIST = "CSF.SelfTest.ShouldNotExist";
+        internal const string EVENT_PRIMARY_UNLOCK = "CSF.SelfTest.PrimaryUnlock";
+        internal const string EVENT_SECONDARY_UNLOCK = "CSF.SelfTest.SecondaryUnlock";
+        internal const string EVENT_SCHEMA_TRIG = "CSF.SelfTest.SchemaTrig";
+        internal const string SOURCE_API_MOD = "CSF.SelfTest.ApiMod";
+        internal const string GUILD_MAGES_NAME = "Mages Guild";
+        internal const string GUILD_FIGHTERS_NAME = "Fighters Guild";
+
         // Vanilla Skill Names
         internal const string SKILL_STEALTH = "Stealth";
         internal const string SKILL_SHORT_BLADE = "Short Blade";

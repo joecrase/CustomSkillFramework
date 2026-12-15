@@ -71,46 +71,55 @@ namespace CustomSkillFramework
         private static void VerifyAllEightFortifyStats(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)
         {
             int fortifiesVerified = 0;
+            var failedFortifies = new List<string>();
             for (int i = 0; i != CombatDomainKeys.ALL_FORTIFY_STAT_KEYS.Length; i++)
             {
                 DFCareer.Stats stat = SkillDefinitionKeys.ALL_STATS[i];
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.ALL_FORTIFY_STAT_KEYS[i], 15, durationRounds: 2);
+                string key = CombatDomainKeys.ALL_FORTIFY_STAT_KEYS[i];
+                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, key, 15, durationRounds: 2);
                 playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
-                if (player.Stats.GetLiveStatValue(stat) == 65)
+                int liveVal = player.Stats.GetLiveStatValue(stat);
+                if (liveVal == 65)
                     fortifiesVerified++;
+                else
+                    failedFortifies.Add($"{key}={liveVal}/65");
                 playerEffMgr.ClearSpellBundles();
             }
 
             bool allFortifiesOk = fortifiesVerified == 8;
             if (!allFortifiesOk)
-                Debug.LogWarning($"[13E.1-Diag] Fortify-Stat matrix failed: {fortifiesVerified}/8 stats reached 65.");
-            CustomSkillTestHarness.Assert(allFortifiesOk, $"13E.1: Fortify-<Stat> effects failed ({fortifiesVerified}/8)", ref passed, ref total, failures);
+                Debug.LogWarning($"[13E.1-Diag] Fortify-Stat matrix failed ({fortifiesVerified}/8): [{string.Join(", ", failedFortifies)}]");
+            CustomSkillTestHarness.Assert(allFortifiesOk, $"13E.1: Fortify-<Stat> effects failed ({fortifiesVerified}/8 [{string.Join(", ", failedFortifies)}])", ref passed, ref total, failures);
         }
 
         private static void VerifyAllEightHealStats(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)
         {
             int healStatsVerified = 0;
+            var failedHeals = new List<string>();
             for (int i = 0; i != CombatDomainKeys.ALL_HEAL_STAT_KEYS.Length; i++)
             {
                 DFCareer.Stats stat = SkillDefinitionKeys.ALL_STATS[i];
+                string healKey = CombatDomainKeys.ALL_HEAL_STAT_KEYS[i];
                 LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.ALL_DRAIN_STAT_KEYS[i], 15, durationRounds: 2);
                 playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
                 int drainedVal = player.Stats.GetLiveStatValue(stat);
 
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.ALL_HEAL_STAT_KEYS[i], 25);
+                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, healKey, 25);
                 playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
                 int healedVal = player.Stats.GetLiveStatValue(stat);
 
                 if (drainedVal == 35 && healedVal == 50)
                     healStatsVerified++;
+                else
+                    failedHeals.Add($"{healKey}(drained={drainedVal}/35,healed={healedVal}/50)");
                 playerEffMgr.CureAllAttributes();
                 playerEffMgr.ClearSpellBundles();
             }
 
             bool allHealStatsOk = healStatsVerified == 8;
             if (!allHealStatsOk)
-                Debug.LogWarning($"[13E.2-Diag] Heal-Stat matrix failed: {healStatsVerified}/8 stats restored to 50.");
-            CustomSkillTestHarness.Assert(allHealStatsOk, $"13E.2: Heal-<Stat> effects failed ({healStatsVerified}/8)", ref passed, ref total, failures);
+                Debug.LogWarning($"[13E.2-Diag] Heal-Stat matrix failed ({healStatsVerified}/8): [{string.Join(", ", failedHeals)}]");
+            CustomSkillTestHarness.Assert(allHealStatsOk, $"13E.2: Heal-<Stat> effects failed ({healStatsVerified}/8 [{string.Join(", ", failedHeals)}])", ref passed, ref total, failures);
         }
 
         private static void VerifyVitalsHealAndRegenerate(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)
@@ -123,16 +132,20 @@ namespace CustomSkillFramework
             LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_HEAL_HEALTH, 50);
             LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_HEAL_FATIGUE, 50);
             LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_HEAL_SPELL_POINTS, 15);
-            bool coreHealsOk = player.CurrentHealth == 450 && player.CurrentFatigue == 3600 && player.CurrentMagicka == 20;
+            int hpAfterHeal = player.CurrentHealth;
+            int fatAfterHeal = player.CurrentFatigue;
+            int mpAfterHeal = player.CurrentMagicka;
+            bool coreHealsOk = hpAfterHeal == 450 && fatAfterHeal == 3600 && mpAfterHeal == 20;
 
             LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_REGENERATE, 20, durationRounds: 2);
-            bool regenOk = player.CurrentHealth == 470;
+            int hpAfterRegen = player.CurrentHealth;
+            bool regenOk = hpAfterRegen == 470;
             playerEffMgr.ClearSpellBundles();
 
             bool vitalsOk = coreHealsOk && regenOk;
             if (!vitalsOk)
-                Debug.LogWarning($"[13E.3-Diag] Vitals heal/regenerate failed: coreHeal={coreHealsOk}, regen={regenOk}");
-            CustomSkillTestHarness.Assert(vitalsOk, $"13E.3: Vitals Heal & Regenerate failed (coreHeal={coreHealsOk}, regen={regenOk})", ref passed, ref total, failures);
+                Debug.LogWarning($"[13E.3-Diag] Vitals heal/regenerate failed: hp={hpAfterHeal}/450->{hpAfterRegen}/470, fat={fatAfterHeal}/3600, mp={mpAfterHeal}/20");
+            CustomSkillTestHarness.Assert(vitalsOk, $"13E.3: Vitals Heal & Regenerate failed (hp={hpAfterHeal}/450->{hpAfterRegen}/470, fat={fatAfterHeal}/3600, mp={mpAfterHeal}/20)", ref passed, ref total, failures);
         }
 
         private static void VerifyCuresFreeActionAndSpellAbsorption(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)

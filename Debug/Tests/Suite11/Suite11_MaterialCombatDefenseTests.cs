@@ -187,7 +187,8 @@ namespace CustomSkillFramework
                 fireSaveBonus == 11 && fireDr == 11 && Mathf.Approximately(poisonMult, 0.25f) &&
                 unequipFired && restoredChestAc == unarmoredChestAc;
             if (!stackAndRestoreOk)
-                Debug.LogWarning($"[11G.1-Diag] Stacking/restoration mismatch: dr={cappedDr}/11, single={singleDr}/7, restoredAc={restoredChestAc}/{unarmoredChestAc}.");
+                Debug.LogWarning($"[11G.1-Diag] Stacking/restoration mismatch: dr={cappedDr}/11, toHit={cappedToHitMod}/-11, single={singleDr}/7, fireSave={fireSaveBonus}/11, fireDr={fireDr}/11, poisonMult={poisonMult}/0.25, unequipFired={unequipFired}, restoredAc={restoredChestAc}/{unarmoredChestAc}.");
+
             CustomSkillTestHarness.Assert(stackAndRestoreOk,
                 "11G.1: Multi-piece defensive stacking, elemental/poison modifiers, or unequip restoration failed",
                 ref passed, ref total, failures);
@@ -225,18 +226,21 @@ namespace CustomSkillFramework
             player.ItemEquipTable.EquipItem(tempHybridSword, alwaysEquip: true);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
+            int leakedDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
+            int leakedHit = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest);
+            int leakedFireSave = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+            int leakedFireDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+            float leakedPoisonMult = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
+            int acWithHybridWeapon = player.ArmorValues[(int)BodyParts.Chest];
             bool weaponIsolated =
-                CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest) == 0 &&
-                CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, skeleton, (int)BodyParts.Chest) == 0 &&
-                CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire) == 0 &&
-                CustomMaterialDefenseResolver.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire) == 0 &&
-                Mathf.Approximately(CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player), 1.0f) &&
-                player.ArmorValues[(int)BodyParts.Chest] == acBeforeHybridWeapon;
+                leakedDr == 0 && leakedHit == 0 && leakedFireSave == 0 && leakedFireDr == 0 &&
+                Mathf.Approximately(leakedPoisonMult, 1.0f) && acWithHybridWeapon == acBeforeHybridWeapon;
 
             player.ItemEquipTable.UnequipItem(tempHybridSword);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             if (!weaponIsolated)
-                Debug.LogWarning("[11I.1-Diag] Hybrid weapon leaked defensive stats onto player.");
+                Debug.LogWarning($"[11I.1-Diag] Hybrid weapon leaked defensive stats: dr={leakedDr}/0, hit={leakedHit}/0, fireSave={leakedFireSave}/0, fireDr={leakedFireDr}/0, poisonMult={leakedPoisonMult}/1.0, ac={acWithHybridWeapon}/{acBeforeHybridWeapon}.");
+
             CustomSkillTestHarness.Assert(weaponIsolated,
                 "11I.1: Hybrid weapon leaked defensive stats onto player", ref passed, ref total, failures);
 
@@ -247,12 +251,13 @@ namespace CustomSkillFramework
             DaggerfallUnityItem plainIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             FormulaHelper.CalculateSuccessfulHit(skeleton, player, 50, (int)BodyParts.Chest);
             FormulaHelper.CalculateAttackDamage(player, skeleton, false, 100, plainIronSword);
-            bool nonRecursiveOk = CustomMaterialFormulaHooks.AreOverridesInstalled &&
-                CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest) == 0;
+            int postReverifyDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, skeleton, (int)BodyParts.Chest);
+            bool nonRecursiveOk = CustomMaterialFormulaHooks.AreOverridesInstalled && postReverifyDr == 0;
             if (!nonRecursiveOk)
-                Debug.LogWarning("[11J.1-Diag] ReverifyOverrides / formula non-recursion check failed.");
+                Debug.LogWarning($"[11J.1-Diag] ReverifyOverrides / formula non-recursion check failed: installed={CustomMaterialFormulaHooks.AreOverridesInstalled}, dr={postReverifyDr}/0.");
+
             CustomSkillTestHarness.Assert(nonRecursiveOk,
-"11J.1: ReverifyOverrides and formula non-recursion check failed", ref passed, ref total, failures);
+                "11J.1: ReverifyOverrides and formula non-recursion check failed", ref passed, ref total, failures);
             // 11M.1 & 11Q.1: Enemy Armor Sync & Enemy Custom Weapon Damage
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
@@ -377,7 +382,8 @@ namespace CustomSkillFramework
                     drUnarmed == 0 && hitUnarmed == -8 &&
                     drUnarmoredLegs == 0;
                 if (!weaponTypeDefenseOk)
-                    Debug.LogWarning($"[11U.1-Diag] WeaponType/Material defense mismatch: wh={drWarhammer}/{hitWarhammer}, mace={drSilverMace}/{hitSilverMace}, polearm={drCustomPolearm}.");
+                    Debug.LogWarning($"[11U.1-Diag] WeaponType/Material defense mismatch: reg={wtRegOk}, wh={drWarhammer}/-6|{hitWarhammer}/15, mace={drSilverMace}/-5|{hitSilverMace}/5, sword={drLongsword}/1, bow={drDaedricBow}/-1|{hitDaedricBow}/-10, polearm={drCustomPolearm}/-9, unarmed={drUnarmed}/0|{hitUnarmed}/-8, legs={drUnarmoredLegs}/0.");
+
                 CustomSkillTestHarness.Assert(weaponTypeDefenseOk,
                     $"11U.1: WeaponType/Material defense mismatch (wh={drWarhammer}/{hitWarhammer}, mace={drSilverMace}/{hitSilverMace}, sword={drLongsword}, bow={drDaedricBow}/{hitDaedricBow}, polearm={drCustomPolearm}, unarmed={drUnarmed}/{hitUnarmed}, legs={drUnarmoredLegs})",
                     ref passed, ref total, failures);

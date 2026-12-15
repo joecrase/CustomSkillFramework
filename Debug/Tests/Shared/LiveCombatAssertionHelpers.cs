@@ -54,8 +54,13 @@ namespace CustomSkillFramework
         /// </summary>
         internal static void ResetCombatantForOnHit(DaggerfallEntity entity, EntityEffectManager effMgr, int hp = 2000)
         {
-            effMgr?.CureAllAttributes();
-            effMgr?.ClearSpellBundles();
+            if (effMgr != null && effMgr.EffectCount > 0)
+            {
+                effMgr.CureAllPoisons();
+                effMgr.CureAllDiseases();
+                effMgr.CureAllAttributes();
+                effMgr.ClearSpellBundles();
+            }
             entity.IsParalyzed = false;
             entity.IsSilenced = false;
             entity.MagicalConcealmentFlags = MagicalConcealmentFlags.None;

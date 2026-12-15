@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using UnityEngine;
 using DaggerfallConnect;
 using DaggerfallConnect.Arena2;
@@ -53,6 +54,7 @@ namespace CustomSkillFramework
         /// </summary>
         internal static IEnumerator Run(Action onCompleted)
         {
+            var suiteWatch = Stopwatch.StartNew();
             int passed = 0;
             int total = 0;
             var failures = new List<string>();
@@ -71,7 +73,11 @@ namespace CustomSkillFramework
             try
             {
                 CustomSkillFrameworkMod.LogTrace("[Suite10] Starting End-to-End UI Coroutine Suite...");
-                CleanupAllSuite10Artifacts();
+                if (CustomSkillRegistry.Definitions.ContainsKey(CustomSkillTestHarness.TestSkillA) ||
+                    CustomSkillRegistry.Definitions.ContainsKey(Suite10_UiTestHelpers.GetStressSkillId(0)))
+                {
+                    CleanupAllSuite10Artifacts();
+                }
                 RegisterSuite10FixtureSkillsAndGuilds();
 
                 DaggerfallUI.Instance.PopToHUD();
@@ -98,10 +104,11 @@ namespace CustomSkillFramework
                 RestoreSuite10SessionState(
                     player, suite10SaveInterface, suite10PreTestSaveBlob, origAllSkills,
                     origGold, origTime, origLastTrain, origFatigue, origTrainingHours, testAmuletUid);
+                suiteWatch.Stop();
                 onCompleted?.Invoke();
             }
 
-            LogSuite10Summary(passed, total, failures);
+            LogSuite10Summary(passed, total, failures, suiteWatch.ElapsedMilliseconds);
         }
         private static void RegisterSuite10FixtureSkillsAndGuilds()
         {
@@ -229,16 +236,16 @@ namespace CustomSkillFramework
                 DaggerfallUI.UIManager.PopWindow();
         }
 
-        private static void LogSuite10Summary(int passed, int total, List<string> failures)
+        private static void LogSuite10Summary(int passed, int total, List<string> failures, long elapsedMs)
         {
-            CustomSkillFrameworkMod.LogTrace($"[Suite10] Completed ({passed}/{total} checks passed).");
+            CustomSkillFrameworkMod.LogTrace($"[Suite10] Completed ({passed}/{total} checks passed in {elapsedMs}ms).");
             bool suite10Passed = passed == total && failures.Count == 0;
             string tag = suite10Passed ? "[PASS]" : "[FAIL]";
-            Wenzil.Console.Console.Log($"{tag} 10. End-to-End UI Feature Suite ({passed}/{total} checks)");
+            Wenzil.Console.Console.Log($"{tag} 10. End-to-End UI Feature Suite ({passed}/{total} checks, {elapsedMs}ms)");
             for (int i = 0; i < failures.Count; i++)
             {
                 Wenzil.Console.Console.Log($"       -> {failures[i]}");
-                Debug.LogError($"[CustomSkillFramework][TEST FAIL] Suite 10: {failures[i]}");
+                UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] Suite 10: {failures[i]}");
             }
         }
     }
