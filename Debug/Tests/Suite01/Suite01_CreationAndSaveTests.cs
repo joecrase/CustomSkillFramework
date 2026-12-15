@@ -87,17 +87,18 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(lvlAfterCreation == 37,
                 $"1D.2: Expected Primary(33) + CreationBonus(4) = 37, got {lvlAfterCreation}", ref passed, ref total, failures);
 
-            // 1D.3: Verify extreme creation bonuses clamp cleanly to [1..100]
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new object[] { CustomSkillTestHarness.TestSkillA, (short)500 }, out bool highClampOk);
-            short highClampedLvl = CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new object[] { CustomSkillTestHarness.TestSkillA, (short)-500 }, out bool lowClampOk);
-            short lowClampedLvl = CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA);
-            if (!highClampOk || highClampedLvl != 100 || !lowClampOk || lowClampedLvl != 1)
-                Debug.LogWarning($"[1D.3-Diag] Creation bonus clamp mismatch: highOk={highClampOk}, highLvl={highClampedLvl}/100, lowOk={lowClampOk}, lowLvl={lowClampedLvl}/1");
-            CustomSkillTestHarness.Assert(highClampOk && highClampedLvl == 100,
-                $"1D.3: Creation bonus +500 expected clamped to 100, got {highClampedLvl}", ref passed, ref total, failures);
-            CustomSkillTestHarness.Assert(lowClampOk && lowClampedLvl == 1,
-                $"1D.3: Creation bonus -500 expected clamped to 1, got {lowClampedLvl}", ref passed, ref total, failures);
+            // 1D.3: Verify extreme creation bonuses clamp cleanly to [1..100] (table-driven)
+            CreationBonusClampCase[] clampCases = Suite01_CreationTables.BonusClampCases;
+            for (int i = 0; i != clampCases.Length; i++)
+            {
+                CreationBonusClampCase cc = clampCases[i];
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new object[] { CustomSkillTestHarness.TestSkillA, cc.Delta }, out bool clampOk);
+                short actualLvl = CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA);
+                if (!clampOk || actualLvl != cc.ExpectedLevel)
+                    Debug.LogWarning($"[1D.3-Diag] Creation bonus {cc.Label} mismatch: ok={clampOk}, lvl={actualLvl}/{cc.ExpectedLevel}");
+                CustomSkillTestHarness.Assert(clampOk && actualLvl == cc.ExpectedLevel,
+                    $"1D.3: Creation bonus {cc.Label} expected clamped to {cc.ExpectedLevel}, got {actualLvl}", ref passed, ref total, failures);
+            }
 
             // 1D.4: Unregistered skill ID must be rejected
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.APPLY_CREATION_SKILL_BONUS, new object[] { CustomSkillTestConstants.NON_EXISTENT_SKILL, (short)5 }, out bool unregBonusOk);
@@ -152,54 +153,43 @@ namespace CustomSkillFramework
             object testSnapshotBlob = saveInterface.GetSaveData();
             string serializedJson = SaveLoadManager.Serialize(typeof(CustomSkillSaveDataBlob), testSnapshotBlob);
 
-            // 1E.1: RestoreSaveData(null) must reset active states, placeholders, and item enchantments to defaults
-            saveInterface.RestoreSaveData(null);
-            bool nullResetOk =
-                CustomSkillRegistry.GetSkillTier(CustomSkillTestHarness.TestSkillA) == CustomSkillTier.Miscellaneous &&
-                CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA) == 7 &&
-                !CharacterCreationStaging.IsPlaceholderSkill(DFCareer.Skills.Etiquette) &&
-                CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(amulet).Count == 0;
-            if (!nullResetOk)
-                Debug.LogWarning($"[1E.1-Diag] RestoreSaveData(null) reset incomplete: tier={CustomSkillRegistry.GetSkillTier(CustomSkillTestHarness.TestSkillA)}, lvl={CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA)}, placeholder={CharacterCreationStaging.IsPlaceholderSkill(DFCareer.Skills.Etiquette)}, enchCount={CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(amulet).Count}");
-            CustomSkillTestHarness.Assert(nullResetOk,
-                "1E.1: RestoreSaveData(null) did not reset active states, placeholders, and enchantments to defaults", ref passed, ref total, failures);
+            // 1E.1–1E.2: RestoreSaveData(null) & NewSaveData() reset verification (table-driven)
+            SaveResetTestCase[] resetCases = Suite01_CreationTables.SaveResetCases;
+            for (int i = 0; i != resetCases.Length; i++)
+            {
+                SaveResetTestCase rc = resetCases[i];
+                if (rc.UseNullRestore)
+                    saveInterface.RestoreSaveData(null);
+                else
+                {
+                    CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Major);
+                    saveInterface.NewSaveData();
+                }
 
-            // 1E.2: NewSaveData() must reset active states cleanly
-            CustomSkillRegistry.SetSkillTier(CustomSkillTestHarness.TestSkillA, CustomSkillTier.Major);
-            saveInterface.NewSaveData();
-            bool newSaveResetOk =
-                CustomSkillRegistry.GetSkillTier(CustomSkillTestHarness.TestSkillA) == CustomSkillTier.Miscellaneous &&
-                CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA) == 7;
-            if (!newSaveResetOk)
-                Debug.LogWarning($"[1E.2-Diag] NewSaveData() reset incomplete: tier={CustomSkillRegistry.GetSkillTier(CustomSkillTestHarness.TestSkillA)}, lvl={CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA)}");
-            CustomSkillTestHarness.Assert(newSaveResetOk,
-                "1E.2: NewSaveData() did not reset active states to defaults", ref passed, ref total, failures);
+                bool resetOk =
+                    CustomSkillRegistry.GetSkillTier(CustomSkillTestHarness.TestSkillA) == CustomSkillTier.Miscellaneous &&
+                    CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA) == 7 &&
+                    (!rc.UseNullRestore || (!CharacterCreationStaging.IsPlaceholderSkill(DFCareer.Skills.Etiquette) && CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(amulet).Count == 0));
+                if (!resetOk)
+                    Debug.LogWarning($"[{rc.TestId}-Diag] {rc.Label} reset incomplete: tier={CustomSkillRegistry.GetSkillTier(CustomSkillTestHarness.TestSkillA)}, lvl={CustomSkillRegistry.GetSkillLevel(CustomSkillTestHarness.TestSkillA)}");
+                CustomSkillTestHarness.Assert(resetOk,
+                    $"{rc.TestId}: {rc.Label} did not reset state cleanly", ref passed, ref total, failures);
+            }
 
             // Deserialize JSON blob and restore full save state
             object deserializedBlob = SaveLoadManager.Deserialize(typeof(CustomSkillSaveDataBlob), serializedJson);
             saveInterface.RestoreSaveData(deserializedBlob);
 
-            // 1E.3: Verify skill Tier=Primary, Level=37, Uses=12 survived JSON round-trip
-            CustomSkillState restoredStateA = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA];
-            bool stateRoundTripOk = restoredStateA.Tier == CustomSkillTier.Primary && restoredStateA.Level == 37 && restoredStateA.Uses == 12;
-            if (!stateRoundTripOk)
-                Debug.LogWarning($"[1E.3-Diag] Skill state JSON round-trip mismatch: tier={restoredStateA.Tier}, lvl={restoredStateA.Level}, uses={restoredStateA.Uses}");
-            CustomSkillTestHarness.Assert(stateRoundTripOk,
-                "1E.3: Save JSON round-trip failed to preserve Tier=Primary, Level=37, Uses=12", ref passed, ref total, failures);
-
-            // 1E.4: Verify PlaceholderCareerSkills survived JSON round-trip
-            bool placeholderRoundTripOk = CharacterCreationStaging.IsPlaceholderSkill(DFCareer.Skills.Etiquette);
-            if (!placeholderRoundTripOk)
-                Debug.LogWarning("[1E.4-Diag] PlaceholderCareerSkills (Etiquette) was lost during JSON round-trip.");
-            CustomSkillTestHarness.Assert(placeholderRoundTripOk,
-                "1E.4: Save JSON round-trip failed to preserve PlaceholderCareerSkills", ref passed, ref total, failures);
-
-            // 1E.5: Verify ItemEnchantments survived JSON round-trip
-            int restoredEnchCount = CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(amulet).Count;
-            if (restoredEnchCount != 1)
-                Debug.LogWarning($"[1E.5-Diag] Expected 1 amulet enchantment after JSON round-trip, found {restoredEnchCount}.");
-            CustomSkillTestHarness.Assert(restoredEnchCount == 1,
-                "1E.5: Save JSON round-trip failed to preserve ItemEnchantments", ref passed, ref total, failures);
+            // 1E.3–1E.5: Verify skill state, placeholder career skills, and item enchantments survived JSON round-trip (table-driven)
+            SaveRoundTripVerificationCase[] roundTripCases = Suite01_CreationTables.RoundTripCases;
+            for (int i = 0; i != roundTripCases.Length; i++)
+            {
+                SaveRoundTripVerificationCase rtc = roundTripCases[i];
+                bool rtOk = rtc.Predicate(amulet);
+                if (!rtOk)
+                    Debug.LogWarning($"[{rtc.TestId}-Diag] {rtc.DiagnosticBuilder(amulet)}");
+                CustomSkillTestHarness.Assert(rtOk, $"{rtc.TestId}: {rtc.Label}", ref passed, ref total, failures);
+            }
 
             // 1E.6: Legacy save migration for StartHidden skill (UnlockStateInitialized == false)
             CustomSkillRegistry.Register(new CustomSkillDefinition

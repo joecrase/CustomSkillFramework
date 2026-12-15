@@ -129,42 +129,20 @@ namespace CustomSkillFramework
             SkillEventTriggerSystem.FireEvent(CustomSkillTestConstants.EVENT_SCHEMA_TRIG, 4);
             short schemaUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA]?.Uses ?? -1;
 
-            // 1F.1: Verify every mapped property across Skill, Guild, and Trigger bindings
+            // 1F.1: Verify every mapped property across Skill, Guild, and Trigger bindings via declarative table
             var failedSchemaFields = new List<string>();
             if (!schemaSkillOk || mappedSkill == null)
                 failedSchemaFields.Add($"registerOk={schemaSkillOk}, mappedSkillNull={mappedSkill == null}");
             else
-            {
-                if (mappedSkill.GoverningStat != DFCareer.Stats.Willpower) failedSchemaFields.Add($"GoverningStat={mappedSkill.GoverningStat}/Willpower");
-                if (!Mathf.Approximately(mappedSkill.AdvancementMultiplier, 1.75f)) failedSchemaFields.Add($"AdvancementMultiplier={mappedSkill.AdvancementMultiplier}/1.75");
-                if (mappedSkill.StartingValueMisc != 6) failedSchemaFields.Add($"StartingValueMisc={mappedSkill.StartingValueMisc}/6");
-                if (mappedSkill.StartingValueMinor != 14) failedSchemaFields.Add($"StartingValueMinor={mappedSkill.StartingValueMinor}/14");
-                if (mappedSkill.StartingValueMajor != 22) failedSchemaFields.Add($"StartingValueMajor={mappedSkill.StartingValueMajor}/22");
-                if (mappedSkill.StartingValuePrimary != 31) failedSchemaFields.Add($"StartingValuePrimary={mappedSkill.StartingValuePrimary}/31");
-                if (mappedSkill.AllowLootEnchantments) failedSchemaFields.Add("AllowLootEnchantments=true/false");
-                if (mappedSkill.AllowSkillBook) failedSchemaFields.Add("AllowSkillBook=true/false");
-                if (mappedSkill.BasicBookTitle != "Schema Primer") failedSchemaFields.Add($"BasicBookTitle='{mappedSkill.BasicBookTitle}'");
-                if (mappedSkill.AdvancedBookTitle != "Schema Codex") failedSchemaFields.Add($"AdvancedBookTitle='{mappedSkill.AdvancedBookTitle}'");
-                if (!mappedSkill.IsMagicSkill) failedSchemaFields.Add("IsMagicSkill=false/true");
-                if (!mappedSkill.StartHidden) failedSchemaFields.Add("StartHidden=false/true");
-                if (mappedSkill.UnlockEventKey != CustomSkillTestConstants.EVENT_PRIMARY_UNLOCK) failedSchemaFields.Add($"UnlockEventKey='{mappedSkill.UnlockEventKey}'");
-                if (!mappedSkill.UnlockEventKeys.Contains(CustomSkillTestConstants.EVENT_SECONDARY_UNLOCK)) failedSchemaFields.Add("UnlockEventKeys missing SecondaryUnlock");
-                if (!mappedSkill.AllowLootWhileHidden) failedSchemaFields.Add("AllowLootWhileHidden=false/true");
-                if (!mappedSkill.AllowBookWhileHidden) failedSchemaFields.Add("AllowBookWhileHidden=false/true");
-                if (!mappedSkill.ShowInGuildTrainingWhileHidden) failedSchemaFields.Add("ShowInGuildTrainingWhileHidden=false/true");
-            }
+                SchemaAssertionHelper.CollectMismatches(BuildSkillSchemaExpectations(mappedSkill), failedSchemaFields);
+
             if (mappedGuild == null)
                 failedSchemaFields.Add("mappedGuild=null");
             else
-            {
-                if (mappedGuild.CountsForRank) failedSchemaFields.Add("Guild.CountsForRank=true/false");
-                if (mappedGuild.MaxTrainingSkill != 65) failedSchemaFields.Add($"Guild.MaxTrainingSkill={mappedGuild.MaxTrainingSkill}/65");
-                if (mappedGuild.TrainingPriceOverride != 250) failedSchemaFields.Add($"Guild.TrainingPriceOverride={mappedGuild.TrainingPriceOverride}/250");
-                if (mappedGuild.TrainingMaxOverride != 70) failedSchemaFields.Add($"Guild.TrainingMaxOverride={mappedGuild.TrainingMaxOverride}/70");
-                if (!Mathf.Approximately(mappedGuild.HoursPassedOverride, 2.5f)) failedSchemaFields.Add($"Guild.HoursPassedOverride={mappedGuild.HoursPassedOverride}/2.5");
-                if (mappedGuild.FatigueCostOverride != 15) failedSchemaFields.Add($"Guild.FatigueCostOverride={mappedGuild.FatigueCostOverride}/15");
-            }
-            if (schemaUses != 8) failedSchemaFields.Add($"Trigger.Uses={schemaUses}/8");
+                SchemaAssertionHelper.CollectMismatches(BuildGuildSchemaExpectations(mappedGuild), failedSchemaFields);
+
+            if (schemaUses != 8)
+                failedSchemaFields.Add($"Trigger.Uses={schemaUses}/8");
 
             bool schemaFieldsOk = failedSchemaFields.Count == 0;
             if (!schemaFieldsOk)
@@ -220,21 +198,25 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite01][1G] Testing DefinitionCollectionHelpers edge cases (strings, enumerables, arrays, int dicts, enums)...");
 
-            // 1G.1: FindFirstPresentAlias lookup across matching, missing, and null alias arrays
-            string foundAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(
-                new Dictionary<string, object> { { "b", 1 }, { "c", 2 } },
-                new[] { "a", "b", "c" });
-            string missingAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(
-                new Dictionary<string, object> { { "x", 1 } },
-                new[] { "a", "b" });
-            string nullAlias = DefinitionCollectionHelpers.FindFirstPresentAlias(
-                new Dictionary<string, object>(),
-                null);
-            bool aliasOk = foundAlias == "b" && missingAlias == null && nullAlias == null;
-            if (!aliasOk)
-                Debug.LogWarning($"[1G.1-Diag] FindFirstPresentAlias mismatch: found='{foundAlias ?? "null"}', missing='{missingAlias ?? "null"}', null='{nullAlias ?? "null"}'");
-            CustomSkillTestHarness.Assert(aliasOk,
-                "1G.1: FindFirstPresentAlias alias lookup failed", ref passed, ref total, failures);
+            // 1G.1: FindFirstPresentAlias lookup across matching, missing, and null alias arrays (table-driven)
+            var aliasCases = new[]
+            {
+                new AliasLookupTestCase("matching", new Dictionary<string, object> { { "b", 1 }, { "c", 2 } }, new[] { "a", "b", "c" }, "b"),
+                new AliasLookupTestCase("missing", new Dictionary<string, object> { { "x", 1 } }, new[] { "a", "b" }, null),
+                new AliasLookupTestCase("nullAliases", new Dictionary<string, object>(), null, null)
+            };
+            var failedAliases = new List<string>();
+            for (int i = 0; i != aliasCases.Length; i++)
+            {
+                AliasLookupTestCase ac = aliasCases[i];
+                string actualKey = DefinitionCollectionHelpers.FindFirstPresentAlias(ac.SourceDict, ac.Aliases);
+                if (actualKey != ac.ExpectedKey)
+                    failedAliases.Add($"{ac.Label}='{actualKey ?? "null"}'/'{ac.ExpectedKey ?? "null"}'");
+            }
+            if (failedAliases.Count != 0)
+                Debug.LogWarning($"[1G.1-Diag] FindFirstPresentAlias mismatches: [{string.Join(", ", failedAliases)}]");
+            CustomSkillTestHarness.Assert(failedAliases.Count == 0,
+                $"1G.1: FindFirstPresentAlias alias lookup failed: [{string.Join(", ", failedAliases)}]", ref passed, ref total, failures);
 
             var helperPayload = new Dictionary<string, object>
             {
@@ -244,12 +226,12 @@ namespace CustomSkillFramework
                 { "enum_strings", new object[] { "  one ", "", null, "two" } },
                 { "empty_array", new int[0] },
                 { "scalar_not_array", "not_an_enumerable_array" },
-                { "typed_int_dict", new Dictionary<string, int> { { " Fire ", 15 }, { "   ", 99 } } },
+                { "typed_int_dict", new Dictionary<string, int> { { $" {CombatDomainKeys.ELEMENT_FIRE} ", 15 }, { "   ", 99 } } },
                 {
                     "raw_int_dict", new Hashtable
                     {
-                        { " Frost ", "20" },
-                        { "Shock", 12 },
+                        { $" {CombatDomainKeys.ELEMENT_FROST} ", "20" },
+                        { CombatDomainKeys.ELEMENT_SHOCK, 12 },
                         { "BadVal", "NaN" },
                         { "OverflowVal", long.MaxValue },
                         { "   ", 50 }
@@ -257,66 +239,123 @@ namespace CustomSkillFramework
                 }
             };
 
-            // 1G.2: PopulateList across CSV strings, CSV ints, mixed ArrayList, and object[] strings
-            var parsedCsvStrings = new List<string>();
-            DefinitionCollectionHelpers.PopulateList(helperPayload, "csv_strings", parsedCsvStrings, typeof(string));
-            var parsedCsvInts = new List<int>();
-            DefinitionCollectionHelpers.PopulateList(helperPayload, "csv_ints", parsedCsvInts, typeof(int));
-            var parsedMixedInts = new List<int>();
-            DefinitionCollectionHelpers.PopulateList(helperPayload, "enum_mixed_ints", parsedMixedInts, typeof(int));
-            var parsedEnumStrings = new List<string>();
-            DefinitionCollectionHelpers.PopulateList(helperPayload, "enum_strings", parsedEnumStrings, typeof(string));
-            bool listsOk =
-                parsedCsvStrings.Count == 3 && parsedCsvStrings[0] == "alpha" && parsedCsvStrings[2] == "gamma" &&
-                parsedCsvInts.Count == 3 && parsedCsvInts[0] == 10 && parsedCsvInts[1] == 25 && parsedCsvInts[2] == -4 &&
-                parsedMixedInts.Count == 2 && parsedMixedInts[0] == 42 && parsedMixedInts[1] == 7 &&
-                parsedEnumStrings.Count == 2 && parsedEnumStrings[0] == "one" && parsedEnumStrings[1] == "two";
-            if (!listsOk)
-                Debug.LogWarning($"[1G.2-Diag] PopulateList mismatch: csvStr=[{string.Join(",", parsedCsvStrings)}], csvInt=[{string.Join(",", parsedCsvInts)}], mixInt=[{string.Join(",", parsedMixedInts)}], enumStr=[{string.Join(",", parsedEnumStrings)}]");
-            CustomSkillTestHarness.Assert(listsOk,
-                "1G.2: PopulateList CSV and mixed enumerable parsing failed", ref passed, ref total, failures);
+            // 1G.2: PopulateList across CSV strings, CSV ints, mixed ArrayList, and object[] strings (table-driven)
+            var listCases = new[]
+            {
+                new ListPopulateTestCase("csvStr", "csv_strings", typeof(string), new object[] { "alpha", "beta", "gamma" }),
+                new ListPopulateTestCase("csvInt", "csv_ints", typeof(int), new object[] { 10, 25, -4 }),
+                new ListPopulateTestCase("mixInt", "enum_mixed_ints", typeof(int), new object[] { 42, 7 }),
+                new ListPopulateTestCase("enumStr", "enum_strings", typeof(string), new object[] { "one", "two" })
+            };
+            var failedLists = new List<string>();
+            SchemaAssertionHelper.CollectListMismatches(helperPayload, listCases, failedLists);
+            if (failedLists.Count != 0)
+                Debug.LogWarning($"[1G.2-Diag] PopulateList mismatches: [{string.Join(", ", failedLists)}]");
+            CustomSkillTestHarness.Assert(failedLists.Count == 0,
+                $"1G.2: PopulateList CSV and mixed enumerable parsing failed: [{string.Join(", ", failedLists)}]", ref passed, ref total, failures);
 
-            // 1G.3: BuildArrayFromDictionary null vs. empty vs. populated array semantics
-            Array absentArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "missing_key", typeof(int));
-            Array scalarArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "scalar_not_array", typeof(int));
-            Array emptyArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "empty_array", typeof(int));
-            Array validArr = DefinitionCollectionHelpers.BuildArrayFromDictionary(helperPayload, "enum_strings", typeof(string));
-            bool arraysOk = absentArr == null && scalarArr == null && emptyArr != null && emptyArr.Length == 0 &&
-                validArr != null && validArr.Length == 2 && (string)validArr.GetValue(1) == "two";
-            if (!arraysOk)
-                Debug.LogWarning($"[1G.3-Diag] BuildArrayFromDictionary mismatch: absentNull={absentArr == null}, scalarNull={scalarArr == null}, emptyLen={emptyArr?.Length ?? -1}, validLen={validArr?.Length ?? -1}");
-            CustomSkillTestHarness.Assert(arraysOk,
-                "1G.3: BuildArrayFromDictionary null vs empty vs populated array semantics failed", ref passed, ref total, failures);
+            // 1G.3: BuildArrayFromDictionary null vs. empty vs. populated array semantics (table-driven)
+            var arrayCases = new[]
+            {
+                new ArrayBuildTestCase("absent", "missing_key", typeof(int), expectNull: true),
+                new ArrayBuildTestCase("scalar", "scalar_not_array", typeof(int), expectNull: true),
+                new ArrayBuildTestCase("empty", "empty_array", typeof(int), expectNull: false, expectedLength: 0),
+                new ArrayBuildTestCase("valid", "enum_strings", typeof(string), expectNull: false, expectedLength: 2, checkIndex: 1, expectedAtIndex: "two")
+            };
+            var failedArrays = new List<string>();
+            SchemaAssertionHelper.CollectArrayMismatches(helperPayload, arrayCases, failedArrays);
+            if (failedArrays.Count != 0)
+                Debug.LogWarning($"[1G.3-Diag] BuildArrayFromDictionary mismatches: [{string.Join(", ", failedArrays)}]");
+            CustomSkillTestHarness.Assert(failedArrays.Count == 0,
+                $"1G.3: BuildArrayFromDictionary semantics failed: [{string.Join(", ", failedArrays)}]", ref passed, ref total, failures);
 
-            // 1G.4: PopulateIntDict across typed Dictionary<string, int> and raw Hashtable
+            // 1G.4: PopulateIntDict across typed Dictionary<string, int> and raw Hashtable (table-driven)
+            VerifyPopulateIntDictCases(helperPayload, ref passed, ref total, failures);
+
+            // 1G.5: ParseEnumUntyped compact string name, integer value, out-of-range int, and bogus name fallback (table-driven)
+            var enumCases = new[]
+            {
+                new EnumParseTestCase("compactName", "  Short Blade ", typeof(DFCareer.Skills), DFCareer.Skills.None, DFCareer.Skills.ShortBlade),
+                new EnumParseTestCase("byInt", (int)DFCareer.Skills.LongBlade, typeof(DFCareer.Skills), DFCareer.Skills.None, DFCareer.Skills.LongBlade),
+                new EnumParseTestCase("outOfRange", 999999, typeof(DFCareer.Skills), DFCareer.Skills.None, DFCareer.Skills.None),
+                new EnumParseTestCase("bogusName", "TotallyFakeSkill", typeof(DFCareer.Skills), DFCareer.Skills.None, DFCareer.Skills.None)
+            };
+            var failedEnums = new List<string>();
+            for (int i = 0; i != enumCases.Length; i++)
+            {
+                EnumParseTestCase ec = enumCases[i];
+                object actualEnum = DefinitionCollectionHelpers.ParseEnumUntyped(ec.Input, ec.EnumType, ec.DefaultValue);
+                if (!Equals(actualEnum, ec.ExpectedValue))
+                    failedEnums.Add($"{ec.Label}={actualEnum}/{ec.ExpectedValue}");
+            }
+            if (failedEnums.Count != 0)
+                Debug.LogWarning($"[1G.5-Diag] ParseEnumUntyped mismatches: [{string.Join(", ", failedEnums)}]");
+            CustomSkillTestHarness.Assert(failedEnums.Count == 0,
+                $"1G.5: ParseEnumUntyped parsing failed: [{string.Join(", ", failedEnums)}]", ref passed, ref total, failures);
+        }
+
+        private static void VerifyPopulateIntDictCases(Dictionary<string, object> helperPayload, ref int passed, ref int total, List<string> failures)
+        {
             var parsedIntDict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             DefinitionCollectionHelpers.PopulateIntDict(helperPayload, "typed_int_dict", parsedIntDict);
             DefinitionCollectionHelpers.PopulateIntDict(helperPayload, "raw_int_dict", parsedIntDict);
-            bool dictOk = parsedIntDict.Count == 3 &&
-                parsedIntDict.TryGetValue("Fire", out int fireVal) && fireVal == 15 &&
-                parsedIntDict.TryGetValue("Frost", out int frostVal) && frostVal == 20 &&
-                parsedIntDict.TryGetValue("Shock", out int shockVal) && shockVal == 12;
-            if (!dictOk)
-            {
-                var entries = new List<string>();
-                foreach (var kvp in parsedIntDict)
-                    entries.Add($"{kvp.Key}={kvp.Value}");
-                Debug.LogWarning($"[1G.4-Diag] PopulateIntDict mismatch: count={parsedIntDict.Count}/3, entries=[{string.Join(", ", entries)}]");
-            }
-            CustomSkillTestHarness.Assert(dictOk,
-                "1G.4: PopulateIntDict typed and raw Hashtable parsing failed", ref passed, ref total, failures);
 
-            // 1G.5: ParseEnumUntyped compact string name, integer value, out-of-range int, and bogus name fallback
-            object enumCompact = DefinitionCollectionHelpers.ParseEnumUntyped("  Short Blade ", typeof(DFCareer.Skills), DFCareer.Skills.None);
-            object enumByInt = DefinitionCollectionHelpers.ParseEnumUntyped((int)DFCareer.Skills.LongBlade, typeof(DFCareer.Skills), DFCareer.Skills.None);
-            object enumOutOfRange = DefinitionCollectionHelpers.ParseEnumUntyped(999999, typeof(DFCareer.Skills), DFCareer.Skills.None);
-            object enumBogus = DefinitionCollectionHelpers.ParseEnumUntyped("TotallyFakeSkill", typeof(DFCareer.Skills), DFCareer.Skills.None);
-            bool enumOk = Equals(enumCompact, DFCareer.Skills.ShortBlade) && Equals(enumByInt, DFCareer.Skills.LongBlade) &&
-                Equals(enumOutOfRange, DFCareer.Skills.None) && Equals(enumBogus, DFCareer.Skills.None);
-            if (!enumOk)
-                Debug.LogWarning($"[1G.5-Diag] ParseEnumUntyped mismatch: compact={enumCompact}, int={enumByInt}, oor={enumOutOfRange}, bogus={enumBogus}");
-            CustomSkillTestHarness.Assert(enumOk,
-                "1G.5: ParseEnumUntyped name, int, and fallback parsing failed", ref passed, ref total, failures);
+            var expectedEntries = new[]
+            {
+                new KeyValuePair<string, int>(CombatDomainKeys.ELEMENT_FIRE, 15),
+                new KeyValuePair<string, int>(CombatDomainKeys.ELEMENT_FROST, 20),
+                new KeyValuePair<string, int>(CombatDomainKeys.ELEMENT_SHOCK, 12)
+            };
+            var failedDict = new List<string>();
+            if (parsedIntDict.Count != expectedEntries.Length)
+                failedDict.Add($"count={parsedIntDict.Count}/{expectedEntries.Length}");
+            for (int i = 0; i != expectedEntries.Length; i++)
+            {
+                KeyValuePair<string, int> kv = expectedEntries[i];
+                if (!parsedIntDict.TryGetValue(kv.Key, out int actualVal) || actualVal != kv.Value)
+                    failedDict.Add($"{kv.Key}={actualVal}/{kv.Value}");
+            }
+            if (failedDict.Count != 0)
+                Debug.LogWarning($"[1G.4-Diag] PopulateIntDict mismatches: [{string.Join(", ", failedDict)}]");
+            CustomSkillTestHarness.Assert(failedDict.Count == 0,
+                $"1G.4: PopulateIntDict typed and raw Hashtable parsing failed: [{string.Join(", ", failedDict)}]", ref passed, ref total, failures);
+        }
+
+        private static SchemaFieldExpectation[] BuildSkillSchemaExpectations(CustomSkillDefinition s)
+        {
+            return new[]
+            {
+                new SchemaFieldExpectation(SkillDefinitionKeys.GOVERNING_STAT, () => s.GoverningStat, DFCareer.Stats.Willpower),
+                new SchemaFieldExpectation(SkillDefinitionKeys.ADVANCEMENT_MULTIPLIER, () => s.AdvancementMultiplier, 1.75f, isFloatApprox: true),
+                new SchemaFieldExpectation(SkillDefinitionKeys.STARTING_VALUE_MISC, () => s.StartingValueMisc, (short)6),
+                new SchemaFieldExpectation(SkillDefinitionKeys.STARTING_VALUE_MINOR, () => s.StartingValueMinor, (short)14),
+                new SchemaFieldExpectation(SkillDefinitionKeys.STARTING_VALUE_MAJOR, () => s.StartingValueMajor, (short)22),
+                new SchemaFieldExpectation(SkillDefinitionKeys.STARTING_VALUE_PRIMARY, () => s.StartingValuePrimary, (short)31),
+                new SchemaFieldExpectation(SkillDefinitionKeys.ALLOW_LOOT_ENCHANTMENTS, () => s.AllowLootEnchantments, false),
+                new SchemaFieldExpectation(SkillDefinitionKeys.ALLOW_SKILL_BOOK, () => s.AllowSkillBook, false),
+                new SchemaFieldExpectation(SkillDefinitionKeys.BASIC_BOOK_TITLE, () => s.BasicBookTitle, "Schema Primer"),
+                new SchemaFieldExpectation(SkillDefinitionKeys.ADVANCED_BOOK_TITLE, () => s.AdvancedBookTitle, "Schema Codex"),
+                new SchemaFieldExpectation(SkillDefinitionKeys.IS_MAGIC_SKILL, () => s.IsMagicSkill, true),
+                new SchemaFieldExpectation(SkillDefinitionKeys.START_HIDDEN, () => s.StartHidden, true),
+                new SchemaFieldExpectation(SkillDefinitionKeys.UNLOCK_EVENT_KEY, () => s.UnlockEventKey, CustomSkillTestConstants.EVENT_PRIMARY_UNLOCK),
+                new SchemaFieldExpectation($"{SkillDefinitionKeys.UNLOCK_EVENT_KEYS}.ContainsSecondary", () => s.UnlockEventKeys.Contains(CustomSkillTestConstants.EVENT_SECONDARY_UNLOCK), true),
+                new SchemaFieldExpectation(SkillDefinitionKeys.ALLOW_LOOT_WHILE_HIDDEN, () => s.AllowLootWhileHidden, true),
+                new SchemaFieldExpectation(SkillDefinitionKeys.ALLOW_BOOK_WHILE_HIDDEN, () => s.AllowBookWhileHidden, true),
+                new SchemaFieldExpectation(SkillDefinitionKeys.SHOW_IN_GUILD_TRAINING_WHILE_HIDDEN, () => s.ShowInGuildTrainingWhileHidden, true)
+            };
+        }
+
+        private static SchemaFieldExpectation[] BuildGuildSchemaExpectations(GuildCustomSkillBinding g)
+        {
+            return new[]
+            {
+                new SchemaFieldExpectation($"Guild.{SkillDefinitionKeys.COUNTS_FOR_RANK}", () => g.CountsForRank, false),
+                new SchemaFieldExpectation($"Guild.{SkillDefinitionKeys.MAX_TRAINING_SKILL}", () => g.MaxTrainingSkill, 65),
+                new SchemaFieldExpectation($"Guild.{SkillDefinitionKeys.TRAINING_PRICE_OVERRIDE}", () => g.TrainingPriceOverride, 250),
+                new SchemaFieldExpectation($"Guild.{SkillDefinitionKeys.TRAINING_MAX_OVERRIDE}", () => g.TrainingMaxOverride, 70),
+                new SchemaFieldExpectation($"Guild.{SkillDefinitionKeys.HOURS_PASSED_OVERRIDE}", () => g.HoursPassedOverride, 2.5f, isFloatApprox: true),
+                new SchemaFieldExpectation($"Guild.{SkillDefinitionKeys.FATIGUE_COST_OVERRIDE}", () => g.FatigueCostOverride, 15)
+            };
         }
     }
 }
