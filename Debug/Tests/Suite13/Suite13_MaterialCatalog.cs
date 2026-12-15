@@ -1,0 +1,128 @@
+﻿using System;
+using System.Collections.Generic;
+using DaggerfallConnect;
+using DaggerfallWorkshop.Game.Items;
+
+namespace CustomSkillFramework
+{
+    /// <summary>
+    /// Centralized material IDs and registration helpers for <c>Suite 13</c> magic schools,
+    /// poisons, diseases, and on-hit effect tests (<c>csf_s13_*</c>).
+    /// </summary>
+    internal static class Suite13_MaterialCatalog
+    {
+        internal const string MAT_POISON_WEP = "csf_s13_poison_wep";
+        internal const string MAT_NOPOISON_WEP = "csf_s13_nopoison_wep";
+        internal const string MAT_ANTIVENOM_ARMOR = "csf_s13_antivenom_armor";
+        internal const string MAT_SPELLBLADE_WEP = "csf_s13_spellblade_wep";
+
+        internal const string MAT_DEST_WARD = "csf_s13_dest_ward";
+        internal const string MAT_DEST_VULN = "csf_s13_dest_vuln";
+        internal const string MAT_UTIL_WARD = "csf_s13_util_ward";
+
+        internal const string MAT_ONHIT_WEP = "csf_s13_mat_onhit_wep";
+        internal const string MAT_MAGIC_IMMUNE = "csf_s13_mat_magic_immune";
+        internal const string MAT_MAGIC_DR15 = "csf_s13_mat_magic_dr15";
+        internal const string MAT_MAGIC_VULN15 = "csf_s13_mat_magic_vuln15";
+        internal const string MAT_ELEM_CATCHALL = "csf_s13_mat_elem_catchall";
+        internal const string MAT_FIRE_STACK_PIECE = "csf_s13_mat_fire_stack_piece";
+
+        internal static void RegisterPoisonAndEffectMaterials()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_POISON_WEP,
+                DisplayName = "Viperfang",
+                DamageModifier = 4,
+                ToHitModifier = 100,
+                ApplyPoisonOnHit = Poisons.Nux_Vomica,
+                PoisonChance = 100,
+                BypassPoisonResistance = true,
+                ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH,
+                EffectChance = 100,
+                EffectMagnitude = 10,
+                EffectDuration = 3
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_NOPOISON_WEP, DisplayName = "Purelight", DamageModifier = 4, AllowPoison = false });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_ANTIVENOM_ARMOR,
+                DisplayName = "Venomward",
+                ArmorRating = 10,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_POISON, -100 } },
+                PoisonDurationMultiplier = 0.5f
+            });
+        }
+
+        internal static void RegisterDestructionMaterials()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_DEST_WARD,
+                DisplayName = "Aetherward",
+                ArmorRating = 10,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 100 }, { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_COLD, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_SHOCK, 15 }, { CombatDomainKeys.ELEMENT_COLD, 10 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_DEST_VULN,
+                DisplayName = "Hexglass",
+                ArmorRating = 10,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 }, { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_COLD, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_SHOCK, -15 } }
+            });
+        }
+
+        internal static void RegisterUtilityWardMaterial()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_UTIL_WARD,
+                DisplayName = "Nullward",
+                ArmorRating = 10,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_PARALYSIS, 100 }, { CombatDomainKeys.ELEMENT_DISEASE, 100 } }
+            });
+        }
+
+        internal static void RegisterMatrixMaterials()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_ONHIT_WEP,
+                DisplayName = "Arcaneblade",
+                DamageModifier = 4,
+                ToHitModifier = 100,
+                ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE,
+                EffectChance = 100,
+                EffectMagnitude = 60,
+                EffectDuration = 3
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_MAGIC_IMMUNE, DisplayName = "Nullplate", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 100 } } });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_MAGIC_DR15, DisplayName = "Spellward", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, 15 } } });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_MAGIC_VULN15, DisplayName = "Hexplate", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_MAGIC, -15 } } });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_ELEM_CATCHALL,
+                DisplayName = "Prismward",
+                ArmorRating = 6,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 }, { CombatDomainKeys.ELEMENT_COLD, -200 }, { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_POISON, -200 }, { CombatDomainKeys.ELEMENT_MAGIC, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ELEMENTAL, 12 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_FIRE_STACK_PIECE,
+                DisplayName = "Pyroscale",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 } }
+            });
+        }
+    }
+}

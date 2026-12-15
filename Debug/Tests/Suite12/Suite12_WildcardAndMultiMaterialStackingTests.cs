@@ -1,0 +1,222 @@
+﻿using System;
+using System.Collections.Generic;
+using DaggerfallConnect;
+using DaggerfallConnect.Arena2;
+using DaggerfallWorkshop;
+using DaggerfallWorkshop.Game.Entity;
+using DaggerfallWorkshop.Game.Formulas;
+using DaggerfallWorkshop.Game.Items;
+using DaggerfallWorkshop.Game.MagicAndEffects;
+using UnityEngine;
+
+namespace CustomSkillFramework
+{
+    /// <summary>
+    /// Section 12K: Live verification of the <c>"All"</c> elemental wildcard key, simultaneous
+    /// 4-material 7-slot armor stacking (<see cref="DefenseStackMode.HighestOnly"/> +
+    /// <see cref="DefenseStackMode.PerPiece"/> + negative piece + shield), and multi-piece
+    /// <c>PoisonDurationMultiplier</c> product vs. extreme selection.
+    /// </summary>
+    /// <remarks>
+    /// <code>
+    /// Test ID | Scenario / Input                                      | Expected Behavior
+    /// --------+-------------------------------------------------------+----------------------------------------------------
+    /// 12K.1   | "All" wildcard element (+100, -15 &amp; Fire override)    | Blocks all 5 elements or lets specific Fire override
+    /// 12K.2   | 4 materials across 7 slots (HighestOnly+PerPiece+Shield)| Chest DR=14, Legs DR=24, Fire DR=23 &amp; live spell match
+    /// 12K.3   | PoisonDurationMult PerPiece (0.5x0.5), Highest &amp; Mixed| Products stack to 0.25x / 0.75x; HighestOnly picks 0.5x
+    /// </code>
+    /// </remarks>
+    internal static class Suite12_WildcardAndMultiMaterialStackingTests
+    {
+        /// <summary>
+        /// Executes all Section 12K wildcard and multi-material stacking checks.
+        /// </summary>
+        internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        {
+            CustomSkillFrameworkMod.LogTrace("[Suite12][12K] Running 'All' Wildcard, Multi-Material 7-Slot Stacking & PoisonDurationMultiplier tests...");
+
+            Suite12_MaterialCatalog.RegisterEdgeMatrixMaterials();
+            CustomMaterialFormulaHooks.ReverifyOverrides();
+            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+
+            bool allWildcardOk = VerifyAllWildcardElementMatrix(player, out string wildcardDetail);
+            if (!allWildcardOk)
+                Debug.LogWarning($"[12K.1-Diag] {wildcardDetail}");
+            CustomSkillTestHarness.Assert(allWildcardOk, $"12K.1: 'All' wildcard element matrix failed ({wildcardDetail})", ref passed, ref total, failures);
+
+            bool multiMatStackOk = VerifyMixedMultiMaterialArmorStacking(player, out string stackDetail);
+            if (!multiMatStackOk)
+                Debug.LogWarning($"[12K.2-Diag] {stackDetail}");
+            CustomSkillTestHarness.Assert(multiMatStackOk, $"12K.2: Mixed-mode multi-material armor stacking failed ({stackDetail})", ref passed, ref total, failures);
+
+            bool poisonStackOk = VerifyPoisonDurationStackingMatrix(player, out string poisonDetail);
+            if (!poisonStackOk)
+                Debug.LogWarning($"[12K.3-Diag] {poisonDetail}");
+            CustomSkillTestHarness.Assert(poisonStackOk, $"12K.3: Multi-piece PoisonDurationMultiplier stacking failed ({poisonDetail})", ref passed, ref total, failures);
+        }
+
+        private static bool VerifyAllWildcardElementMatrix(PlayerEntity player, out string detail)
+        {
+            detail = "OK";
+            GameObject enemyGo = LiveCombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M1_WildcardEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f),
+                out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
+            try
+            {
+                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
+                if (enemy.Career != null)
+                {
+                    enemy.Career.Paralysis = DFCareer.Tolerance.Normal;
+                    enemy.Career.Disease = DFCareer.Tolerance.Normal;
+                }
+
+                ElementTypes[] elements = { ElementTypes.Fire, ElementTypes.Cold, ElementTypes.Shock, ElementTypes.Poison, ElementTypes.Magic };
+                DaggerfallUnityItem allPosCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_POS);
+                enemy.ItemEquipTable.Clear();
+                enemy.ItemEquipTable.EquipItem(allPosCuirass, alwaysEquip: true, playEquipSounds: false);
+
+                for (int i = 0; i != elements.Length; i++)
+                {
+                    int loss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, elements[i], 40);
+                    if (loss != 0)
+                    {
+                        detail = $"All-Positive 'All'=100 failed to block {elements[i]} (loss={loss}/0)";
+                        return false;
+                    }
+                }
+                int paraSavePos = FormulaHelper.SavingThrow(DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis, enemy, 0);
+                int disSavePos = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease, enemy, 0);
+                if (paraSavePos != 0 || disSavePos != 0)
+                {
+                    detail = $"All-Positive 'All'=100 failed Paralysis/Disease save (para={paraSavePos}/0, dis={disSavePos}/0)";
+                    return false;
+                }
+
+                DaggerfallUnityItem allNegCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_NEG);
+                enemy.ItemEquipTable.Clear();
+                enemy.ItemEquipTable.EquipItem(allNegCuirass, alwaysEquip: true, playEquipSounds: false);
+                for (int i = 0; i != elements.Length; i++)
+                {
+                    int loss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, elements[i], 40);
+                    if (loss < 42 || loss > 58)
+                    {
+                        detail = $"All-Negative 'All'=-15 DR failed to amplify {elements[i]} (loss={loss}/42..58)";
+                        return false;
+                    }
+                }
+
+                DaggerfallUnityItem mixedCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_MIXED);
+                enemy.ItemEquipTable.Clear();
+                enemy.ItemEquipTable.EquipItem(mixedCuirass, alwaysEquip: true, playEquipSounds: false);
+                int fireLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+                int coldLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Cold, 40);
+                int shockLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40);
+                int poisonLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40);
+                int magicLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
+                if (fireLoss < 42 || fireLoss > 58 || coldLoss != 0 || shockLoss != 0 || poisonLoss != 0 || magicLoss != 0)
+                {
+                    detail = $"Mixed 'All'+100 with 'Fire'-200/-15 failed (Fire={fireLoss}, Cold={coldLoss}, Shock={shockLoss}, Poison={poisonLoss}, Magic={magicLoss})";
+                    return false;
+                }
+                return true;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(enemyGo);
+            }
+        }
+
+        private static bool VerifyMixedMultiMaterialArmorStacking(PlayerEntity player, out string detail)
+        {
+            detail = "OK";
+            GameObject attackerGo = LiveCombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M2_Attacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 1000, new Vector3(0f, 0f, 3f),
+                out DaggerfallEntityBehaviour attackerBeh, out EnemyEntity attacker);
+            try
+            {
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M2_MAT_A_HIGH), alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite12_MaterialCatalog.MAT_M2_MAT_A_HIGH), alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Greaves, Suite12_MaterialCatalog.MAT_M2_MAT_B_CAP), alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Boots, Suite12_MaterialCatalog.MAT_M2_MAT_B_CAP), alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Gauntlets, Suite12_MaterialCatalog.MAT_M2_MAT_B_CAP), alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Left_Pauldron, Suite12_MaterialCatalog.MAT_M2_MAT_C_CURSED), alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Tower_Shield, Suite12_MaterialCatalog.MAT_M2_MAT_D_SHIELD), alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                int physChestDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, attacker, (int)BodyParts.Chest);
+                int physLegsDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, attacker, (int)BodyParts.Legs);
+                int fireElemDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+                DFCareer.Tolerance savedFireTol = player.Career != null ? player.Career.Fire : DFCareer.Tolerance.Normal;
+                if (player.Career != null)
+                    player.Career.Fire = DFCareer.Tolerance.CriticalWeakness;
+                int liveFireLoss;
+                try
+                {
+                    liveFireLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(attackerBeh, player.EntityBehaviour, player, ElementTypes.Fire, 60);
+                }
+                finally
+                {
+                    if (player.Career != null)
+                        player.Career.Fire = savedFireTol;
+                }
+                if (physChestDr != 14 || physLegsDr != 24 || fireElemDr != 23 || liveFireLoss < 28 || liveFireLoss > 42)
+                {
+                    detail = $"Multi-material mixed stack mismatch (physChestDr={physChestDr}/14, physLegsDr={physLegsDr}/24, fireElemDr={fireElemDr}/23, liveFireLoss={liveFireLoss}/28..42)";
+                    return false;
+                }
+                return true;
+            }
+            finally
+            {
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                UnityEngine.Object.DestroyImmediate(attackerGo);
+            }
+        }
+        private static bool VerifyPoisonDurationStackingMatrix(PlayerEntity player, out string detail)
+        {
+            detail = "OK";
+            try
+            {
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                DaggerfallUnityItem p1 = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M3_POIS_HALF_PERPIECE);
+                DaggerfallUnityItem p2 = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite12_MaterialCatalog.MAT_M3_POIS_HALF_PERPIECE);
+                player.ItemEquipTable.EquipItem(p1, alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(p2, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                float multPerPiece = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
+                int savePctPerPiece = FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Poison, player, -200);
+                if (!Mathf.Approximately(multPerPiece, 0.25f) || savePctPerPiece < 20 || savePctPerPiece > 25)
+                {
+                    detail = $"PerPiece 0.5x0.5 poison duration failed (mult={multPerPiece}/0.25, savePct={savePctPerPiece}/20..25)";
+                    return false;
+                }
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M3_POIS_HALF_HIGHEST), alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite12_MaterialCatalog.MAT_M3_POIS_HALF_HIGHEST), alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                float multHighest = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
+                if (!Mathf.Approximately(multHighest, 0.50f))
+                {
+                    detail = $"HighestOnly 0.5+0.5 poison duration failed (mult={multHighest}/0.50)";
+                    return false;
+                }
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                DaggerfallUnityItem cursePois = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Greaves, Suite12_MaterialCatalog.MAT_M3_POIS_CURSE_PERPIECE);
+                player.ItemEquipTable.EquipItem(p1, alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(cursePois, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                float multMixed = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(player);
+                if (!Mathf.Approximately(multMixed, 0.75f))
+                {
+                    detail = $"Mixed 0.5x1.5 poison duration failed (mult={multMixed}/0.75)";
+                    return false;
+                }
+                return true;
+            }
+            finally
+            {
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+            }
+        }
+    }
+}

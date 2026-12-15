@@ -27,45 +27,36 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite12_EnemyVsPlayerLiveTests
     {
-        private const string MAT_EVP_WEP = "csf_s12_evp_wep";
-        private const string MAT_EVP_ARMOR = "csf_s12_evp_armor";
-        private const string MAT_EVP_SHIELD = "csf_s12_evp_shield";
-
         /// <summary>
         /// Executes all Section 12B live Enemy-versus-Player combat checks.
         /// </summary>
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillFrameworkMod.LogTrace("[Suite12][12B] Running Enemy -> Player live combat matrix (Melee, Ranged, Multi-Attack, Stacking, Shields, Broken Armor)...");
+            CustomSkillFrameworkMod.LogTrace("[Suite12][12B] Running Enemy -> Player live combat matrix...");
 
-            RegisterEnemyVsPlayerMaterials();
-            Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+            Suite12_MaterialCatalog.RegisterEnemyVsPlayerMaterials();
+            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
 
             player.MaxHealth = Math.Max(player.MaxHealth, 1000);
             player.CurrentHealth = 1000;
 
-            DaggerfallUnityItem playerCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(playerCuirass, MAT_EVP_ARMOR);
-            DaggerfallUnityItem playerGreaves = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Greaves, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(playerGreaves, MAT_EVP_ARMOR);
-            DaggerfallUnityItem playerShield = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(playerShield, MAT_EVP_SHIELD);
+            DaggerfallUnityItem playerCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_EVP_ARMOR);
+            DaggerfallUnityItem playerGreaves = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Greaves, Suite12_MaterialCatalog.MAT_EVP_ARMOR);
+            DaggerfallUnityItem playerShield = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Tower_Shield, Suite12_MaterialCatalog.MAT_EVP_SHIELD);
             DaggerfallUnityItem vanillaPlayerHelm = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Helm, ArmorMaterialTypes.Steel);
 
-            DaggerfallUnityItem enemyCustomSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(enemyCustomSword, MAT_EVP_WEP);
+            DaggerfallUnityItem enemyCustomSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_EVP_WEP);
             DaggerfallUnityItem enemyVanillaSword = ItemBuilder.CreateWeapon(Weapons.Claymore, WeaponMaterialTypes.Daedric);
             DaggerfallUnityItem enemyVanillaHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem enemyVanillaBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
 
-            GameObject knightGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_EvpKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour _, out EnemyEntity knight);
 
-            GameObject skeletonGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+            GameObject skeletonGo = LiveCombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_EvpSkeleton", MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 4f),
                 out DaggerfallEntityBehaviour _, out EnemyEntity skeleton);
-
             try
             {
                 // Keep Knight's unarmed natural average at 0 so DFU never discards Long_Bow for HandToHand
@@ -131,24 +122,10 @@ namespace CustomSkillFramework
             }
             finally
             {
-                Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 UnityEngine.Object.DestroyImmediate(knightGo);
                 UnityEngine.Object.DestroyImmediate(skeletonGo);
             }
-        }
-
-        private struct EvpTestLoadout
-        {
-            public EnemyEntity Knight;
-            public EnemyEntity Skeleton;
-            public DaggerfallUnityItem PlayerCuirass;
-            public DaggerfallUnityItem PlayerGreaves;
-            public DaggerfallUnityItem PlayerShield;
-            public DaggerfallUnityItem VanillaPlayerHelm;
-            public DaggerfallUnityItem EnemyCustomSword;
-            public DaggerfallUnityItem EnemyVanillaSword;
-            public DaggerfallUnityItem EnemyVanillaHammer;
-            public DaggerfallUnityItem EnemyVanillaBow;
         }
 
         /// <summary>
@@ -163,7 +140,7 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
-            CustomMaterialDefinition armorDef = CustomMaterialRegistry.GetById(MAT_EVP_ARMOR);
+            CustomMaterialDefinition armorDef = CustomMaterialRegistry.GetById(Suite12_MaterialCatalog.MAT_EVP_ARMOR);
             armorDef.DefenseStackMode = DefenseStackMode.PerPiece;
             int drPerPieceWithShield = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, knight, (int)BodyParts.Chest, enemyVanillaSword);
 
@@ -202,31 +179,30 @@ namespace CustomSkillFramework
             List<string> failures)
         {
             EnemyEntity knight = loadout.Knight;
-            CustomMaterialDefinition armorDef = CustomMaterialRegistry.GetById(MAT_EVP_ARMOR);
+            CustomMaterialDefinition armorDef = CustomMaterialRegistry.GetById(Suite12_MaterialCatalog.MAT_EVP_ARMOR);
             armorDef.DefenseStackMode = DefenseStackMode.PerPiece;
             knight.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
             knight.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
             knight.Skills.SetPermanentSkillValue(DFCareer.Skills.BluntWeapon, 100);
             knight.Skills.SetPermanentSkillValue(DFCareer.Skills.Archery, 100);
-            Suite12_CombatTestFixtures.SetPermissiveHitAc(player);
+            LiveCombatTestFixtures.SetPermissiveHitAc(player);
 
             int hp0 = player.CurrentHealth;
-            int dmgCustomWep = Suite12_CombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyCustomSword);
+            int dmgCustomWep = LiveCombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyCustomSword);
             int hp1 = player.CurrentHealth;
-            int dmgVanillaSword = Suite12_CombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
+            int dmgVanillaSword = LiveCombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
             int hp2 = player.CurrentHealth;
-            int dmgVanillaHammer = Suite12_CombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyVanillaHammer);
+            int dmgVanillaHammer = LiveCombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyVanillaHammer);
             int hp3 = player.CurrentHealth;
 
-            // Use HighestOnly (11 DR) and full bow draw (1000ms) for RoleplayRealism Advanced Archery compatibility.
             armorDef.DefenseStackMode = DefenseStackMode.HighestOnly;
             knight.ItemEquipTable.EquipItem(loadout.EnemyVanillaBow, alwaysEquip: true, playEquipSounds: false);
-            int dmgVanillaBow = Suite12_CombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyVanillaBow, isBackstab: false, weaponAnimTime: 1000);
+            int dmgVanillaBow = LiveCombatTestFixtures.ExecuteLiveSwing(knight, player.EntityBehaviour, loadout.EnemyVanillaBow, isBackstab: false, weaponAnimTime: 1000);
             knight.ItemEquipTable.UnequipItem(loadout.EnemyVanillaBow);
             armorDef.DefenseStackMode = DefenseStackMode.PerPiece;
 
             int hp4 = player.CurrentHealth;
-            int dmgMonsterMulti = Suite12_CombatTestFixtures.ExecuteLiveSwing(loadout.Skeleton, player.EntityBehaviour, null);
+            int dmgMonsterMulti = LiveCombatTestFixtures.ExecuteLiveSwing(loadout.Skeleton, player.EntityBehaviour, null);
 
             loadout.PlayerCuirass.currentCondition = 0;
             loadout.PlayerGreaves.currentCondition = 0;
@@ -260,13 +236,13 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
-            Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             player.ItemEquipTable.EquipItem(loadout.VanillaPlayerHelm, alwaysEquip: true, playEquipSounds: false);
-            Suite12_CombatTestFixtures.SetPermissiveHitAc(player);
+            LiveCombatTestFixtures.SetPermissiveHitAc(player);
 
             int hp5 = player.CurrentHealth;
-            int dmgCustomVsVanillaPlayer = Suite12_CombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyCustomSword);
-            int dmgVanillaVsVanillaPlayer = Suite12_CombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
+            int dmgCustomVsVanillaPlayer = LiveCombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyCustomSword);
+            int dmgVanillaVsVanillaPlayer = LiveCombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
             bool vanillaPlayerOk = dmgCustomVsVanillaPlayer > 0 &&
                                    dmgVanillaVsVanillaPlayer > 0 &&
                                    player.CurrentHealth == hp5 - dmgCustomVsVanillaPlayer - dmgVanillaVsVanillaPlayer;
@@ -278,54 +254,6 @@ namespace CustomSkillFramework
                 vanillaPlayerOk,
                 $"12B.3: Pure vanilla player combat fallback failed (cust={dmgCustomVsVanillaPlayer}, van={dmgVanillaVsVanillaPlayer})",
                 ref passed, ref total, failures);
-        }
-        /// <summary>
-        /// Registers the temporary <c>Reaversteel</c>, <c>Aegisplate</c>, and <c>Bulwarkite</c>
-        /// materials exercised across Section 12B.
-        /// </summary>
-        private static void RegisterEnemyVsPlayerMaterials()
-        {
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = MAT_EVP_WEP,
-                DisplayName = "Reaversteel",
-                EquivalentTier = WeaponMaterialTypes.Ebony,
-                DamageModifier = 7,
-                ToHitModifier = 100,
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { CombatDomainKeys.TARGET_HUMANOID, 6 }
-                }
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = MAT_EVP_ARMOR,
-                DisplayName = "Aegisplate",
-                ArmorRating = 12,
-                FlatDamageReduction = 3,
-                DefenseStackMode = DefenseStackMode.PerPiece,
-                MaxStackBonus = 20,
-                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { CombatDomainKeys.TARGET_HUMANOID, 4 },
-                    { MonsterGroupNames.UNDEAD, 5 }
-                },
-                DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { CombatDomainKeys.WEAPON_SLASHING, 5 },
-                    { CombatDomainKeys.WEAPON_BLUNT, -6 },
-                    { CombatDomainKeys.WEAPON_UNARMED, 4 }
-                }
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = MAT_EVP_SHIELD,
-                DisplayName = "Bulwarkite",
-                ArmorRating = 6,
-                FlatDamageReduction = 4,
-                DefenseStackMode = DefenseStackMode.PerPiece,
-                MaxStackBonus = 20
-            });
         }
     }
 }

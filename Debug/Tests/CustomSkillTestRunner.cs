@@ -40,9 +40,9 @@ namespace CustomSkillFramework
                          string.Equals(filter, "10", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase);
 
-            bool runCombatCoroutine = string.Equals(filter, "12", StringComparison.OrdinalIgnoreCase) ||
-                                      string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
-                                      (!string.IsNullOrEmpty(filter) && "combat".IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
+            bool runPhysicsCoroutine = string.Equals(filter, "14", StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
+                                       (!string.IsNullOrEmpty(filter) && "physics".IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
 
             var report = new StringBuilder();
             report.AppendLine("=== CustomSkillFramework Automated Regression Suite ===");
@@ -51,23 +51,23 @@ namespace CustomSkillFramework
             int ranCount = RunFilteredSyncSuites(filter, report, out int totalPassed, out int totalChecks, out int failedSuites);
             sw.Stop();
 
-            if (ranCount == 0 && !runUi && !runCombatCoroutine)
+            if (ranCount == 0 && !runUi && !runPhysicsCoroutine)
             {
                 CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: early exit (no suite matched filter='{filter}').");
-                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..12, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat.";
+                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..14, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat, magic, physics.";
             }
 
             if (ranCount > 0)
                 report.AppendLine(FormatRunnerSummary(totalPassed, totalChecks, ranCount, failedSuites, sw.ElapsedMilliseconds));
 
-            if (runCombatCoroutine)
+            if (runPhysicsCoroutine)
             {
                 TryStartCoroutineSuite(
                     report,
-                    "12I. Live 3D Physics & Projectile Coroutine",
-                    "12I. Live 3D Physics, Projectiles & EnemyAttack Coroutine started (results will print to console in ~1-2s).",
+                    "14. Live 3D Physics & Projectile Coroutine",
+                    "14. Live 3D Physics, Projectiles & EnemyAttack Coroutine started (results will print to console in ~1-2s).",
                     ref combatCoroutineRunning,
-                    onDone => Suite12_LivePhysicsCoroutineTests.Run(onDone));
+                    onDone => Suite14_LivePhysicsCoroutineTests.Run(onDone));
             }
 
             if (runUi)
@@ -103,7 +103,8 @@ namespace CustomSkillFramework
                 new NamedSuite { Number = 8, Key = "reflection", Runner = Suite08_ReflectionBindingsHealthTests.Run },
                 new NamedSuite { Number = 9, Key = "compat", Runner = Suite09_ThirdPartyCompatibilitiesTests.Run },
                 new NamedSuite { Number = 11, Key = "material", Runner = Suite11_MaterialApiTests.Run },
-                new NamedSuite { Number = 12, Key = "combat", Runner = Suite12_LiveCombatAndMagicTests.Run }
+                new NamedSuite { Number = 12, Key = "combat", Runner = Suite12_LivePhysicalCombatTests.Run },
+                new NamedSuite { Number = 13, Key = "magic", Runner = Suite13_LiveMagicTests.Run }
             };
         }
 

@@ -74,22 +74,13 @@ namespace CustomSkillFramework
             foreach (var kvp in CustomMaterialRegistry.DefinitionsById)
             {
                 CustomMaterialDefinition def = kvp.Value;
-                if (def == null || def.IsFallback || IsInternalTestMaterialId(def.MaterialId))
+                if (def == null || def.IsFallback || CustomSkillTestConstants.IsInternalTestMaterialId(def.MaterialId))
                     continue;
                 externalMaterials.Add(def);
             }
 
-            leakedTestMaterial = externalMaterials.Exists(m => IsInternalTestMaterialId(m.MaterialId));
+            leakedTestMaterial = externalMaterials.Exists(m => CustomSkillTestConstants.IsInternalTestMaterialId(m.MaterialId));
             return externalMaterials;
-        }
-
-        /// <summary>
-        /// Returns whether <paramref name="materialId"/> uses an internal CSF test prefix.
-        /// </summary>
-        private static bool IsInternalTestMaterialId(string materialId)
-        {
-            return materialId.StartsWith("csf_test_", StringComparison.OrdinalIgnoreCase) ||
-                   materialId.StartsWith(Suite12_CombatTestFixtures.TestMaterialPrefix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -137,13 +128,13 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            GameObject targetGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy(
                 $"CSF_S12_ProbeTarget_{mat.MaterialId}", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             try
             {
-                Suite12_CombatTestFixtures.SetPermissiveHitAc(target);
-                int dmg = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, targetBeh, wep);
+                LiveCombatTestFixtures.SetPermissiveHitAc(target);
+                int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, wep);
                 if (dmg <= 0 || target.CurrentHealth != 300 - dmg)
                 {
                     detail = $"Live weapon swing failed (dmg={dmg}, hp={target.CurrentHealth}/300)";
@@ -164,7 +155,7 @@ namespace CustomSkillFramework
         private static bool ProbeArmorCapabilities(PlayerEntity player, CustomMaterialDefinition mat, out string detail)
         {
             detail = "OK";
-            Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             int unarmoredAc = player.ArmorValues[(int)BodyParts.Chest];
 
             DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
@@ -209,7 +200,7 @@ namespace CustomSkillFramework
             }
             finally
             {
-                Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             }
         }
     }

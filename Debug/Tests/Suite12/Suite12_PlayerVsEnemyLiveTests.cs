@@ -28,19 +28,14 @@ namespace CustomSkillFramework
     internal static class Suite12_PlayerVsEnemyLiveTests
     {
         private const string KILL_SKILL_ID = "CSF.S12.KillListener";
-        private const string MAT_PVE_WEP = "csf_s12_pve_wep";
-        private const string MAT_PVE_ARMOR = "csf_s12_pve_armor";
-        private const string MAT_PVE_BRITTLE = "csf_s12_pve_brittle";
-        private const string MAT_PVE_ETERNAL = "csf_s12_pve_eternal";
 
         /// <summary>
         /// Executes all Section 12A live Player-versus-Enemy combat checks.
         /// </summary>
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillFrameworkMod.LogTrace("[Suite12][12A] Running Player -> Enemy live combat matrix (Melee, Ranged, Unarmed, Backstab, Condition, Kills)...");
+            CustomSkillFrameworkMod.LogTrace("[Suite12][12A] Running Player -> Enemy live combat matrix...");
 
-            // Set player combat skills to 100 so live swings hit reliably without random miss streaks.
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.BluntWeapon, 100);
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.ShortBlade, 100);
@@ -48,7 +43,7 @@ namespace CustomSkillFramework
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.Backstabbing, 100);
 
-            RegisterPlayerVsEnemyMaterials();
+            Suite12_MaterialCatalog.RegisterPlayerVsEnemyMaterials();
 
             VerifyDaedrothTierPenetration(player, ref passed, ref total, failures);
             VerifyKnightCombatAndDefenseMatrix(player, ref passed, ref total, failures);
@@ -62,18 +57,17 @@ namespace CustomSkillFramework
         /// </summary>
         private static void VerifyDaedrothTierPenetration(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            DaggerfallUnityItem customSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(customSword, MAT_PVE_WEP);
+            DaggerfallUnityItem customSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_PVE_WEP);
             DaggerfallUnityItem vanillaIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
 
-            GameObject daedrothGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+            GameObject daedrothGo = LiveCombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_Daedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Daedric, 400, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
             try
             {
-                Suite12_CombatTestFixtures.SetPermissiveHitAc(daedroth);
-                int ironBlocked = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, vanillaIronSword);
-                int customPenetrated = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, customSword);
+                LiveCombatTestFixtures.SetPermissiveHitAc(daedroth);
+                int ironBlocked = LiveCombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, vanillaIronSword);
+                int customPenetrated = LiveCombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, customSword);
                 bool tierBypassOk = ironBlocked == 0 && customPenetrated > 0 && daedroth.CurrentHealth == 400 - customPenetrated;
 
                 if (!tierBypassOk)
@@ -96,58 +90,52 @@ namespace CustomSkillFramework
         /// </summary>
         private static void VerifyKnightCombatAndDefenseMatrix(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            DaggerfallUnityItem customSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(customSword, MAT_PVE_WEP);
-            DaggerfallUnityItem customBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(customBow, MAT_PVE_WEP);
+            DaggerfallUnityItem customSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_PVE_WEP);
+            DaggerfallUnityItem customBow = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Long_Bow, Suite12_MaterialCatalog.MAT_PVE_WEP);
             DaggerfallUnityItem vanillaIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem vanillaSilverHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Silver);
             vanillaSilverHammer.flags |= 0x10;
             DaggerfallUnityItem vanillaDaedricDagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Daedric);
             DaggerfallUnityItem vanillaBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
 
-            GameObject knightGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_Knight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 1000, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
             try
             {
-                DaggerfallUnityItem enemyCustomCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(enemyCustomCuirass, MAT_PVE_ARMOR);
+                DaggerfallUnityItem enemyCustomCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_PVE_ARMOR);
                 knight.ItemEquipTable.Clear();
                 knight.ItemEquipTable.EquipItem(enemyCustomCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knight);
-                Suite12_CombatTestFixtures.SetPermissiveHitAc(knight);
+                LiveCombatTestFixtures.SetPermissiveHitAc(knight);
 
                 int strMod = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
 
-                // Combo A & B: Custom Melee Sword & Custom Bow vs Custom Armor
                 int hp0 = knight.CurrentHealth;
-                int customVsCustomMelee = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword);
+                int customVsCustomMelee = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword);
                 bool comboAOk = customVsCustomMelee > 0 && knight.CurrentHealth == hp0 - customVsCustomMelee;
 
                 int hp1 = knight.CurrentHealth;
-                int customVsCustomBow = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customBow);
+                int customVsCustomBow = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customBow);
                 bool comboBOk = customVsCustomBow > 0 && knight.CurrentHealth == hp1 - customVsCustomBow;
 
-                // Combo C: Vanilla Weapons & Unarmed vs Custom Armor (Vulnerabilities & Resistances)
-                int hammerVsCustom = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaSilverHammer);
+                int hammerVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaSilverHammer);
                 int minHammerDmg = 3 + strMod + vanillaSilverHammer.GetWeaponMaterialModifier() + 10;
 
-                int daggerVsCustom = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaDaedricDagger);
+                int daggerVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaDaedricDagger);
                 int maxDaggerDmg = Math.Max(1, 6 + strMod + vanillaDaedricDagger.GetWeaponMaterialModifier() - 41);
 
                 int hp4 = knight.CurrentHealth;
-                int unarmedVsCustom = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, null);
+                int unarmedVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, null);
                 bool comboCOk = hammerVsCustom >= minHammerDmg &&
                                 knight.CurrentHealth == hp4 - unarmedVsCustom &&
                                 daggerVsCustom <= maxDaggerDmg;
 
-                // Combo D: Live Backstab against Custom Armor + HUD Backstab Flag Verification
                 bool prevHudOut = CombatToHitHudOverlay.IsOutgoingVisible;
                 if (!prevHudOut)
                     CombatToHitHudOverlay.SetPanelsVisible(true, CombatToHitHudOverlay.IsFormulasVisible);
                 int hp5 = knight.CurrentHealth;
-                int backstabDmg = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword, isBackstab: true);
+                int backstabDmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword, isBackstab: true);
                 LastPlayerAttackSnapshot backstabSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
                 if (!prevHudOut)
                     CombatToHitHudOverlay.SetPanelsVisible(false, CombatToHitHudOverlay.IsFormulasVisible);
@@ -156,21 +144,19 @@ namespace CustomSkillFramework
                                   backstabSnap.BackstabTriggered &&
                                   knight.CurrentHealth == hp5 - backstabDmg;
 
-                // Combo E: Breaking enemy custom armor mid-fight (currentCondition = 0) suspends all custom DR
                 enemyCustomCuirass.currentCondition = 0;
                 int drAfterBreak = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knight, player, (int)BodyParts.Chest, vanillaSilverHammer);
                 bool brokenSuspendsOk = drAfterBreak == 0;
 
-                // Combo F & G: Custom & Pure Vanilla Weapons vs Pure Vanilla Enemy
                 knight.ItemEquipTable.UnequipItem(enemyCustomCuirass);
                 DaggerfallUnityItem vanillaCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
                 knight.ItemEquipTable.EquipItem(vanillaCuirass, alwaysEquip: true, playEquipSounds: false);
-                Suite12_CombatTestFixtures.SetPermissiveHitAc(knight);
+                LiveCombatTestFixtures.SetPermissiveHitAc(knight);
 
                 int hp6 = knight.CurrentHealth;
-                int customVsVanilla = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword);
-                int vanillaVsVanillaMelee = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaIronSword);
-                int vanillaVsVanillaBow = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaBow);
+                int customVsVanilla = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword);
+                int vanillaVsVanillaMelee = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaIronSword);
+                int vanillaVsVanillaBow = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaBow);
                 bool vanillaCombosOk = customVsVanilla > 0 &&
                                        vanillaVsVanillaMelee > 0 &&
                                        vanillaVsVanillaBow > 0 &&
@@ -197,32 +183,22 @@ namespace CustomSkillFramework
         /// </summary>
         private static void VerifyConditionWearAndKillAttribution(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillRegistry.Unregister(KILL_SKILL_ID);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, KILL_SKILL_ID },
-                { SkillDefinitionKeys.DISPLAY_NAME, "S12 Kill Listener" },
-                { SkillDefinitionKeys.GOVERNING_STAT, "Strength" },
-                {
-                    SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
-                    {
-                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_HIT}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 2 } },
-                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_KILL}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } }
-                    }
-                }
-            }, out bool _);
+            LiveCombatAssertionHelpers.RegisterTestSkillWithTriggers(
+                KILL_SKILL_ID,
+                "S12 Kill Listener",
+                "Strength",
+                ($"{EventTriggerKeys.ON_MATERIAL_HIT}:{Suite12_MaterialCatalog.MAT_PVE_BRITTLE}", 2),
+                ($"{EventTriggerKeys.ON_MATERIAL_KILL}:{Suite12_MaterialCatalog.MAT_PVE_BRITTLE}", 5));
 
-            DaggerfallUnityItem brittleSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(brittleSword, MAT_PVE_BRITTLE);
-            DaggerfallUnityItem eternalSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(eternalSword, MAT_PVE_ETERNAL);
+            DaggerfallUnityItem brittleSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_PVE_BRITTLE);
+            DaggerfallUnityItem eternalSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_PVE_ETERNAL);
 
-            GameObject ratGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+            GameObject ratGo = LiveCombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_FragileRat", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 1, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
             try
             {
-                Suite12_CombatTestFixtures.SetPermissiveHitAc(rat);
+                LiveCombatTestFixtures.SetPermissiveHitAc(rat);
                 int startBrittleCond = brittleSword.currentCondition;
                 int startEternalCond = eternalSword.currentCondition;
                 FormulaHelper.ApplyConditionDamageThroughPhysicalHit(brittleSword, player, 40);
@@ -231,7 +207,7 @@ namespace CustomSkillFramework
                               eternalSword.currentCondition == startEternalCond;
 
                 ratGo.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
-                int lethalDmg = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, ratBeh, brittleSword);
+                int lethalDmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, ratBeh, brittleSword);
                 ratGo.SendMessage(DfuReflectionKeys.MSG_UPDATE, SendMessageOptions.DontRequireReceiver);
                 int recordedUses = CustomSkillRegistry.ActiveStates.TryGetValue(KILL_SKILL_ID, out CustomSkillState st) ? st.Uses : 0;
 
@@ -251,67 +227,6 @@ namespace CustomSkillFramework
                     UnityEngine.Object.DestroyImmediate(ratBeh.CorpseLootContainer.gameObject);
                 UnityEngine.Object.DestroyImmediate(ratGo);
             }
-        }
-
-        /// <summary>
-        /// Registers the four temporary custom materials (<c>Aetherblade</c>, <c>Prismplate</c>,
-        /// <c>Glassedge</c>, and <c>Stariron</c>) exercised across Section 12A.
-        /// </summary>
-        private static void RegisterPlayerVsEnemyMaterials()
-        {
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = MAT_PVE_WEP,
-                DisplayName = "Aetherblade",
-                EquivalentTier = WeaponMaterialTypes.Silver,
-                CanHitTargets = new List<string> { MonsterGroupNames.DAEDRA },
-                DamageModifier = 6,
-                ToHitModifier = 100,
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { MonsterGroupNames.DAEDRA, 8 },
-                    { CombatDomainKeys.TARGET_HUMANOID, 8 }
-                }
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = MAT_PVE_ARMOR,
-                DisplayName = "Prismplate",
-                ArmorRating = 10,
-                FlatDamageReduction = 3,
-                DefenseStackMode = DefenseStackMode.PerPiece,
-                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { CombatDomainKeys.TARGET_HUMANOID, 4 }
-                },
-                DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { CombatDomainKeys.WEAPON_WARHAMMER, -12 },
-                    { CombatDomainKeys.WEAPON_BLUNT, -6 },
-                    { CombatDomainKeys.WEAPON_SLASHING, 6 },
-                    { CombatDomainKeys.WEAPON_PIERCING, 4 },
-                    { CombatDomainKeys.WEAPON_UNARMED, 5 }
-                },
-                DamageReductionVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { CombatDomainKeys.MATERIAL_SILVER, -5 },
-                    { CombatDomainKeys.MATERIAL_DAEDRIC, 30 }
-                }
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = MAT_PVE_BRITTLE,
-                DisplayName = "Glassedge",
-                DamageModifier = 12,
-                ToHitModifier = 100,
-                ConditionLossMultiplier = 3.0f
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = MAT_PVE_ETERNAL,
-                DisplayName = "Stariron",
-                ConditionLossMultiplier = 0.0f
-            });
         }
     }
 }

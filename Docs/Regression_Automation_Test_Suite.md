@@ -1,7 +1,7 @@
 # CustomSkillFramework (v1.3) — Automated & Player Regression Test Guide
 
-This guide documents all **12 test suites** in `Debug/Tests/CustomSkillTestRunner.cs` (`csf_run_all_tests`), covering both:
-1. **Technical Verification:** What internal APIs, `ModMessage` endpoints, reflection bindings, live combat/magic engines, and state assertions each suite runs programmatically.
+This guide documents all **14 test suites** in `Debug/Tests/CustomSkillTestRunner.cs` (`csf_run_all_tests`), backed by shared combat/magic fixtures in `Debug/Tests/Shared/`, covering both:
+1. **Technical Verification:** What internal APIs, `ModMessage` endpoints, reflection bindings, live combat/magic/physics engines, and state assertions each suite runs programmatically.
 2. **Player-Focused In-Game Testing:** Step-by-step instructions to manually verify each part and sub-part during live gameplay.
 
 ---
@@ -12,9 +12,9 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 | Command | Behavior |
 | :--- | :--- |
-| **`csf_run_all_tests`** | Runs all **11 synchronous suites** (`1`–`9`, `11`, and `12A`–`12H`/`12J`–`12L`) plus the **12I** 3D physics coroutine without opening any UI windows. |
-| **`csf_run_all_tests ui`** *(or `all`)* | Runs all synchronous suites, launches **Suite 10** (multi-frame UI coroutine), and runs the **12I** 3D physics coroutine. |
-| **`csf_run_all_tests [1..12 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `live`). |
+| **`csf_run_all_tests`** | Runs all **12 synchronous suites** (`1`–`9`, `11`, `12`, and `13`) plus the **Suite 14** 3D physics coroutine without opening any UI windows. |
+| **`csf_run_all_tests ui`** *(or `all`)* | Runs all synchronous suites, launches **Suite 10** (multi-frame UI coroutine), and runs the **Suite 14** 3D physics coroutine. |
+| **`csf_run_all_tests [1..14 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`). |
 
 
 > **Zero-Pollution Guarantee:** Every automated test uses isolated `CSF.SelfTest.*` identifiers, snapshots modified player fields (`SkillUses`, `ItemEquipTable`, `CurrentLevelUpSkillSum`, `ReadyToLevelUp`), and scrubs all test skills, triggers, modifiers, enchantments, and guild bindings inside a `finally` block.
@@ -234,225 +234,63 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 2. **In-Game Weapon & Armor Verification:**
    * Run `csf_test_material` (or `weapon` / `armor` / `poison`) and `csf_apply_material`, inspect the item in your inventory (**I**) to verify its prefixed name, scaled weight/gold value, metal-only tinting, and material tooltip summary, equip it to confirm blade-only first-person weapon tinting (`WeaponTintColor` / `VisualMetalType`) and armor class updates on the **F5** Character Sheet, and open `csf_material_ui`, `csf_equipped_ui`, or `csf_hit_hud` to inspect live combat stats.
 
-## Suite 12: Live Combat, Magic, Physics & Isolation Verification (`live`)
+## Suite 12: Live Physical Combat, Gear & Spawning (`combat`)
 
-Suite 12 executes **36 synchronous checks** (`12A`–`12H`, `12J`–`12M`, plus the dynamic third-party material probe) followed by a **5-check multi-frame 3D physics coroutine** (`12I`). Each sub-section explicitly separates **Tier A (100% Live End-to-End Gameplay Execution)**—which spawns genuine DFU enemy prefabs (`GameObjectHelper.CreateEnemy`), routes attacks through `WeaponManager.WeaponDamage`, flies 3D `DaggerfallMissile` projectiles, and assigns real `EntityEffectBundle` instances onto `EntityEffectManager`—from **Tier B (Direct Resolver, Formula & Persistence Probes)**.
+Suite 12 (`Debug/Tests/Suite12/Suite12_LivePhysicalCombatTests.cs`) executes **13 focused physical-combat sections** (`12A`–`12M`) backed by `Debug/Tests/Shared/LiveCombatTestFixtures.cs`, `LiveCombatActionFixtures.cs`, `LiveCombatAssertionHelpers.cs`, `LiveCombatTestContexts.cs`, and `Suite12_MaterialCatalog.cs`.
 
-### 12A: Player vs. Enemy Live Combat & Trigger Attribution (`Suite12_PlayerVsEnemyLiveTests.cs`)
+### Section Breakdown (`12A`–`12M`)
+* **12A — Player vs. Enemy Live Combat (`Suite12_PlayerVsEnemyLiveTests.cs`):** Live `Daedroth` tier penetration (`CanHitTargets = ["Daedra"]`), full `Knight` combat matrix (melee, bow, `Silver Warhammer` vulnerability, `Daedric Dagger` resistance, unarmed, `3x` backstab + `CombatToHitHudOverlay` telemetry, mid-fight `currentCondition = 0` DR suspension), `ConditionLossMultiplier` wear (`3.0x` vs `0.0x`), and `OnMaterialHit` + `OnMaterialKill` XP triggers.
+* **12B — Enemy vs. Player Live Combat (`Suite12_EnemyVsPlayerLiveTests.cs`):** `PerPiece`, `HighestOnly`, and `VanillaParity` DR stacking with `Tower_Shield` 7-part coverage, live `Knight` (`LongBlade`, `Warhammer`, `Long_Bow`) and 3-slot `SkeletalWarrior` attacks, broken armor DR suspension, and vanilla player fallback.
+* **12C — Enemy vs. Enemy Combat & Anti-Leak (`Suite12_EnemyVsEnemyLiveTests.cs`):** All-Custom, Mixed, and All-Vanilla enemy armor syncing (`CustomMaterialEntityArmorSync`) across live NPC-on-NPC melee/bow/monster fights with zero player HUD or `OnMaterialHit` XP leakage.
+* **12D — Natural DFU Enemy Spawn Conversion (`Suite12_EnemySpawnAndLootLiveTests.cs`):** Instantiates an authentic DFU `Knight` via `GameObjectHelper.CreateEnemy` and verifies `OnLootSpawned` converts spawned equipped gear in-place.
+* **12E — Hit Chance & Tier Bypass (`Suite12_HitChanceAndTierBypassTests.cs`):** 60-swing statistical verification of `ToHitModifier`, `ToHitVsTarget`, `DefenseToHitVsTarget`, `DefenseToHitVsWeaponType`, and `DefenseToHitVsMaterial`, plus `CanHitTiers` and `IgnoreMaterialCheck` against a `Daedric`-gated `Daedroth`.
+* **12F — Item Stat Multipliers, `TargetWeaponTags` & Archer AI (`Suite12_ItemStatsSpawnAndBowTests.cs`):** `ConditionMultiplier` (`2.0x`), `WeightMultiplier` (`0.5x`), `ValueMultiplier` (`3.0x`), `DyeColor` (`Blue`), `TargetWeaponTags = ["Armor"]` spawn filtering, and live `Centaur` archer `BowDamage`.
+* **12G — Elemental, Target, Weapon-Type & Restriction Anti-Bleed (`Suite12_ElementalAndTargetAntiBleedTests.cs`):** Dual-element (`Fire +10`, `Shock +20`) and `"Elemental"` (`+12`) non-bleed across all 5 elements, `Undead` weapon & `Blunt`/`Silver` ward non-bleed, `CanBeEnchanted = false`, `CanBeRepaired = false`, `OnEquipCallback`/`OnUnequipCallback`, and `MinPlayerLevel = 25` loot gating.
+* **12H — Exhaustive 6-Group Vanilla Enemy Matrix (`Suite12_AllEnemyGroupsMatrixTests.cs`):** Live offensive, `CanHitTargets` Daedric-tier isolation, and defensive ward checks across `Undead`, `Daedra`, `Humanoid` (Class & Monster), `Animal`/`Animals`, `Atronachs`, and `Fey` with zero cross-group bleed.
+* **12I — Negative Modifiers, Poison Bypass, Clamping & Save/Load (`Suite12_NegativeModifiersAndClampingTests.cs`):** Cursed negative `ToHit`, negative `ArmorRating` (`+30` worse AC), negative `FlatDamageReduction`, `BypassPoisonResistance = false` vs `true` against `+100` Poison ward, `+500` Fire DR / `-50` `DamageModifier` clamping at `0`, and mid-combat `CustomSkillSaveData` round-trip.
+* **12J — 6-Piece Suit + Shield Stacking, Dual-Wield & Weapon Precedence (`Suite12_ArmorStackingAndPrecedenceTests.cs`):** 6-piece suit + `Tower_Shield` across uncapped `PerPiece` (`34`), capped `MaxStackBonus` (`26`), `HighestOnly` (`9`), `VanillaParity` (`9`), mixed `+/-` pieces (`-4` DR, `+10` Fire save), off-hand weapon `0` DR isolation, and `Warhammer` (`-15`) overriding `Blunt` (`+20`).
+* **12K — `"All"` Wildcard, 4-Material 7-Slot & Poison Duration Stacking (`Suite12_WildcardAndMultiMaterialStackingTests.cs`):** `"All"` wildcard element (`+100` save, `-15` DR, and specific `"Fire"` override), 4 distinct materials across 7 slots (`Chest DR = 14`, `Legs DR = 24`, `Fire DR = 23`), and `PoisonDurationMultiplier` stacking (`0.5 * 0.5 = 0.25x` `PerPiece`, `0.50x` `HighestOnly`, `0.5 * 1.5 = 0.75x` mixed).
+* **12L — 42-Creature Matrix, Shop/Loot Stocking & Intra-Group Overlap (`Suite12_NamedCreatureAndStockingMatrixTests.cs`):** All 41 vanilla monsters (`Rat`..`Lamia`) + `Knight` standalone and combined with parent groups, `DaggerfallTradeWindow` & `LootTables.OnLootSpawned` stocking with `UID` deduplication, and overlapping intra-group named creatures (`Daedroth`, `FireDaedra`, `FrostDaedra`).
+* **12M — Dynamic Third-Party Material Probe (`Suite12_DynamicMaterialProbeTests.cs`):** Scans `CustomMaterialRegistry.DefinitionsById` at runtime for third-party registered materials and live-tests every weapon and armor material against your active load order.
 
-#### Technical Implementation (Tier A — 100% Live E2E)
-* **Tier Penetration Gates (`12A.1`):** Spawns a live `Daedroth` (`MinMetalToHit = WeaponMaterialTypes.Daedric`) and executes live `WeaponManager.WeaponDamage` swings proving a vanilla `Iron Longsword` deals `0` damage while an `Iron`-tier custom weapon (`CanHitTargets = ["Daedra"]`) penetrates and reduces `CurrentHealth`.
-* **Full Combat Matrix (`12A.2`):** Spawns a live `Knight` wearing `Prismplate` (`Flat 3`, `Humanoid +4`, `Slashing +6`, `Piercing +4`, `Unarmed +5`, `Warhammer -12`, `Blunt -6`, `Silver -5`, `Daedric +30`) and executes live `WeaponManager.WeaponDamage` swings across custom melee (`Longsword`), custom ranged (`Long_Bow`), vanilla `Silver Warhammer` (vulnerabilities), `Daedric Dagger` (resistances), unarmed `HandToHand`, `3x` backstab (verifying `CombatToHitHudOverlay` `BackstabTriggered` snapshot), mid-fight broken armor DR suspension (`currentCondition = 0`), and pure vanilla baselines.
-* **Condition Wear & XP Triggers (`12A.3`):** Verifies `ConditionLossMultiplier` (`3.0x` brittle vs `0.0x` eternal) via `FormulaHelper.ApplyConditionDamageThroughPhysicalHit`, then executes a lethal live swing on a `Rat` (`1 HP`) verifying `OnMaterialHit` (`+2`) and `OnMaterialKill` (`+5`) sum to `7` skill uses.
-
-#### How a Player Can Test Each Part In-Game
-1. **Material Tier Bypass & Damage Modifiers:**
-   * Register/apply a custom `Iron`-tier weapon with `CanHitTargets = ["Daedra"]` and `DamageVsTarget = { "Daedra": 8 }`, find a **Daedroth** or **Frost Daedra**, and strike it—confirm your custom weapon damages it normally while a vanilla `Iron` sword shows `"The material of your weapon cannot harm this creature."`
-2. **Backstab & HUD Inspection:**
-   * Enable `csf_hit_hud`, sneak behind an enemy, land a backstab with a custom-material weapon, and verify the outgoing combat HUD panel shows the `3x` backstab multiplier alongside your material's `DamageModifier` and `DamageVsTarget` breakdown.
-3. **Mid-Fight Armor Breakage & Kill XP:**
-   * Subscribe a skill to `OnMaterialHit` and `OnMaterialKill`, defeat an enemy with a custom weapon, and verify `csf_status` increments `Uses` on both the hit and the killing blow.
-
----
-
-### 12B: Enemy vs. Player Live Combat, Stacking & Durability (`Suite12_EnemyVsPlayerLiveTests.cs`)
-
-#### Technical Implementation (Tier A Live E2E + Tier B Defense Stack Probe)
-* **Defense Stack Modes (`12B.1` — Tier B):** Equips mixed custom armor (`Aegisplate` Cuirass + Greaves, `Bulwarkite` `Tower_Shield`, and vanilla `Steel Helm`) on `PlayerEntity` and verifies `CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction` across `PerPiece` (`24` DR), `HighestOnly` (`16` DR), and `VanillaParity` (`16` on `Chest`, `4` on `Head` and `Hands` via DFU's 7-part `Tower_Shield` coverage).
-* **Live Enemy Attacks (`12B.2` — Tier A):** Executes live swings from a `Knight` (`LongBlade`, `BluntWeapon` `Warhammer` vulnerability, and `Long_Bow` at `weaponAnimTime = 1000ms` full draw for Roleplay & Realism compatibility) and a 3-slot natural multi-attack `SkeletalWarrior` against the custom-armored player.
-* **Broken Armor & Pure Vanilla Baseline (`12B.3` — Tier A + Tier B):** Breaks all player custom armor/shield (`currentCondition = 0`) mid-fight to verify `0` custom DR, then unequips custom gear and verifies pure vanilla player HP loss.
-
-#### How a Player Can Test Each Part In-Game
-1. **Stacking Modes & Incoming HUD Breakdown:**
-   * Enable `csf_hit_hud` (Incoming panel), equip multiple custom armor pieces plus a custom shield, and let a bandit or knight hit you—confirm the incoming combat HUD lists each piece's DR contribution (`PerPiece` vs `HighestOnly` vs `VanillaParity`).
-2. **Weapon-Type Vulnerabilities & Broken Gear:**
-   * Equip armor with a `Blunt` vulnerability (negative DR), take a hit from an enemy wielding a **Warhammer** or **Mace**, and verify higher incoming damage; once an armor piece reaches `0` condition, verify its custom DR drops to `0` until repaired.
+### How a Player Can Test Suite 12 In-Game
+1. **Run Suite 12 via Console:** Open the console (`~`) and run `csf_run_all_tests 12` (or `csf_run_all_tests combat`).
+2. **In-Game Spot Checks:** Enable `csf_hit_hud`, equip custom weapons/armor with target-group bonuses, weapon-type resistances, or tier bypasses, and verify live damage, AC sync, backstabs, and `OnMaterialHit` / `OnMaterialKill` XP triggers.
 
 ---
 
-### 12C: Enemy vs. Enemy Combat & Natural DFU Spawn Loot (`Suite12_EnemyVsEnemyAndSpawnLiveTests.cs`)
+## Suite 13: Live Magic Schools, Poisons & Diseases (`magic`)
 
-#### Technical Implementation (Tier A — 100% Live E2E)
-* **Enemy vs. Enemy Matrix & Player Leak Guard (`12C.1`):** Spawns two `Knight` entities and a `SkeletalWarrior`, tests All-Custom, Mixed (custom + vanilla), and All-Vanilla enemy armor loadouts (`CustomMaterialEntityArmorSync`) across live melee, bow, and monster attacks, and asserts `CombatAttributionTracker` leaks zero HUD snapshots or `OnMaterialHit` XP onto the player.
-* **Natural DFU Spawn Conversion (`12C.2`):** Spawns a live `Knight` via `GameObjectHelper.CreateEnemy` -> `SetEnemyEquipment` -> `LootTables` -> `OnLootSpawned` and verifies `CustomMaterialLootHook` converts spawned enemy equipment in-place.
+Suite 13 (`Debug/Tests/Suite13/Suite13_LiveMagicTests.cs`) executes **8 focused magic, poison, and disease sections** (`13A`–`13H`) backed by `Suite13_MaterialCatalog.cs` and `Debug/Tests/Shared/`.
 
-#### How a Player Can Test Each Part In-Game
-1. **Enemy Spawn Equipment & Loot:**
-   * Enter a dungeon or tavern/castle encounter at or above a custom material's `MinPlayerLevel` with `AllowLoot = true`—inspect defeated enemies' corpses to confirm spawned weapons and armor appear with custom material prefixes, tinting, and stats.
-2. **No Player XP/HUD Bleed from NPC Infighting:**
-   * Trigger infighting between two enemies (e.g., via frenzy/pacify or hostile factions) while `csf_hit_hud` is visible and verify NPC-on-NPC hits neither overwrite your HUD panels nor award `OnMaterialHit` XP.
+### Section Breakdown (`13A`–`13H`)
+* **13A — All 12 Vanilla Poisons & Anti-Venom (`Suite13_VanillaPoisonLiveTests.cs`):** Live strikes infecting targets with all 12 DFU poisons (`Nux_Vomica` through `Aegrotat`) and verifying both `PoisonCount == 1` and exact vital/stat changes, `AllowPoison = false` poison stripping, and `PoisonDurationMultiplier = 0.5f` saving-throw duration halving.
+* **13B — All 17 Classic Diseases & Ward Immunity (`Suite13_VanillaDiseaseLiveTests.cs`):** Infects the player with all 17 DFU `Diseases` (`BloodRot` through `YellowFever`) via `CreateDisease` and verifies `+100` `Disease` and `Paralysis` `SavingThrowModifiers` immunity (`0%` save roll).
+* **13C — Custom Material `ApplyEffectOnHit` Effects (`Suite13_MaterialOnHitEffectLiveTests.cs`):** `ContinuousDamage-Health` DoT ticks across magic rounds and 7 multi-school on-hit payloads (`Paralyze`, `Silence`, `Drain-Strength`, `Damage-Fatigue`, `Damage-SpellPoints`, `Chameleon-True`, `Shield`) across `P->E`, `E->E`, and `E->P`.
+* **13D — Destruction Magic (`Suite13_MagicDestructionTests.cs`):** All 4 targeting types (`ByTouch`, `SingleTargetAtRange`, `AreaAtRange`, `AreaAroundCaster`), elemental wards & vulnerabilities, Fatigue/Magicka destruction, all 8 `Drain-*` attribute effects, all 11 `Transfer-*` stat/vital effects, and `Disintegrate`.
+* **13E — Restoration Magic (`Suite13_MagicRestorationTests.cs`):** All 8 `Fortify-*` attribute buffs (`50 -> 65`), all 8 `Heal-<Stat>` attribute restorations (`35 -> 50`), `Heal-Health`, `Heal-Fatigue`, `Heal-SpellPoints`, `Regenerate`, `FreeAction`, `Cure-Paralyzation`, `Cure-Poison`, and `SpellAbsorption`.
+* **13F — Alteration & Illusion Magic (`Suite13_MagicAlterationAndIllusionTests.cs`):** `Paralyze`, `Shield`, `Slowfall`, `WaterBreathing`, `Climbing`, `Jumping`, all 5 `ElementalResistance` variants, and all 6 Illusion `MagicalConcealmentFlags` (`Chameleon`, `Invisibility`, `Shadow` Normal & True).
+* **13G — Mysticism & Thaumaturgy Magic (`Suite13_MagicMysticismAndThaumaturgyTests.cs`):** `Silence`, `ComprehendLanguages`, `SoulTrap` (`SoulTrapActive`), `WaterWalking`, `SpellReflection`, `SpellResistance`, `Charm`, and all 4 `Pacify-*` creature-group spells.
+* **13H — Exhaustive Magic School/Element × Material Matrix (`Suite13_MagicMaterialExhaustiveMatrixTests.cs`):** 15-spell `ApplyEffectOnHit` matrix across `P->E`, `E->E`, and `E->P`; on-hit weapons vs. Vanilla, Custom Immune, DR/Vulnerability, and Mixed armor loadouts; all 5 elements (`Fire`, `Cold`, `Shock`, `Poison`, `Magic`) + `"Elemental"` catch-all across 4 resistance modes; and multi-piece elemental stacking (`PerPiece` vs `HighestOnly`) and `0`-condition breakage.
 
----
-
-### 12D: Live Poisons, Duration Multipliers & Cross-School On-Hit Effects (`Suite12_PoisonAndEffectLiveTests.cs`)
-
-#### Technical Implementation (Tier A — 100% Live E2E)
-* **All 12 Classic Poisons (`12D.1`):** Strikes live `OrcWarlord` targets with `Viperfang` (`BypassPoisonResistance = true`) across all 12 vanilla `Poisons` (`Nux_Vomica` through `Aegrotat`), advances `WorldTime` by `15` game minutes (`RaiseTime(15 * 60)`), triggers `EntityEffectBroker_OnNewMagicRound` and `UpdateEntityMods`, and verifies both `PoisonCount == 1` and each poison's exact physiological effect.
-* **`AllowPoison = false` Enforcement (`12D.2`):** Verifies `CustomMaterialRegistry.ApplyMaterial` strips pre-coated `Poisons.Nux_Vomica` (`poisonType == Poisons.None`).
-* **On-Hit DoT Tick & `PoisonDurationMultiplier` (`12D.3`):** Verifies `ApplyEffectOnHit = "ContinuousDamage-Health"` ticks target HP across magic rounds and `PoisonDurationMultiplier = 0.5f` halves saving-throw poison duration percentage (`50%`).
-* **Cross-School On-Hit Matrix (`12D.4`):** Executes live weapon hits applying `Paralyze`, `Silence`, `Drain-Strength`, `Damage-Fatigue`, `Damage-SpellPoints`, `Chameleon-True`, and `Shield` across all 3 combatant directions (`Player -> Enemy`, `Enemy -> Enemy`, and `Enemy -> Player`).
-
-#### How a Player Can Test Each Part In-Game
-1. **On-Hit Poison & Spell Effects:**
-   * Equip a weapon defined with `ApplyPoisonOnHit` or `ApplyEffectOnHit` (e.g., `Paralyze` or `ContinuousDamage-Health`), strike an enemy, and observe the enemy freeze in place (`Paralyze`) or lose health over subsequent magic rounds (`ContinuousDamage-Health`).
-2. **Anti-Poison Enforcement & Poison Duration Armor:**
-   * Try applying a poison potion to a weapon with `AllowPoison = false` (confirm it cannot hold poison), and equip armor with `PoisonDurationMultiplier = 0.5f` when poisoned by a spider or scorpion to verify the poison wears off in half the normal time.
-
-### 12E: Destruction Magic, Targeting Modes, Drains & Transfers (`Suite12_MagicDestructionTests.cs`)
-
-#### Technical Implementation (Tier A — 100% Live E2E)
-* **All 4 Targeting Types & Elemental Mitigation (`12E.1`):** Casts live `ByTouch` (`Fire`), `SingleTargetAtRange` (`Shock`), `AreaAtRange` (`ContinuousDamage-Health`), and `AreaAroundCaster` (`Damage-Health`) bundles onto custom-warded (`Aetherward`) and custom-vulnerable (`Hexglass`) enemies plus a distant `Rat` (`25m` away), verifying `SavingThrowModifiers`, `ElementalDamageReduction` (chained with Language Skills Overhaul), and AoE radius isolation.
-* **Fatigue & SpellPoint Destruction (`12E.2`):** Casts live `Damage-Fatigue`, `ContinuousDamage-Fatigue`, `Damage-SpellPoints`, and `ContinuousDamage-SpellPoints` onto the player and verifies pool depletion.
-* **All 8 `Drain-*` & All 11 `Transfer-*` Effects (`12E.3`):** Verifies all 8 attribute drains (`Drain-Strength`..`Drain-Luck`) and all 11 transfer effects (`Transfer-Strength`..`Transfer-Luck`, `Transfer-Health`, `Transfer-Fatigue`, `Transfer-SpellPoints`) modify live player attributes and vitals.
-* **`Disintegrate` (`12E.4`):** Casts `Disintegrate` on a live `Rat` and verifies `CurrentHealth` drops immediately to `0`.
-
-#### How a Player Can Test Each Part In-Game
-1. **Elemental Wards & Vulnerabilities Against Enemy Casters:**
-   * Equip custom armor with `SavingThrowModifiers = { "Fire": 100 }` and `ElementalDamageReduction = { "Shock": 15 }` (or negative values for vulnerabilities), engage an enemy mage or imp/atronach, and confirm `Fire` spells are completely resisted while `Shock` damage is reduced by `15` per hit.
-2. **Area-of-Effect & Drain/Transfer Spells:**
-   * Cast `AreaAtRange` or `AreaAroundCaster` spells into a group of enemies wearing custom elemental armor—confirm nearby targets take elementally mitigated damage while out-of-range targets remain unharmed, and confirm `Drain`/`Transfer` spells modify attributes and vitals cleanly.
+### How a Player Can Test Suite 13 In-Game
+1. **Run Suite 13 via Console:** Open the console (`~`) and run `csf_run_all_tests 13` (or `csf_run_all_tests magic`).
+2. **In-Game Spot Checks:** Equip custom elemental/magic ward armor (`SavingThrowModifiers` / `ElementalDamageReduction`) or `ApplyEffectOnHit` / `ApplyPoisonOnHit` weapons and test against enemy casters, poisons, diseases, and self-cast Restoration/Alteration/Illusion spells.
 
 ---
 
-### 12F: Restoration Magic, Attribute Healing & Defensive Buffs (`Suite12_MagicRestorationTests.cs`)
+## Suite 14: Live 3D Physics, Projectiles & EnemyAttack Coroutine (`physics`)
 
-#### Technical Implementation (Tier A — 100% Live E2E)
-* **All 8 `Fortify-*` Effects (`12F.1`):** Casts self-targeted (`TargetTypes.CasterOnly`) `Fortify-Strength` through `Fortify-Luck` and verifies each raises the player's live stat (`50 -> 65`).
-* **All 8 `Heal-<Stat>` Effects (`12F.2`):** Drains each of the 8 attributes (`50 -> 35`) and casts `Heal-Strength` through `Heal-Luck`, verifying each restores the live attribute back to `50`.
-* **Core Vitals & `Regenerate` (`12F.3`):** Verifies `Heal-Health` (`400 -> 450`), `Heal-Fatigue` (`400 + 50 * 64 = 3600` in DFU `64x` fatigue units), `Heal-SpellPoints` (`5 -> 20`), and `Regenerate` (`450 -> 470`).
-* **Cures & Defensive Incumbents (`12F.4`):** Verifies `FreeAction` sets `IsImmuneToParalysis`, `Cure-Paralyzation` clears active `Paralyze` (`IsParalyzed: true -> false`), `Cure-Poison` clears active `Nux_Vomica` (`PoisonCount: 1 -> 0`), and `SpellAbsorption` attaches an active incumbent effect.
+Suite 14 (`Debug/Tests/Suite14/Suite14_LivePhysicsCoroutineTests.cs`) runs a **5-check multi-frame Unity coroutine** (`14A`) verifying real 3D collider flight and enemy melee execution.
 
-#### How a Player Can Test Each Part In-Game
-1. **Attribute Buffs, Restores & Healing Spells:**
-   * While wearing custom armor, cast **Fortify**, **Restore Attribute (`Heal-<Stat>`)**, **Heal**, **Stamina (`Heal-Fatigue`)**, **Spell Absorption**, **Free Action**, **Cure Paralyzation**, and **Cure Poison**—confirm custom material hooks never interfere with self-cast Restoration spells or cures.
+### Section Breakdown (`14A`)
+* **14A.1 — Live 3D Arrow Projectile:** Instantiates `EnemyAttack.ArrowMissilePrefab` (`IsArrow = true`) in 3D space aimed at `EnemyA`, steps Unity frames until collider impact, and verifies `WeaponManager.WeaponDamage` reduces `EnemyA` HP.
+* **14A.2 — Live 3D `AreaAtRange` Shock Missile:** Flies a `DaggerfallMissile` Shock projectile into `EnemyA` and verifies `DoAreaOfEffect` damages both warded `EnemyA` (`Shock +15 DR`) and nearby unwarded `EnemyB`.
+* **14A.3 — Live 3D Enemy Spell Projectile vs. Warded Player:** Flies a hostile `AreaAtRange` Shock `DaggerfallMissile` into a custom-warded `PlayerEntity` (`Shock +15 DR`) and verifies reduced incoming projectile damage (`15..30` vs `40`).
+* **14A.4 — Live `EnemyAttack.MeleeDamage()`:** Positions an adjacent `EnemyA` (`0.2m` in front of player) with active `EnemySenses` and invokes `EnemyAttack.MeleeDamage()` to damage `PlayerEntity`.
+* **14A.5 — Live `3D ByTouch & AreaAroundCaster Missiles`:** Launches both `TargetTypes.ByTouch` and `TargetTypes.AreaAroundCaster` DaggerfallMissile instances across frames against `EnemyB`.
 
----
 
-### 12G: Alteration, Illusion, Mysticism, Thaumaturgy & Classic Diseases (`Suite12_MagicSchoolsUtilityTests.cs`)
+### How a Player Can Test Suite 14 In-Game
+1. Run Suite 14 via Console: Open the console (~) and run csf_run_all_tests 14 (or csf_run_all_tests physics) to execute the live 3D projectile and enemy melee coroutine (~1–2 seconds).
 
-#### Technical Implementation (Tier A — 100% Live E2E)
-* **Alteration (`12G.1`):** Verifies `Paralyze` (`IsParalyzed`), `Shield` incumbent, `Slowfall` (`IsSlowFalling`), `WaterBreathing` (`IsWaterBreathing`), `Climbing` + `Jumping` incumbents, and all 5 `ElementalResistance` effects (`Fire`, `Frost`, `Shock`, `Poison`, `Magic`).
-* **Illusion (`12G.2`):** Verifies all 6 concealment effects (`Chameleon-Normal/True`, `Invisibility-Normal/True`, `Shadow-Normal/True`) set their exact `MagicalConcealmentFlags`.
-* **Mysticism (`12G.3`):** Verifies `Silence` (`IsSilenced`), `ComprehendLanguages` incumbent, and `SoulTrap` (`SoulTrapActive = true` on a live `SkeletalWarrior`).
-* **Thaumaturgy (`12G.4`):** Verifies `WaterWalking` (`IsWaterWalking`), `SpellReflection` + `SpellResistance` incumbents, `Charm`, and all 4 `Pacify-*` effects (`Pacify-Animal`, `Pacify-Undead`, `Pacify-Humanoid`, `Pacify-Daedra` clearing `EnemyMotor.IsHostile`).
-* **All 17 Classic Diseases & Save Immunity (`12G.5`):** Infects the player with all 17 DFU `Diseases` (`BloodRot` through `YellowFever`) via `CreateDisease` (`BundleTypes.Disease`), verifying `DiseaseCount == 1` and `CureAllDiseases()`, plus `+100` Disease and Paralysis `SavingThrowModifier` immunity.
-
-#### How a Player Can Test Each Part In-Game
-1. **Utility Magic & Disease/Paralysis Immunity Armor:**
-   * Equip custom armor with `SavingThrowModifiers = { "Paralysis": 100, "Disease": 100 }`, fight **Spiders/Scorpions** (paralysis) or **Mummies/Rats/Bats** (diseases), and verify paralysis and disease infections are completely blocked while utility spells (`Shield`, `Invisibility`, `Levitate`/`Slowfall`, `Soul Trap`, `Pacify`) function normally.
-
----
-
-### 12H: Hit Chance Modifiers, Tier Bypass, Item Economy & Archer AI (`Suite12_HitChanceAndRemainingFieldsTests.cs`)
-
-#### Technical Implementation (Tier A Live E2E + Tier B Item Economy Probe)
-* **Live Hit-Chance Statistics (`12H.1` — Tier A):** Runs 60 live combat rolls verifying `Truestrike` (`+45 ToHitModifier +45 ToHitVsTarget Humanoid`) increases hit count over vanilla and `Mirageweave` (`+45 DefenseToHitVsTarget Humanoid`, `+45 DefenseToHitVsWeaponType Slashing`, `+45 DefenseToHitVsMaterial Silver`) reduces hit count.
-* **`CanHitTiers` & `IgnoreMaterialCheck` (`12H.2` — Tier A):** Verifies iron-tier custom weapons with `CanHitTiers = [WeaponMaterialTypes.Daedric]` or `IgnoreMaterialCheck = true` penetrate a live `Daedroth`'s `Daedric` `MinMetalToHit` gate.
-* **Item Stats & Economy Fields (`12H.3` — Tier B):** Verifies `ConditionMultiplier` (`2.0x`), `WeightMultiplier` (`0.5x`), `ValueMultiplier` (`3.0x` against `ItemTemplate.basePrice`), and `DyeColor` (`Blue`).
-* **`TargetWeaponTags = ["Armor"]` on Live Spawn (`12H.4` — Tier A):** Spawns a live `Knight` via `GameObjectHelper.CreateEnemy` and verifies `TaggedPlate` (`TargetWeaponTags = ["Armor"]`, `DropWeight = 100000f`) converts only armor pieces (`convertedArmors != 0`) and zero weapons (`convertedWeapons == 0`).
-* **Live Enemy Archer Attack (`12H.5` — Tier A):** Spawns a `Centaur` equipped with a custom `Long_Bow` (`weaponAnimTime = 1000ms`) and verifies live ranged damage against `PlayerEntity`.
-
-#### How a Player Can Test Each Part In-Game
-1. **Accuracy & Evasion Modifiers:**
-   * Enable `csf_hit_hud`, swing a weapon with high `ToHitModifier` / `ToHitVsTarget` or defend wearing armor with `DefenseToHitVsTarget` / `DefenseToHitVsWeaponType`, and verify the exact hit-chance deltas on the HUD.
-2. **Shop/Loot Tag Filtering & Stat Scaling:**
-   * Inspect a custom-material item in your inventory (**I**) to verify scaled weight, gold value (`basePrice * ValueMultiplier`), durability (`maxCondition * ConditionMultiplier`), and `DyeColor`, and confirm materials tagged `["Armor"]` only appear on armor pieces in shops and enemy drops.
-
-### 12I: Multi-Frame 3D Physics, Projectiles & EnemyAttack Coroutine (`Suite12_LivePhysicsCoroutineTests.cs`)
-
-#### Technical Implementation (Tier A — 100% Live 3D Physics Coroutine)
-* **Live 3D Arrow Projectile (`12I.1`):** Instantiates `EnemyAttack.ArrowMissilePrefab` (`IsArrow = true`) in 3D space aimed at `EnemyA`, steps Unity frames (`yield return null`) until collider impact, and verifies `WeaponManager.WeaponDamage` damages `EnemyA`.
-* **Live 3D `AreaAtRange` Shock Missile (`12I.2`):** Instantiates a `DaggerfallMissile` Shock projectile, flies it across frames into `EnemyA`, and verifies `DoAreaOfEffect` damages both warded `EnemyA` (`Shock +15 DR`) and nearby unwarded `EnemyB`.
-* **Live 3D Enemy Spell Projectile vs. Warded Player (`12I.3`):** Flies an enemy-cast `SingleTargetAtRange` Shock `DaggerfallMissile` into a custom-warded `PlayerEntity` (`Shock +15 DR`) and verifies reduced incoming projectile damage (`~25` vs `40`).
-* **Live `EnemyAttack.MeleeDamage()` (`12I.4`):** Positions an adjacent `EnemyA` (`0.2m` in front of player) with active `EnemySenses` and invokes `EnemyAttack.MeleeDamage()` to damage `PlayerEntity`.
-* **Live 3D `ByTouch` & `AreaAroundCaster` Missiles (`12I.5`):** Executes both `TargetTypes.ByTouch` and `TargetTypes.AreaAroundCaster` `DaggerfallMissile` instances against nearby `EnemyB`.
-
-#### How a Player Can Test Each Part In-Game
-1. **3D Arrow & Spell Projectile Flight:**
-   * Fire arrows with a custom-material bow at enemies in 3D space, cast ranged AoE elemental spells into groups of custom-armored foes, and let enemy casters hurl fireballs/shock bolts at you while wearing custom elemental armor—confirm real projectile collisions apply custom damage and elemental DR accurately.
-
----
-
-### 12J: Anti-Bleed Isolation & Exhaustive 6-Group Vanilla Enemy Matrix (`Suite12_IsolationAndAntiBleedTests.cs`)
-
-#### Technical Implementation (Tier A Live E2E + Tier B Callbacks/Economy/Defense Probe)
-* **Multi-Element Non-Bleed & Non-Double-Stacking (`12J.1` — Tier A):** Casts live `Fire`, `Shock`, `Cold`, `Poison`, and `Magic` spells against dual-element (`Fire +10`, `Shock +20`) and `"Elemental"` (`+12` Fire/Cold/Shock only) armor, verifying zero bleed onto `Poison` or `Magic` and zero double-stacking.
-* **Target, WeaponType & Material Non-Bleed (`12J.2` — Tier A):** Swings an `Undead`-scoped weapon (`+25 DamageVsTarget Undead`, `CanHitTargets = ["Undead"]`) at `Knight`, `Rat`, and `Daedroth` (`Daedric` tier) verifying zero bonus bleed and `0` damage to `Daedroth`, and strikes `Maceward` (`Blunt +25 DR`, `Silver +25 DR`) with an `Iron Longsword` verifying zero bleed.
-* **Enchant/Repair Locks, Callbacks & `MinPlayerLevel` Gate (`12J.3` — Tier B):** Verifies `CanBeEnchanted = false` (`0` enchantment power), `CanBeRepaired = false` (`0` repair cost), `WeaponEnchantmentMultiplier` (`2.0f`), `RepairCostMultiplier` (`2.5f`), `OnEquipCallback`/`OnUnequipCallback` counts (`1`/`1`), and `MinPlayerLevel = 25` loot gating (`level 5 -> 0`, `level 25 -> 1`).
-* **Exhaustive 6-Group Vanilla Enemy Matrix (`12J.4` — Tier A + Tier B):** Verifies offensive (`ToHitVsTarget`, `DamageVsTarget`, `CanHitTargets` Daedric-tier isolation) and defensive (`DefenseToHitVsTarget`, `DamageReductionVsTarget`, 250-swing hit-rate reduction) behavior with strict cross-group non-bleed across all 6 vanilla enemy groups:
-  1. `Undead` (`MobileTypes.SkeletalWarrior`)
-  2. `Daedra` (`MobileTypes.Daedroth`)
-  3. `Humanoid` — Class (`MobileTypes.Knight`, `EntityTypes.EnemyClass`)
-  4. `Humanoid` — Monster (`MobileTypes.OrcWarlord`, `EntityTypes.EnemyMonster`)
-  5. `Animal` & `Animals` (`MobileTypes.Rat` & `MobileTypes.GrizzlyBear`, verifying singular/plural aliasing for `DFCareer.EnemyGroups.Animals`)
-  6. `Atronachs` (`MobileTypes.FireAtronach`)
-  7. `Fey` (`MobileTypes.Spriggan`)
-
-#### How a Player Can Test Each Part In-Game
-1. **Slayer Weapons & Group Wards Across All 6 Creature Types:**
-   * Equip a weapon with `DamageVsTarget` / `CanHitTargets` scoped to a specific group (e.g., `Undead`, `Daedra`, `Humanoid`, `Animal`/`Animals`, `Atronachs`, or `Fey`), fight matching vs. non-matching enemies, and confirm bonus damage and tier bypass apply **only** to the matching group.
-2. **Unenchantable / Unrepairable & Level-Gated Materials:**
-   * Take a `CanBeEnchanted = false` item to an Item Maker (excluded from enchanting) and a `CanBeRepaired = false` item to a Blacksmith (excluded from repair), and verify high-`MinPlayerLevel` materials only appear in loot/shops once your character reaches that level.
-
----
-
-### 12K: Negative Modifiers, 6-Piece Stacking, Dual-Wield, Extreme Clamping & Save/Load (`Suite12_EdgeCasesAndStackingTests.cs`)
-
-#### Technical Implementation (Tier A Live E2E + Tier B Stacking/Precedence/Persistence Probe)
-* **Cursed / Negative Modifiers (`12K.1` — Tier A):** Negative `ToHitModifier`/`ToHitVsTarget` reducing live hit rate, negative `ArmorRating` worsening enemy AC (`+30`), and negative `FlatDamageReduction` + `DamageReductionVsTarget` increasing incoming damage (`+18`).
-* **6-Piece Suit + Shield & Mixed `+/-` Stacking (`12K.2` — Tier B):** Full 6-piece armor suit + `Tower_Shield` across `PerPiece` (`34`), per-material `MaxStackBonus` (`22 + 4 = 26`), `HighestOnly` (`9`), `VanillaParity` (`9`), mixed positive/negative pieces (`+12 - 8 - 8 = -4`), and multi-piece `SavingThrowModifiers` (`+30 - 10 - 10 = +10`).
-* **Dual-Wield Isolation & Granular Weapon Precedence (`12K.3` — Tier B):** Verifies left-hand custom weapons contribute `0` shield DR, and specific `Warhammer` (`-15` DR) overrides broad `Blunt` (`+20` DR) while `Mace` still receives `+20` DR.
-* **`BypassPoisonResistance = false` vs. `true` (`12K.4` — Tier A):** Live dagger strikes against a `Level = 5`, `100%` poison-resistant target (`SavingThrowModifiers["Poison"] = 100`), verifying `BypassPoisonResistance = false` is resisted (`0` poisons) while `BypassPoisonResistance = true` infects (`1` poison).
-* **Extreme Clamping & Mid-Combat Save/Load Round-Trip (`12K.5` — Tier A + Tier B):** Verifies `+500` Elemental DR clamps incoming damage at `0` (never heals), `-50` `DamageModifier` clamps weapon damage at `0` (never heals), and `CustomSkillSaveData.GetSaveData()` / `RestoreSaveData()` preserves live combat resistances mid-fight.
-
-#### How a Player Can Test Each Part In-Game
-1. **Cursed Gear, Dual-Wielding & Mid-Combat QuickSave/QuickLoad:**
-   * Equip cursed negative-stat armor/weapons or dual-wield two custom weapons (`RightHand` + `LeftHand`) and confirm your left-hand weapon does not act as a shield.
-   * Press **F9** (QuickSave) and **F12** (QuickLoad) mid-dungeon while wearing custom elemental/physical ward armor and confirm all custom resistances and DR remain active immediately after loading.
-
----
-
-### 12L: Exhaustive Weapon-OnHit Spell Matrix & Element × Resistance/Vulnerability Matrix (`Suite12_MagicMaterialExhaustiveMatrixTests.cs`)
-
-#### Technical Implementation (Tier A — 100% Live E2E)
-* **14-Spell `ApplyEffectOnHit` Weapon Matrix (`12L.1`):** Executes live weapon swings across `Player -> Enemy`, `Enemy -> Enemy`, and `Enemy -> Player` applying `Damage-Health`, `ContinuousDamage-Health`, `Paralyze`, `Silence`, `SoulTrap` (on live `SkeletalWarrior`), `Drain-Strength`, `Transfer-Health`, `Damage-Fatigue`, `Damage-SpellPoints`, `Disintegrate`, `Chameleon-True`, `Invisibility-True`, `Shield`, and `SpellReflection`.
-* **`ApplyEffectOnHit` Weapons vs. Defender Loadouts (`12L.2`):** Swings custom on-hit spell weapons (`Damage-Health` and `Paralyze`) against live defenders wearing **Pure Vanilla Steel armor**, **Pure Custom Magic-Immune armor (`+100 Magic` Save)**, **Pure Custom Magic DR (`+15`) vs. Vulnerability (`-15`) armor**, and **Mixed (Custom + Vanilla) armor**.
-* **Element × Resistance / SavingThrow / Vulnerability Spell Matrix (`12L.3`):** Casts live spells across all 5 elements (`Fire`, `Cold`/`Frost`, `Shock`, `Poison`, `Magic`) and `"Elemental"` catch-all against **Pure Vanilla**, **Mixed Custom Immunity (`+100` Save) + Vanilla**, **Pure Custom Flat DR (`+15`)**, and **Pure Custom Vulnerability (`-15` DR)** armor loadouts with strict cross-element non-bleed.
-* **Multi-Piece Custom + Vanilla Elemental Stacking & Breakage (`12L.4`):** Equips 2 custom `Fire` DR pieces (`+10` each) + 1 vanilla piece on a live defender, verifying `PerPiece` (`20` DR), `HighestOnly` (`10` DR), and `0`-condition breakage (`0` custom DR) under live `Fire` spells.
-
-#### How a Player Can Test Each Part In-Game
-1. **On-Hit Spell Weapons Against Armored & Ward-Protected Targets:**
-   * Equip a custom weapon with `ApplyEffectOnHit` (`Damage-Health`, `Paralyze`, `SoulTrap`, `Disintegrate`, or `Transfer-Health`) and strike vanilla-armored enemies vs. enemies wearing custom `Magic`-warded armor—confirm physical damage always lands while the on-hit spell component is mitigated or blocked by the defender's custom `Magic` resistances.
-2. **All-Element Wards & Vulnerabilities (`Fire`, `Cold`/`Frost`, `Shock`, `Poison`, `Magic`, `Elemental`):**
-   * Equip custom armor defining `SavingThrowModifiers` or `ElementalDamageReduction` for any element (`"Cold"` or `"Frost"`, `"Fire"`, `"Shock"`, `"Poison"`, `"Magic"`, or `"Elemental"`), take hits from matching vs. non-matching elemental spells, and confirm exact mitigation/amplification without cross-element bleed.
----
-### 12M: Exhaustive Wildcard, Multi-Material Stacking, Poison Duration, Named Creature & Shop/Loot Stocking Matrix (`Suite12_ExhaustiveEdgeMatrixTests.cs`)
-
-#### Technical Implementation (Tier A Live E2E + Tier B Resolver, Tag & TradeWindow Probe)
-* **`"All"` Wildcard Element Matrix (`12M.1` — Tier A):** Tests `SavingThrowModifiers["All"]` and `ElementalDamageReduction["All"]` across **All-Positive** (`+100` save -> `0` damage across all 5 elements + `0%` Paralysis & Disease save), **All-Negative** (`-200` save, `-15` DR -> amplified damage across all 5 elements), and **Mixed Specific-Override** (`"All": +100` save / `+10` DR overridden by `"Fire": -200` save / `-15` DR).
-* **Mixed-Mode Multi-Material Armor Stacking (`12M.2` — Tier A + Tier B):** Equips 4 distinct custom materials simultaneously across 7 slots (`HighestOnly` with `MaxStackBonus = 12`, `PerPiece` with `MaxStackBonus = 14`, uncapped negative cursed `PerPiece`, and `VanillaParity` `Tower_Shield`), verifying physical DR (`14` Chest, `24` Legs), elemental DR (`23` Fire), and live `Fire` spell mitigation.
-* **Multi-Piece `PoisonDurationMultiplier` Stacking (`12M.3` — Tier B):** Verifies `PerPiece` multiplicative stacking (`0.5 * 0.5 = 0.25x`), `HighestOnly` extreme selection (`0.5` + `0.5` -> `0.50x`), and mixed buff/debuff stacking (`0.5 * 1.5 = 0.75x`) through `CustomMaterialDefenseResolver` and `FormulaHelper.SavingThrow`.
-* **Exhaustive 42-Creature Named × Group Matrix (`12M.4` — Tier A + Tier B):** Evaluates all **41 vanilla monster `MobileTypes` (`Rat`..`Lamia`) + `Knight` (`EnemyClass`)** on their own (verifying zero cross-creature bleed), combined with their general enemy group (`specific + group`), and mixed with non-overlapping named creatures and groups, followed by live weapon swings verifying `Daedroth` (`+35`), `FireDaedra` (`+15`), and `Knight` (`0` bleed).
-* **Exhaustive Shop & Loot Stocking Matrix (`12M.5` — Tier A + Tier B):** Verifies `AllowShops` vs. `AllowLoot` isolation, `MinPlayerLevel` gating (`level 5` vs. `level 25`), `DropWeight = 0f` exclusion, `TargetWeaponTags` (`"Armor"` excluding shields, `"Weapon"`, `"Shield"`, and enum/template names like `"Longsword"`), `IsEligibleBaseItem` support for vanilla plate armor (`ArmorMaterialTypes.Iron`..`Daedric`) while excluding arrows/artifacts/pre-custom items, `DaggerfallTradeWindow` merchant shelf conversion with `UID` deduplication, and `LootTables.OnLootSpawned` chest conversion.
-* **Intra-Group Multiple Named Creatures + Parent Group Overlapping Resistances & Vulnerabilities across `P->E`, `E->P`, and `E->E` (`12M.6` — Tier A + Tier B):** Evaluates multiple named creatures within the same enemy group (`Daedroth`, `FireDaedra`, and unlisted sibling `FrostDaedra` inside `Daedra`, plus `Knight` & `OrcWarlord` inside `Humanoid`) across offensive (`DamageVsTarget`, `ToHitVsTarget`), defensive (`DamageReductionVsTarget`, `DefenseToHitVsTarget`), opposing signs (`+15 Daedra` combined with `-22 Daedroth` and `+10 FireDaedra`), multi-piece stacking (`PerPiece` vs. `HighestOnly`), and live `Player -> Enemy`, `Enemy -> Player`, and `Enemy -> Enemy` (`Knight` wearing custom group+named armor attacked by `Daedra` siblings and wielding group+named weapons) swings with strict zero intra-group bleed onto unlisted siblings.
-
-#### How a Player Can Test Each Part In-Game
-1. **`"All"` Wildcard & Mixed-Mode Armor Suits:**
-   * Equip mixed armor pieces combining `"All"` elemental wards with specific elemental vulnerabilities (e.g., `"All": 100` with `"Fire": -200`) and verify non-Fire spells are blocked while Fire spells deal amplified damage.
-2. **Named Creature Slayers vs. Group Slayers:**
-   * Equip a weapon with both a named creature bonus (`"Daedroth": 20`) and a group bonus (`"Daedra": 15`), fight a **Daedroth** (`+35` total) vs. a **Fire Daedra** (`+15` group only), and confirm the named bonus never bleeds onto other creatures.
-3. **Shop Shelves & Dungeon Chests:**
-   * Open weapon/armor merchant trade windows (`DaggerfallTradeWindow`) and dungeon chests at or above a material's `MinPlayerLevel` to verify `AllowShops` / `AllowLoot` materials appear on eligible weapons, plate armor, and shields while leaving arrows and artifacts untouched.
-
----
-
-### 12F (Dynamic Probe): Runtime Third-Party Registered Material Verification (`Suite12_DynamicMaterialProbeTests.cs`)
-
-#### Technical Implementation (Tier A Live E2E + Tier B Armor Sync & WeaponType DR Probe)
-* Dynamically scans `CustomMaterialRegistry.DefinitionsById` at runtime for every non-test third-party custom material registered by active mods in your load order.
-* For every weapon-capable third-party material: applies it to a `Longsword`, verifies `AllowPoison = false`, and executes a live swing via `WeaponManager.WeaponDamage` against a spawned `Rat`.
-* For every armor-capable third-party material: equips it onto `PlayerEntity`, verifies `ArmorValues` AC improvement, and verifies `Blunt`/`Slashing` `DamageReductionVsWeaponType` deltas.
-
-#### How a Player Can Test Each Part In-Game
-1. **Automated Third-Party Material Audit:**
-   * Install any third-party mod that registers custom materials via `RegisterMaterial`, open the console (`~`), and run `csf_run_all_tests 12`—Suite 12 automatically discovers and live-tests every registered third-party material against your active load order (including **Roleplay & Realism** and **Language Skills Overhaul**).

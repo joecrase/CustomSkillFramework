@@ -305,9 +305,43 @@ namespace CustomSkillFramework
             DaggerfallWorkshop.Game.Items.WeaponMaterialTypes.Daedric
         };
 
-        // Suite 12 Live Combat & Magic Shared Constants
+        // Live Combat, Magic & Physics Shared Constants (Suites 12, 13 & 14)
+        internal const string SUITE11_MATERIAL_PREFIX = "csf_test_";
         internal const string SUITE12_MATERIAL_PREFIX = "csf_s12_";
-        internal const string SUITE12_TEST_SPELL_NAME = "CSF_TestSpell";
+        internal const string SUITE13_MATERIAL_PREFIX = "csf_s13_";
+        internal const string SUITE14_MATERIAL_PREFIX = "csf_s14_";
+        internal const string LIVE_TEST_SPELL_NAME = "CSF_TestSpell";
+
+        /// <summary>
+        /// All 41 named vanilla Daggerfall monster archetypes used in creature-targeting matrices.
+        /// </summary>
+        internal static readonly MobileTypes[] AllVanillaMonsterTypes =
+        {
+            MobileTypes.Rat, MobileTypes.Imp, MobileTypes.Spriggan, MobileTypes.GiantBat,
+            MobileTypes.GrizzlyBear, MobileTypes.SabertoothTiger, MobileTypes.Spider, MobileTypes.Orc,
+            MobileTypes.Centaur, MobileTypes.Werewolf, MobileTypes.Nymph, MobileTypes.Slaughterfish,
+            MobileTypes.OrcSergeant, MobileTypes.Harpy, MobileTypes.Wereboar, MobileTypes.SkeletalWarrior,
+            MobileTypes.Giant, MobileTypes.Zombie, MobileTypes.Ghost, MobileTypes.Mummy,
+            MobileTypes.GiantScorpion, MobileTypes.OrcShaman, MobileTypes.Gargoyle, MobileTypes.Wraith,
+            MobileTypes.OrcWarlord, MobileTypes.FrostDaedra, MobileTypes.FireDaedra, MobileTypes.Daedroth,
+            MobileTypes.Vampire, MobileTypes.DaedraSeducer, MobileTypes.VampireAncient, MobileTypes.DaedraLord,
+            MobileTypes.Lich, MobileTypes.AncientLich, MobileTypes.Dragonling, MobileTypes.FireAtronach,
+            MobileTypes.IronAtronach, MobileTypes.FleshAtronach, MobileTypes.IceAtronach,
+            MobileTypes.Dreugh, MobileTypes.Lamia
+        };
+
+        /// <summary>
+        /// Returns whether <paramref name="materialId"/> uses any internal CSF automated test prefix.
+        /// </summary>
+        internal static bool IsInternalTestMaterialId(string materialId)
+        {
+            if (string.IsNullOrEmpty(materialId))
+                return false;
+            return materialId.StartsWith(SUITE11_MATERIAL_PREFIX, System.StringComparison.OrdinalIgnoreCase) ||
+                   materialId.StartsWith(SUITE12_MATERIAL_PREFIX, System.StringComparison.OrdinalIgnoreCase) ||
+                   materialId.StartsWith(SUITE13_MATERIAL_PREFIX, System.StringComparison.OrdinalIgnoreCase) ||
+                   materialId.StartsWith(SUITE14_MATERIAL_PREFIX, System.StringComparison.OrdinalIgnoreCase);
+        }
     }
 }
 

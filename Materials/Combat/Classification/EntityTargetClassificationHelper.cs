@@ -100,13 +100,18 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Resolves the effective <see cref="DFCareer.EnemyGroups"/> for <paramref name="enemy"/>,
-        /// classifying <see cref="EntityTypes.EnemyClass"/> NPCs as <see cref="DFCareer.EnemyGroups.Humanoid"/>.
+        /// classifying <see cref="EntityTypes.EnemyClass"/> NPCs as <see cref="DFCareer.EnemyGroups.Humanoid"/>
+        /// and preventing DFU's internal Humanoid tag on Fey monsters (Imp, Spriggan, Nymph) from bleeding.
         /// </summary>
         internal static DFCareer.EnemyGroups GetEffectiveEnemyGroup(EnemyEntity enemy)
         {
-            return enemy.EntityType == EntityTypes.EnemyClass
-                ? DFCareer.EnemyGroups.Humanoid
-                : enemy.GetEnemyGroup();
+            if (enemy.EntityType == EntityTypes.EnemyClass)
+                return DFCareer.EnemyGroups.Humanoid;
+
+            if (IsFey(enemy.CareerIndex))
+                return DFCareer.EnemyGroups.None;
+
+            return enemy.GetEnemyGroup();
         }
 
         /// <summary>
