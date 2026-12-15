@@ -304,6 +304,10 @@ namespace CustomSkillFramework
             DaggerfallWorkshop.Game.Items.WeaponMaterialTypes.Orcish,
             DaggerfallWorkshop.Game.Items.WeaponMaterialTypes.Daedric
         };
+
+        // Suite 12 Live Combat & Magic Shared Constants
+        internal const string SUITE12_MATERIAL_PREFIX = "csf_s12_";
+        internal const string SUITE12_TEST_SPELL_NAME = "CSF_TestSpell";
     }
 }
 

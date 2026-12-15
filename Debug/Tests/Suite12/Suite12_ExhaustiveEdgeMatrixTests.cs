@@ -5,7 +5,6 @@ using DaggerfallConnect;
 using DaggerfallConnect.Arena2;
 using DaggerfallConnect.FallExe;
 using DaggerfallWorkshop;
-using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
@@ -15,6 +14,25 @@ using UnityEngine;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Section 12L: Exhaustive edge-case and creature/stocking matrix verifying the <c>"All"</c>
+    /// elemental wildcard key, mixed-mode multi-material armor stacking, multi-piece
+    /// <c>PoisonDurationMultiplier</c> stacking, all 42 named vanilla creatures x enemy groups,
+    /// shop/loot stocking hooks (<see cref="DaggerfallTradeWindow"/> &amp; <c>OnLootSpawned</c>),
+    /// and overlapping intra-group named-creature combat math.
+    /// </summary>
+    /// <remarks>
+    /// <code>
+    /// Test ID | Scenario / Input                                      | Expected Behavior
+    /// --------+-------------------------------------------------------+----------------------------------------------------
+    /// 12L.1   | "All" wildcard element (+100, -15 &amp; Fire override)    | Blocks all 5 elements or lets specific Fire override
+    /// 12L.2   | 4 materials across 7 slots (HighestOnly+PerPiece+Shield)| Chest DR=14, Legs DR=24, Fire DR=23 &amp; live spell match
+    /// 12L.3   | PoisonDurationMult PerPiece (0.5x0.5), Highest &amp; Mixed| Products stack to 0.25x / 0.75x; HighestOnly picks 0.5x
+    /// 12L.4   | All 42 named vanilla creatures x parent group combos  | Standalone &amp; combined named+group math with 0 bleed
+    /// 12L.5   | Shop vs Loot gating, TargetWeaponTags &amp; UID dedup     | AllowShops/AllowLoot/MinLevel/Tags &amp; UID dedup hold
+    /// 12L.6   | Intra-group multiple named creatures + parent group   | Daedroth/FireDaedra/FrostDaedra resolve distinct sums
+    /// </code>
+    /// </remarks>
     internal static class Suite12_ExhaustiveEdgeMatrixTests
     {
         private const string MAT_M1_ALL_POS = "csf_s12_m1_all_pos";
@@ -91,69 +109,76 @@ namespace CustomSkillFramework
             MobileTypes.Lamia
         };
 
+        /// <summary>
+        /// Executes all Section 12L exhaustive wildcard, stacking, creature, and stocking checks.
+        /// </summary>
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillFrameworkMod.LogTrace("[Suite12][12M] Running Exhaustive Wildcard, Multi-Material Stacking, Poison Duration, Named Creature & Shop/Loot Stocking Matrix...");
+            CustomSkillFrameworkMod.LogTrace("[Suite12][12L] Running Exhaustive Wildcard, Multi-Material Stacking, Poison Duration, Named Creature & Shop/Loot Stocking Matrix...");
 
             RegisterEdgeMatrixMaterials();
             CustomMaterialFormulaHooks.ReverifyOverrides();
             Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
 
-            // 12M.1: "All" Wildcard Key in SavingThrowModifiers & ElementalDamageReduction (Positive, Negative, and Specific-Override Mix)
+            // 12L.1: "All" Wildcard Key in SavingThrowModifiers & ElementalDamageReduction (Positive, Negative, and Specific-Override Mix)
             bool allWildcardOk = VerifyAllWildcardElementMatrix(player, out string wildcardDetail);
             if (!allWildcardOk)
-                Debug.LogWarning($"[12M.1-Diag] {wildcardDetail}");
+                Debug.LogWarning($"[12L.1-Diag] {wildcardDetail}");
             CustomSkillTestHarness.Assert(
                 allWildcardOk,
-                $"12M.1: 'All' wildcard element positive/negative/mixed matrix failed ({wildcardDetail})",
+                $"12L.1: 'All' wildcard element positive/negative/mixed matrix failed ({wildcardDetail})",
                 ref passed, ref total, failures);
 
-            // 12M.2: Mixed-Mode Multi-Material Armor Stacking (HighestOnly + PerPiece + MaxStackBonus + Negative Cursed Piece)
+            // 12L.2: Mixed-Mode Multi-Material Armor Stacking (HighestOnly + PerPiece + MaxStackBonus + Negative Cursed Piece)
             bool multiMatStackOk = VerifyMixedMultiMaterialArmorStacking(player, out string stackDetail);
             if (!multiMatStackOk)
-                Debug.LogWarning($"[12M.2-Diag] {stackDetail}");
+                Debug.LogWarning($"[12L.2-Diag] {stackDetail}");
             CustomSkillTestHarness.Assert(
                 multiMatStackOk,
-                $"12M.2: Mixed-mode multi-material armor stacking matrix failed ({stackDetail})",
+                $"12L.2: Mixed-mode multi-material armor stacking matrix failed ({stackDetail})",
                 ref passed, ref total, failures);
 
-            // 12M.3: Multi-Piece PoisonDurationMultiplier Stacking (PerPiece Product vs HighestOnly Extreme vs Buff/Debuff Mix)
+            // 12L.3: Multi-Piece PoisonDurationMultiplier Stacking (PerPiece Product vs HighestOnly Extreme vs Buff/Debuff Mix)
             bool poisonStackOk = VerifyPoisonDurationStackingMatrix(player, out string poisonDetail);
             if (!poisonStackOk)
-                Debug.LogWarning($"[12M.3-Diag] {poisonDetail}");
+                Debug.LogWarning($"[12L.3-Diag] {poisonDetail}");
             CustomSkillTestHarness.Assert(
                 poisonStackOk,
-                $"12M.3: Multi-piece PoisonDurationMultiplier stacking matrix failed ({poisonDetail})",
+                $"12L.3: Multi-piece PoisonDurationMultiplier stacking matrix failed ({poisonDetail})",
                 ref passed, ref total, failures);
 
-            // 12M.4: Exhaustive Every Named Vanilla Creature x General Enemy Group Combination, Multiplication/Additive Sum & Bleed Matrix
+            // 12L.4: Exhaustive Every Named Vanilla Creature x General Enemy Group Combination, Multiplication/Additive Sum & Bleed Matrix
             bool namedCreatureMatrixOk = VerifyExhaustiveNamedCreatureMatrix(player, out string creatureDetail);
             if (!namedCreatureMatrixOk)
-                Debug.LogWarning($"[12M.4-Diag] {creatureDetail}");
+                Debug.LogWarning($"[12L.4-Diag] {creatureDetail}");
             CustomSkillTestHarness.Assert(
                 namedCreatureMatrixOk,
-                $"12M.4: Exhaustive named vanilla creature x group matrix failed ({creatureDetail})",
+                $"12L.4: Exhaustive named vanilla creature x group matrix failed ({creatureDetail})",
                 ref passed, ref total, failures);
 
-            // 12M.5: Exhaustive Shop Stocking, LootTables, DaggerfallTradeWindow Hook, TargetWeaponTags, MinPlayerLevel & UID Deduplication
+            // 12L.5: Exhaustive Shop Stocking, LootTables, DaggerfallTradeWindow Hook, TargetWeaponTags, MinPlayerLevel & UID Deduplication
             bool shopAndLootOk = VerifyExhaustiveShopAndLootStocking(player, out string shopDetail);
             if (!shopAndLootOk)
-                Debug.LogWarning($"[12M.5-Diag] {shopDetail}");
+                Debug.LogWarning($"[12L.5-Diag] {shopDetail}");
             CustomSkillTestHarness.Assert(
                 shopAndLootOk,
-                $"12M.5: Exhaustive shop & loot stocking matrix failed ({shopDetail})",
+                $"12L.5: Exhaustive shop & loot stocking matrix failed ({shopDetail})",
                 ref passed, ref total, failures);
 
-            // 12M.6: Intra-Group Multiple Named Creatures + Parent Group Overlapping Resistances, Vulnerabilities & Live P->E / E->P / E->E Stacking
+            // 12L.6: Intra-Group Multiple Named Creatures + Parent Group Overlapping Resistances, Vulnerabilities & Live P->E / E->P / E->E Stacking
             bool overlapGroupNamedOk = VerifyOverlappingGroupAndNamedCombatMath(player, out string overlapDetail);
             if (!overlapGroupNamedOk)
-                Debug.LogWarning($"[12M.6-Diag] {overlapDetail}");
+                Debug.LogWarning($"[12L.6-Diag] {overlapDetail}");
             CustomSkillTestHarness.Assert(
                 overlapGroupNamedOk,
-                $"12M.6: Overlapping group + multiple named creatures resistance/vulnerability math failed ({overlapDetail})",
+                $"12L.6: Overlapping group + multiple named creatures resistance/vulnerability math failed ({overlapDetail})",
                 ref passed, ref total, failures);
         }
 
+        /// <summary>
+        /// Test 12L.1: Verifies the <c>"All"</c> elemental wildcard key across positive immunity (+100 Save),
+        /// negative vulnerability (-15 DR), and specific-element override (<c>"Fire"</c> overriding <c>"All"</c>).
+        /// </summary>
         private static bool VerifyAllWildcardElementMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -241,6 +266,12 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(enemyGo);
             }
         }
+
+        /// <summary>
+        /// Test 12L.2: Verifies simultaneous multi-material armor stacking across 7 slots combining
+        /// <see cref="DefenseStackMode.HighestOnly"/>, <see cref="DefenseStackMode.PerPiece"/> with
+        /// <c>MaxStackBonus</c>, an uncapped negative piece, and a <see cref="DefenseStackMode.VanillaParity"/> shield.
+        /// </summary>
         private static bool VerifyMixedMultiMaterialArmorStacking(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -320,6 +351,12 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(attackerGo);
             }
         }
+
+        /// <summary>
+        /// Test 12L.3: Verifies <c>PoisonDurationMultiplier</c> stacking across <see cref="DefenseStackMode.PerPiece"/>
+        /// multiplicative products (<c>0.5 * 0.5 = 0.25</c>), <see cref="DefenseStackMode.HighestOnly"/> selection,
+        /// and cross-material buff/debuff mixes (<c>0.5 * 1.5 = 0.75</c>).
+        /// </summary>
         private static bool VerifyPoisonDurationStackingMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -376,6 +413,11 @@ namespace CustomSkillFramework
                 Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
             }
         }
+
+        /// <summary>
+        /// Test 12L.4: Spawns all 41 vanilla monster types plus <see cref="MobileTypes.Knight"/> (42 total)
+        /// and verifies standalone named-creature targeting, combined named+group sums, and zero cross-group bleed.
+        /// </summary>
         private static bool VerifyExhaustiveNamedCreatureMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -389,103 +431,16 @@ namespace CustomSkillFramework
             Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
             try
             {
-                for (int i = 0; i != totalCreatures; i++)
-                {
-                    bool isClass = i == AllVanillaMonsterTypes.Length;
-                    MobileTypes mob = isClass ? MobileTypes.Knight : AllVanillaMonsterTypes[i];
-                    EntityTypes entType = isClass ? EntityTypes.EnemyClass : EntityTypes.EnemyMonster;
-                    names[i] = mob.ToString();
-                    objects[i] = Suite12_CombatTestFixtures.CreateLiveEnemy(
-                    $"CSF_S12_M4_{names[i]}", mob, entType, WeaponMaterialTypes.Iron, 2000,
-                    new Vector3((i % 8) * 1.5f, 0f, 3f + (i / 8) * 1.5f),
-                    out behaviours[i], out enemies[i]);
-                    if (!isClass)
-                    {
-                        enemies[i].SetEnemyCareer(new MobileEnemy
-                        {
-                            ID = (int)mob,
-                            MinMetalToHit = WeaponMaterialTypes.Iron,
-                            MinHealth = 2000,
-                            MaxHealth = 2000,
-                            MinDamage = 10,
-                            MaxDamage = 15,
-                            Level = 5,
-                            LootTableKey = string.Empty
-                        }, EntityTypes.EnemyMonster);
-                    }
-                    else
-                    {
-                        enemies[i].ItemEquipTable.Clear();
-                    }
-                    groups[i] = ResolveExpectedGroupKey(enemies[i]);
-                }
+                SpawnAllVanillaCreatures(objects, behaviours, enemies, names, groups);
                 // 1) Every single one of the 42 named creatures on its own + combined with its general group + mixed with another named creature & group
                 for (int c = 0; c != totalCreatures; c++)
                 {
-                    string targetName = names[c];
-                    string ownGroup = groups[c];
-                    // Pick a distinct creature from a non-overlapping group (note: Imp belongs to both DFU Humanoid & Fey)
                     int otherIdx = (c + 7) % totalCreatures;
                     while (SharesAnyTargetGroup(enemies[c], groups[c], enemies[otherIdx], groups[otherIdx]))
                         otherIdx = (otherIdx + 1) % totalCreatures;
-                    string otherName = names[otherIdx];
-                    string otherGroup = groups[otherIdx];
-                    // A) Standalone named creature weapon & armor (zero bleed onto other creatures, even within the SAME group!)
-                    var soloWep = new CustomMaterialDefinition
-                    {
-                        MaterialId = "csf_s12_m4_solo_wep",
-                        DisplayName = "SoloBane",
-                        DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 25 } },
-                        ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 40 } },
-                        CanHitTargets = new List<string> { targetName }
-                    };
-                    var soloArm = new CustomMaterialDefinition
-                    {
-                        MaterialId = "csf_s12_m4_solo_arm",
-                        DisplayName = "SoloWard",
-                        ArmorRating = 4,
-                        DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 14 } },
-                        DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 35 } }
-                    };
-                    int soloDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.DamageVsTarget, enemies[c]);
-                    int soloHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.ToHitVsTarget, enemies[c]);
-                    int soloDr = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DamageReductionVsTarget, enemies[c]);
-                    int soloDefHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DefenseToHitVsTarget, enemies[c]);
-                    int bleedDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.DamageVsTarget, enemies[otherIdx]);
-                    int bleedHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.ToHitVsTarget, enemies[otherIdx]);
-                    int bleedDr = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DamageReductionVsTarget, enemies[otherIdx]);
-                    int bleedDefHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DefenseToHitVsTarget, enemies[otherIdx]);
-                    enemies[c].MinMetalToHit = WeaponMaterialTypes.Daedric;
-                    enemies[otherIdx].MinMetalToHit = WeaponMaterialTypes.Daedric;
-                    bool canHitMatch = CustomMaterialTargetResolver.CanMaterialHitTarget(soloWep, enemies[c]);
-                    bool canHitOther = CustomMaterialTargetResolver.CanMaterialHitTarget(soloWep, enemies[otherIdx]);
-                    enemies[c].MinMetalToHit = WeaponMaterialTypes.Iron;
-                    enemies[otherIdx].MinMetalToHit = WeaponMaterialTypes.Iron;
-                    if (soloDmg != 25 || soloHit != 40 || soloDr != 14 || soloDefHit != 35 ||
-                    bleedDmg != 0 || bleedHit != 0 || bleedDr != 0 || bleedDefHit != 0 ||
-                    !canHitMatch || canHitOther)
-                    {
-                        detail = $"Solo named creature '{targetName}' (group={ownGroup}) failed (dmg={soloDmg}/25, hit={soloHit}/40, dr={soloDr}/14, def={soloDefHit}/35, bleed={bleedDmg}/{bleedHit}/{bleedDr}/{bleedDefHit}, canHit={canHitMatch}/{canHitOther})";
+
+                    if (!VerifySingleNamedCreaturePair(enemies[c], names[c], groups[c], enemies[otherIdx], names[otherIdx], groups[otherIdx], out detail))
                         return false;
-                    }
-                    // B) Combined Named Creature + General Group + Mixed Other Named Creature & Other Group:
-                    //    Dict = { targetName: +20, ownGroup: +15, otherName: +50, otherGroup: +30 }
-                    //    -> On enemies[c]: MUST equal 20 + 15 = 35 (neither otherName nor otherGroup bleeds!)
-                    //    -> On enemies[otherIdx]: MUST equal 50 + 30 = 80 (neither targetName nor ownGroup bleeds!)
-                    var comboDict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ targetName, 20 },
-{ ownGroup, 15 },
-{ otherName, 50 },
-{ otherGroup, 30 }
-};
-                    int comboValTarget = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(comboDict, enemies[c]);
-                    int comboValOther = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(comboDict, enemies[otherIdx]);
-                    if (comboValTarget != 35 || comboValOther != 80)
-                    {
-                        detail = $"Combined named+group dict failed for '{targetName}'+{ownGroup} vs '{otherName}'+{otherGroup} (got {comboValTarget}/35 and {comboValOther}/80)";
-                        return false;
-                    }
                 }
                 // 2) Live swing verification across representative named+group combined weapon (Daedroth +20 + Daedra +15 = +35)
                 //    vs Daedroth (+35), FireDaedra (+15 group only, no Daedroth bleed), and Knight (0 bleed)
@@ -514,6 +469,128 @@ namespace CustomSkillFramework
                 }
             }
         }
+
+        /// <summary>
+        /// Spawns all 41 vanilla monster archetypes plus <see cref="MobileTypes.Knight"/> (42 total)
+        /// and populates their names, behaviours, entities, and canonical target group keys.
+        /// </summary>
+        private static void SpawnAllVanillaCreatures(
+            GameObject[] objects,
+            DaggerfallEntityBehaviour[] behaviours,
+            EnemyEntity[] enemies,
+            string[] names,
+            string[] groups)
+        {
+            for (int i = 0; i != objects.Length; i++)
+            {
+                bool isClass = i == AllVanillaMonsterTypes.Length;
+                MobileTypes mob = isClass ? MobileTypes.Knight : AllVanillaMonsterTypes[i];
+                EntityTypes entType = isClass ? EntityTypes.EnemyClass : EntityTypes.EnemyMonster;
+                names[i] = mob.ToString();
+                objects[i] = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                    $"CSF_S12_M4_{names[i]}", mob, entType, WeaponMaterialTypes.Iron, 2000,
+                    new Vector3((i % 8) * 1.5f, 0f, 3f + (i / 8) * 1.5f),
+                    out behaviours[i], out enemies[i]);
+
+                if (!isClass)
+                {
+                    enemies[i].SetEnemyCareer(new MobileEnemy
+                    {
+                        ID = (int)mob,
+                        MinMetalToHit = WeaponMaterialTypes.Iron,
+                        MinHealth = 2000,
+                        MaxHealth = 2000,
+                        MinDamage = 10,
+                        MaxDamage = 15,
+                        Level = 5,
+                        LootTableKey = string.Empty
+                    }, EntityTypes.EnemyMonster);
+                }
+                else
+                {
+                    enemies[i].ItemEquipTable.Clear();
+                }
+                groups[i] = ResolveExpectedGroupKey(enemies[i]);
+            }
+        }
+
+        /// <summary>
+        /// Verifies standalone named-creature targeting, Daedric tier bypass, and combined
+        /// named+group resolution without cross-group bleed for a single creature pair.
+        /// </summary>
+        private static bool VerifySingleNamedCreaturePair(
+            EnemyEntity targetEnemy,
+            string targetName,
+            string ownGroup,
+            EnemyEntity otherEnemy,
+            string otherName,
+            string otherGroup,
+            out string detail)
+        {
+            detail = "OK";
+            var soloWep = new CustomMaterialDefinition
+            {
+                MaterialId = "csf_s12_m4_solo_wep",
+                DisplayName = "SoloBane",
+                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 25 } },
+                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 40 } },
+                CanHitTargets = new List<string> { targetName }
+            };
+            var soloArm = new CustomMaterialDefinition
+            {
+                MaterialId = "csf_s12_m4_solo_arm",
+                DisplayName = "SoloWard",
+                ArmorRating = 4,
+                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 14 } },
+                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetName, 35 } }
+            };
+
+            int soloDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.DamageVsTarget, targetEnemy);
+            int soloHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.ToHitVsTarget, targetEnemy);
+            int soloDr = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DamageReductionVsTarget, targetEnemy);
+            int soloDefHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DefenseToHitVsTarget, targetEnemy);
+            int bleedDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.DamageVsTarget, otherEnemy);
+            int bleedHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloWep.ToHitVsTarget, otherEnemy);
+            int bleedDr = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DamageReductionVsTarget, otherEnemy);
+            int bleedDefHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(soloArm.DefenseToHitVsTarget, otherEnemy);
+
+            targetEnemy.MinMetalToHit = WeaponMaterialTypes.Daedric;
+            otherEnemy.MinMetalToHit = WeaponMaterialTypes.Daedric;
+            bool canHitMatch = CustomMaterialTargetResolver.CanMaterialHitTarget(soloWep, targetEnemy);
+            bool canHitOther = CustomMaterialTargetResolver.CanMaterialHitTarget(soloWep, otherEnemy);
+            targetEnemy.MinMetalToHit = WeaponMaterialTypes.Iron;
+            otherEnemy.MinMetalToHit = WeaponMaterialTypes.Iron;
+
+            if (soloDmg != 25 || soloHit != 40 || soloDr != 14 || soloDefHit != 35 ||
+                bleedDmg != 0 || bleedHit != 0 || bleedDr != 0 || bleedDefHit != 0 ||
+                !canHitMatch || canHitOther)
+            {
+                detail = $"Solo named creature '{targetName}' (group={ownGroup}) failed (dmg={soloDmg}/25, hit={soloHit}/40, dr={soloDr}/14, def={soloDefHit}/35, bleed={bleedDmg}/{bleedHit}/{bleedDr}/{bleedDefHit}, canHit={canHitMatch}/{canHitOther})";
+                return false;
+            }
+
+            var comboDict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                { targetName, 20 },
+                { ownGroup, 15 },
+                { otherName, 50 },
+                { otherGroup, 30 }
+            };
+            int comboValTarget = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(comboDict, targetEnemy);
+            int comboValOther = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(comboDict, otherEnemy);
+            if (comboValTarget != 35 || comboValOther != 80)
+            {
+                detail = $"Combined named+group dict failed for '{targetName}'+{ownGroup} vs '{otherName}'+{otherGroup} (got {comboValTarget}/35 and {comboValOther}/80)";
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Test 12L.5: Verifies shop vs. loot material eligibility, <c>MinPlayerLevel</c> gating,
+        /// <c>TargetWeaponTags</c> matching, <see cref="DaggerfallTradeWindow"/> stocking, UID deduplication,
+        /// and <c>LootTables.OnLootSpawned</c> conversion.
+        /// </summary>
         private static bool VerifyExhaustiveShopAndLootStocking(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -566,62 +643,8 @@ namespace CustomSkillFramework
                     detail = "TargetWeaponTags tag isolation failed across Armor / Weapon / Shield / TemplateName";
                     return false;
                 }
-                // 3) Live Shop Shelf Collection + DaggerfallTradeWindow Push Simulation + Exclusions + UID Deduplication
-                var merchantShelf = new ItemCollection();
-                var shelfSwords = new List<DaggerfallUnityItem>(16);
-                var shelfCuirasses = new List<DaggerfallUnityItem>(16);
-                var shelfShields = new List<DaggerfallUnityItem>(16);
-                for (int k = 0; k != 16; k++)
-                {
-                    DaggerfallUnityItem sw = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-                    DaggerfallUnityItem cu = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                    DaggerfallUnityItem sh = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
-                    shelfSwords.Add(sw);
-                    shelfCuirasses.Add(cu);
-                    shelfShields.Add(sh);
-                    merchantShelf.AddItem(sw);
-                    merchantShelf.AddItem(cu);
-                    merchantShelf.AddItem(sh);
-                }
-                DaggerfallUnityItem shelfArrows = ItemBuilder.CreateWeapon(Weapons.Arrow, WeaponMaterialTypes.Iron);
-                DaggerfallUnityItem shelfArtifact = ItemBuilder.CreateItem(ItemGroups.Artifacts, (int)ArtifactsSubTypes.Chrysamere);
-                DaggerfallUnityItem shelfPreCustom = ItemBuilder.CreateWeapon(Weapons.Mace, WeaponMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(shelfPreCustom, MAT_M5_LOOT_ONLY);
-                string preCustomName = shelfPreCustom.shortName;
-                merchantShelf.AddItem(shelfArrows);
-                merchantShelf.AddItem(shelfArtifact);
-                merchantShelf.AddItem(shelfPreCustom);
-                // Invoke HandleTradeWindowPushed via reflection with a simulated DaggerfallTradeWindow carrying merchantShelf
-                var tradeWindow = (DaggerfallTradeWindow)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(DaggerfallTradeWindow));
-                FieldInfo merchField = typeof(DaggerfallTradeWindow).GetField("merchantItems", BindingFlags.Instance | BindingFlags.NonPublic);
-                merchField?.SetValue(tradeWindow, merchantShelf);
-                MethodInfo tradeHookMethod = typeof(CustomMaterialLootHook).GetMethod("HandleTradeWindowPushed", BindingFlags.Static | BindingFlags.NonPublic);
-                tradeHookMethod?.Invoke(null, new object[] { tradeWindow });
-                // Verify eligible items converted with shop-legal materials only, excluded items untouched
-                CustomMaterialDefinition swordMat = null;
-                for (int k = 0; k != shelfSwords.Count && swordMat == null; k++)
-                    swordMat = CustomMaterialRegistry.GetMaterialForItem(shelfSwords[k]);
-                CustomMaterialDefinition cuirassMat = null;
-                for (int k = 0; k != shelfCuirasses.Count && cuirassMat == null; k++)
-                    cuirassMat = CustomMaterialRegistry.GetMaterialForItem(shelfCuirasses[k]);
-                CustomMaterialDefinition shieldMat = null;
-                for (int k = 0; k != shelfShields.Count && shieldMat == null; k++)
-                    shieldMat = CustomMaterialRegistry.GetMaterialForItem(shelfShields[k]);
-                bool eligibleConverted = swordMat != null && swordMat.AllowShops &&
-                                         cuirassMat != null && cuirassMat.AllowShops &&
-                                         shieldMat != null && shieldMat.AllowShops;
-                bool excludedUntouched = CustomMaterialRegistry.GetMaterialForItem(shelfArrows) == null &&
-                                         CustomMaterialRegistry.GetMaterialForItem(shelfArtifact) == null &&
-                                         shelfPreCustom.shortName == preCustomName;
-                // Re-pushing the same DaggerfallTradeWindow must NOT re-process or mutate already-seen UIDs
-                string swordNameAfterFirstPush = shelfSwords[0].shortName;
-                tradeHookMethod?.Invoke(null, new object[] { tradeWindow });
-                bool uidDedupOk = shelfSwords[0].shortName == swordNameAfterFirstPush;
-                if (!eligibleConverted || !excludedUntouched || !uidDedupOk)
-                {
-                    detail = $"DaggerfallTradeWindow shop stocking failed (eligibleConverted={eligibleConverted} [sword={swordMat?.MaterialId ?? "null"}, cuirass={cuirassMat?.MaterialId ?? "null"}, shield={shieldMat?.MaterialId ?? "null"}], excludedUntouched={excludedUntouched} [arrow={CustomMaterialRegistry.GetMaterialForItem(shelfArrows)?.MaterialId ?? "null"}, art={CustomMaterialRegistry.GetMaterialForItem(shelfArtifact)?.MaterialId ?? "null"}, pre={shelfPreCustom.shortName}/{preCustomName}], uidDedupOk={uidDedupOk})";
+                if (!VerifyTradeWindowShelfStocking(out detail))
                     return false;
-                }
                 // 4) LootTables.OnLootSpawned live event verification (forShop: false)
                 var dungeonLoot = new ItemCollection();
                 DaggerfallUnityItem lootSword = ItemBuilder.CreateWeapon(Weapons.Broadsword, WeaponMaterialTypes.Iron);
@@ -643,6 +666,87 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Simulates <see cref="DaggerfallTradeWindow"/> stocking on a mixed merchant shelf,
+        /// verifying shop-legal material conversion, artifact/arrow/pre-custom exclusions, and UID deduplication.
+        /// </summary>
+        private static bool VerifyTradeWindowShelfStocking(out string detail)
+        {
+            detail = "OK";
+            var merchantShelf = new ItemCollection();
+            var shelfSwords = new List<DaggerfallUnityItem>(16);
+            var shelfCuirasses = new List<DaggerfallUnityItem>(16);
+            var shelfShields = new List<DaggerfallUnityItem>(16);
+
+            for (int k = 0; k != 16; k++)
+            {
+                DaggerfallUnityItem sw = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                DaggerfallUnityItem cu = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                DaggerfallUnityItem sh = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
+                shelfSwords.Add(sw);
+                shelfCuirasses.Add(cu);
+                shelfShields.Add(sh);
+                merchantShelf.AddItem(sw);
+                merchantShelf.AddItem(cu);
+                merchantShelf.AddItem(sh);
+            }
+
+            DaggerfallUnityItem shelfArrows = ItemBuilder.CreateWeapon(Weapons.Arrow, WeaponMaterialTypes.Iron);
+            DaggerfallUnityItem shelfArtifact = ItemBuilder.CreateItem(ItemGroups.Artifacts, (int)ArtifactsSubTypes.Chrysamere);
+            DaggerfallUnityItem shelfPreCustom = ItemBuilder.CreateWeapon(Weapons.Mace, WeaponMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(shelfPreCustom, MAT_M5_LOOT_ONLY);
+            string preCustomName = shelfPreCustom.shortName;
+            merchantShelf.AddItem(shelfArrows);
+            merchantShelf.AddItem(shelfArtifact);
+            merchantShelf.AddItem(shelfPreCustom);
+
+            var tradeWindow = (DaggerfallTradeWindow)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(DaggerfallTradeWindow));
+            FieldInfo merchField = typeof(DaggerfallTradeWindow).GetField("merchantItems", BindingFlags.Instance | BindingFlags.NonPublic);
+            merchField?.SetValue(tradeWindow, merchantShelf);
+            MethodInfo tradeHookMethod = typeof(CustomMaterialLootHook).GetMethod("HandleTradeWindowPushed", BindingFlags.Static | BindingFlags.NonPublic);
+            tradeHookMethod?.Invoke(null, new object[] { tradeWindow });
+
+            CustomMaterialDefinition swordMat = FindFirstCustomMaterial(shelfSwords);
+            CustomMaterialDefinition cuirassMat = FindFirstCustomMaterial(shelfCuirasses);
+            CustomMaterialDefinition shieldMat = FindFirstCustomMaterial(shelfShields);
+
+            bool eligibleConverted = swordMat != null && swordMat.AllowShops &&
+                                     cuirassMat != null && cuirassMat.AllowShops &&
+                                     shieldMat != null && shieldMat.AllowShops;
+            bool excludedUntouched = CustomMaterialRegistry.GetMaterialForItem(shelfArrows) == null &&
+                                     CustomMaterialRegistry.GetMaterialForItem(shelfArtifact) == null &&
+                                     shelfPreCustom.shortName == preCustomName;
+
+            string swordNameAfterFirstPush = shelfSwords[0].shortName;
+            tradeHookMethod?.Invoke(null, new object[] { tradeWindow });
+            bool uidDedupOk = shelfSwords[0].shortName == swordNameAfterFirstPush;
+
+            if (!eligibleConverted || !excludedUntouched || !uidDedupOk)
+            {
+                detail = $"DaggerfallTradeWindow shop stocking failed (eligibleConverted={eligibleConverted}, excludedUntouched={excludedUntouched}, uidDedupOk={uidDedupOk})";
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Returns the first <see cref="CustomMaterialDefinition"/> found among <paramref name="items"/>, or <c>null</c>.
+        /// </summary>
+        private static CustomMaterialDefinition FindFirstCustomMaterial(List<DaggerfallUnityItem> items)
+        {
+            for (int i = 0; i != items.Count; i++)
+            {
+                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(items[i]);
+                if (mat != null)
+                    return mat;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Test 12L.6: Verifies overlapping parent-group and multiple named-creature bonuses/penalties
+        /// (<c>Daedra</c> + <c>Daedroth</c> + <c>FireDaedra</c>) across <c>P-&gt;E</c>, <c>E-&gt;P</c>, and <c>E-&gt;E</c>.
+        /// </summary>
         private static bool VerifyOverlappingGroupAndNamedCombatMath(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -718,187 +822,18 @@ namespace CustomSkillFramework
                     return false;
                 }
 
-                // 3) Multi-Piece Armor Stacking (PerPiece vs HighestOnly) + Live Enemy -> Player Attacks:
-                //    Piece def: { "Daedra": +10, "Daedroth": +12, "FireDaedra": -16 }
-                //    -> Two pieces (PerPiece): Daedroth = +44, FireDaedra = -12, FrostDaedra = +20
-                //    -> Two pieces (HighestOnly): Daedroth = +22, FireDaedra = -6, FrostDaedra = +10
-                CustomMaterialDefinition stackPieceDef = CustomMaterialRegistry.GetById(MAT_M6_STACK_PIECE);
-                DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(cuirass, MAT_M6_STACK_PIECE);
-                DaggerfallUnityItem helm = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Helm, ArmorMaterialTypes.Iron);
-                CustomMaterialRegistry.ApplyMaterial(helm, MAT_M6_STACK_PIECE);
-
-                Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
-                player.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true, playEquipSounds: false);
-                player.ItemEquipTable.EquipItem(helm, alwaysEquip: true, playEquipSounds: false);
-                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-
-                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-                int ppDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, daedroth, (int)BodyParts.Chest);
-                int ppFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, fireDaedra, (int)BodyParts.Chest);
-                int ppFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, frostDaedra, (int)BodyParts.Chest);
-
-                stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
-                int hoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, daedroth, (int)BodyParts.Chest);
-                int hoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, fireDaedra, (int)BodyParts.Chest);
-                int hoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, frostDaedra, (int)BodyParts.Chest);
-
-                if (ppDaedroth != 44 || ppFireDaedra != -12 || ppFrostDaedra != 20 ||
-                    hoDaedroth != 22 || hoFireDaedra != -6 || hoFrostDaedra != 10)
-                {
-                    detail = $"Multi-piece E->P group+named stacking failed (PerPiece={ppDaedroth}/{ppFireDaedra}/{ppFrostDaedra} vs 44/-12/20, HighestOnly={hoDaedroth}/{hoFireDaedra}/{hoFrostDaedra} vs 22/-6/10)";
+                if (!VerifyEnemyVsPlayerGroupNamedStacking(player, daedroth, fireDaedra, frostDaedra, out detail))
                     return false;
-                }
-
-                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-                Suite12_CombatTestFixtures.SetPermissiveHitAc(player);
-                int maxIncomingFromDaedroth = 0;
-                int maxIncomingFromFireDaedra = 0;
-                for (int s = 0; s != 25; s++)
+                var sibCtx = new DaedraSiblingContext
                 {
-                    player.MaxHealth = 2000;
-                    player.CurrentHealth = 2000;
-                    int d1 = Suite12_CombatTestFixtures.ExecuteLiveSwing(daedroth, player.EntityBehaviour, null);
-                    if (d1 > maxIncomingFromDaedroth) maxIncomingFromDaedroth = d1;
-
-                    player.MaxHealth = 2000;
-                    player.CurrentHealth = 2000;
-                    int d2 = Suite12_CombatTestFixtures.ExecuteLiveSwing(fireDaedra, player.EntityBehaviour, null);
-                    if (d2 > maxIncomingFromFireDaedra) maxIncomingFromFireDaedra = d2;
-                }
-
-                if (maxIncomingFromFireDaedra <= maxIncomingFromDaedroth + 20)
-                {
-                    detail = $"Live E->P swings under PerPiece group+named armor failed (FireDaedraMax={maxIncomingFromFireDaedra} vs DaedrothMax={maxIncomingFromDaedroth})";
-                    return false;
-                }
-                // 4) Exhaustive Enemy -> Enemy (E->E) Overlapping Group + Named Creature Matrix:
-                //    A) Knight Defender wearing multi-piece overlapping armor attacked by Daedroth (+44 DR), FrostDaedra (+20 DR), and FireDaedra (-12 Vuln)
-                //    B) Knight Attacker wielding IntraDaedraBlade (+32 Daedroth, +12 FrostDaedra, -6 FireDaedra) striking all 3 Daedra siblings
-                //    C) Simultaneous E->E Offensive Overlap (Humanoid +15 + Knight +15 = +30 vs Knight, +15 vs OrcWarlord, 0 vs Daedroth)
-                GameObject knightAttGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_M6_KnightAtt", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(-2f, 0f, 3f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity knightAtt);
-                GameObject knightDefGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_M6_KnightDef", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(-4f, 0f, 3f),
-                out DaggerfallEntityBehaviour knightDefBeh, out EnemyEntity knightDef);
-                GameObject orcDefGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_M6_OrcDef", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(-6f, 0f, 3f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity orcDef);
-                try
-                {
-                    orcDef.SetEnemyCareer(new MobileEnemy
-                    {
-                        ID = (int)MobileTypes.OrcWarlord,
-                        MinMetalToHit = WeaponMaterialTypes.Iron,
-                        MinHealth = 2000,
-                        MaxHealth = 2000,
-                        MinDamage = 15,
-                        MaxDamage = 20,
-                        Level = 5,
-                        LootTableKey = string.Empty
-                    }, EntityTypes.EnemyMonster);
-                    // 4A) Knight Defender wearing 2x StackDaedraPlate (PerPiece vs HighestOnly) attacked by Daedroth, FrostDaedra, FireDaedra
-                    DaggerfallUnityItem kCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                    CustomMaterialRegistry.ApplyMaterial(kCuirass, MAT_M6_STACK_PIECE);
-                    DaggerfallUnityItem kHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Iron);
-                    CustomMaterialRegistry.ApplyMaterial(kHelm, MAT_M6_STACK_PIECE);
-                    knightDef.ItemEquipTable.Clear();
-                    knightDef.ItemEquipTable.EquipItem(kCuirass, alwaysEquip: true, playEquipSounds: false);
-                    knightDef.ItemEquipTable.EquipItem(kHelm, alwaysEquip: true, playEquipSounds: false);
-                    CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knightDef);
-                    stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-                    int kPpDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, daedroth, (int)BodyParts.Chest);
-                    int kPpFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, fireDaedra, (int)BodyParts.Chest);
-                    int kPpFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, frostDaedra, (int)BodyParts.Chest);
-                    stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
-                    int kHoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, daedroth, (int)BodyParts.Chest);
-                    int kHoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, fireDaedra, (int)BodyParts.Chest);
-                    int kHoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, frostDaedra, (int)BodyParts.Chest);
-                    if (kPpDaedroth != 44 || kPpFireDaedra != -12 || kPpFrostDaedra != 20 ||
-                    kHoDaedroth != 22 || kHoFireDaedra != -6 || kHoFrostDaedra != 10)
-                    {
-                        detail = $"E->E Knight defender stacking failed (PerPiece={kPpDaedroth}/{kPpFireDaedra}/{kPpFrostDaedra}, HighestOnly={kHoDaedroth}/{kHoFireDaedra}/{kHoFrostDaedra})";
-                        return false;
-                    }
-                    // Live E->E swings from Daedroth (+44 DR), FrostDaedra (+20 DR), and FireDaedra (-12 Vuln) onto armored Knight
-                    stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-                    int eeMaxFromDaedroth = 0;
-                    int eeMaxFromFrostDaedra = 0;
-                    int eeMaxFromFireDaedra = 0;
-                    for (int s = 0; s != 25; s++)
-                    {
-                        knightDef.MaxHealth = 2000;
-                        knightDef.CurrentHealth = 2000;
-                        Suite12_CombatTestFixtures.SetPermissiveHitAc(knightDef);
-                        int a = Suite12_CombatTestFixtures.ExecuteLiveSwing(daedroth, knightDefBeh, null);
-                        if (a > eeMaxFromDaedroth) eeMaxFromDaedroth = a;
-                        knightDef.MaxHealth = 2000;
-                        knightDef.CurrentHealth = 2000;
-                        Suite12_CombatTestFixtures.SetPermissiveHitAc(knightDef);
-                        int b = Suite12_CombatTestFixtures.ExecuteLiveSwing(frostDaedra, knightDefBeh, null);
-                        if (b > eeMaxFromFrostDaedra) eeMaxFromFrostDaedra = b;
-                        knightDef.MaxHealth = 2000;
-                        knightDef.CurrentHealth = 2000;
-                        Suite12_CombatTestFixtures.SetPermissiveHitAc(knightDef);
-                        int c = Suite12_CombatTestFixtures.ExecuteLiveSwing(fireDaedra, knightDefBeh, null);
-                        if (c > eeMaxFromFireDaedra) eeMaxFromFireDaedra = c;
-                    }
-                    if (eeMaxFromFireDaedra <= eeMaxFromFrostDaedra || eeMaxFromFrostDaedra <= eeMaxFromDaedroth)
-                    {
-                        detail = $"Live E->E swings vs armored Knight failed ordering (FireDaedra={eeMaxFromFireDaedra} > FrostDaedra={eeMaxFromFrostDaedra} > Daedroth={eeMaxFromDaedroth})";
-                        return false;
-                    }
-                    // 4B) Enemy Attacker (Knight wielding IntraDaedraBlade) striking Daedroth (+32), FrostDaedra (+12), FireDaedra (-6)
-                    knightAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
-                    DaggerfallUnityItem enemyIntraSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-                    CustomMaterialRegistry.ApplyMaterial(enemyIntraSword, MAT_M6_INTRA_OFF_WEP);
-                    knightAtt.ItemEquipTable.Clear();
-                    knightAtt.ItemEquipTable.EquipItem(enemyIntraSword, alwaysEquip: true, playEquipSounds: false);
-                    int eeOffDaedroth = 0;
-                    int eeOffFrostDaedra = 0;
-                    int eeOffFireDaedra = 0;
-                    for (int s = 0; s != 25; s++)
-                    {
-                        daedroth.MaxHealth = 2000;
-                        daedroth.CurrentHealth = 2000;
-                        Suite12_CombatTestFixtures.SetPermissiveHitAc(daedroth);
-                        int dA = Suite12_CombatTestFixtures.ExecuteLiveSwing(knightAtt, daedrothBeh, enemyIntraSword);
-                        if (dA > eeOffDaedroth) eeOffDaedroth = dA;
-                        frostDaedra.MaxHealth = 2000;
-                        frostDaedra.CurrentHealth = 2000;
-                        Suite12_CombatTestFixtures.SetPermissiveHitAc(frostDaedra);
-                        int dB = Suite12_CombatTestFixtures.ExecuteLiveSwing(knightAtt, frostDaedraBeh, enemyIntraSword);
-                        if (dB > eeOffFrostDaedra) eeOffFrostDaedra = dB;
-                        fireDaedra.MaxHealth = 2000;
-                        fireDaedra.CurrentHealth = 2000;
-                        Suite12_CombatTestFixtures.SetPermissiveHitAc(fireDaedra);
-                        int dC = Suite12_CombatTestFixtures.ExecuteLiveSwing(knightAtt, fireDaedraBeh, enemyIntraSword);
-                        if (dC > eeOffFireDaedra) eeOffFireDaedra = dC;
-                    }
-                    if (eeOffDaedroth <= eeOffFrostDaedra || eeOffFrostDaedra <= eeOffFireDaedra)
-                    {
-                        detail = $"Live E->E Knight offensive overlap failed (Daedroth={eeOffDaedroth} > FrostDaedra={eeOffFrostDaedra} > FireDaedra={eeOffFireDaedra})";
-                        return false;
-                    }
-                    // 4C) Simultaneous E->E Offensive Overlap (Humanoid +15 + Knight +15 = +30 vs Knight, +15 vs OrcWarlord, 0 vs Daedroth)
-                    CustomMaterialDefinition humComboDef = CustomMaterialRegistry.GetById(MAT_M6_HUM_COMBO_WEP);
-                    int humOffKnight = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, knightDef);
-                    int humOffOrc = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, orcDef);
-                    int humOffDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, daedroth);
-                    if (humOffKnight != 30 || humOffOrc != 15 || humOffDaedroth != 0)
-                    {
-                        detail = $"Humanoid+Knight combo dict failed (Knight={humOffKnight}/30, OrcWarlord={humOffOrc}/15, Daedroth={humOffDaedroth}/0)";
-                        return false;
-                    }
-                }
-                finally
-                {
-                    UnityEngine.Object.DestroyImmediate(knightAttGo);
-                    UnityEngine.Object.DestroyImmediate(knightDefGo);
-                    UnityEngine.Object.DestroyImmediate(orcDefGo);
-                }
-                return true;
+                    Daedroth = daedroth,
+                    DaedrothBeh = daedrothBeh,
+                    FireDaedra = fireDaedra,
+                    FireDaedraBeh = fireDaedraBeh,
+                    FrostDaedra = frostDaedra,
+                    FrostDaedraBeh = frostDaedraBeh
+                };
+                return VerifyEnemyVsEnemyGroupNamedMatrix(sibCtx, out detail);
             }
             finally
             {
@@ -908,6 +843,211 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(frostDaedraGo);
             }
         }
+
+        /// <summary>
+        /// Verifies multi-piece <c>PerPiece</c> vs. <c>HighestOnly</c> group+named stacking and
+        /// live <c>Enemy -&gt; Player</c> incoming swings across <c>Daedroth</c>, <c>FireDaedra</c>, and <c>FrostDaedra</c>.
+        /// </summary>
+        private static bool VerifyEnemyVsPlayerGroupNamedStacking(
+            PlayerEntity player,
+            EnemyEntity daedroth,
+            EnemyEntity fireDaedra,
+            EnemyEntity frostDaedra,
+            out string detail)
+        {
+            detail = "OK";
+            CustomMaterialDefinition stackPieceDef = CustomMaterialRegistry.GetById(MAT_M6_STACK_PIECE);
+            DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(cuirass, MAT_M6_STACK_PIECE);
+            DaggerfallUnityItem helm = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Helm, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(helm, MAT_M6_STACK_PIECE);
+
+            Suite12_CombatTestFixtures.UnequipAllPlayerGear(player);
+            player.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true, playEquipSounds: false);
+            player.ItemEquipTable.EquipItem(helm, alwaysEquip: true, playEquipSounds: false);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+
+            stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+            int ppDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, daedroth, (int)BodyParts.Chest);
+            int ppFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, fireDaedra, (int)BodyParts.Chest);
+            int ppFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, frostDaedra, (int)BodyParts.Chest);
+
+            stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+            int hoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, daedroth, (int)BodyParts.Chest);
+            int hoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, fireDaedra, (int)BodyParts.Chest);
+            int hoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, frostDaedra, (int)BodyParts.Chest);
+
+            if (ppDaedroth != 44 || ppFireDaedra != -12 || ppFrostDaedra != 20 ||
+                hoDaedroth != 22 || hoFireDaedra != -6 || hoFrostDaedra != 10)
+            {
+                detail = $"Multi-piece E->P group+named stacking failed (PerPiece={ppDaedroth}/{ppFireDaedra}/{ppFrostDaedra} vs 44/-12/20, HighestOnly={hoDaedroth}/{hoFireDaedra}/{hoFrostDaedra} vs 22/-6/10)";
+                return false;
+            }
+
+            stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+            Suite12_CombatTestFixtures.SetPermissiveHitAc(player);
+            int maxIncomingFromDaedroth = 0;
+            int maxIncomingFromFireDaedra = 0;
+            for (int s = 0; s != 25; s++)
+            {
+                player.MaxHealth = 2000;
+                player.CurrentHealth = 2000;
+                int d1 = Suite12_CombatTestFixtures.ExecuteLiveSwing(daedroth, player.EntityBehaviour, null);
+                if (d1 > maxIncomingFromDaedroth) maxIncomingFromDaedroth = d1;
+
+                player.MaxHealth = 2000;
+                player.CurrentHealth = 2000;
+                int d2 = Suite12_CombatTestFixtures.ExecuteLiveSwing(fireDaedra, player.EntityBehaviour, null);
+                if (d2 > maxIncomingFromFireDaedra) maxIncomingFromFireDaedra = d2;
+            }
+
+            if (maxIncomingFromFireDaedra <= maxIncomingFromDaedroth + 20)
+            {
+                detail = $"Live E->P swings under PerPiece group+named armor failed (FireDaedraMax={maxIncomingFromFireDaedra} vs DaedrothMax={maxIncomingFromDaedroth})";
+                return false;
+            }
+            return true;
+        }
+
+        private struct DaedraSiblingContext
+        {
+            public EnemyEntity Daedroth;
+            public DaggerfallEntityBehaviour DaedrothBeh;
+            public EnemyEntity FireDaedra;
+            public DaggerfallEntityBehaviour FireDaedraBeh;
+            public EnemyEntity FrostDaedra;
+            public DaggerfallEntityBehaviour FrostDaedraBeh;
+        }
+
+        /// <summary>
+        /// Verifies <c>Enemy -&gt; Enemy</c> overlapping parent-group and named-creature defense
+        /// and offense across <c>Knight</c>, <c>OrcWarlord</c>, and the three <c>Daedra</c> siblings.
+        /// </summary>
+        private static bool VerifyEnemyVsEnemyGroupNamedMatrix(DaedraSiblingContext sib, out string detail)
+        {
+            detail = "OK";
+            CustomMaterialDefinition stackPieceDef = CustomMaterialRegistry.GetById(MAT_M6_STACK_PIECE);
+
+            GameObject knightAttGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_KnightAtt", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(-2f, 0f, 3f),
+                out DaggerfallEntityBehaviour _, out EnemyEntity knightAtt);
+            GameObject knightDefGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_KnightDef", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(-4f, 0f, 3f),
+                out DaggerfallEntityBehaviour knightDefBeh, out EnemyEntity knightDef);
+            GameObject orcDefGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_M6_OrcDef", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(-6f, 0f, 3f),
+                out DaggerfallEntityBehaviour _, out EnemyEntity orcDef);
+            try
+            {
+                orcDef.SetEnemyCareer(new MobileEnemy
+                {
+                    ID = (int)MobileTypes.OrcWarlord,
+                    MinMetalToHit = WeaponMaterialTypes.Iron,
+                    MinHealth = 2000,
+                    MaxHealth = 2000,
+                    MinDamage = 15,
+                    MaxDamage = 20,
+                    Level = 5,
+                    LootTableKey = string.Empty
+                }, EntityTypes.EnemyMonster);
+
+                DaggerfallUnityItem kCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(kCuirass, MAT_M6_STACK_PIECE);
+                DaggerfallUnityItem kHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(kHelm, MAT_M6_STACK_PIECE);
+                knightDef.ItemEquipTable.Clear();
+                knightDef.ItemEquipTable.EquipItem(kCuirass, alwaysEquip: true, playEquipSounds: false);
+                knightDef.ItemEquipTable.EquipItem(kHelm, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knightDef);
+
+                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                int kPpDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, sib.Daedroth, (int)BodyParts.Chest);
+                int kPpFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, sib.FireDaedra, (int)BodyParts.Chest);
+                int kPpFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, sib.FrostDaedra, (int)BodyParts.Chest);
+
+                stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+                int kHoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, sib.Daedroth, (int)BodyParts.Chest);
+                int kHoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, sib.FireDaedra, (int)BodyParts.Chest);
+                int kHoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knightDef, sib.FrostDaedra, (int)BodyParts.Chest);
+
+                if (kPpDaedroth != 44 || kPpFireDaedra != -12 || kPpFrostDaedra != 20 ||
+                    kHoDaedroth != 22 || kHoFireDaedra != -6 || kHoFrostDaedra != 10)
+                {
+                    detail = $"E->E Knight defender stacking failed (PerPiece={kPpDaedroth}/{kPpFireDaedra}/{kPpFrostDaedra}, HighestOnly={kHoDaedroth}/{kHoFireDaedra}/{kHoFrostDaedra})";
+                    return false;
+                }
+
+                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                int eeMaxFromDaedroth = SwingEnemyVsEnemyPeak(sib.Daedroth, knightDefBeh, knightDef, null, 25);
+                int eeMaxFromFrostDaedra = SwingEnemyVsEnemyPeak(sib.FrostDaedra, knightDefBeh, knightDef, null, 25);
+                int eeMaxFromFireDaedra = SwingEnemyVsEnemyPeak(sib.FireDaedra, knightDefBeh, knightDef, null, 25);
+                if (eeMaxFromFireDaedra <= eeMaxFromFrostDaedra || eeMaxFromFrostDaedra <= eeMaxFromDaedroth)
+                {
+                    detail = $"Live E->E swings vs armored Knight failed ordering (FireDaedra={eeMaxFromFireDaedra} > FrostDaedra={eeMaxFromFrostDaedra} > Daedroth={eeMaxFromDaedroth})";
+                    return false;
+                }
+
+                knightAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
+                DaggerfallUnityItem enemyIntraSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(enemyIntraSword, MAT_M6_INTRA_OFF_WEP);
+                knightAtt.ItemEquipTable.Clear();
+                knightAtt.ItemEquipTable.EquipItem(enemyIntraSword, alwaysEquip: true, playEquipSounds: false);
+
+                int eeOffDaedroth = SwingEnemyVsEnemyPeak(knightAtt, sib.DaedrothBeh, sib.Daedroth, enemyIntraSword, 25);
+                int eeOffFrostDaedra = SwingEnemyVsEnemyPeak(knightAtt, sib.FrostDaedraBeh, sib.FrostDaedra, enemyIntraSword, 25);
+                int eeOffFireDaedra = SwingEnemyVsEnemyPeak(knightAtt, sib.FireDaedraBeh, sib.FireDaedra, enemyIntraSword, 25);
+                if (eeOffDaedroth <= eeOffFrostDaedra || eeOffFrostDaedra <= eeOffFireDaedra)
+                {
+                    detail = $"Live E->E Knight offensive overlap failed (Daedroth={eeOffDaedroth} > FrostDaedra={eeOffFrostDaedra} > FireDaedra={eeOffFireDaedra})";
+                    return false;
+                }
+
+                CustomMaterialDefinition humComboDef = CustomMaterialRegistry.GetById(MAT_M6_HUM_COMBO_WEP);
+                int humOffKnight = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, knightDef);
+                int humOffOrc = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, orcDef);
+                int humOffDaedroth = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, sib.Daedroth);
+                if (humOffKnight != 30 || humOffOrc != 15 || humOffDaedroth != 0)
+                {
+                    detail = $"Humanoid+Knight combo dict failed (Knight={humOffKnight}/30, OrcWarlord={humOffOrc}/15, Daedroth={humOffDaedroth}/0)";
+                    return false;
+                }
+                return true;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(knightAttGo);
+                UnityEngine.Object.DestroyImmediate(knightDefGo);
+                UnityEngine.Object.DestroyImmediate(orcDefGo);
+            }
+        }
+
+        /// <summary>
+        /// Executes <paramref name="swings"/> live enemy-versus-enemy swings against <paramref name="defender"/>
+        /// (resetting HP and permissive AC before each swing) and returns the highest single-hit damage dealt.
+        /// </summary>
+        private static int SwingEnemyVsEnemyPeak(
+            EnemyEntity attacker,
+            DaggerfallEntityBehaviour defenderBeh,
+            EnemyEntity defender,
+            DaggerfallUnityItem weapon,
+            int swings)
+        {
+            int peak = 0;
+            for (int i = 0; i != swings; i++)
+            {
+                defender.MaxHealth = 2000;
+                defender.CurrentHealth = 2000;
+                Suite12_CombatTestFixtures.SetPermissiveHitAc(defender);
+                int dmg = Suite12_CombatTestFixtures.ExecuteLiveSwing(attacker, defenderBeh, weapon);
+                if (dmg > peak) peak = dmg;
+            }
+            return peak;
+        }
+
+        /// <summary>
+        /// Sets <paramref name="target"/> to 3,000 HP, casts a touch <c>Damage-Health</c> spell,
+        /// clears spell bundles, and returns the exact HP lost.
+        /// </summary>
         private static int CastTouchDamageAndMeasure(
                             DaggerfallEntityBehaviour casterBeh,
         DaggerfallEntityBehaviour targetBeh,
@@ -922,6 +1062,11 @@ namespace CustomSkillFramework
             effMgr?.ClearSpellBundles();
             return 3000 - target.CurrentHealth;
         }
+
+        /// <summary>
+        /// Executes <paramref name="swings"/> live swings against <paramref name="enemy"/> (resetting HP
+        /// and permissive AC before each swing) and returns the highest single-hit damage dealt.
+        /// </summary>
         private static int SwingPeak(PlayerEntity player, DaggerfallEntityBehaviour beh, EnemyEntity enemy, DaggerfallUnityItem weapon, int swings)
         {
             int peak = 0;
@@ -935,6 +1080,10 @@ namespace CustomSkillFramework
             }
             return peak;
         }
+
+        /// <summary>
+        /// Returns whether two enemies share either their expected test group key or their underlying DFU <see cref="DFCareer.EnemyGroups"/> category.
+        /// </summary>
         private static bool SharesAnyTargetGroup(EnemyEntity a, string groupA, EnemyEntity b, string groupB)
         {
             if (string.Equals(groupA, groupB, StringComparison.OrdinalIgnoreCase))
@@ -946,6 +1095,9 @@ namespace CustomSkillFramework
                    string.Equals(dfuGroupA, dfuGroupB, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Resolves the canonical CSF target group key (<c>Humanoid</c>, <c>Fey</c>, <c>Atronachs</c>, or DFU group name) for <paramref name="enemy"/>.
+        /// </summary>
         private static string ResolveExpectedGroupKey(EnemyEntity enemy)
         {
             if (enemy.EntityType == EntityTypes.EnemyClass)
@@ -963,6 +1115,10 @@ namespace CustomSkillFramework
                 return MonsterGroupNames.ATRONACHS;
             return grp.ToString();
         }
+
+        /// <summary>
+        /// Registers all temporary materials exercised across Tests <c>12L.1</c> through <c>12L.6</c>.
+        /// </summary>
         private static void RegisterEdgeMatrixMaterials()
         {
             // 12M.1 materials

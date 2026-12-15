@@ -5,12 +5,24 @@ using DaggerfallConnect.Arena2;
 using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
-using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
 using UnityEngine;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Section 12C: Live Enemy-versus-Enemy combat and spawned enemy equipment verification
+    /// covering All-Custom, Mixed, and All-Vanilla enemy armor sync, player HUD/skill anti-leak
+    /// isolation during NPC-on-NPC combat, and natural DFU enemy spawn equipment conversion.
+    /// </summary>
+    /// <remarks>
+    /// <code>
+    /// Test ID | Scenario / Input                                      | Expected Behavior
+    /// --------+-------------------------------------------------------+----------------------------------------------------
+    /// 12C.1   | All-Custom, Mixed &amp; All-Vanilla EvE melee/bow/monster | AC syncs per loadout; live hits land; 0 player leak
+    /// 12C.2   | Natural DFU enemy spawn with high-weight custom mat   | OnLootSpawned converts spawned equipped gear
+    /// </code>
+    /// </remarks>
     internal static class Suite12_EnemyVsEnemyAndSpawnLiveTests
     {
         private const string LEAK_SKILL_ID = "CSF.S12.EveLeakGuard";
@@ -18,12 +30,25 @@ namespace CustomSkillFramework
         private const string MAT_EVE_ARMOR = "csf_s12_eve_armor";
         private const string MAT_EVE_NATURAL_SPAWN = "csf_s12_eve_natural_spawn";
 
+        /// <summary>
+        /// Executes all Section 12C live Enemy-versus-Enemy and spawned equipment checks.
+        /// </summary>
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12C] Running Enemy -> Enemy & Spawned Equipment (All-Custom, All-Vanilla, Mixed) live tests...");
 
             RegisterEnemyVsEnemyMaterials();
+            VerifyEnemyVsEnemyAndLoadouts(ref passed, ref total, failures);
+            VerifyNaturalSpawnEquipmentConversion(ref passed, ref total, failures);
+        }
 
+        /// <summary>
+        /// Test 12C.1: Verifies All-Custom, Mixed, and All-Vanilla enemy armor syncing,
+        /// live Enemy-versus-Enemy melee/ranged/monster combat, and zero bleed into player
+        /// HUD snapshots or <c>OnMaterialHit</c> skill progression.
+        /// </summary>
+        private static void VerifyEnemyVsEnemyAndLoadouts(ref int passed, ref int total, List<string> failures)
+        {
             CustomSkillRegistry.Unregister(LEAK_SKILL_ID);
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
             {
@@ -44,7 +69,7 @@ namespace CustomSkillFramework
 
             GameObject humAttGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_EveHumAtt", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 5f),
-                out DaggerfallEntityBehaviour humAttBeh, out EnemyEntity humAtt);
+                out DaggerfallEntityBehaviour _, out EnemyEntity humAtt);
 
             GameObject humDefGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_EveHumDef", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 800, new Vector3(0f, 0f, 6f),
@@ -52,7 +77,7 @@ namespace CustomSkillFramework
 
             GameObject monAttGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_EveMonAtt", MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 7f),
-                out DaggerfallEntityBehaviour monAttBeh, out EnemyEntity monAtt);
+                out DaggerfallEntityBehaviour _, out EnemyEntity monAtt);
 
             try
             {
@@ -82,7 +107,7 @@ namespace CustomSkillFramework
                 DaggerfallUnityItem vanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                 DaggerfallUnityItem vanillaHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);
 
-                // 1) Spawned Enemy Loadout A: ALL-CUSTOM Equipment (Cuirass + Greaves + Helm + Sword)
+                // Loadout A: ALL-CUSTOM Equipment
                 humDef.ItemEquipTable.Clear();
                 DaggerfallUnityItem customCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(customCuirass, MAT_EVE_ARMOR);
@@ -101,7 +126,7 @@ namespace CustomSkillFramework
                 bool allCustomSynced = CustomMaterialEntityArmorSync.SyncEnemyArmorValues(humDef) &&
                                        humDef.ArmorValues[(int)BodyParts.Chest] == preSyncChestAc - (10 * 5);
 
-                // 2) Spawned Enemy Loadout B: MIXED Equipment (Custom Cuirass on Chest + Vanilla Steel Greaves on Legs + Custom Sword)
+                // Loadout B: MIXED Equipment
                 humDef.ItemEquipTable.Clear();
                 for (int i = 0; i != humDef.ArmorValues.Length; i++)
                     humDef.ArmorValues[i] = 60;
@@ -113,7 +138,6 @@ namespace CustomSkillFramework
                                    humDef.ArmorValues[(int)BodyParts.Chest] == 60 - (10 * 5) &&
                                    humDef.ArmorValues[(int)BodyParts.Legs] == 60;
 
-                // Execute Live Enemy -> Enemy Combat across Custom x Custom, Vanilla x Custom, Monster x Custom, Custom x Vanilla, Vanilla x Vanilla
                 Suite12_CombatTestFixtures.SetPermissiveHitAc(humDef);
 
                 int hp0 = humDef.CurrentHealth;
@@ -125,7 +149,7 @@ namespace CustomSkillFramework
                 int hp3 = humDef.CurrentHealth;
                 int dmgMonsterVsMixed = Suite12_CombatTestFixtures.ExecuteLiveSwing(monAtt, humDefBeh, null);
 
-                // 3) Spawned Enemy Loadout C: ALL-VANILLA Equipment
+                // Loadout C: ALL-VANILLA Equipment
                 humDef.ItemEquipTable.Clear();
                 for (int i = 0; i != humDef.ArmorValues.Length; i++)
                     humDef.ArmorValues[i] = 60;
@@ -151,54 +175,17 @@ namespace CustomSkillFramework
                                    dmgCustomVsMixedBow > 0 && hp2 == hp1 - dmgCustomVsMixedBow &&
                                    dmgVanillaHammerVsMixed > 0 && hp3 == hp2 - dmgVanillaHammerVsMixed &&
                                    dmgMonsterVsMixed > 0 && hp4 == hp3 - dmgMonsterVsMixed &&
-dmgCustomVsVanilla > 0 && hp5 == hp4 - dmgCustomVsVanilla &&
-dmgVanillaVsVanilla > 0 && humDef.CurrentHealth == hp5 - dmgVanillaVsVanilla &&
-noPlayerLeak;
+                                   dmgCustomVsVanilla > 0 && hp5 == hp4 - dmgCustomVsVanilla &&
+                                   dmgVanillaVsVanilla > 0 && humDef.CurrentHealth == hp5 - dmgVanillaVsVanilla &&
+                                   noPlayerLeak;
+
+                if (!allCombosOk)
+                    Debug.LogWarning($"[12C.1-Diag] EvE loadout matrix failed: allCust={allCustomSynced}, mix={mixedSynced}, allVan={allVanillaNoCustom}, noLeak={noPlayerLeak} (uses={leakedUses})");
+
                 CustomSkillTestHarness.Assert(
-                allCombosOk,
-                $"12C.1: Enemy->Enemy / Spawn loadout matrix failed (allCust={allCustomSynced}, mix={mixedSynced}, allVan={allVanillaNoCustom}, noLeak={noPlayerLeak})",
-                ref passed, ref total, failures);
-
-                // 4) Natural Real DFU Spawn Equipment Conversion via GameObjectHelper.CreateEnemy -> SetEnemyEquipment -> OnLootSpawned
-                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                {
-                    MaterialId = MAT_EVE_NATURAL_SPAWN,
-                    DisplayName = "Spawnforged",
-                    ArmorRating = 8,
-                    DamageModifier = 5,
-                    DropWeight = 100000f,
-                    AllowLoot = true,
-                    MinPlayerLevel = 1
-                });
-                CustomMaterialLootHook.ClearProcessedCache();
-
-                GameObject naturalKnightGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
-                    "CSF_S12_NaturalSpawnKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 400, new Vector3(0f, 0f, 8f),
-                    out DaggerfallEntityBehaviour naturalKnightBeh, out EnemyEntity naturalKnight);
-                try
-                {
-                    int naturalCustomEquippedCount = 0;
-                    DaggerfallUnityItem[] naturalEquip = naturalKnight.ItemEquipTable?.EquipTable;
-                    if (naturalEquip != null)
-                    {
-                        for (int eqIdx = 0; eqIdx != naturalEquip.Length; eqIdx++)
-                        {
-                            DaggerfallUnityItem eq = naturalEquip[eqIdx];
-                            if (eq != null && CustomMaterialRegistry.GetMaterialForItem(eq) != null)
-                                naturalCustomEquippedCount++;
-                        }
-                    }
-
-                    CustomSkillTestHarness.Assert(
-                        naturalCustomEquippedCount != 0,
-                        $"12C.2: Natural DFU enemy spawn (GameObjectHelper.CreateEnemy) failed to convert spawned enemy equipment via OnLootSpawned (convertedEquipped={naturalCustomEquippedCount})",
-                        ref passed, ref total, failures);
-                }
-                finally
-                {
-                    UnityEngine.Object.DestroyImmediate(naturalKnightGo);
-                    CustomMaterialLootHook.ClearProcessedCache();
-                }
+                    allCombosOk,
+                    $"12C.1: Enemy->Enemy / Spawn loadout matrix failed (allCust={allCustomSynced}, mix={mixedSynced}, allVan={allVanillaNoCustom}, noLeak={noPlayerLeak})",
+ref passed, ref total, failures);
             }
             finally
             {
@@ -210,6 +197,59 @@ noPlayerLeak;
                 UnityEngine.Object.DestroyImmediate(monAttGo);
             }
         }
+        /// <summary>
+        /// Test 12C.2: Verifies that spawning an authentic DFU enemy prefab via
+        /// <see cref="GameObjectHelper.CreateEnemy"/> triggers <c>OnLootSpawned</c> and converts
+        /// spawned equipped gear into high-weight eligible custom materials.
+        /// </summary>
+        private static void VerifyNaturalSpawnEquipmentConversion(ref int passed, ref int total, List<string> failures)
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_EVE_NATURAL_SPAWN,
+                DisplayName = "Spawnforged",
+                ArmorRating = 8,
+                DamageModifier = 5,
+                DropWeight = 100000f,
+                AllowLoot = true,
+                MinPlayerLevel = 1
+            });
+            CustomMaterialLootHook.ClearProcessedCache();
+
+            GameObject naturalKnightGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
+                "CSF_S12_NaturalSpawnKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 400, new Vector3(0f, 0f, 8f),
+                out DaggerfallEntityBehaviour _, out EnemyEntity naturalKnight);
+            try
+            {
+                int naturalCustomEquippedCount = 0;
+                DaggerfallUnityItem[] naturalEquip = naturalKnight.ItemEquipTable?.EquipTable;
+                if (naturalEquip != null)
+                {
+                    for (int eqIdx = 0; eqIdx != naturalEquip.Length; eqIdx++)
+                    {
+                        DaggerfallUnityItem eq = naturalEquip[eqIdx];
+                        if (eq != null && CustomMaterialRegistry.GetMaterialForItem(eq) != null)
+                            naturalCustomEquippedCount++;
+                    }
+                }
+                if (naturalCustomEquippedCount == 0)
+                    Debug.LogWarning("[12C.2-Diag] Natural DFU enemy spawn equipped 0 custom items via OnLootSpawned.");
+                CustomSkillTestHarness.Assert(
+                naturalCustomEquippedCount != 0,
+                $"12C.2: Natural DFU enemy spawn (GameObjectHelper.CreateEnemy) failed to convert spawned enemy equipment via OnLootSpawned (convertedEquipped={naturalCustomEquippedCount})",
+                ref passed, ref total, failures);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(naturalKnightGo);
+                CustomMaterialLootHook.ClearProcessedCache();
+            }
+        }
+
+        /// <summary>
+        /// Registers the temporary custom weapon (<c>Dusksteel</c>) and armor (<c>Ironbark</c>)
+        /// materials exercised across Section 12C.
+        /// </summary>
         private static void RegisterEnemyVsEnemyMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition

@@ -11,6 +11,20 @@ using UnityEngine;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Section 12A: Live Player-versus-Enemy physical combat verification covering
+    /// material tier penetration gates, melee/ranged/unarmed/backstab damage matrices,
+    /// mid-fight armor breakage, condition loss multipliers, and live kill attribution.
+    /// </summary>
+    /// <remarks>
+    /// <code>
+    /// Test ID | Scenario / Input                                      | Expected Behavior
+    /// --------+-------------------------------------------------------+----------------------------------------------------
+    /// 12A.1   | Iron sword vs. Silver-tier Daedra-bypass custom sword | Iron deals 0 damage to Daedroth; custom sword hits
+    /// 12A.2   | Melee, bow, unarmed, backstab &amp; broken custom armor | Custom DR, vulnerabilities &amp; backstab apply cleanly
+    /// 12A.3   | 3x brittle vs. 0x eternal wear &amp; lethal rat swing     | Condition scales 3x/0x; Hit (+2) &amp; Kill (+5) fire
+    /// </code>
+    /// </remarks>
     internal static class Suite12_PlayerVsEnemyLiveTests
     {
         private const string KILL_SKILL_ID = "CSF.S12.KillListener";
@@ -19,10 +33,14 @@ namespace CustomSkillFramework
         private const string MAT_PVE_BRITTLE = "csf_s12_pve_brittle";
         private const string MAT_PVE_ETERNAL = "csf_s12_pve_eternal";
 
+        /// <summary>
+        /// Executes all Section 12A live Player-versus-Enemy combat checks.
+        /// </summary>
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12A] Running Player -> Enemy live combat matrix (Melee, Ranged, Unarmed, Backstab, Condition, Kills)...");
 
+            // Set player combat skills to 100 so live swings hit reliably without random miss streaks.
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.BluntWeapon, 100);
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.ShortBlade, 100);
@@ -32,19 +50,22 @@ namespace CustomSkillFramework
 
             RegisterPlayerVsEnemyMaterials();
 
+            VerifyDaedrothTierPenetration(player, ref passed, ref total, failures);
+            VerifyKnightCombatAndDefenseMatrix(player, ref passed, ref total, failures);
+            VerifyConditionWearAndKillAttribution(player, ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Test 12A.1: Verifies that a vanilla Iron sword deals 0 damage to a Daedric-gated
+        /// <see cref="MobileTypes.Daedroth"/> while a custom Silver-tier weapon with <c>CanHitTargets = Daedra</c>
+        /// penetrates and deals live HP damage.
+        /// </summary>
+        private static void VerifyDaedrothTierPenetration(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        {
             DaggerfallUnityItem customSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(customSword, MAT_PVE_WEP);
-
-            DaggerfallUnityItem customBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(customBow, MAT_PVE_WEP);
-
             DaggerfallUnityItem vanillaIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            DaggerfallUnityItem vanillaSilverHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Silver);
-            vanillaSilverHammer.flags |= 0x10;
-            DaggerfallUnityItem vanillaDaedricDagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Daedric);
-            DaggerfallUnityItem vanillaBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
 
-            // 1) Tier Penetration Gates: Daedroth (MinMetalToHit = Daedric)
             GameObject daedrothGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_Daedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Daedric, 400, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
@@ -55,6 +76,9 @@ namespace CustomSkillFramework
                 int customPenetrated = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, customSword);
                 bool tierBypassOk = ironBlocked == 0 && customPenetrated > 0 && daedroth.CurrentHealth == 400 - customPenetrated;
 
+                if (!tierBypassOk)
+                    Debug.LogWarning($"[12A.1-Diag] Daedroth tier penetration failed: ironBlocked={ironBlocked}, customPenetrated={customPenetrated}, hp={daedroth.CurrentHealth}");
+
                 CustomSkillTestHarness.Assert(
                     tierBypassOk,
                     $"12A.1: Live Daedroth tier penetration failed (iron={ironBlocked}, custom={customPenetrated}, hp={daedroth.CurrentHealth})",
@@ -64,8 +88,24 @@ namespace CustomSkillFramework
             {
                 UnityEngine.Object.DestroyImmediate(daedrothGo);
             }
+        }
 
-            // 2) Full Matrix: Custom vs Custom, Vanilla vs Custom, Custom vs Vanilla, Vanilla vs Vanilla across Melee, Ranged, Unarmed, Backstab & Broken Armor
+        /// <summary>
+        /// Test 12A.2: Verifies custom-vs-custom, vanilla-vs-custom, custom-vs-vanilla, and
+        /// vanilla-vs-vanilla damage across melee, bow, unarmed, backstab, and broken-armor states.
+        /// </summary>
+        private static void VerifyKnightCombatAndDefenseMatrix(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        {
+            DaggerfallUnityItem customSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(customSword, MAT_PVE_WEP);
+            DaggerfallUnityItem customBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(customBow, MAT_PVE_WEP);
+            DaggerfallUnityItem vanillaIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+            DaggerfallUnityItem vanillaSilverHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Silver);
+            vanillaSilverHammer.flags |= 0x10;
+            DaggerfallUnityItem vanillaDaedricDagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Daedric);
+            DaggerfallUnityItem vanillaBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
+
             GameObject knightGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_Knight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 1000, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
@@ -80,35 +120,29 @@ namespace CustomSkillFramework
 
                 int strMod = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
 
-                // Combo A: Custom Weapon vs Custom Armor (Flat 3 + Humanoid 4 + Slashing 6 = +13 DR)
+                // Combo A & B: Custom Melee Sword & Custom Bow vs Custom Armor
                 int hp0 = knight.CurrentHealth;
                 int customVsCustomMelee = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword);
                 bool comboAOk = customVsCustomMelee > 0 && knight.CurrentHealth == hp0 - customVsCustomMelee;
 
-                // Combo B: Custom Ranged Bow vs Custom Armor (Flat 3 + Humanoid 4 + Piercing 4 = +11 DR)
                 int hp1 = knight.CurrentHealth;
                 int customVsCustomBow = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customBow);
                 bool comboBOk = customVsCustomBow > 0 && knight.CurrentHealth == hp1 - customVsCustomBow;
 
-                // Combo C: Vanilla Weapons vs Custom Armor (Vulnerabilities & Resistances)
-                // Silver Warhammer: Flat 3 + Humanoid 4 + Warhammer (-12) + Silver (-5) = -10 net DR (+10 extra damage!)
-                int hp2 = knight.CurrentHealth;
+                // Combo C: Vanilla Weapons & Unarmed vs Custom Armor (Vulnerabilities & Resistances)
                 int hammerVsCustom = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaSilverHammer);
                 int minHammerDmg = 3 + strMod + vanillaSilverHammer.GetWeaponMaterialModifier() + 10;
 
-                // Daedric Dagger: Flat 3 + Humanoid 4 + Piercing 4 + Daedric 30 = +41 net DR
-                int hp3 = knight.CurrentHealth;
                 int daggerVsCustom = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaDaedricDagger);
                 int maxDaggerDmg = Math.Max(1, 6 + strMod + vanillaDaedricDagger.GetWeaponMaterialModifier() - 41);
 
-                // Unarmed Hand-to-Hand: Flat 3 + Humanoid 4 + Unarmed 5 = +12 net DR
                 int hp4 = knight.CurrentHealth;
                 int unarmedVsCustom = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, null);
                 bool comboCOk = hammerVsCustom >= minHammerDmg &&
                                 knight.CurrentHealth == hp4 - unarmedVsCustom &&
                                 daggerVsCustom <= maxDaggerDmg;
 
-                // Combo D: Live Backstab (isEnemyFacingAwayFromPlayer = true) against Custom Armor + HUD Backstab Flag Verification
+                // Combo D: Live Backstab against Custom Armor + HUD Backstab Flag Verification
                 bool prevHudOut = CombatToHitHudOverlay.IsOutgoingVisible;
                 if (!prevHudOut)
                     CombatToHitHudOverlay.SetPanelsVisible(true, CombatToHitHudOverlay.IsFormulasVisible);
@@ -122,12 +156,12 @@ namespace CustomSkillFramework
                                   backstabSnap.BackstabTriggered &&
                                   knight.CurrentHealth == hp5 - backstabDmg;
 
-                // Combo E: Breaking enemy custom armor mid-fight (currentCondition = 0) suspends all custom DR immediately
+                // Combo E: Breaking enemy custom armor mid-fight (currentCondition = 0) suspends all custom DR
                 enemyCustomCuirass.currentCondition = 0;
                 int drAfterBreak = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knight, player, (int)BodyParts.Chest, vanillaSilverHammer);
                 bool brokenSuspendsOk = drAfterBreak == 0;
 
-                // Combo F: Custom Weapon vs Pure Vanilla Enemy (unequip custom cuirass -> equip vanilla steel)
+                // Combo F & G: Custom & Pure Vanilla Weapons vs Pure Vanilla Enemy
                 knight.ItemEquipTable.UnequipItem(enemyCustomCuirass);
                 DaggerfallUnityItem vanillaCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
                 knight.ItemEquipTable.EquipItem(vanillaCuirass, alwaysEquip: true, playEquipSounds: false);
@@ -135,27 +169,34 @@ namespace CustomSkillFramework
 
                 int hp6 = knight.CurrentHealth;
                 int customVsVanilla = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword);
-
-                // Combo G: Pure Vanilla Weapon & Bow vs Pure Vanilla Enemy
-                int hp7 = knight.CurrentHealth;
                 int vanillaVsVanillaMelee = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaIronSword);
-                int hp8 = knight.CurrentHealth;
                 int vanillaVsVanillaBow = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaBow);
                 bool vanillaCombosOk = customVsVanilla > 0 &&
                                        vanillaVsVanillaMelee > 0 &&
                                        vanillaVsVanillaBow > 0 &&
                                        knight.CurrentHealth == hp6 - customVsVanilla - vanillaVsVanillaMelee - vanillaVsVanillaBow;
 
+                bool allOk = comboAOk && comboBOk && comboCOk && backstabOk && brokenSuspendsOk && vanillaCombosOk;
+                if (!allOk)
+                    Debug.LogWarning($"[12A.2-Diag] Knight matrix failed: cA={comboAOk}, cB={comboBOk}, cC={comboCOk}, bs={backstabOk}, brk={brokenSuspendsOk} (dr={drAfterBreak}), van={vanillaCombosOk}");
+
                 CustomSkillTestHarness.Assert(
-                    comboAOk && comboBOk && comboCOk && backstabOk && brokenSuspendsOk && vanillaCombosOk,
-$"12A.2: Player->Enemy matrix failed (cA={comboAOk}, cB={comboBOk}, cC={comboCOk} [wh={hammerVsCustom}/{minHammerDmg}, dag={daggerVsCustom}/{maxDaggerDmg}], bs={backstabOk} [dmg={backstabDmg}/{minBackstabDmg}, flag={backstabSnap.BackstabTriggered}], brk={brokenSuspendsOk}, van={vanillaCombosOk})",
-ref passed, ref total, failures);
+                    allOk,
+                    $"12A.2: Player->Enemy matrix failed (cA={comboAOk}, cB={comboBOk}, cC={comboCOk} [wh={hammerVsCustom}/{minHammerDmg}, dag={daggerVsCustom}/{maxDaggerDmg}], bs={backstabOk} [dmg={backstabDmg}/{minBackstabDmg}, flag={backstabSnap.BackstabTriggered}], brk={brokenSuspendsOk}, van={vanillaCombosOk})",
+                    ref passed, ref total, failures);
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(knightGo);
             }
-            // 3) ConditionLossMultiplier (Brittle 3x vs Eternal 0x) & OnMaterialHit / OnMaterialKill Live Attribution
+        }
+        /// <summary>
+        /// Test 12A.3: Verifies <see cref="CustomMaterialDefinition.ConditionLossMultiplier"/>
+        /// (3.0x brittle wear vs. 0.0x indestructible wear) and live <c>OnMaterialHit</c> /
+        /// <c>OnMaterialKill</c> skill attribution on a lethal strike.
+        /// </summary>
+        private static void VerifyConditionWearAndKillAttribution(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        {
             CustomSkillRegistry.Unregister(KILL_SKILL_ID);
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
             {
@@ -163,17 +204,19 @@ ref passed, ref total, failures);
                 { SkillDefinitionKeys.DISPLAY_NAME, "S12 Kill Listener" },
                 { SkillDefinitionKeys.GOVERNING_STAT, "Strength" },
                 {
-            SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
-            {
-                new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_HIT}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 2 } },
-                new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_KILL}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } }
-            }
-        }
-    }, out bool _);
+                    SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
+                    {
+                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_HIT}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 2 } },
+                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{EventTriggerKeys.ON_MATERIAL_KILL}:{MAT_PVE_BRITTLE}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } }
+                    }
+                }
+            }, out bool _);
+
             DaggerfallUnityItem brittleSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(brittleSword, MAT_PVE_BRITTLE);
             DaggerfallUnityItem eternalSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(eternalSword, MAT_PVE_ETERNAL);
+
             GameObject ratGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
                 "CSF_S12_FragileRat", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 1, new Vector3(0f, 0f, 3f),
                 out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
@@ -185,14 +228,19 @@ ref passed, ref total, failures);
                 FormulaHelper.ApplyConditionDamageThroughPhysicalHit(brittleSword, player, 40);
                 FormulaHelper.ApplyConditionDamageThroughPhysicalHit(eternalSword, player, 40);
                 bool wearOk = (startBrittleCond - brittleSword.currentCondition) == 12 &&
-                eternalSword.currentCondition == startEternalCond;
-                ratGo.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
+                              eternalSword.currentCondition == startEternalCond;
+
+                ratGo.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
                 int lethalDmg = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, ratBeh, brittleSword);
-                ratGo.SendMessage("Update", SendMessageOptions.DontRequireReceiver);
+                ratGo.SendMessage(DfuReflectionKeys.MSG_UPDATE, SendMessageOptions.DontRequireReceiver);
                 int recordedUses = CustomSkillRegistry.ActiveStates.TryGetValue(KILL_SKILL_ID, out CustomSkillState st) ? st.Uses : 0;
 
+                bool allOk = wearOk && lethalDmg > 0 && rat.CurrentHealth <= 0 && recordedUses == 7;
+                if (!allOk)
+                    Debug.LogWarning($"[12A.3-Diag] Wear/Kill attribution failed: wearOk={wearOk} (brittleDelta={startBrittleCond - brittleSword.currentCondition}, eternalDelta={startEternalCond - eternalSword.currentCondition}), lethal={lethalDmg}, hp={rat.CurrentHealth}, uses={recordedUses}/7");
+
                 CustomSkillTestHarness.Assert(
-                    wearOk && lethalDmg > 0 && rat.CurrentHealth <= 0 && recordedUses == 7,
+                    allOk,
                     $"12A.3: Condition wear or OnMaterialHit/Kill attribution failed (wearOk={wearOk}, lethal={lethalDmg}, hp={rat.CurrentHealth}, uses={recordedUses}/7)",
                     ref passed, ref total, failures);
             }
@@ -203,8 +251,12 @@ ref passed, ref total, failures);
                     UnityEngine.Object.DestroyImmediate(ratBeh.CorpseLootContainer.gameObject);
                 UnityEngine.Object.DestroyImmediate(ratGo);
             }
-
         }
+
+        /// <summary>
+        /// Registers the four temporary custom materials (<c>Aetherblade</c>, <c>Prismplate</c>,
+        /// <c>Glassedge</c>, and <c>Stariron</c>) exercised across Section 12A.
+        /// </summary>
         private static void RegisterPlayerVsEnemyMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -216,10 +268,10 @@ ref passed, ref total, failures);
                 DamageModifier = 6,
                 ToHitModifier = 100,
                 DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ MonsterGroupNames.DAEDRA, 8 },
-{ CombatDomainKeys.TARGET_HUMANOID, 8 }
-}
+                {
+                    { MonsterGroupNames.DAEDRA, 8 },
+                    { CombatDomainKeys.TARGET_HUMANOID, 8 }
+                }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {

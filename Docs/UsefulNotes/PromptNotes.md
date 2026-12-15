@@ -84,4 +84,67 @@ We have completed refactoring and documenting **`Suites 01–11`** into modular 
 ## Next Action
 **`Suites 01–11`** have been refactored into modular subfolders (`Debug/Tests/Suite01/`–`Suite11/`) with plain-English 3-column ASCII Test Matrix tables, externalized constants/arrays in `Debug/Tests/CustomSkillTestConstants.cs`, and `[XX.Y-Diag]` failure logs.
 
-To finish **Queue Item #1 (`Suite 12`)**, please upload the first batch of **`Debug/Tests/Suite12/`** files (such as `Suite12_LiveCombatAndMagicTests.cs`, `Suite12_CombatTestFixtures.cs`, `Suite12_PlayerVsEnemyLiveTests.cs`, and `Suite12_EnemyVsPlayerLiveTests.cs`) so we can review them and add their plain-English ASCII Test Matrix headers and XML docs!
+# Holistic Architecture & Refactoring Plan: Suite 12
+
+## 1. Suite Scope & Architectural Decision: Split vs. Unified
+
+* **Current State:** Suite 12 spans **15 files** (`12A` through `12N`) covering two distinct domains:
+  1. **Physical Combat, Gear, Economy & Spawning (`12A`, `12B`, `12C`, `12H`, `12I`, `12J`, `12L`, `12M`):**
+     * Player vs. Enemy, Enemy vs. Player, Enemy vs. Enemy / Natural Spawns, Hit-Chance / Tier Bypass / Item Multipliers, Anti-Bleed Isolation, Negative / Stacking Edge Cases, Exhaustive Creature / Shop / Loot Matrix, and Dynamic Material Probe.
+  2. **Magic Schools, Poisons, Diseases & Live 3D Projectiles (`12D`, `12E`, `12F`, `12G`, `12K`, `12N`):**
+     * All 12 Vanilla Poisons & On-Hit Spells, Destruction (4 targeting modes, drains, transfers, disintegrate), Restoration (Fortify/Heal x8, Vitals, Cures, SpellAbsorption), Utility Schools (Alteration, Illusion, Mysticism, Thaumaturgy, 17 Diseases), Magic x Material Exhaustive Matrix, and Multi-Frame 3D Projectile/Physics Coroutines.
+
+* **Options to Lock In After Reviewing `Suite 11`:**
+  * **Option A — Split into Two Focused Suites (`Suite 12`: Live Physical Combat, Gear & Economy; `Suite 13`: Live Magic, Poisons, Diseases & 3D Projectiles, shifting existing `13+` up):**
+    * Keeps each suite cohesive (~6–8 sub-modules each), faster to run independently in the console, and aligned with the single-domain focus of `Suites 1–11`.
+  * **Option B — Keep as Unified `Suite 12` with Sub-Domain Grouping:**
+    * Keep all sub-modules under `Suite12_LiveCombatAndMagicTests` (renumbered sequentially as `12.1`–`12.N`), backed by shared fixture/factory files so every test file stays lean (<250 lines).
+
+## 2. Core Refactoring Pillars
+
+### A. Centralize Repeated Combat & Magic Helpers (`Suite12_CombatTestFixtures` / `Suite12_LiveActionFixtures`)
+Eliminate copy-pasted setup, reset, and execution loops across all test files by moving them into shared helpers:
+
+1. **Combatant Stat & Tolerance Preset Helpers:**
+   * `ConfigureMagicWeaknessTarget(DaggerfallEntity target, bool includeElements = false)` — replaces 15+ repeated blocks setting `Willpower = 1`, `Luck = 1`, `Career.Magic = CriticalWeakness`, etc.
+   * `ResetCombatantState(DaggerfallEntity entity, EntityEffectManager effMgr, int hp = 1000)` — unifies `ResetCombatantForOnHitCheck` (`12D`) and `ResetTargetForOnHit` (`12K`).
+
+2. **Spell Casting & Measurement Helpers:**
+   * `CastTouchDamageAndMeasure(casterBeh, targetBeh, target, element, magnitude)` — unifies `CastSpellAndMeasureLoss` (`12K`) and `CastTouchDamageAndMeasure` (`12L`).
+   * `FlushMagicRoundAndMods(EntityEffectManager effMgr, int rounds = 1, int secondsPerRound = 60)` — centralizes `RaiseTime` + `MSG_DO_CONSTANT_EFFECTS` + `MSG_ON_NEW_MAGIC_ROUND` + `MSG_UPDATE_ENTITY_MODS`.
+
+3. **Swing Peak & Hit-Rate Helpers:**
+   * `MeasurePeakSwingDamage(attacker, defenderBeh, defender, weapon, int swings)` — unifies `SwingPeak` and `SwingEnemyVsEnemyPeak` (`12L`) and peak loops (`12I`).
+   * `CountSimulatedHits(attacker, defender, weapon, int swings)` — unifies 60-swing and 250-swing `FormulaHelper.CalculateAttackDamage` loops (`12H`, `12I`, `12J`).
+
+---
+
+### B. Extract Inline Material Definitions & Context Structs into Dedicated Files
+Streamline test readability so test methods read like clean, declarative specifications rather than 150-line inline `new CustomMaterialDefinition { ... }` blocks:
+
+1. **`Suite12_TestMaterialCatalog.cs`:**
+   * Moves all `Register*Materials()` methods (`RegisterPlayerVsEnemyMaterials`, `RegisterEnemyVsPlayerMaterials`, `RegisterEnemyVsEnemyMaterials`, `RegisterPoisonAndEffectMaterials`, `RegisterDestructionMaterials`, `RegisterRemainingFieldMaterials`, `RegisterIsolationMaterials`, `RegisterEdgeCaseMaterials`, `RegisterMatrixMaterials`, `RegisterEdgeMatrixMaterials`, `RegisterLivePhysicsMaterials`) into one organized catalog/factory file with builder helpers (e.g., `RegisterWardArmor(...)`, `RegisterTargetBaneWeapon(...)`).
+
+2. **`Suite12_TestContexts.cs`:**
+   * Consolidates the parameter-grouping structs (`EvpTestLoadout`, `DestructionArena`, `EnemyGroupArena`, `OnHitDefenderTarget`, `OnHitSpellRunContext`, `ElementTrialCase`, `DaedraSiblingContext`) into one shared file instead of scattering private structs across test files.
+
+### C. Single Master Runner, Top-Level Documentation & Running Number Scheme (`Suite 1–11` Standard)
+
+1. **Single Entry Point & Lifecycle Ownership:**
+   * One top-level runner (`Suite12_LiveCombatAndMagicTests.Run(...)` — and/or `Suite 13` if split) owns `CapturePlayerSnapshot`, `CleanupSuite12Materials`, section dispatch, `RestorePlayerSnapshot`, and final summary logging (`[PASS]` / `[FAIL]`).
+   * Individual section files (`12.1`, `12.2`, ...) never call `CleanupSuite12Materials()` or `RestorePlayerSnapshot()` directly—the master runner guarantees deterministic setup and `try/finally` teardown.
+
+2. **Unified Top-of-File ASCII Test Matrix & Running Number Scheme:**
+   * Match the exact `Suite 1–11` style: a master ASCII table at the top of the orchestrator file listing every section (`12.1`, `12.2`, ...), what it verifies, and its owning file.
+   * Pair every section with matching running numbers (`12.1.1`, `12.1.2`, ..., `12.2.1`, ...) across all `CustomSkillTestHarness.Assert(...)` messages, `[12.X.Y-Diag]` logs, and sub-file XML headers.
+
+---
+
+## 3. Next Session Kickoff Checklist
+
+1. **Inspect `Suite 11` (`Suite11_*.cs`)** as our structural, documentation, and running-number reference template.
+2. **Confirm Split vs. Unified Decision** (`Suite 12` + `Suite 13` vs. single `Suite 12`) and lock in the exact running number scheme (`12.1.1`...).
+3. **Create `Suite12_TestMaterialCatalog.cs` & `Suite12_TestContexts.cs`** and centralize the repeated helpers in `Suite12_CombatTestFixtures` / `Suite12_LiveActionFixtures`.
+4. **Slim Down Each Section File** in small, bite-sized batches so test files contain only concise test assertions, then update `CustomSkillFramework.dfmod.json`.
+
+Follow the prompt rules closely, and mention that you are following which ones always

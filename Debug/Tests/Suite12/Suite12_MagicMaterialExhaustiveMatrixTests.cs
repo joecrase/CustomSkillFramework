@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using DaggerfallConnect;
 using DaggerfallConnect.Arena2;
 using DaggerfallWorkshop;
-using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
@@ -12,6 +11,22 @@ using UnityEngine;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Section 12K: Exhaustive magic-and-material interaction matrix verifying all 15
+    /// <c>ApplyEffectOnHit</c> weapon spells across combat directions, defender armor loadouts
+    /// (Pure Vanilla, Pure Custom, Mixed), all 5 elements across immunity/DR/vulnerability wards,
+    /// and multi-piece elemental stacking and broken-gear suspension.
+    /// </summary>
+    /// <remarks>
+    /// <code>
+    /// Test ID | Scenario / Input                                      | Expected Behavior
+    /// --------+-------------------------------------------------------+----------------------------------------------------
+    /// 12K.1   | 15 ApplyEffectOnHit spells across P-&gt;E, E-&gt;E, E-&gt;P    | Every spell activates on defender (SoulTrap on undead)
+    /// 12K.2   | On-hit weapon vs Vanilla, Custom Immune, DR/Vuln &amp; Mix| Vanilla takes full effect; immune/DR/vuln scale damage
+    /// 12K.3   | All 5 elements x Vanilla, Mixed Imm, +15 DR, -15 Vuln | Immunity blocks own element; DR/Vuln &amp; Elemental match
+    /// 12K.4   | 2-piece Fire ward in PerPiece, HighestOnly &amp; Broken   | PerPiece stacks 20 DR, HighestOnly 10 DR, Broken 0 DR
+    /// </code>
+    /// </remarks>
     internal static class Suite12_MagicMaterialExhaustiveMatrixTests
     {
         private const string MAT_ONHIT_WEP = "csf_s12_mat_onhit_wep";
@@ -59,9 +74,12 @@ namespace CustomSkillFramework
             CombatDomainKeys.ELEMENT_MAGIC
         };
 
+        /// <summary>
+        /// Executes all Section 12K exhaustive magic-and-material interaction matrix checks.
+        /// </summary>
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillFrameworkMod.LogTrace("[Suite12][12L] Running Exhaustive Weapon-OnHit Spell Matrix & Element x Resistance/SavingThrow/Vulnerability Matrix...");
+            CustomSkillFrameworkMod.LogTrace("[Suite12][12K] Running Exhaustive Weapon-OnHit Spell Matrix & Element x Resistance/SavingThrow/Vulnerability Matrix...");
 
             RegisterMatrixMaterials();
             CustomMaterialFormulaHooks.ReverifyOverrides();
@@ -73,43 +91,47 @@ namespace CustomSkillFramework
             player.MaxMagicka = Math.Max(player.MaxMagicka, 1000);
             player.CurrentMagicka = 500;
 
-            // 12L.1: Exhaustive 14-spell ApplyEffectOnHit Weapon Matrix (P->E, E->E, E->P + SoulTrap on EnemyMonster)
+            // 12K.1: Exhaustive 15-spell ApplyEffectOnHit Weapon Matrix (P->E, E->E, E->P + SoulTrap on EnemyMonster)
             bool onHitMatrixOk = VerifyExhaustiveOnHitSpellMatrix(player, out string onHitDetail);
             if (!onHitMatrixOk)
-                Debug.LogWarning($"[12L.1-Diag] {onHitDetail}");
+                Debug.LogWarning($"[12K.1-Diag] {onHitDetail}");
             CustomSkillTestHarness.Assert(
                 onHitMatrixOk,
-                $"12L.1: Exhaustive 14-spell ApplyEffectOnHit weapon matrix failed ({onHitDetail})",
+                $"12K.1: Exhaustive 15-spell ApplyEffectOnHit weapon matrix failed ({onHitDetail})",
                 ref passed, ref total, failures);
 
-            // 12L.2: ApplyEffectOnHit Weapons vs Defender Loadout Mixes (Pure Vanilla, Pure Custom, Mixed Custom + Vanilla)
+            // 12K.2: ApplyEffectOnHit Weapons vs Defender Loadout Mixes (Pure Vanilla, Pure Custom, Mixed Custom + Vanilla)
             bool onHitLoadoutsOk = VerifyOnHitWeaponsVsArmorLoadouts(player, out string loadoutDetail);
             if (!onHitLoadoutsOk)
-                Debug.LogWarning($"[12L.2-Diag] {loadoutDetail}");
+                Debug.LogWarning($"[12K.2-Diag] {loadoutDetail}");
             CustomSkillTestHarness.Assert(
                 onHitLoadoutsOk,
-                $"12L.2: ApplyEffectOnHit weapons vs Vanilla/Custom/Mixed armor loadouts failed ({loadoutDetail})",
+                $"12K.2: ApplyEffectOnHit weapons vs Vanilla/Custom/Mixed armor loadouts failed ({loadoutDetail})",
                 ref passed, ref total, failures);
 
-            // 12L.3: Exhaustive Element x Resistance / SavingThrow / Vulnerability Spell Matrix (Vanilla, Custom, Mixed)
+            // 12K.3: Exhaustive Element x Resistance / SavingThrow / Vulnerability Spell Matrix (Vanilla, Custom, Mixed)
             bool elementMatrixOk = VerifyExhaustiveElementResistanceMatrix(player, out string elemDetail);
             if (!elementMatrixOk)
-                Debug.LogWarning($"[12L.3-Diag] {elemDetail}");
+                Debug.LogWarning($"[12K.3-Diag] {elemDetail}");
             CustomSkillTestHarness.Assert(
                 elementMatrixOk,
-                $"12L.3: Exhaustive Element x Resistance/SavingThrow/Vulnerability spell matrix failed ({elemDetail})",
+                $"12K.3: Exhaustive Element x Resistance/SavingThrow/Vulnerability spell matrix failed ({elemDetail})",
                 ref passed, ref total, failures);
 
-            // 12L.4: Multi-Piece Custom + Vanilla Elemental Stacking (PerPiece vs HighestOnly) & Broken Gear Suspension
+            // 12K.4: Multi-Piece Custom + Vanilla Elemental Stacking (PerPiece vs HighestOnly) & Broken Gear Suspension
             bool stackAndBreakOk = VerifyElementalStackingAndBreakage(player, out string stackDetail);
             if (!stackAndBreakOk)
-                Debug.LogWarning($"[12L.4-Diag] {stackDetail}");
+                Debug.LogWarning($"[12K.4-Diag] {stackDetail}");
             CustomSkillTestHarness.Assert(
                 stackAndBreakOk,
-                $"12L.4: Multi-piece custom+vanilla elemental stacking / breakage under live spells failed ({stackDetail})",
+                $"12K.4: Multi-piece custom+vanilla elemental stacking / breakage under live spells failed ({stackDetail})",
                 ref passed, ref total, failures);
         }
 
+        /// <summary>
+        /// Test 12K.1: Verifies all 15 <c>ApplyEffectOnHit</c> weapon spell keys activate across
+        /// <c>Player -&gt; Enemy</c>, <c>Enemy -&gt; Enemy</c>, and <c>Enemy -&gt; Player</c>.
+        /// </summary>
         private static bool VerifyExhaustiveOnHitSpellMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -140,17 +162,8 @@ namespace CustomSkillFramework
                 if (player.Career != null)
                     player.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
                 enemyAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
-
-                if (enemyDef.Career != null)
-                {
-                    enemyDef.Career.Paralysis = DFCareer.Tolerance.Normal;
-                    enemyDef.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
-                }
-                if (skelDef.Career != null)
-                {
-                    skelDef.Career.Paralysis = DFCareer.Tolerance.Normal;
-                    skelDef.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
-                }
+                ConfigureMagicWeaknessTarget(enemyDef);
+                ConfigureMagicWeaknessTarget(skelDef);
 
                 EntityEffectManager enemyDefEffMgr = enemyDefGo.GetComponent<EntityEffectManager>();
                 EntityEffectManager skelDefEffMgr = skelDefGo.GetComponent<EntityEffectManager>();
@@ -162,53 +175,20 @@ namespace CustomSkillFramework
                     wepDef.EffectMagnitude = key == CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH ? 40 : 100;
                     wepDef.EffectDuration = 5;
 
-                    // SoulTrap targets EnemyMonster (SkeletalWarrior) for P->E and E->E
-                    DaggerfallEntityBehaviour defBeh = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP ? skelDefBeh : enemyDefBeh;
-                    EnemyEntity defEnt = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP ? skelDef : enemyDef;
-                    EntityEffectManager defMgr = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP ? skelDefEffMgr : enemyDefEffMgr;
-
-                    // 1) Player -> Enemy
-                    ResetTargetForOnHit(defEnt, defMgr);
-                    int hpBeforePe = defEnt.CurrentHealth;
-                    int dmgPe = Suite12_CombatTestFixtures.ExecuteLiveSwing(player, defBeh, spellBlade);
-                    FlushEffectManager(defMgr);
-                    if (!CheckOnHitOutcome(key, defEnt, defMgr, hpBeforePe, dmgPe))
+                    bool isSoulTrap = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP;
+                    var context = new OnHitSpellRunContext
                     {
-                        string itemMatId = CustomMaterialRegistry.GetMaterialForItem(spellBlade)?.MaterialId ?? "null";
-                        detail = $"P->E failed for {key} (dmg={dmgPe}, hp={defEnt.CurrentHealth}/{hpBeforePe}, effCount={defMgr.EffectCount}, rolledFx={CustomMaterialHitEffects.lastRolledEffectName ?? "null"}:{CustomMaterialHitEffects.lastRolledEffectSucceeded}, itemMat={itemMatId}, chance={wepDef.EffectChance}, cond={spellBlade.currentCondition})";
+                        Player = player,
+                        PlayerEffMgr = playerEffMgr,
+                        EnemyAttacker = enemyAtt,
+                        DefBeh = isSoulTrap ? skelDefBeh : enemyDefBeh,
+                        DefEnt = isSoulTrap ? skelDef : enemyDef,
+                        DefMgr = isSoulTrap ? skelDefEffMgr : enemyDefEffMgr,
+                        Weapon = spellBlade
+                    };
+
+                    if (!VerifyAllDirectionsForOnHitSpell(key, context, out detail))
                         return false;
-                    }
-                    defMgr.CureAllAttributes();
-                    defMgr.ClearSpellBundles();
-
-                    // 2) Enemy -> Enemy
-                    ResetTargetForOnHit(defEnt, defMgr);
-                    int hpBeforeEe = defEnt.CurrentHealth;
-                    int dmgEe = Suite12_CombatTestFixtures.ExecuteLiveSwing(enemyAtt, defBeh, spellBlade);
-                    FlushEffectManager(defMgr);
-                    if (!CheckOnHitOutcome(key, defEnt, defMgr, hpBeforeEe, dmgEe))
-                    {
-                        detail = $"E->E failed for {key} (dmg={dmgEe}, hp={defEnt.CurrentHealth}/{hpBeforeEe}, effCount={defMgr.EffectCount})";
-                        return false;
-                    }
-                    defMgr.CureAllAttributes();
-                    defMgr.ClearSpellBundles();
-
-                    // 3) Enemy -> Player (skip SoulTrap and Disintegrate so player is not killed)
-                    if (key != CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP && key != CombatDomainKeys.HIT_EFFECT_DISINTEGRATE)
-                    {
-                        ResetTargetForOnHit(player, playerEffMgr);
-                        int hpBeforeEp = player.CurrentHealth;
-                        int dmgEp = Suite12_CombatTestFixtures.ExecuteLiveSwing(enemyAtt, player.EntityBehaviour, spellBlade);
-                        FlushEffectManager(playerEffMgr);
-                        if (!CheckOnHitOutcome(key, player, playerEffMgr, hpBeforeEp, dmgEp))
-                        {
-                            detail = $"E->P failed for {key} (dmg={dmgEp}, hp={player.CurrentHealth}/{hpBeforeEp}, effCount={playerEffMgr.EffectCount})";
-                            return false;
-                        }
-                        playerEffMgr.CureAllAttributes();
-                        playerEffMgr.ClearSpellBundles();
-                    }
                 }
                 return true;
             }
@@ -229,6 +209,83 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(skelDefGo);
             }
         }
+
+        private struct OnHitSpellRunContext
+        {
+            public PlayerEntity Player;
+            public EntityEffectManager PlayerEffMgr;
+            public EnemyEntity EnemyAttacker;
+            public DaggerfallEntityBehaviour DefBeh;
+            public EnemyEntity DefEnt;
+            public EntityEffectManager DefMgr;
+            public DaggerfallUnityItem Weapon;
+        }
+
+        /// <summary>
+        /// Configures <paramref name="target"/> with <see cref="DFCareer.Tolerance.CriticalWeakness"/>
+        /// to Magic and normal Paralysis tolerance for deterministic on-hit effect verification.
+        /// </summary>
+        private static void ConfigureMagicWeaknessTarget(EnemyEntity target)
+        {
+            if (target.Career == null)
+                return;
+            target.Career.Paralysis = DFCareer.Tolerance.Normal;
+            target.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
+        }
+
+        /// <summary>
+        /// Verifies a single <c>ApplyEffectOnHit</c> spell across <c>P-&gt;E</c>, <c>E-&gt;E</c>, and <c>E-&gt;P</c>.
+        /// </summary>
+        private static bool VerifyAllDirectionsForOnHitSpell(string key, OnHitSpellRunContext ctx, out string detail)
+        {
+            if (!VerifySingleOnHitSpellSwing("P->E", ctx.Player, ctx.DefBeh, ctx.DefEnt, ctx.DefMgr, ctx.Weapon, out detail) ||
+                !VerifySingleOnHitSpellSwing("E->E", ctx.EnemyAttacker, ctx.DefBeh, ctx.DefEnt, ctx.DefMgr, ctx.Weapon, out detail))
+            {
+                return false;
+            }
+
+            if (key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP || key == CombatDomainKeys.HIT_EFFECT_DISINTEGRATE)
+                return true;
+
+            return VerifySingleOnHitSpellSwing("E->P", ctx.EnemyAttacker, ctx.Player.EntityBehaviour, ctx.Player, ctx.PlayerEffMgr, ctx.Weapon, out detail);
+        }
+
+        /// <summary>
+        /// Resets <paramref name="defEnt"/>, executes one live swing with <paramref name="weapon"/>,
+        /// flushes <paramref name="defMgr"/>, and verifies the active <c>ApplyEffectOnHit</c> outcome.
+        /// </summary>
+        private static bool VerifySingleOnHitSpellSwing(
+            string directionLabel,
+            DaggerfallEntity attacker,
+            DaggerfallEntityBehaviour defBeh,
+            DaggerfallEntity defEnt,
+            EntityEffectManager defMgr,
+            DaggerfallUnityItem weapon,
+            out string detail)
+        {
+            detail = "OK";
+            string key = CustomMaterialRegistry.GetMaterialForItem(weapon)?.ApplyEffectOnHit ?? string.Empty;
+            ResetTargetForOnHit(defEnt, defMgr);
+            int hpBefore = defEnt.CurrentHealth;
+            int dmg = Suite12_CombatTestFixtures.ExecuteLiveSwing(attacker, defBeh, weapon);
+            FlushEffectManager(defMgr);
+
+            if (!CheckOnHitOutcome(key, defEnt, defMgr, hpBefore, dmg))
+            {
+                string itemMatId = CustomMaterialRegistry.GetMaterialForItem(weapon)?.MaterialId ?? "null";
+                detail = $"{directionLabel} failed for {key} (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, effCount={defMgr.EffectCount}, rolledFx={CustomMaterialHitEffects.lastRolledEffectName ?? "null"}:{CustomMaterialHitEffects.lastRolledEffectSucceeded}, itemMat={itemMatId})";
+                return false;
+            }
+
+            defMgr.CureAllAttributes();
+            defMgr.ClearSpellBundles();
+            return true;
+        }
+
+        /// <summary>
+        /// Test 12K.2: Verifies <c>ApplyEffectOnHit</c> weapons against Pure Vanilla, Pure Custom
+        /// Magic-Immune, Custom Magic DR/Vulnerability, and Mixed Custom + Vanilla armor loadouts.
+        /// </summary>
         private static bool VerifyOnHitWeaponsVsArmorLoadouts(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -337,12 +394,18 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(enemyGo);
             }
         }
+
+        /// <summary>
+        /// Test 12K.3: Verifies all 5 elements (<c>Fire</c>, <c>Cold</c>, <c>Shock</c>,
+        /// <c>Poison</c>, and <c>Magic</c>) across Pure Vanilla, Mixed Immunity, +15 Flat DR,
+        /// -15 Vulnerability, and the <c>Elemental</c> catch-all key.
+        /// </summary>
         private static bool VerifyExhaustiveElementResistanceMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
             GameObject enemyGo = Suite12_CombatTestFixtures.CreateLiveEnemy(
-            "CSF_S12_L3_ElemEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f),
-            out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
+                "CSF_S12_L3_ElemEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f),
+                out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
             try
             {
                 enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
@@ -356,91 +419,19 @@ namespace CustomSkillFramework
                     enemy.Career.Poison = DFCareer.Tolerance.CriticalWeakness;
                 }
                 DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
-                // Test every one of the 5 elements (Fire, Cold, Shock, Poison, Magic) across:
-                //   1) Pure Vanilla Armor (unmitigated ~32..40)
-                //   2) Mixed Custom Immunity (+100 Save) + Vanilla Greaves (0 damage on target element, ~32..40 on non-matching element)
-                //   3) Pure Custom Flat DR (+15 DR, -200 Save) (~20..26 damage)
-                //   4) Pure Custom Flat Vulnerability (-15 DR, -200 Save) (~44..56 damage)
+
                 for (int e = 0; e != AllFiveElements.Length; e++)
                 {
-                    ElementTypes elem = AllFiveElements[e];
-                    string elemName = AllFiveElementNames[e];
-                    ElementTypes otherElem = AllFiveElements[(e + 1) % AllFiveElements.Length];
-                    string immId = $"csf_s12_mat_imm_{elemName}";
-                    string drId = $"csf_s12_mat_dr_{elemName}";
-                    string vulnId = $"csf_s12_mat_vuln_{elemName}";
-                    CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                    var trial = new ElementTrialCase
                     {
-                        MaterialId = immId,
-                        DisplayName = $"{elemName}Imm",
-                        ArmorRating = 6,
-                        DefenseStackMode = DefenseStackMode.HighestOnly,
-                        SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 100 } }
-                    });
-                    CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                    {
-                        MaterialId = drId,
-                        DisplayName = $"{elemName}Ward",
-                        ArmorRating = 6,
-                        DefenseStackMode = DefenseStackMode.HighestOnly,
-                        SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } },
-                        ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 15 } }
-                    });
-                    CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                    {
-                        MaterialId = vulnId,
-                        DisplayName = $"{elemName}Bane",
-                        ArmorRating = 6,
-                        DefenseStackMode = DefenseStackMode.HighestOnly,
-                        SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } },
-                        ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -15 } }
-                    });
-                    // 1) Pure Vanilla
-                    enemy.ItemEquipTable.Clear();
-                    enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-                    int vanLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, elem, 40);
-                    if (vanLoss < 30 || vanLoss > 40)
-                    {
-                        detail = $"Pure vanilla armor failed baseline for {elemName} (loss={vanLoss}/30..40)";
+                        Element = AllFiveElements[e],
+                        ElementName = AllFiveElementNames[e],
+                        OtherElement = AllFiveElements[(e + 1) % AllFiveElements.Length]
+                    };
+                    if (!VerifySingleElementFourModes(player.EntityBehaviour, enemyBeh, enemy, vanillaGreaves, trial, out detail))
                         return false;
-                    }
-                    // 2) Mixed Custom Immunity + Vanilla Greaves (0 on elem, 30..40 on otherElem)
-                    DaggerfallUnityItem immCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                    CustomMaterialRegistry.ApplyMaterial(immCuirass, immId);
-                    enemy.ItemEquipTable.Clear();
-                    enemy.ItemEquipTable.EquipItem(immCuirass, alwaysEquip: true, playEquipSounds: false);
-                    enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-                    int immLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, elem, 40);
-                    int otherLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, otherElem, 40);
-                    if (immLoss != 0 || otherLoss < 30 || otherLoss > 40)
-                    {
-                        detail = $"Mixed custom immunity failed for {elemName} (immLoss={immLoss}/0, other[{otherElem}]={otherLoss}/30..40)";
-                        return false;
-                    }
-                    // 3) Pure Custom Flat DR (+15)
-                    DaggerfallUnityItem drCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                    CustomMaterialRegistry.ApplyMaterial(drCuirass, drId);
-                    enemy.ItemEquipTable.Clear();
-                    enemy.ItemEquipTable.EquipItem(drCuirass, alwaysEquip: true, playEquipSounds: false);
-                    int drLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, elem, 40);
-                    if (drLoss < 15 || drLoss > 28)
-                    {
-                        detail = $"Custom +15 DR failed for {elemName} (drLoss={drLoss}/15..28)";
-                        return false;
-                    }
-                    // 4) Pure Custom Vulnerability (-15 DR)
-                    DaggerfallUnityItem vulnCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                    CustomMaterialRegistry.ApplyMaterial(vulnCuirass, vulnId);
-                    enemy.ItemEquipTable.Clear();
-                    enemy.ItemEquipTable.EquipItem(vulnCuirass, alwaysEquip: true, playEquipSounds: false);
-                    int vulnLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, elem, 40);
-                    if (vulnLoss < 42 || vulnLoss > 58)
-                    {
-                        detail = $"Custom -15 vulnerability failed for {elemName} (vulnLoss={vulnLoss}/42..58)";
-                        return false;
-                    }
                 }
-                // 5) "Elemental" catch-all (Save -200, DR +12 for Fire/Cold/Shock; 0 bleed onto Poison & Magic)
+
                 DaggerfallUnityItem elemAllCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(elemAllCuirass, MAT_ELEM_CATCHALL);
                 enemy.ItemEquipTable.Clear();
@@ -451,7 +442,7 @@ namespace CustomSkillFramework
                 int pLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40);
                 int mLoss = CastSpellAndMeasureLoss(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
                 if (fLoss < 20 || fLoss > 32 || cLoss < 20 || cLoss > 32 || sLoss < 20 || sLoss > 32 ||
-                pLoss < 32 || pLoss > 40 || mLoss < 32 || mLoss > 40)
+                    pLoss < 32 || pLoss > 40 || mLoss < 32 || mLoss > 40)
                 {
                     detail = $"Elemental catch-all failed (F={fLoss}, C={cLoss}, S={sLoss}, P={pLoss}, M={mLoss})";
                     return false;
@@ -463,6 +454,112 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(enemyGo);
             }
         }
+
+        private struct ElementTrialCase
+        {
+            public ElementTypes Element;
+            public string ElementName;
+            public ElementTypes OtherElement;
+        }
+
+        /// <summary>
+        /// Verifies Pure Vanilla baseline, Mixed Immunity (+100 Save), +15 Flat DR, and
+        /// -15 Flat Vulnerability for a single <paramref name="trial"/> element.
+        /// </summary>
+        private static bool VerifySingleElementFourModes(
+            DaggerfallEntityBehaviour casterBeh,
+            DaggerfallEntityBehaviour enemyBeh,
+            EnemyEntity enemy,
+            DaggerfallUnityItem vanillaGreaves,
+            ElementTrialCase trial,
+            out string detail)
+        {
+            detail = "OK";
+            ElementTypes elem = trial.Element;
+            string elemName = trial.ElementName;
+            ElementTypes otherElem = trial.OtherElement;
+            string immId = $"csf_s12_mat_imm_{elemName}";
+            string drId = $"csf_s12_mat_dr_{elemName}";
+            string vulnId = $"csf_s12_mat_vuln_{elemName}";
+
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = immId,
+                DisplayName = $"{elemName}Imm",
+                ArmorRating = 6,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 100 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = drId,
+                DisplayName = $"{elemName}Ward",
+                ArmorRating = 6,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 15 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = vulnId,
+                DisplayName = $"{elemName}Bane",
+                ArmorRating = 6,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -15 } }
+            });
+
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
+            int vanLoss = CastSpellAndMeasureLoss(casterBeh, enemyBeh, enemy, elem, 40);
+            if (vanLoss < 30 || vanLoss > 40)
+            {
+                detail = $"Pure vanilla armor failed baseline for {elemName} (loss={vanLoss}/30..40)";
+                return false;
+            }
+
+            DaggerfallUnityItem immCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(immCuirass, immId);
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(immCuirass, alwaysEquip: true, playEquipSounds: false);
+            enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
+            int immLoss = CastSpellAndMeasureLoss(casterBeh, enemyBeh, enemy, elem, 40);
+            int otherLoss = CastSpellAndMeasureLoss(casterBeh, enemyBeh, enemy, otherElem, 40);
+            if (immLoss != 0 || otherLoss < 30 || otherLoss > 40)
+            {
+                detail = $"Mixed custom immunity failed for {elemName} (immLoss={immLoss}/0, other[{otherElem}]={otherLoss}/30..40)";
+                return false;
+            }
+
+            DaggerfallUnityItem drCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(drCuirass, drId);
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(drCuirass, alwaysEquip: true, playEquipSounds: false);
+            int drLoss = CastSpellAndMeasureLoss(casterBeh, enemyBeh, enemy, elem, 40);
+            if (drLoss < 15 || drLoss > 28)
+            {
+                detail = $"Custom +15 DR failed for {elemName} (drLoss={drLoss}/15..28)";
+                return false;
+            }
+
+            DaggerfallUnityItem vulnCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(vulnCuirass, vulnId);
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(vulnCuirass, alwaysEquip: true, playEquipSounds: false);
+            int vulnLoss = CastSpellAndMeasureLoss(casterBeh, enemyBeh, enemy, elem, 40);
+            if (vulnLoss < 42 || vulnLoss > 58)
+            {
+                detail = $"Custom -15 vulnerability failed for {elemName} (vulnLoss={vulnLoss}/42..58)";
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Test 12K.4: Verifies 2-piece Fire ward stacking across <see cref="DefenseStackMode.PerPiece"/>,
+        /// <see cref="DefenseStackMode.HighestOnly"/>, and broken gear (<c>currentCondition == 0</c>).
+        /// </summary>
         private static bool VerifyElementalStackingAndBreakage(PlayerEntity player, out string detail)
         {
             detail = "OK";
@@ -512,12 +609,18 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(enemyGo);
             }
         }
+
+        /// <summary>
+        /// Sets <paramref name="target"/> to 3,000 HP, casts a touch <c>Damage-Health</c> spell
+        /// of <paramref name="elem"/> and <paramref name="magnitude"/>, clears active bundles,
+        /// and returns the exact HP lost.
+        /// </summary>
         private static int CastSpellAndMeasureLoss(
-        DaggerfallEntityBehaviour casterBeh,
-        DaggerfallEntityBehaviour targetBeh,
-        DaggerfallEntity target,
-        ElementTypes elem,
-        int magnitude)
+            DaggerfallEntityBehaviour casterBeh,
+            DaggerfallEntityBehaviour targetBeh,
+            DaggerfallEntity target,
+            ElementTypes elem,
+            int magnitude)
         {
             target.MaxHealth = Math.Max(target.MaxHealth, 3000);
             target.CurrentHealth = 3000;
@@ -526,6 +629,11 @@ namespace CustomSkillFramework
             effMgr?.ClearSpellBundles();
             return 3000 - target.CurrentHealth;
         }
+
+        /// <summary>
+        /// Resets active spell bundles, attribute drains, status flags, and vitals on
+        ///  prior to each on-hit weapon swing check.
+        /// </summary>
         private static void ResetTargetForOnHit(DaggerfallEntity entity, EntityEffectManager effMgr)
         {
             effMgr.CureAllAttributes();
@@ -544,23 +652,33 @@ namespace CustomSkillFramework
             entity.CurrentMagicka = 300;
             Suite12_CombatTestFixtures.SetPermissiveHitAc(entity);
         }
+
+        /// <summary>
+        /// Advances world time slightly and invokes <c>DoConstantEffects</c> and <c>UpdateEntityMods</c>
+        /// on <paramref name="effMgr"/> so newly attached on-hit effects evaluate immediately.
+        /// </summary>
         private static void FlushEffectManager(EntityEffectManager effMgr)
         {
             uint beforeTime = DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.ToClassicDaggerfallTime();
             try
             {
-                effMgr.SendMessage("DoConstantEffects", SendMessageOptions.DontRequireReceiver);
+                effMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
                 for (int round = 0; round < 3; round++)
                 {
                     DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.RaiseTime(5);
                 }
-                effMgr.SendMessage("UpdateEntityMods", SendMessageOptions.DontRequireReceiver);
+                effMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             }
             finally
             {
                 DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.FromClassicDaggerfallTime(beforeTime);
             }
         }
+
+        /// <summary>
+        /// Evaluates whether <paramref name="effectKey"/> produced its expected live physiological
+        /// or incumbent effect outcome on <paramref name="target"/>.
+        /// </summary>
         private static bool CheckOnHitOutcome(
         string effectKey,
         DaggerfallEntity target,
@@ -608,6 +726,9 @@ namespace CustomSkillFramework
                     return false;
             }
         }
+        /// <summary>
+        /// Registers the six temporary on-hit and elemental-ward materials exercised across Section 12K.
+        /// </summary>
         private static void RegisterMatrixMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -662,9 +783,9 @@ namespace CustomSkillFramework
 { CombatDomainKeys.ELEMENT_MAGIC, -200 }
 },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-{
-{ "Elemental", 12 }
-}
+                {
+                    { CombatDomainKeys.ELEMENT_ELEMENTAL, 12 }
+                }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
