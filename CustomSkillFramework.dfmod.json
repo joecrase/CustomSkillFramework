@@ -193,6 +193,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite05/Suite05_UnlockChainsAndMigrationTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite05/Suite05_AutoPacifyAndAttributionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite06/Suite06_GuildRegistryAndPromotionTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite06/Suite06_GuildTables.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite06/Suite06_GuildRegistrationAndConfigTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite06/Suite06_GuildTrainingExecutionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite06/Suite06_GuildProgressionPromotionTests.cs",

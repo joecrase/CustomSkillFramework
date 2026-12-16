@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Reflection;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using DaggerfallConnect;
 using DaggerfallWorkshop.Game;
@@ -36,6 +34,15 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite06_GuildTrainingExecutionTests
     {
+        private struct GuildTrainingContext
+        {
+            public PlayerEntity Player;
+            public IGuild Guild;
+            public GuildCustomSkillBinding Binding;
+            public CustomSkillDefinition SkillDef;
+            public int ExpectedVanillaCost;
+        }
+
         /// <summary>
         /// Runs Section 6C checks sequentially while snapshotting and restoring player gold, time, and fatigue.
         /// </summary>
@@ -112,54 +119,64 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
-            CustomSkillDefinition skillDef = CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA];
+            var ctx = new GuildTrainingContext
+            {
+                Player = player,
+                Guild = magesGuild,
+                Binding = binding,
+                SkillDef = CustomSkillRegistry.Definitions[CustomSkillTestHarness.TestSkillA],
+                ExpectedVanillaCost = magesGuild.GetTrainingPrice()
+            };
+            TrainingRejectionCase[] rejCases = Suite06_GuildTables.TrainingRejectionCases;
 
-            // 6C.1: Cooldown rejection (< 720 classic minutes since last training)
-            uint nowClassic = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            player.TimeOfLastSkillTraining = nowClassic > 100 ? nowClassic - 100 : nowClassic;
-            player.GoldPieces = 50000;
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
-            if (player.GoldPieces != 50000 || CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses != 0)
-                Debug.LogWarning($"[6C.1-Diag] Cooldown rejection failed: gold={player.GoldPieces}/50000, uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}/0.");
-            CustomSkillTestHarness.Assert(player.GoldPieces == 50000 && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
-                "6C.1: Training within 720-minute cooldown should be rejected without deducting gold or awarding uses", ref passed, ref total, failures);
-
-            // 6C.2: Insufficient gold rejection
-            player.TimeOfLastSkillTraining = nowClassic > 1000 ? nowClassic - 1000 : 0;
-            int expectedVanillaCost = magesGuild.GetTrainingPrice();
-            player.GoldPieces = Mathf.Max(0, expectedVanillaCost - 1);
-            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
-            if (CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses != 0)
-                Debug.LogWarning($"[6C.2-Diag] Insufficient gold training awarded Uses={CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses}.");
-            CustomSkillTestHarness.Assert(CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
-                $"6C.2: Training with insufficient gold ({player.GoldPieces} < {expectedVanillaCost}) should be rejected", ref passed, ref total, failures);
+            // 6C.1 & 6C.2: Cooldown and insufficient gold rejections (table-driven)
+            for (int i = 0; i != 2; i++)
+                EvaluateTrainingRejectionCase(rejCases[i], ctx, ref passed, ref total, failures);
 
             // 6C.3: Vanilla cap boundary: Level == MaxTrainingSkill (50 == 50) MUST succeed
-            player.GoldPieces = expectedVanillaCost + 500;
+            uint nowClassic = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
+            player.TimeOfLastSkillTraining = nowClassic > 1000 ? nowClassic - 1000 : 0;
+            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 50;
+            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+            player.GoldPieces = ctx.ExpectedVanillaCost + 500;
             uint timeBeforeTrain = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, ctx.SkillDef, magesGuild));
             uint timeAfterTrain = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            int goldSpent = (expectedVanillaCost + 500) - player.GoldPieces;
+            int goldSpent = (ctx.ExpectedVanillaCost + 500) - player.GoldPieces;
             short usesGained = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
             uint minutesPassed = timeAfterTrain - timeBeforeTrain;
-            bool exactCapTrainOk = goldSpent == expectedVanillaCost && usesGained == 12 && minutesPassed >= 180 && minutesPassed <= 240;
+            bool exactCapTrainOk = goldSpent == ctx.ExpectedVanillaCost && usesGained == 12 && minutesPassed >= 180 && minutesPassed <= 240;
             if (!exactCapTrainOk)
-                Debug.LogWarning($"[6C.3-Diag] Exact cap training failed: goldSpent={goldSpent}/{expectedVanillaCost}, uses={usesGained}/12, mins={minutesPassed}/180..240.");
+                Debug.LogWarning($"[6C.3-Diag] Exact cap training failed: goldSpent={goldSpent}/{ctx.ExpectedVanillaCost}, uses={usesGained}/12, mins={minutesPassed}/180..240.");
             CustomSkillTestHarness.Assert(exactCapTrainOk,
-                $"6C.3: Training at exact cap (50 <= 50) failed (goldSpent={goldSpent}/{expectedVanillaCost}, uses={usesGained}, mins={minutesPassed})",
+                $"6C.3: Training at exact cap (50 <= 50) failed (goldSpent={goldSpent}/{ctx.ExpectedVanillaCost}, uses={usesGained}, mins={minutesPassed})",
                 ref passed, ref total, failures);
 
             // 6C.4: Above cap boundary: Level == 51 (> 50) MUST be rejected
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 51;
+            EvaluateTrainingRejectionCase(rejCases[2], ctx, ref passed, ref total, failures);
+        }
+
+        private static void EvaluateTrainingRejectionCase(
+            TrainingRejectionCase c,
+            GuildTrainingContext ctx,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            uint nowClassic = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
+            ctx.Player.TimeOfLastSkillTraining = nowClassic > c.MinutesSinceLastTrain ? nowClassic - c.MinutesSinceLastTrain : 0;
+            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = c.SkillLevel;
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            player.TimeOfLastSkillTraining = timeAfterTrain > 1000 ? timeAfterTrain - 1000 : 0;
-            int goldBeforeOverCap = player.GoldPieces;
-            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(binding, skillDef, magesGuild));
-            if (player.GoldPieces != goldBeforeOverCap || CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses != 0)
-                Debug.LogWarning($"[6C.4-Diag] Over-cap training (51 > 50) was not rejected: gold={player.GoldPieces}/{goldBeforeOverCap}.");
-            CustomSkillTestHarness.Assert(player.GoldPieces == goldBeforeOverCap && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0,
-                "6C.4: Training above cap (51 > 50) should be rejected", ref passed, ref total, failures);
+            int stagedGold = Mathf.Max(0, ctx.ExpectedVanillaCost + c.GoldOffsetFromCost);
+            ctx.Player.GoldPieces = stagedGold;
+
+            GuildTrainingSessionExecutor.Execute(BuildTrainingEntry(ctx.Binding, ctx.SkillDef, ctx.Guild));
+            short actualUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+            bool rejected = ctx.Player.GoldPieces == stagedGold && actualUses == 0;
+            if (!rejected)
+                Debug.LogWarning($"[{c.TestId}-Diag] {c.Label} was not rejected: gold={ctx.Player.GoldPieces}/{stagedGold}, uses={actualUses}/0.");
+            CustomSkillTestHarness.Assert(rejected,
+                $"{c.TestId}: {c.Label} should be rejected without deducting gold or awarding uses", ref passed, ref total, failures);
         }
 
         private static void RunOverrideMultiplierAndHiddenChecks(

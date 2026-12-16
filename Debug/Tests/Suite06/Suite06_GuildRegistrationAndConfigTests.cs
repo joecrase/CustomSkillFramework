@@ -47,19 +47,7 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite06][6A] Testing guild registration guards, duplicate replacement, and guild name matching...");
 
-            // 6A.1: Invalid RegisterGuildSkill payloads
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, null, out bool nullRegOk);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, "" },
-                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild }
-            }, out bool emptySkillOk);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, "CSF.SelfTest.UnregisteredGuildSkill" },
-                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.MagesGuild }
-            }, out bool unregSkillOk);
-
+            // Register TestSkillA first so the no-guild case tests guild validation rather than missing-skill rejection
             CustomSkillRegistry.Register(new CustomSkillDefinition
             {
                 SkillId = CustomSkillTestHarness.TestSkillA,
@@ -68,18 +56,20 @@ namespace CustomSkillFramework
                 StartingValueMisc = 65
             });
 
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, new Dictionary<string, object>
+            // 6A.1: Invalid RegisterGuildSkill payloads (table-driven)
+            InvalidGuildLinkCase[] invalidCases = Suite06_GuildTables.BuildInvalidGuildLinkCases();
+            var failedInvalid = new List<string>();
+            for (int i = 0; i != invalidCases.Length; i++)
             {
-                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
-                { SkillDefinitionKeys.GUILD_GROUP, FactionFile.GuildGroups.None },
-                { SkillDefinitionKeys.GUILD_NAME, "" }
-            }, out bool noGuildOk);
-
-            bool invalidGuardsOk = !nullRegOk && !emptySkillOk && !unregSkillOk && !noGuildOk;
-            if (!invalidGuardsOk)
-                Debug.LogWarning($"[6A.1-Diag] Invalid RegisterGuildSkill guards failed: null={nullRegOk}, empty={emptySkillOk}, unreg={unregSkillOk}, noGuild={noGuildOk}.");
-            CustomSkillTestHarness.Assert(invalidGuardsOk,
-                "6A.1: Invalid RegisterGuildSkill payloads (null, empty, unregistered, no guild) must fail",
+                InvalidGuildLinkCase ic = invalidCases[i];
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_GUILD_SKILL, ic.Payload, out bool accepted);
+                if (accepted)
+                    failedInvalid.Add(ic.Label);
+            }
+            if (failedInvalid.Count != 0)
+                Debug.LogWarning($"[6A.1-Diag] Invalid RegisterGuildSkill payloads unexpectedly succeeded: [{string.Join(", ", failedInvalid)}]");
+            CustomSkillTestHarness.Assert(failedInvalid.Count == 0,
+                $"6A.1: Invalid RegisterGuildSkill payloads must fail: [{string.Join(", ", failedInvalid)}]",
                 ref passed, ref total, failures);
 
             // 6A.2: Duplicate (SkillId, Guild) binding replaces in-place without duplicating
@@ -226,22 +216,25 @@ namespace CustomSkillFramework
             CustomGuildRegistry.RegisterGuildSkill(binding);
             IGuild magesGuild = new MagesGuild();
 
-            CustomGuildTrainingConfig.GlobalTrainingMax = 60;
-            int cap1 = CustomGuildRegistry.GetEffectiveMaxTrainingSkill(binding, magesGuild);
-            binding.TrainingMaxOverride = -1;
-            int cap2 = CustomGuildRegistry.GetEffectiveMaxTrainingSkill(binding, magesGuild);
-            CustomGuildTrainingConfig.GlobalTrainingMax = null;
-            int cap3 = CustomGuildRegistry.GetEffectiveMaxTrainingSkill(binding, magesGuild);
-
-            int expectedCap3 = (CustomGuildRrCompat.IsRoleplayRealismActive &&
+            int fallbackCap = (CustomGuildRrCompat.IsRoleplayRealismActive &&
                 CustomGuildRrCompat.TryGetRoleplayRealismCap(DFCareer.Stats.Intelligence, out int expectedRrCap))
                 ? expectedRrCap
                 : 45;
-            bool precedenceOk = cap1 == 75 && cap2 == 60 && cap3 == expectedCap3;
-            if (!precedenceOk)
-                Debug.LogWarning($"[6B.2-Diag] Training cap precedence mismatch: cap1={cap1}/75, cap2={cap2}/60, cap3={cap3}/{expectedCap3}.");
-            CustomSkillTestHarness.Assert(precedenceOk,
-                $"6B.2: Training cap precedence expected 75 > 60 > {expectedCap3}, got {cap1} > {cap2} > {cap3}",
+            TrainingCapPrecedenceCase[] capCases = Suite06_GuildTables.BuildCapPrecedenceCases(fallbackCap);
+            var failedCaps = new List<string>();
+            for (int i = 0; i != capCases.Length; i++)
+            {
+                TrainingCapPrecedenceCase cc = capCases[i];
+                binding.TrainingMaxOverride = cc.BindingMaxOverride;
+                CustomGuildTrainingConfig.GlobalTrainingMax = cc.GlobalMax;
+                int actualCap = CustomGuildRegistry.GetEffectiveMaxTrainingSkill(binding, magesGuild);
+                if (actualCap != cc.ExpectedCap)
+                    failedCaps.Add($"{cc.Label}={actualCap}/{cc.ExpectedCap}");
+            }
+            if (failedCaps.Count != 0)
+                Debug.LogWarning($"[6B.2-Diag] Training cap precedence mismatches: [{string.Join(", ", failedCaps)}]");
+            CustomSkillTestHarness.Assert(failedCaps.Count == 0,
+                $"6B.2: Training cap precedence failed: [{string.Join(", ", failedCaps)}]",
                 ref passed, ref total, failures);
 
             Suite06_GuildRegistryAndPromotionTests.CleanupAllSuite06Artifacts();

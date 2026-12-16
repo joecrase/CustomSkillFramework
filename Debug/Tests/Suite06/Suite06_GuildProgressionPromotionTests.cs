@@ -38,6 +38,18 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite06_GuildProgressionPromotionTests
     {
+        private struct GuildPromotionContext
+        {
+            public PlayerEntity Player;
+            public IGuild Guild;
+            public DaggerfallGuildServicePopupWindow Popup;
+            public FieldInfo GuildField;
+            public MethodInfo ApplyMethod;
+            public MethodInfo RestoreMethod;
+            public Dictionary<DFCareer.Skills, short> OrigVanillaSkills;
+            public DFCareer.Skills StrongVanillaSkill;
+        }
+
         /// <summary>
         /// Runs Section 6D checks sequentially while snapshotting and restoring vanilla Mages Guild skills.
         /// </summary>
@@ -49,58 +61,69 @@ namespace CustomSkillFramework
             if (player == null || magesGuild.GuildSkills == null || magesGuild.GuildSkills.Count < 2)
                 return;
 
-            // Register 2 rank-eligible skills (75 & 42) and 1 non-rank skill (95)
-            CustomSkillRegistry.Register(new CustomSkillDefinition
+            // Register 2 rank-eligible skills (75 & 42) and 1 non-rank skill (95) via declarative table
+            GuildRankSkillCase[] rankCases = Suite06_GuildTables.BuildGuildRankSkillCases();
+            for (int i = 0; i != rankCases.Length; i++)
             {
-                SkillId = CustomSkillTestHarness.TestSkillA,
-                DisplayName = "CSF SelfTest RankHigh",
-                GoverningStat = DFCareer.Stats.Intelligence,
-                StartingValueMisc = 75
-            });
-            CustomSkillRegistry.Register(new CustomSkillDefinition
-            {
-                SkillId = CustomSkillTestConstants.TEST_EXTRA_GUILD_SKILL,
-                DisplayName = "CSF SelfTest RankLow",
-                GoverningStat = DFCareer.Stats.Willpower,
-                StartingValueMisc = 42
-            });
-            CustomSkillRegistry.Register(new CustomSkillDefinition
-            {
-                SkillId = CustomSkillTestHarness.TestSkillB,
-                DisplayName = "CSF SelfTest NonRank",
-                GoverningStat = DFCareer.Stats.Intelligence,
-                StartingValueMisc = 95
-            });
-
-            CustomGuildRegistry.RegisterGuildSkill(new GuildCustomSkillBinding
-            {
-                SkillId = CustomSkillTestHarness.TestSkillA,
-                GuildGroup = FactionFile.GuildGroups.MagesGuild,
-                CountsForRank = true
-            });
-            CustomGuildRegistry.RegisterGuildSkill(new GuildCustomSkillBinding
-            {
-                SkillId = CustomSkillTestConstants.TEST_EXTRA_GUILD_SKILL,
-                GuildGroup = FactionFile.GuildGroups.MagesGuild,
-                CountsForRank = true
-            });
-            CustomGuildRegistry.RegisterGuildSkill(new GuildCustomSkillBinding
-            {
-                SkillId = CustomSkillTestHarness.TestSkillB,
-                GuildGroup = FactionFile.GuildGroups.MagesGuild,
-                CountsForRank = false
-            });
+                GuildRankSkillCase rc = rankCases[i];
+                CustomSkillRegistry.Register(new CustomSkillDefinition
+                {
+                    SkillId = rc.SkillId,
+                    DisplayName = rc.DisplayName,
+                    GoverningStat = rc.GoverningStat,
+                    StartingValueMisc = rc.StartingValue
+                });
+                CustomGuildRegistry.RegisterGuildSkill(new GuildCustomSkillBinding
+                {
+                    SkillId = rc.SkillId,
+                    GuildGroup = FactionFile.GuildGroups.MagesGuild,
+                    CountsForRank = rc.CountsForRank
+                });
+            }
 
             RunPromotionOverrideChecks(player, magesGuild, ref passed, ref total, failures);
         }
+
         /// <summary>
         /// Executes checks 6D.1 through 6D.4 against a snapshot of vanilla Mages Guild skill slots.
         /// </summary>
         private static void RunPromotionOverrideChecks(PlayerEntity player, IGuild magesGuild, ref int passed, ref int total, List<string> failures)
         {
             var origVanillaSkills = new Dictionary<DFCareer.Skills, short>();
+            DFCareer.Skills strongVanillaSkill = StageGuildSkillSlots(player, magesGuild, origVanillaSkills);
+
+            try
+            {
+                var popup = (DaggerfallGuildServicePopupWindow)FormatterServices.GetUninitializedObject(typeof(DaggerfallGuildServicePopupWindow));
+                FieldInfo guildField = typeof(DaggerfallGuildServicePopupWindow).GetField("guild", BindingFlags.Instance | BindingFlags.NonPublic);
+                guildField?.SetValue(popup, magesGuild);
+                var ctx = new GuildPromotionContext
+                {
+                    Player = player,
+                    Guild = magesGuild,
+                    Popup = popup,
+                    GuildField = guildField,
+                    ApplyMethod = typeof(CustomGuildProgressionHook).GetMethod("ApplyCustomGuildSkillOverrides", BindingFlags.Static | BindingFlags.NonPublic),
+                    RestoreMethod = typeof(CustomGuildProgressionHook).GetMethod("RestoreTemporarySkillOverrides", BindingFlags.Static | BindingFlags.NonPublic),
+                    OrigVanillaSkills = origVanillaSkills,
+                    StrongVanillaSkill = strongVanillaSkill
+                };
+
+                VerifySlotElevationAndEligibility(ctx, ref passed, ref total, failures);
+                VerifySlotRestorationAndNonMemberSafety(ctx, ref passed, ref total, failures);
+            }
+            finally
+            {
+                foreach (var kvp in origVanillaSkills)
+                    player.Skills.SetPermanentSkillValue(kvp.Key, kvp.Value);
+                Suite06_GuildRegistryAndPromotionTests.CleanupAllSuite06Artifacts();
+            }
+        }
+
+        private static DFCareer.Skills StageGuildSkillSlots(PlayerEntity player, IGuild magesGuild, Dictionary<DFCareer.Skills, short> origVanillaSkills)
+        {
             DFCareer.Skills strongVanillaSkill = DFCareer.Skills.None;
-            for (int i = 0; i < magesGuild.GuildSkills.Count; i++)
+            for (int i = 0; i != magesGuild.GuildSkills.Count; i++)
             {
                 DFCareer.Skills gs = magesGuild.GuildSkills[i];
                 if (gs == DFCareer.Skills.None || gs == DFCareer.Skills.Count)
@@ -116,100 +139,97 @@ namespace CustomSkillFramework
                     player.Skills.SetPermanentSkillValue(gs, 10);
                 }
             }
+            return strongVanillaSkill;
+        }
 
+        private static void VerifySlotElevationAndEligibility(
+            GuildPromotionContext ctx,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
             try
             {
-                var popup = (DaggerfallGuildServicePopupWindow)FormatterServices.GetUninitializedObject(typeof(DaggerfallGuildServicePopupWindow));
-                FieldInfo guildField = typeof(DaggerfallGuildServicePopupWindow).GetField("guild", BindingFlags.Instance | BindingFlags.NonPublic);
-                guildField?.SetValue(popup, magesGuild);
-                MethodInfo applyMethod = typeof(CustomGuildProgressionHook).GetMethod("ApplyCustomGuildSkillOverrides", BindingFlags.Static | BindingFlags.NonPublic);
-                MethodInfo restoreMethod = typeof(CustomGuildProgressionHook).GetMethod("RestoreTemporarySkillOverrides", BindingFlags.Static | BindingFlags.NonPublic);
-
-                try
+                ctx.ApplyMethod?.Invoke(null, new object[] { ctx.Popup });
+                int countAt75 = 0;
+                int countAt42 = 0;
+                int countAt95 = 0;
+                foreach (DFCareer.Skills gs in ctx.OrigVanillaSkills.Keys)
                 {
-                    // 6D.1: Multi-slot guild skill elevation (75 & 42 elevated; non-rank 95 ignored; strong 85 preserved)
-                    applyMethod?.Invoke(null, new object[] { popup });
-                    int countAt75 = 0;
-                    int countAt42 = 0;
-                    int countAt95 = 0;
-                    foreach (DFCareer.Skills gs in origVanillaSkills.Keys)
-                    {
-                        short v = player.Skills.GetPermanentSkillValue(gs);
-                        if (v == 75) countAt75++;
-                        else if (v == 42) countAt42++;
-                        else if (v == 95) countAt95++;
-                    }
-                    short strongValAfter = player.Skills.GetPermanentSkillValue(strongVanillaSkill);
-                    bool slotElevationOk = countAt75 == 1 && countAt42 == 1 && countAt95 == 0 && strongValAfter == 85;
-                    if (!slotElevationOk)
-                        Debug.LogWarning($"[6D.1-Diag] Multi-slot guild progression mismatch: 75={countAt75}, 42={countAt42}, 95={countAt95}, strong={strongValAfter}/85.");
-                    CustomSkillTestHarness.Assert(slotElevationOk,
-                        $"6D.1: Multi-slot guild progression expected 1 slot=75, 1 slot=42, 0 slots=95, strong=85 (got 75:{countAt75}, 42:{countAt42}, 95:{countAt95}, strong:{strongValAfter})",
-                        ref passed, ref total, failures);
-
-                    // 6D.2: Elevated custom rank skills satisfy Mages Guild IsEligibleToJoin
-                    int origRep = player.FactionData.GetReputation(magesGuild.GetFactionId());
-                    if (origRep >= 0)
-                    {
-                        bool eligible = magesGuild.IsEligibleToJoin(player);
-                        if (!eligible)
-                            Debug.LogWarning("[6D.2-Diag] Mages Guild IsEligibleToJoin returned false with elevated custom skills (75 & 42).");
-                        CustomSkillTestHarness.Assert(eligible,
-                            "6D.2: Elevated custom rank skills (75 & 42) should satisfy Mages Guild IsEligibleToJoin", ref passed, ref total, failures);
-                    }
+                    short v = ctx.Player.Skills.GetPermanentSkillValue(gs);
+                    if (v == 75) countAt75++;
+                    else if (v == 42) countAt42++;
+                    else if (v == 95) countAt95++;
                 }
-                finally
-                {
-                    restoreMethod?.Invoke(null, null);
-                }
+                short strongValAfter = ctx.Player.Skills.GetPermanentSkillValue(ctx.StrongVanillaSkill);
+                bool slotElevationOk = countAt75 == 1 && countAt42 == 1 && countAt95 == 0 && strongValAfter == 85;
+                if (!slotElevationOk)
+                    Debug.LogWarning($"[6D.1-Diag] Multi-slot guild progression mismatch: 75={countAt75}, 42={countAt42}, 95={countAt95}, strong={strongValAfter}/85.");
+                CustomSkillTestHarness.Assert(slotElevationOk,
+                    $"6D.1: Multi-slot guild progression expected 1 slot=75, 1 slot=42, 0 slots=95, strong=85 (got 75:{countAt75}, 42:{countAt42}, 95:{countAt95}, strong:{strongValAfter})",
+                    ref passed, ref total, failures);
 
-                // 6D.3: RestoreTemporarySkillOverrides restores all elevated vanilla guild skills
-                bool allRestored = true;
-                foreach (DFCareer.Skills gs in origVanillaSkills.Keys)
+                int origRep = ctx.Player.FactionData.GetReputation(ctx.Guild.GetFactionId());
+                if (origRep >= 0)
                 {
-                    short expectedPrePopup = (gs == strongVanillaSkill) ? (short)85 : (short)10;
-                    if (player.Skills.GetPermanentSkillValue(gs) != expectedPrePopup)
-                    {
-                        allRestored = false;
-                        break;
-                    }
-                }
-                if (!allRestored)
-                    Debug.LogWarning("[6D.3-Diag] RestoreTemporarySkillOverrides left one or more vanilla guild skills altered.");
-                CustomSkillTestHarness.Assert(allRestored,
-                    "6D.3: RestoreTemporarySkillOverrides failed to restore all elevated vanilla guild skills", ref passed, ref total, failures);
-
-                // 6D.4: NonMemberGuild.GuildSkills NotImplementedException safety
-                IGuild liveMaybeNonMember = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
-                if (liveMaybeNonMember != null)
-                {
-                    guildField?.SetValue(popup, liveMaybeNonMember);
-                    bool nonMemberSafe = true;
-                    try
-                    {
-                        applyMethod?.Invoke(null, new object[] { popup });
-                    }
-                    catch
-                    {
-                        nonMemberSafe = false;
-                    }
-                    finally
-                    {
-                        restoreMethod?.Invoke(null, null);
-                    }
-                    if (!nonMemberSafe)
-                        Debug.LogWarning("[6D.4-Diag] ApplyCustomGuildSkillOverrides threw on NonMemberGuild.");
-                    CustomSkillTestHarness.Assert(nonMemberSafe,
-                        "6D.4: ApplyCustomGuildSkillOverrides should not throw NotImplementedException when guild is NonMemberGuild",
-                        ref passed, ref total, failures);
+                    bool eligible = ctx.Guild.IsEligibleToJoin(ctx.Player);
+                    if (!eligible)
+                        Debug.LogWarning("[6D.2-Diag] Mages Guild IsEligibleToJoin returned false with elevated custom skills (75 & 42).");
+                    CustomSkillTestHarness.Assert(eligible,
+                        "6D.2: Elevated custom rank skills (75 & 42) should satisfy Mages Guild IsEligibleToJoin", ref passed, ref total, failures);
                 }
             }
             finally
             {
-                foreach (var kvp in origVanillaSkills)
-                    player.Skills.SetPermanentSkillValue(kvp.Key, kvp.Value);
-                Suite06_GuildRegistryAndPromotionTests.CleanupAllSuite06Artifacts();
+                ctx.RestoreMethod?.Invoke(null, null);
             }
+        }
+
+        private static void VerifySlotRestorationAndNonMemberSafety(
+            GuildPromotionContext ctx,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            bool allRestored = true;
+            foreach (DFCareer.Skills gs in ctx.OrigVanillaSkills.Keys)
+            {
+                short expectedPrePopup = gs == ctx.StrongVanillaSkill ? (short)85 : (short)10;
+                if (ctx.Player.Skills.GetPermanentSkillValue(gs) != expectedPrePopup)
+                {
+                    allRestored = false;
+                    break;
+                }
+            }
+            if (!allRestored)
+                Debug.LogWarning("[6D.3-Diag] RestoreTemporarySkillOverrides left one or more vanilla guild skills altered.");
+            CustomSkillTestHarness.Assert(allRestored,
+                "6D.3: RestoreTemporarySkillOverrides failed to restore all elevated vanilla guild skills", ref passed, ref total, failures);
+
+            IGuild liveMaybeNonMember = GameManager.Instance?.GuildManager?.GetGuild(FactionFile.GuildGroups.MagesGuild);
+            if (liveMaybeNonMember == null)
+                return;
+
+            ctx.GuildField?.SetValue(ctx.Popup, liveMaybeNonMember);
+            bool nonMemberSafe = true;
+            try
+            {
+                ctx.ApplyMethod?.Invoke(null, new object[] { ctx.Popup });
+            }
+            catch (System.Exception)
+            {
+                // Intentionally caught: verifies NonMemberGuild.GuildSkills NotImplementedException is handled safely
+                nonMemberSafe = false;
+            }
+            finally
+            {
+                ctx.RestoreMethod?.Invoke(null, null);
+            }
+            if (!nonMemberSafe)
+                Debug.LogWarning("[6D.4-Diag] ApplyCustomGuildSkillOverrides threw on NonMemberGuild.");
+            CustomSkillTestHarness.Assert(nonMemberSafe,
+                "6D.4: ApplyCustomGuildSkillOverrides should not throw NotImplementedException when guild is NonMemberGuild",
+                ref passed, ref total, failures);
         }
     }
 }
