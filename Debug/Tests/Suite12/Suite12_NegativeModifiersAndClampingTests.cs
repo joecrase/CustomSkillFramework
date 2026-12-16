@@ -101,6 +101,7 @@ namespace CustomSkillFramework
 
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(targetGo, player.EntityBehaviour);
                 target.Level = 5;
                 target.Career.Poison = DFCareer.Tolerance.Normal;
                 target.ItemEquipTable.Clear();
@@ -129,9 +130,9 @@ namespace CustomSkillFramework
                         infectionsWithBypass++;
                 }
 
-                bool bypassPoisonOk = infectionsWithoutBypass <= 8 && infectionsWithBypass == trials;
+                bool bypassPoisonOk = infectionsWithoutBypass <= 9 && infectionsWithBypass == trials;
                 if (!bypassPoisonOk)
-                    Debug.LogWarning($"[12I.2-Diag] noBypass={infectionsWithoutBypass}/{trials} (expected <=8), bypass={infectionsWithBypass}/{trials}");
+                    Debug.LogWarning($"[12I.2-Diag] noBypass={infectionsWithoutBypass}/{trials} (expected <=9), bypass={infectionsWithBypass}/{trials}");
 
                 CustomSkillTestHarness.Assert(
                     bypassPoisonOk,

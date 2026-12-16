@@ -57,6 +57,19 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
+            DFCareer.Tolerance origFire = player.Career.Fire;
+            DFCareer.Tolerance origFrost = player.Career.Frost;
+            DFCareer.Tolerance origShock = player.Career.Shock;
+            DFCareer.Tolerance origPoison = player.Career.Poison;
+            DFCareer.Tolerance origMagic = player.Career.Magic;
+
+            // Normalize racial elemental tolerances so Dark Elf, Nord, Breton, Argonian & Redguard saves evaluate identically
+            player.Career.Fire = DFCareer.Tolerance.Normal;
+            player.Career.Frost = DFCareer.Tolerance.Normal;
+            player.Career.Shock = DFCareer.Tolerance.Normal;
+            player.Career.Poison = DFCareer.Tolerance.Normal;
+            player.Career.Magic = DFCareer.Tolerance.Normal;
+
             DaggerfallUnityItem dualWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_ISO_DUAL_ELEM);
             player.ItemEquipTable.EquipItem(dualWardCuirass, alwaysEquip: true, playEquipSounds: false);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
@@ -79,17 +92,14 @@ namespace CustomSkillFramework
                 int elemPoisonLoss = CastSelfDamage(player, ElementTypes.Poison);
                 int elemMagicLoss = CastSelfDamage(player, ElementTypes.Magic);
 
-                bool coldUnwardedOk = (coldLoss >= 32 && coldLoss <= 40) || (player.Race == Races.Nord && coldLoss >= 0 && coldLoss <= 40);
-                bool elemColdOk = (elemColdLoss >= 18 && elemColdLoss <= 32) || (player.Race == Races.Nord && elemColdLoss >= 0 && elemColdLoss <= 32);
-
                 bool multiElemLiveOk =
                     fireLoss >= 20 && fireLoss <= 34 &&
                     shockLoss >= 10 && shockLoss <= 24 &&
-                    coldUnwardedOk &&
+                    coldLoss >= 32 && coldLoss <= 40 &&
                     poisonLoss >= 32 && poisonLoss <= 40 &&
                     magicLoss >= 32 && magicLoss <= 40 &&
                     elemFireLoss >= 18 && elemFireLoss <= 32 &&
-                    elemColdOk &&
+                    elemColdLoss >= 18 && elemColdLoss <= 32 &&
                     elemPoisonLoss >= 32 && elemPoisonLoss <= 40 &&
                     elemMagicLoss >= 32 && elemMagicLoss <= 40;
 
@@ -103,6 +113,11 @@ namespace CustomSkillFramework
             }
             finally
             {
+                player.Career.Fire = origFire;
+                player.Career.Frost = origFrost;
+                player.Career.Shock = origShock;
+                player.Career.Poison = origPoison;
+                player.Career.Magic = origMagic;
                 playerEffMgr?.ClearSpellBundles();
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             }
@@ -132,6 +147,10 @@ namespace CustomSkillFramework
 
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(knightGo, player.EntityBehaviour);
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(ratGo, player.EntityBehaviour);
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(daedrothGo, player.EntityBehaviour);
+
                 DaggerfallUnityItem baselineIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                 int maxVanillaLongswordDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, knightBeh, knight, baselineIronSword, 16);
                 int maxKnightHit = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, knightBeh, knight, undeadWep, 16);
@@ -171,16 +190,7 @@ namespace CustomSkillFramework
         {
             int equipCalls = 0;
             int unequipCalls = 0;
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = Suite12_MaterialCatalog.MAT_ISO_CALLBACKS,
-                DisplayName = "Callbacksteel",
-                ArmorRating = 6,
-                CanBeEnchanted = false,
-                CanBeRepaired = false,
-                OnEquipCallback = _ => equipCalls++,
-                OnUnequipCallback = _ => unequipCalls++
-            });
+            Suite12_MaterialCatalog.RegisterCallbackMaterial(() => equipCalls++, () => unequipCalls++);
             DaggerfallUnityItem lockedCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_ISO_CALLBACKS);
             lockedCuirass.currentCondition = Math.Max(1, lockedCuirass.maxCondition / 2);
             int enchPowerBlocked = FormulaHelper.GetItemEnchantmentPower(lockedCuirass);

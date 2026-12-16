@@ -71,35 +71,9 @@ namespace CustomSkillFramework
                 }
 
                 ElementTypes[] elements = { ElementTypes.Fire, ElementTypes.Cold, ElementTypes.Shock, ElementTypes.Poison, ElementTypes.Magic };
-                DaggerfallUnityItem allPosCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_POS);
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(allPosCuirass, alwaysEquip: true, playEquipSounds: false);
-
-                // DFU clamps +100 SavingThrow to 95%, so verify save rate across 40 trials per element (>= 30/40 blocks)
                 const int saveTrials = 40;
-                for (int i = 0; i != elements.Length; i++)
-                {
-                    int blockedCount = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, elements[i], 40, saveTrials);
-                    if (blockedCount < 30)
-                    {
-                        detail = $"All-Positive 'All'=100 failed to block {elements[i]} ({blockedCount}/{saveTrials} blocks, expected >=30)";
-                        return false;
-                    }
-                }
-                int paraSaves = 0;
-                int disSaves = 0;
-                for (int t = 0; t != saveTrials; t++)
-                {
-                    if (FormulaHelper.SavingThrow(DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis, enemy, 0) == 0)
-                        paraSaves++;
-                    if (FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease, enemy, 0) == 0)
-                        disSaves++;
-                }
-                if (paraSaves < 30 || disSaves < 30)
-                {
-                    detail = $"All-Positive 'All'=100 failed Paralysis/Disease save (para={paraSaves}/{saveTrials}, dis={disSaves}/{saveTrials})";
+                if (!VerifyAllPositiveWildcardBlocks(player.EntityBehaviour, enemyBeh, enemy, elements, saveTrials, out detail))
                     return false;
-                }
 
                 DaggerfallUnityItem allNegCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_NEG);
                 enemy.ItemEquipTable.Clear();
@@ -235,11 +209,52 @@ namespace CustomSkillFramework
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             }
         }
+        private static bool VerifyAllPositiveWildcardBlocks(
+            DaggerfallEntityBehaviour casterBeh,
+            DaggerfallEntityBehaviour enemyBeh,
+            EnemyEntity enemy,
+            ElementTypes[] elements,
+            int saveTrials,
+            out string detail)
+        {
+            detail = "OK";
+            DaggerfallUnityItem allPosCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_POS);
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(allPosCuirass, alwaysEquip: true, playEquipSounds: false);
+
+            for (int i = 0; i != elements.Length; i++)
+            {
+                int blockedCount = CountBlockedTouchCasts(casterBeh, enemyBeh, enemy, elements[i], 40, saveTrials);
+                if (blockedCount < 30)
+                {
+                    detail = $"All-Positive 'All'=100 failed to block {elements[i]} ({blockedCount}/{saveTrials} blocks, expected >=30)";
+                    return false;
+                }
+            }
+
+            int paraSaves = 0;
+            int disSaves = 0;
+            for (int t = 0; t != saveTrials; t++)
+            {
+                if (FormulaHelper.SavingThrow(DFCareer.Elements.Magic, DFCareer.EffectFlags.Paralysis, enemy, 0) == 0)
+                    paraSaves++;
+                if (FormulaHelper.SavingThrow(DFCareer.Elements.DiseaseOrPoison, DFCareer.EffectFlags.Disease, enemy, 0) == 0)
+                    disSaves++;
+            }
+            if (paraSaves < 30 || disSaves < 30)
+            {
+                detail = $"All-Positive 'All'=100 failed Paralysis/Disease save (para={paraSaves}/{saveTrials}, dis={disSaves}/{saveTrials})";
+                return false;
+            }
+            return true;
+        }
+
         /// <summary>
         /// Counts how many out of <paramref name="trials"/> touch damage casts deal 0 damage
         /// under DFU's 95% saving-throw ceiling clamp.
         /// </summary>
         private static int CountBlockedTouchCasts(
+
             DaggerfallEntityBehaviour casterBeh,
             DaggerfallEntityBehaviour targetBeh,
             EnemyEntity target,

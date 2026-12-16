@@ -65,16 +65,6 @@ namespace CustomSkillFramework
 
         private static void VerifyTargetWeaponTagsSpawnFiltering(ref int passed, ref int total, List<string> failures)
         {
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = Suite12_MaterialCatalog.MAT_HIT_TAG_ARMOR,
-                DisplayName = "TaggedPlate",
-                ArmorRating = 9,
-                DropWeight = 100000f,
-                AllowLoot = true,
-                MinPlayerLevel = 1,
-                TargetWeaponTags = new List<string> { "Armor" }
-            });
             CustomMaterialLootHook.ClearProcessedCache();
 
             GameObject taggedKnightGo = LiveCombatTestFixtures.CreateLiveEnemy(
@@ -82,24 +72,10 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour _, out EnemyEntity taggedKnight);
             try
             {
-                int armors = 0;
-                int weapons = 0;
-                DaggerfallUnityItem[] equipTable = taggedKnight.ItemEquipTable?.EquipTable;
-                if (equipTable != null)
-                {
-                    for (int i = 0; i != equipTable.Length; i++)
-                    {
-                        DaggerfallUnityItem eq = equipTable[i];
-                        CustomMaterialDefinition eqMat = eq != null ? CustomMaterialRegistry.GetMaterialForItem(eq) : null;
-                        if (eqMat == null || eqMat.MaterialId != Suite12_MaterialCatalog.MAT_HIT_TAG_ARMOR)
-                            continue;
-                        if (eq.ItemGroup == ItemGroups.Weapons) weapons++;
-                        else if (eq.ItemGroup == ItemGroups.Armor) armors++;
-                    }
-                }
+                CountConvertedEquippedCategories(taggedKnight, Suite12_MaterialCatalog.MAT_HIT_TAG_ARMOR, out int armors, out int weapons, out List<string> convertedNames);
 
                 if (armors == 0 || weapons != 0)
-                    Debug.LogWarning($"[12F.2-Diag] convertedArmors={armors}, convertedWeapons={weapons}");
+                    Debug.LogWarning($"[12F.2-Diag] convertedArmors={armors}, convertedWeapons={weapons}, items=[{string.Join(", ", convertedNames)}]");
 
                 CustomSkillTestHarness.Assert(
                     armors != 0 && weapons == 0,
@@ -110,6 +86,27 @@ namespace CustomSkillFramework
             {
                 UnityEngine.Object.DestroyImmediate(taggedKnightGo);
                 CustomMaterialLootHook.ClearProcessedCache();
+            }
+        }
+
+        private static void CountConvertedEquippedCategories(EnemyEntity enemy, string expectedMatId, out int armors, out int weapons, out List<string> convertedNames)
+        {
+            armors = 0;
+            weapons = 0;
+            convertedNames = new List<string>();
+            DaggerfallUnityItem[] equipTable = enemy?.ItemEquipTable?.EquipTable;
+            if (equipTable == null)
+                return;
+
+            for (int i = 0; i != equipTable.Length; i++)
+            {
+                DaggerfallUnityItem eq = equipTable[i];
+                CustomMaterialDefinition eqMat = eq != null ? CustomMaterialRegistry.GetMaterialForItem(eq) : null;
+                if (eqMat == null || eqMat.MaterialId != expectedMatId)
+                    continue;
+                convertedNames.Add($"{eq.shortName}({eq.ItemGroup})");
+                if (eq.ItemGroup == ItemGroups.Weapons) weapons++;
+                else if (eq.ItemGroup == ItemGroups.Armor) armors++;
             }
         }
 
@@ -129,9 +126,7 @@ namespace CustomSkillFramework
                 DaggerfallUnityItem enemyBow = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Long_Bow, Suite12_MaterialCatalog.MAT_HIT_ACC_WEP);
                 archer.ItemEquipTable.Clear();
                 archer.ItemEquipTable.EquipItem(enemyBow, alwaysEquip: true, playEquipSounds: false);
-                EnemySenses archerSenses = (EnemySenses)archerGo.GetComponent(typeof(EnemySenses));
-                if (archerSenses != null)
-                    archerSenses.Target = player.EntityBehaviour;
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(archerGo, player.EntityBehaviour);
 
                 int hpBeforeEnemyBow = player.CurrentHealth;
                 LiveCombatTestFixtures.ExecuteLiveSwing(archer, player.EntityBehaviour, enemyBow);

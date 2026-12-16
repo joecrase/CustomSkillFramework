@@ -109,30 +109,15 @@ namespace CustomSkillFramework
                     }
                 }
 
+                for (int i = 0; i != count; i++)
+                    LiveCombatTestFixtures.SetEnemyAwareOfAttacker(arena.Objects[i], player.EntityBehaviour);
+
                 for (int g = 0; g != count; g++)
                 {
                     string targetGroup = groupNames[g];
                     string wepId = $"csf_s12_iso_grp_wep_{g}";
                     string armId = $"csf_s12_iso_grp_arm_{g}";
-
-                    CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                    {
-                        MaterialId = wepId,
-                        DisplayName = $"{targetGroup}Bane",
-                        EquivalentTier = WeaponMaterialTypes.Iron,
-                        CanHitTargets = new List<string> { targetGroup },
-                        DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 50 } },
-                        ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 50 } }
-                    });
-                    CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                    {
-                        MaterialId = armId,
-                        DisplayName = $"{targetGroup}Ward",
-                        ArmorRating = 4,
-                        DefenseStackMode = DefenseStackMode.HighestOnly,
-                        DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 15 } },
-                        DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 50 } }
-                    });
+                    Suite12_MaterialCatalog.RegisterEnemyGroupPair(wepId, armId, targetGroup);
 
                     DaggerfallUnityItem groupSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, wepId);
                     int nonMatchIdx = FindNonMatchingGroupIndex(groupNames, g);

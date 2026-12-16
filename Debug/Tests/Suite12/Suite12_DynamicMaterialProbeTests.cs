@@ -133,6 +133,7 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(targetGo, player.EntityBehaviour);
                 LiveCombatTestFixtures.SetPermissiveHitAc(target);
                 int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, wep);
                 if (dmg <= 0 || target.CurrentHealth != 300 - dmg)

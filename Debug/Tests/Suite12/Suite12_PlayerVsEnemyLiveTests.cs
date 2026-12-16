@@ -103,6 +103,7 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(knightGo, player.EntityBehaviour);
                 DaggerfallUnityItem enemyCustomCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_PVE_ARMOR);
                 knight.ItemEquipTable.Clear();
                 knight.ItemEquipTable.EquipItem(enemyCustomCuirass, alwaysEquip: true, playEquipSounds: false);

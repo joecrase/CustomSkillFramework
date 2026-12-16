@@ -83,58 +83,18 @@ namespace CustomSkillFramework
             try
             {
                 SpawnAllVanillaCreatures(monsters, objects, behaviours, enemies, names, groups, sharedProbeA);
+                var poolB = new CreaturePoolContext { Objects = objects, Enemies = enemies, Monsters = monsters, Groups = groups, FallbackProbe = sharedProbeB };
                 for (int c = 0; c != totalCreatures; c++)
                 {
-                    EnemyEntity targetEnemy = objects[c] != null ? enemies[c] : sharedProbeA;
-                    if (objects[c] == null)
-                        ConfigureCreatureCareer(targetEnemy, monsters, c);
-
-                    int otherIdx = (c + 7) % totalCreatures;
-                    EnemyEntity otherEnemy = objects[otherIdx] != null ? enemies[otherIdx] : sharedProbeB;
-                    if (objects[otherIdx] == null)
-                        ConfigureCreatureCareer(otherEnemy, monsters, otherIdx);
-                    while (SharesAnyTargetGroup(targetEnemy, groups[c], otherEnemy, groups[otherIdx]))
-                    {
-                        otherIdx = (otherIdx + 1) % totalCreatures;
-                        otherEnemy = objects[otherIdx] != null ? enemies[otherIdx] : sharedProbeB;
-                        if (objects[otherIdx] == null)
-                            ConfigureCreatureCareer(otherEnemy, monsters, otherIdx);
-                    }
+                    EnemyEntity targetEnemy = ResolveCreatureSlot(objects, enemies, monsters, c, sharedProbeA);
+                    int otherIdx = FindUnrelatedCreatureIndex(targetEnemy, groups[c], poolB, (c + 7) % totalCreatures);
+                    EnemyEntity otherEnemy = ResolveCreatureSlot(objects, enemies, monsters, otherIdx, sharedProbeB);
 
                     if (!VerifySingleNamedCreaturePair(targetEnemy, names[c], groups[c], otherEnemy, names[otherIdx], groups[otherIdx], out detail))
                         return false;
                 }
 
-                int idxDaedroth = Array.IndexOf(monsters, MobileTypes.Daedroth);
-                int idxFireDaedra = Array.IndexOf(monsters, MobileTypes.FireDaedra);
-                int idxKnight = monsters.Length;
-                DaggerfallUnityItem comboSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_M4_DAEDROTH_COMBO);
-                int strMod = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
-                int peakDaedroth = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxDaedroth], enemies[idxDaedroth], comboSword, 12);
-                int peakFireDaedra = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxFireDaedra], enemies[idxFireDaedra], comboSword, 12);
-                int peakKnight = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxKnight], enemies[idxKnight], comboSword, 12);
-                if (peakDaedroth < 1 + strMod + 35 || peakFireDaedra < 1 + strMod + 15 || peakKnight > peakDaedroth - 20)
-                {
-                    detail = $"Live named+group swing check failed (Daedroth={peakDaedroth}, FireDaedra={peakFireDaedra}, Knight={peakKnight})";
-                    return false;
-                }
-
-                // Verify live 3D WeaponManager swings across additional distinct archetypes (Fey, Atronach, Undead, Dragonling)
-                MobileTypes[] extraArchetypes = { MobileTypes.Imp, MobileTypes.IronAtronach, MobileTypes.Lich, MobileTypes.Dragonling_Alternate };
-                DaggerfallUnityItem baselineIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-                for (int a = 0; a != extraArchetypes.Length; a++)
-                {
-                    int archIdx = Array.IndexOf(monsters, extraArchetypes[a]);
-                    if (archIdx < 0 || behaviours[archIdx] == null)
-                        continue;
-                    int archDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[archIdx], enemies[archIdx], baselineIronSword, 6);
-                    if (archDmg <= 0)
-                    {
-                        detail = $"Live 3D swing failed on archetype {extraArchetypes[a]} (dmg={archDmg})";
-                        return false;
-                    }
-                }
-                return true;
+                return VerifyLiveCreatureArchetypeSwings(player, monsters, objects, behaviours, enemies, out detail);
             }
             finally
             {
@@ -148,6 +108,82 @@ namespace CustomSkillFramework
                         UnityEngine.Object.DestroyImmediate(objects[i]);
                 }
             }
+        }
+
+        private static EnemyEntity ResolveCreatureSlot(GameObject[] objects, EnemyEntity[] enemies, MobileTypes[] monsters, int idx, EnemyEntity fallbackProbe)
+        {
+            if (objects[idx] != null)
+                return enemies[idx];
+            ConfigureCreatureCareer(fallbackProbe, monsters, idx);
+            return fallbackProbe;
+        }
+
+        private struct CreaturePoolContext
+        {
+            public GameObject[] Objects;
+            public EnemyEntity[] Enemies;
+            public MobileTypes[] Monsters;
+            public string[] Groups;
+            public EnemyEntity FallbackProbe;
+        }
+
+        private static int FindUnrelatedCreatureIndex(
+            EnemyEntity targetEnemy,
+            string targetGroup,
+            CreaturePoolContext pool,
+            int startIdx)
+        {
+            int idx = startIdx;
+            EnemyEntity candidate = ResolveCreatureSlot(pool.Objects, pool.Enemies, pool.Monsters, idx, pool.FallbackProbe);
+            while (SharesAnyTargetGroup(targetEnemy, targetGroup, candidate, pool.Groups[idx]))
+            {
+                idx = (idx + 1) % pool.Groups.Length;
+                candidate = ResolveCreatureSlot(pool.Objects, pool.Enemies, pool.Monsters, idx, pool.FallbackProbe);
+            }
+            return idx;
+        }
+
+        private static bool VerifyLiveCreatureArchetypeSwings(
+            PlayerEntity player,
+            MobileTypes[] monsters,
+            GameObject[] objects,
+            DaggerfallEntityBehaviour[] behaviours,
+            EnemyEntity[] enemies,
+            out string detail)
+        {
+            detail = "OK";
+            for (int i = 0; i != objects.Length; i++)
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(objects[i], player.EntityBehaviour);
+
+            int idxDaedroth = Array.IndexOf(monsters, MobileTypes.Daedroth);
+            int idxFireDaedra = Array.IndexOf(monsters, MobileTypes.FireDaedra);
+            int idxKnight = monsters.Length;
+            DaggerfallUnityItem comboSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_M4_DAEDROTH_COMBO);
+            int strMod = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
+            int peakDaedroth = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxDaedroth], enemies[idxDaedroth], comboSword, 12);
+            int peakFireDaedra = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxFireDaedra], enemies[idxFireDaedra], comboSword, 12);
+            int peakKnight = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxKnight], enemies[idxKnight], comboSword, 12);
+            if (peakDaedroth < 1 + strMod + 35 || peakFireDaedra < 1 + strMod + 15 || peakKnight > peakDaedroth - 20)
+            {
+                detail = $"Live named+group swing check failed (Daedroth={peakDaedroth}, FireDaedra={peakFireDaedra}, Knight={peakKnight})";
+                return false;
+            }
+
+            MobileTypes[] extraArchetypes = { MobileTypes.Imp, MobileTypes.IronAtronach, MobileTypes.Lich, MobileTypes.Dragonling_Alternate };
+            DaggerfallUnityItem baselineIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+            for (int a = 0; a != extraArchetypes.Length; a++)
+            {
+                int archIdx = Array.IndexOf(monsters, extraArchetypes[a]);
+                if (archIdx < 0 || behaviours[archIdx] == null)
+                    continue;
+                int archDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[archIdx], enemies[archIdx], baselineIronSword, 6);
+                if (archDmg <= 0)
+                {
+                    detail = $"Live 3D swing failed on archetype {extraArchetypes[a]} (dmg={archDmg})";
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static bool NeedsLive3DArchetype(MobileTypes mob)
@@ -428,6 +464,10 @@ namespace CustomSkillFramework
             GameObject frostDaedraGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S12_M6_FrostDaedra", MobileTypes.FrostDaedra, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(4f, 0f, 3f), out DaggerfallEntityBehaviour frostDaedraBeh, out EnemyEntity frostDaedra);
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(daedrothGo, player.EntityBehaviour);
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(fireDaedraGo, player.EntityBehaviour);
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(frostDaedraGo, player.EntityBehaviour);
+
                 EnemyEntity[] siblings = { daedroth, fireDaedra, frostDaedra };
                 MobileTypes[] siblingTypes = { MobileTypes.Daedroth, MobileTypes.FireDaedra, MobileTypes.FrostDaedra };
                 for (int i = 0; i != siblings.Length; i++)

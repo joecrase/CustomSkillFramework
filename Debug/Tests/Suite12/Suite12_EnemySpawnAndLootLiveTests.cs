@@ -29,16 +29,7 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite12][12D] Running natural DFU enemy spawn equipment conversion tests...");
 
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = Suite12_MaterialCatalog.MAT_EVE_NATURAL_SPAWN,
-                DisplayName = "Spawnforged",
-                ArmorRating = 8,
-                DamageModifier = 5,
-                DropWeight = 100000f,
-                AllowLoot = true,
-                MinPlayerLevel = 1
-            });
+            Suite12_MaterialCatalog.RegisterNaturalSpawnMaterial();
             CustomMaterialLootHook.ClearProcessedCache();
 
             GameObject naturalKnightGo = LiveCombatTestFixtures.CreateLiveEnemy(
@@ -47,22 +38,28 @@ namespace CustomSkillFramework
             try
             {
                 int naturalCustomEquippedCount = 0;
+                var inspectedItems = new List<string>();
                 DaggerfallUnityItem[] naturalEquip = naturalKnight.ItemEquipTable?.EquipTable;
                 if (naturalEquip != null)
                 {
                     for (int eqIdx = 0; eqIdx != naturalEquip.Length; eqIdx++)
                     {
                         DaggerfallUnityItem eq = naturalEquip[eqIdx];
-                        if (eq != null && CustomMaterialRegistry.GetMaterialForItem(eq) != null)
+                        if (eq == null)
+                            continue;
+                        CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(eq);
+                        inspectedItems.Add($"{eq.shortName}({eq.ItemGroup},mat={mat?.MaterialId ?? "vanilla"})");
+                        if (mat != null)
                             naturalCustomEquippedCount++;
                     }
                 }
+                string itemSummary = $"[{string.Join(", ", inspectedItems)}]";
                 if (naturalCustomEquippedCount == 0)
-                    Debug.LogWarning("[12D.1-Diag] Natural DFU enemy spawn equipped 0 custom items via OnLootSpawned.");
+                    Debug.LogWarning($"[12D.1-Diag] Natural DFU enemy spawn equipped 0 custom items via OnLootSpawned: {itemSummary}");
 
                 CustomSkillTestHarness.Assert(
                     naturalCustomEquippedCount != 0,
-                    $"12D.1: Natural DFU enemy spawn failed to convert spawned enemy equipment via OnLootSpawned (convertedEquipped={naturalCustomEquippedCount})",
+                    $"12D.1: Natural DFU enemy spawn failed to convert spawned enemy equipment via OnLootSpawned (convertedEquipped={naturalCustomEquippedCount}, items={itemSummary})",
                     ref passed, ref total, failures);
             }
             finally

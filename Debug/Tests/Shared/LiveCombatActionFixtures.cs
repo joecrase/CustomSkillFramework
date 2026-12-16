@@ -52,6 +52,23 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Enables <see cref="EnemySenses"/> on <paramref name="enemyGo"/> and assigns
+        /// <paramref name="attacker"/> as its active target so DFU's <c>WeaponManager</c>
+        /// never treats the enemy as unaware and applies a random <c>3x</c> backstab multiplier.
+        /// </summary>
+        internal static void SetEnemyAwareOfAttacker(GameObject enemyGo, DaggerfallEntityBehaviour attacker)
+        {
+            if (enemyGo == null)
+                return;
+            EnemySenses senses = enemyGo.GetComponent<EnemySenses>();
+            if (senses != null)
+            {
+                senses.enabled = true;
+                senses.Target = attacker;
+            }
+        }
+
+        /// <summary>
         /// Sets every body-part armor slot on  to permissive AC (<c>100</c>).
         /// </summary>
         internal static void SetPermissiveHitAc(DaggerfallEntity entity)
@@ -92,7 +109,8 @@ namespace CustomSkillFramework
                 CombatAttributionTracker.RecordPlayerHitOnEnemy(targetBehaviour);
                 bool isBow = weapon != null && (weapon.TemplateIndex == (int)Weapons.Short_Bow || weapon.TemplateIndex == (int)Weapons.Long_Bow);
                 int hpBefore = targetBehaviour.Entity.CurrentHealth;
-                for (int attempt = 0; attempt != 35; attempt++)
+                // Allow up to 80 swings so even DFU's 5% minimum hit-chance floor reliably lands a strike
+                for (int attempt = 0; attempt != 80; attempt++)
                 {
                     GameManager.Instance.WeaponManager.WeaponDamage(
                         weapon, isBow, false, targetBehaviour.transform, targetBehaviour.transform.position, Vector3.forward);
@@ -118,7 +136,7 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Builds a deterministic <see cref="EffectBundleSettings"/> spell bundle and assigns it
+        /// Builds a deterministic, level-invariant <see cref="EffectBundleSettings"/> spell bundle and assigns it
         /// across all entities matching <paramref name="targetType"/> and <paramref name="explosionRadius"/>.
         /// </summary>
         internal static int CastLiveSpellByTargetType(
@@ -131,6 +149,8 @@ namespace CustomSkillFramework
             int durationRounds = 1,
             float explosionRadius = 4.0f)
         {
+            // Use 1 (not 0) so DFU's GetEffectComponentCosts/SetDuration never divide by zero,
+            // while integer division (casterLevel / 1 == 0) keeps magnitude & duration level-invariant
             var settings = new EffectSettings
             {
                 MagnitudeBaseMin = fixedMagnitude,

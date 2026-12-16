@@ -220,7 +220,14 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            // 1. E -> P Offense: HumSlayer, UndSlayer & DualSlayer weapons against Player (no double-count on DualSlayer)
+            return VerifyEnemySlayerOffenseOnPlayer(player, loadout, expectPlayerUndead, out detail) &&
+                   VerifyEnemyWardDefenseVsPlayer(player, loadout, expectPlayerUndead, out detail) &&
+                   VerifyCrossGearAndLiveSwings(player, loadout, expectPlayerUndead, out detail);
+        }
+
+        private static bool VerifyEnemySlayerOffenseOnPlayer(PlayerEntity player, TransformationLoadout loadout, bool expectPlayerUndead, out string detail)
+        {
+            detail = "OK";
             CustomMaterialDefinition humWepDef = CustomMaterialRegistry.GetMaterialForItem(loadout.HumSlayerWep);
             CustomMaterialDefinition undWepDef = CustomMaterialRegistry.GetMaterialForItem(loadout.UndSlayerWep);
             CustomMaterialDefinition dualWepDef = CustomMaterialRegistry.GetMaterialForItem(loadout.DualSlayerWep);
@@ -234,14 +241,20 @@ namespace CustomSkillFramework
 
             int expHumDmg = expectPlayerUndead ? 0 : 25;
             int expUndDmg = expectPlayerUndead ? 25 : 0;
+            int expHumHit = expectPlayerUndead ? 0 : 45;
+            int expUndHit = expectPlayerUndead ? 45 : 0;
             if (humDmgOnPlayer != expHumDmg || undDmgOnPlayer != expUndDmg || dualDmgOnPlayer != 25 ||
-                humHitOnPlayer != (expectPlayerUndead ? 0 : 45) || undHitOnPlayer != (expectPlayerUndead ? 45 : 0) || dualHitOnPlayer != 45)
+                humHitOnPlayer != expHumHit || undHitOnPlayer != expUndHit || dualHitOnPlayer != 45)
             {
                 detail = $"E->P Slayer mismatch (hum={humDmgOnPlayer}/{expHumDmg}, und={undDmgOnPlayer}/{expUndDmg}, dual={dualDmgOnPlayer}/25)";
                 return false;
             }
+            return true;
+        }
 
-            // 2. P -> E Defense: Enemy wearing HumWard, UndWard, DualWard & Mixed (HumWard+UndWard) vs Player
+        private static bool VerifyEnemyWardDefenseVsPlayer(PlayerEntity player, TransformationLoadout loadout, bool expectPlayerUndead, out string detail)
+        {
+            detail = "OK";
             int drEnemyHum = ProbeEnemyArmorDrVsPlayer(player, loadout.Knight, loadout.EnemyHumWardCuirass);
             int hitEnemyHum = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(loadout.Knight, player, (int)BodyParts.Chest);
             int drEnemyUnd = ProbeEnemyArmorDrVsPlayer(player, loadout.Knight, loadout.EnemyUndWardHelm);
@@ -251,14 +264,20 @@ namespace CustomSkillFramework
 
             int expEnemyHumDr = expectPlayerUndead ? 0 : 15;
             int expEnemyUndDr = expectPlayerUndead ? 15 : 0;
+            int expEnemyHumHit = expectPlayerUndead ? 0 : -45;
+            int expEnemyUndHit = expectPlayerUndead ? -45 : 0;
             if (drEnemyHum != expEnemyHumDr || drEnemyUnd != expEnemyUndDr || drEnemyDual != 15 || drEnemyMixed != 15 ||
-                hitEnemyHum != (expectPlayerUndead ? 0 : -45) || hitEnemyUnd != (expectPlayerUndead ? -45 : 0))
+                hitEnemyHum != expEnemyHumHit || hitEnemyUnd != expEnemyUndHit)
             {
                 detail = $"P->E EnemyWard mismatch (humDr={drEnemyHum}/{expEnemyHumDr}, undDr={drEnemyUnd}/{expEnemyUndDr}, dualDr={drEnemyDual}/15, mixDr={drEnemyMixed}/15)";
                 return false;
             }
+            return true;
+        }
 
-            // 3. Simultaneous Cross-Gear & Live Swing: Player wears Mixed (HumWard+UndWard) & swings DualSlayer at Knight wearing DualWard
+        private static bool VerifyCrossGearAndLiveSwings(PlayerEntity player, TransformationLoadout loadout, bool expectPlayerUndead, out string detail)
+        {
+            detail = "OK";
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             player.ItemEquipTable.EquipItem(loadout.HumWardCuirass, alwaysEquip: true, playEquipSounds: false);
             player.ItemEquipTable.EquipItem(loadout.UndWardHelm, alwaysEquip: true, playEquipSounds: false);
@@ -272,6 +291,7 @@ namespace CustomSkillFramework
             loadout.Knight.ItemEquipTable.Clear();
             loadout.Knight.ItemEquipTable.EquipItem(loadout.EnemyDualWardCuirass, alwaysEquip: true, playEquipSounds: false);
             loadout.Knight.ItemEquipTable.EquipItem(loadout.DualSlayerWep, alwaysEquip: true, playEquipSounds: false);
+            LiveCombatTestFixtures.SetEnemyAwareOfAttacker(loadout.KnightBeh?.gameObject, player.EntityBehaviour);
             LiveCombatTestFixtures.SetPermissiveHitAc(loadout.Knight);
             LiveCombatTestFixtures.SetPermissiveHitAc(player);
 

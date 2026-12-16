@@ -160,6 +160,21 @@ namespace CustomSkillFramework
                 DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 4 }, { CombatDomainKeys.WEAPON_BLUNT, -5 } }
             });
         }
+
+        internal static void RegisterNaturalSpawnMaterial()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_EVE_NATURAL_SPAWN,
+                DisplayName = "Spawnforged",
+                ArmorRating = 8,
+                DamageModifier = 5,
+                DropWeight = 100000f,
+                AllowLoot = true,
+                MinPlayerLevel = 1
+            });
+        }
+
         internal static void RegisterRemainingFieldMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -183,6 +198,16 @@ namespace CustomSkillFramework
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_HIT_TIER_WEP, DisplayName = "Daedrabane", EquivalentTier = WeaponMaterialTypes.Iron, CanHitTiers = new List<WeaponMaterialTypes> { WeaponMaterialTypes.Daedric }, DamageModifier = 8, ToHitModifier = 100 });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_HIT_IGNORE_WEP, DisplayName = "Voidpiercer", EquivalentTier = WeaponMaterialTypes.Iron, IgnoreMaterialCheck = true, DamageModifier = 8, ToHitModifier = 100 });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_HIT_STATS_WEP, DisplayName = "Runegold", ConditionMultiplier = 2.0f, WeightMultiplier = 0.5f, ValueMultiplier = 3.0f, WeaponEnchantmentMultiplier = 2.5f, CanBeRepaired = true, CanBeEnchanted = true, DyeColor = DyeColors.Blue, WeaponTintColor = "#3366FF" });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_HIT_TAG_ARMOR,
+                DisplayName = "TaggedPlate",
+                ArmorRating = 9,
+                DropWeight = 100000f,
+                AllowLoot = true,
+                MinPlayerLevel = 1,
+                TargetWeaponTags = new List<string> { "Armor" }
+            });
         }
 
         internal static void RegisterIsolationMaterials()
@@ -226,6 +251,42 @@ namespace CustomSkillFramework
                 DefenseToHitVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.MATERIAL_SILVER, 25 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_ISO_ENCH_REPAIR, DisplayName = "Arcanite", WeaponEnchantmentMultiplier = 2.0f, ArmorEnchantmentMultiplier = 1.5f, RepairCostMultiplier = 2.5f, MinPlayerLevel = 25, DropWeight = 100000f, AllowLoot = true });
+        }
+
+        internal static void RegisterCallbackMaterial(Action onEquip, Action onUnequip)
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_ISO_CALLBACKS,
+                DisplayName = "Callbacksteel",
+                ArmorRating = 6,
+                CanBeEnchanted = false,
+                CanBeRepaired = false,
+                OnEquipCallback = _ => onEquip?.Invoke(),
+                OnUnequipCallback = _ => onUnequip?.Invoke()
+            });
+        }
+
+        internal static void RegisterEnemyGroupPair(string wepId, string armId, string targetGroup)
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = wepId,
+                DisplayName = $"{targetGroup}Bane",
+                EquivalentTier = WeaponMaterialTypes.Iron,
+                CanHitTargets = new List<string> { targetGroup },
+                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 50 } },
+                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 50 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = armId,
+                DisplayName = $"{targetGroup}Ward",
+                ArmorRating = 4,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 15 } },
+                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { targetGroup, 50 } }
+            });
         }
 
         internal static void RegisterEdgeCaseMaterials()
