@@ -99,38 +99,6 @@ namespace CustomSkillFramework
                 DamageDealt = 0
             };
         }
-
-        /// <summary>
-        /// Legacy 10-parameter overload forwarding to
-        /// <see cref="CreatePlayerAttackSnapshot(in HitEvaluationContext, in PlayerAttackSnapshotRequest)"/>.
-        /// </summary>
-        internal static LastPlayerAttackSnapshot CreatePlayerAttackSnapshot(
-            in HitEvaluationContext ctx,
-            int armorMod,
-            int preSwingPreAcChance,
-            int adrenalineMod,
-            bool critRolled,
-            int critMod,
-            int finalChance,
-            int roll,
-            bool isHit,
-            bool delegatedToExternal)
-        {
-            var request = new PlayerAttackSnapshotRequest
-            {
-                ArmorMod = armorMod,
-                PreSwingPreAcChance = preSwingPreAcChance,
-                AdrenalineMod = adrenalineMod,
-                CritRolled = critRolled,
-                CritMod = critMod,
-                FinalChance = finalChance,
-                Roll = roll,
-                IsHit = isHit,
-                DelegatedToExternal = delegatedToExternal
-            };
-            return CreatePlayerAttackSnapshot(in ctx, in request);
-        }
-
         /// <summary>
         /// Parameter object grouping evaluated NPC hit-roll terms for
         /// <see cref="RecordNpcHitRollSnapshot(in HitEvaluationContext, PlayerEntity, in NpcHitRollSnapshotRequest)"/>.
@@ -182,38 +150,6 @@ namespace CustomSkillFramework
                 IsHit = request.NpcIsHit
             };
             CombatIncomingHudOverlay.RecordLastEnemyAttack(enemyHitSnap);
-        }
-
-        /// <summary>
-        /// Legacy 11-parameter overload forwarding to
-        /// <see cref="RecordNpcHitRollSnapshot(in HitEvaluationContext, PlayerEntity, in NpcHitRollSnapshotRequest)"/>.
-        /// </summary>
-        internal static void RecordNpcHitRollSnapshot(
-            in HitEvaluationContext ctx,
-            PlayerEntity player,
-            int npcArmorMod,
-            int npcAdrenalineMod,
-            int npcEnchantMod,
-            int npcAdjustmentsMod,
-            int npcRawUnclamped,
-            int npcFinalChance,
-            int npcRoll,
-            bool npcIsHit,
-            bool npcDelegated)
-        {
-            var request = new NpcHitRollSnapshotRequest
-            {
-                NpcArmorMod = npcArmorMod,
-                NpcAdrenalineMod = npcAdrenalineMod,
-                NpcEnchantMod = npcEnchantMod,
-                NpcAdjustmentsMod = npcAdjustmentsMod,
-                NpcRawUnclamped = npcRawUnclamped,
-                NpcFinalChance = npcFinalChance,
-                NpcRoll = npcRoll,
-                NpcIsHit = npcIsHit,
-                NpcDelegated = npcDelegated
-            };
-            RecordNpcHitRollSnapshot(in ctx, player, in request);
         }
 
         /// <summary>
@@ -519,38 +455,6 @@ maxSingleRoll + swingDmg + profDmg + raceDmg + strDmg + matDmg + careerEnemyDmg 
         }
 
         /// <summary>
-        /// Legacy 10-parameter overload forwarding to
-        /// <see cref="RecordNpcDirectAttackIncomingSnapshot(in NpcDirectAttackSnapshotRequest)"/>.
-        /// </summary>
-        internal static void RecordNpcDirectAttackIncomingSnapshot(
-            DaggerfallEntity attacker,
-            PlayerEntity player,
-            short skillID,
-            int struckBodyPart,
-            string attackSourceName,
-            DaggerfallUnityItem weapon,
-            CustomMaterialDefinition weaponMat,
-            CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown,
-            bool isHit,
-            int damage)
-        {
-            var request = new NpcDirectAttackSnapshotRequest
-            {
-                Attacker = attacker,
-                Player = player,
-                SkillID = skillID,
-                StruckBodyPart = struckBodyPart,
-                AttackSourceName = attackSourceName,
-                Weapon = weapon,
-                WeaponMat = weaponMat,
-                DefBreakdown = defBreakdown,
-                IsHit = isHit,
-                Damage = damage
-            };
-            RecordNpcDirectAttackIncomingSnapshot(in request);
-        }
-
-        /// <summary>
         /// Parameter object grouping 3-slot monster multi-attack telemetry inputs for
         /// <see cref="RecordMonsterMultiAttackIncomingSnapshot(in MonsterMultiAttackSnapshotRequest)"/>.
         /// </summary>
@@ -613,41 +517,6 @@ maxSingleRoll + swingDmg + profDmg + raceDmg + strDmg + matDmg + careerEnemyDmg 
             };
             enemySnap.ApplyPlayerDefenseBreakdown(request.DefBreakdown);
             CombatIncomingHudOverlay.RecordLastEnemyAttack(enemySnap);
-        }
-        /// <summary>
-        /// Legacy 12-parameter overload forwarding to
-        /// <see cref="RecordMonsterMultiAttackIncomingSnapshot(in MonsterMultiAttackSnapshotRequest)"/>.
-        /// </summary>
-        internal static void RecordMonsterMultiAttackIncomingSnapshot(
-            EnemyEntity monster,
-            PlayerEntity player,
-            short skillID,
-            int chanceToHitMod,
-            int struckBodyPart,
-            int activeAttackCount,
-            int hitsLanded,
-            bool allEvadedByReflexes,
-            List<string> slotRollEntries,
-            List<string> slotDmgEntries,
-            CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown,
-            int damage)
-        {
-            var request = new MonsterMultiAttackSnapshotRequest
-            {
-                Monster = monster,
-                Player = player,
-                SkillID = skillID,
-                ChanceToHitMod = chanceToHitMod,
-                StruckBodyPart = struckBodyPart,
-                ActiveAttackCount = activeAttackCount,
-                HitsLanded = hitsLanded,
-                AllEvadedByReflexes = allEvadedByReflexes,
-                SlotRollEntries = slotRollEntries,
-                SlotDmgEntries = slotDmgEntries,
-                DefBreakdown = defBreakdown,
-                Damage = damage
-            };
-            RecordMonsterMultiAttackIncomingSnapshot(in request);
         }
     }
 }

@@ -95,9 +95,19 @@ namespace CustomSkillFramework
 
             if (ctx.Target == player && CombatIncomingHudOverlay.IsVisible)
             {
-                CombatHudTelemetryRecorder.RecordNpcHitRollSnapshot(
-                    in ctx, player, npcArmorMod, npcAdrenalineMod, npcEnchantMod,
-                    npcAdjustmentsMod, npcRawUnclamped, npcFinalChance, npcRoll, npcIsHit, npcDelegated);
+                var npcHitReq = new CombatHudTelemetryRecorder.NpcHitRollSnapshotRequest
+                {
+                    NpcArmorMod = npcArmorMod,
+                    NpcAdrenalineMod = npcAdrenalineMod,
+                    NpcEnchantMod = npcEnchantMod,
+                    NpcAdjustmentsMod = npcAdjustmentsMod,
+                    NpcRawUnclamped = npcRawUnclamped,
+                    NpcFinalChance = npcFinalChance,
+                    NpcRoll = npcRoll,
+                    NpcIsHit = npcIsHit,
+                    NpcDelegated = npcDelegated
+                };
+                CombatHudTelemetryRecorder.RecordNpcHitRollSnapshot(in ctx, player, in npcHitReq);
             }
 
             return npcIsHit;
@@ -137,9 +147,19 @@ namespace CustomSkillFramework
                                      ctx.BackstabMod + adrenalineMod + critMod;
             int preSwingPreAcChance = rawUnclampedChance - armorMod - ctx.SwingToHitMod - specialAccuracySum;
 
-            snapshot = CombatHudTelemetryRecorder.CreatePlayerAttackSnapshot(
-                in ctx, armorMod, preSwingPreAcChance, adrenalineMod, critRolled, critMod,
-                finalChance, roll, isHit, delegatedToExternal);
+            var playerHitReq = new CombatHudTelemetryRecorder.PlayerAttackSnapshotRequest
+            {
+                ArmorMod = armorMod,
+                PreSwingPreAcChance = preSwingPreAcChance,
+                AdrenalineMod = adrenalineMod,
+                CritRolled = critRolled,
+                CritMod = critMod,
+                FinalChance = finalChance,
+                Roll = roll,
+                IsHit = isHit,
+                DelegatedToExternal = delegatedToExternal
+            };
+            snapshot = CombatHudTelemetryRecorder.CreatePlayerAttackSnapshot(in ctx, in playerHitReq);
             return isHit;
         }
     }
