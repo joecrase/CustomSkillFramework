@@ -33,17 +33,22 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite07_EnchantmentApiAndEquipSyncTests
     {
+        private sealed class EnchantEquipContext
+        {
+            public PlayerEntity Player;
+            public DaggerfallUnityItem RingA;
+            public DaggerfallUnityItem PrevRightRing;
+            public DaggerfallUnityItem PrevLeftRing;
+            public DaggerfallUnityItem ItemMakerAmulet;
+        }
+
         /// <summary>
         /// Runs Section 7A checks sequentially while snapshotting and restoring equipped player rings.
         /// </summary>
         internal static void Run(ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite07][7A] Testing item enchantments, save export/import, equip sync, broken gear, and ItemMaker stacking...");
-            PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            DaggerfallUnityItem prevRightRing = null;
-            DaggerfallUnityItem prevLeftRing = null;
-            DaggerfallUnityItem ringA = null;
-            DaggerfallUnityItem itemMakerAmulet = null;
+            var ctx = new EnchantEquipContext { Player = GameManager.Instance?.PlayerEntity };
 
             try
             {
@@ -64,74 +69,69 @@ namespace CustomSkillFramework
                     AllowSkillBook = false
                 });
 
-                ringA = ItemBuilder.CreateItem(ItemGroups.Jewellery, (int)Jewellery.Ring);
+                ctx.RingA = ItemBuilder.CreateItem(ItemGroups.Jewellery, (int)Jewellery.Ring);
 
-                // 7A.1: Invalid EnchantItem & GetItemEnchantments payloads
-                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, null, out bool nullEnchOk);
-                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
+                // 7A.1: Invalid EnchantItem & GetItemEnchantments payloads (table-driven)
+                InvalidEnchantGuardCase[] invalidCases = Suite07_EnchantmentAndBookTables.BuildInvalidEnchantCases(ctx.RingA);
+                var failedInvalid = new List<string>();
+                for (int i = 0; i != invalidCases.Length; i++)
                 {
-                    { ModPayloadKeys.ITEM, ringA },
-                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
-                    { ModPayloadKeys.AMOUNT, 0 }
-                }, out bool zeroAmtOk);
-                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
-                {
-                    { ModPayloadKeys.ITEM, ringA },
-                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestConstants.UNREGISTERED_ENCHANT_SKILL },
-                    { ModPayloadKeys.AMOUNT, 10 }
-                }, out bool unregEnchOk);
-                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_ITEM_ENCHANTMENTS, "InvalidPayload", out List<Dictionary<string, object>> badQuery);
+                    InvalidEnchantGuardCase ic = invalidCases[i];
+                    if (ic.IsQuery)
+                    {
+                        CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_ITEM_ENCHANTMENTS, ic.Payload, out List<Dictionary<string, object>> badQuery);
+                        if (badQuery != null) failedInvalid.Add(ic.Label);
+                    }
+                    else
+                    {
+                        CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, ic.Payload, out bool accepted);
+                        if (accepted) failedInvalid.Add(ic.Label);
+                    }
+                }
+                if (failedInvalid.Count != 0)
+                    Debug.LogWarning($"[7A.1-Diag] Invalid enchantment guards failed: [{string.Join(", ", failedInvalid)}]");
+                CustomSkillTestHarness.Assert(failedInvalid.Count == 0,
+                    $"7A.1: Invalid EnchantItem and GetItemEnchantments payloads must fail safely: [{string.Join(", ", failedInvalid)}]",
+                    ref passed, ref total, failures);
 
-                bool invalidGuardsOk = !nullEnchOk && !zeroAmtOk && !unregEnchOk && badQuery == null;
-                if (!invalidGuardsOk)
-                    Debug.LogWarning($"[7A.1-Diag] Invalid enchantment guards failed: null={nullEnchOk}, zero={zeroAmtOk}, unreg={unregEnchOk}, badQueryNull={badQuery == null}.");
-                CustomSkillTestHarness.Assert(invalidGuardsOk,
-                    "7A.1: Invalid EnchantItem and GetItemEnchantments payloads must fail safely", ref passed, ref total, failures);
-
-                RunMultiEnchantAndEquipChecks(player, ringA, ref prevRightRing, ref prevLeftRing, ref itemMakerAmulet, ref passed, ref total, failures);
+                VerifyMultiEnchantPersistence(ctx, ref passed, ref total, failures);
+                VerifyEquippedSyncBrokenAndItemMaker(ctx, ref passed, ref total, failures);
             }
             finally
             {
-                CleanupEquippedItems(player, ringA, itemMakerAmulet, prevRightRing, prevLeftRing);
+                CleanupEquippedItems(ctx);
                 Suite07_EnchantmentsLootAndBooksTests.CleanupAllSuite07Artifacts();
             }
         }
-        private static void RunMultiEnchantAndEquipChecks(
-            PlayerEntity player,
-            DaggerfallUnityItem ringA,
-            ref DaggerfallUnityItem prevRightRing,
-            ref DaggerfallUnityItem prevLeftRing,
-            ref DaggerfallUnityItem itemMakerAmulet,
-            ref int passed,
-            ref int total,
-            List<string> failures)
+
+        private static void VerifyMultiEnchantPersistence(EnchantEquipContext ctx, ref int passed, ref int total, List<string> failures)
         {
             // 7A.2: Multi-skill enchantment on same item (+15 SkillA, -8 SkillB) & in-place update (+15 -> +25)
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
             {
-                { ModPayloadKeys.ITEM, ringA },
+                { ModPayloadKeys.ITEM, ctx.RingA },
                 { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
                 { ModPayloadKeys.AMOUNT, 15 }
             }, out bool enchA1);
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
             {
-                { ModPayloadKeys.ITEM, ringA },
+                { ModPayloadKeys.ITEM, ctx.RingA },
                 { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillB },
                 { ModPayloadKeys.AMOUNT, -8 }
             }, out bool enchB1);
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ENCHANT_ITEM, new Dictionary<string, object>
             {
-                { ModPayloadKeys.ITEM, ringA },
+                { ModPayloadKeys.ITEM, ctx.RingA },
                 { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
                 { ModPayloadKeys.AMOUNT, 25 }
             }, out bool enchA2);
 
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_ITEM_ENCHANTMENTS, ringA, out List<Dictionary<string, object>> enchList);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_ITEM_ENCHANTMENTS, ctx.RingA, out List<Dictionary<string, object>> enchList);
             bool foundUpdatedA = enchList != null && enchList.Exists(e =>
                 (string)e[SkillDefinitionKeys.SKILL_ID] == CustomSkillTestHarness.TestSkillA && Convert.ToInt32(e[ModPayloadKeys.AMOUNT]) == 25);
             bool foundDrainB = enchList != null && enchList.Exists(e =>
                 (string)e[SkillDefinitionKeys.SKILL_ID] == CustomSkillTestHarness.TestSkillB && Convert.ToInt32(e[ModPayloadKeys.AMOUNT]) == -8);
-            bool multiEnchOk = enchA1 && enchB1 && enchA2 && ringA.IsEnchanted && enchList != null && enchList.Count == 2 && foundUpdatedA && foundDrainB;
+            bool multiEnchOk = enchA1 && enchB1 && enchA2 && ctx.RingA.IsEnchanted && enchList != null && enchList.Count == 2 && foundUpdatedA && foundDrainB;
             if (!multiEnchOk)
                 Debug.LogWarning($"[7A.2-Diag] Multi-skill enchantment failed: count={enchList?.Count ?? -1}, updatedA={foundUpdatedA}, drainB={foundDrainB}.");
             CustomSkillTestHarness.Assert(multiEnchOk,
@@ -140,21 +140,25 @@ namespace CustomSkillFramework
             // 7A.3: ExportAll / ImportAll round-trip persistence
             List<ItemCustomSkillEnchantment> exported = CustomSkillEnchantmentRegistry.ExportAll();
             CustomSkillEnchantmentRegistry.ImportAll(null);
-            bool clearedOnNull = !CustomSkillEnchantmentRegistry.HasCustomEnchantments(ringA);
+            bool clearedOnNull = !CustomSkillEnchantmentRegistry.HasCustomEnchantments(ctx.RingA);
             CustomSkillEnchantmentRegistry.ImportAll(exported);
-            bool restoredOnImport = CustomSkillEnchantmentRegistry.HasCustomEnchantments(ringA);
+            bool restoredOnImport = CustomSkillEnchantmentRegistry.HasCustomEnchantments(ctx.RingA);
             if (!clearedOnNull || !restoredOnImport)
                 Debug.LogWarning($"[7A.3-Diag] Export/Import round-trip mismatch: cleared={clearedOnNull}, restored={restoredOnImport}.");
             CustomSkillTestHarness.Assert(clearedOnNull && restoredOnImport,
                 "7A.3: ExportAll / ImportAll round-trip failed to clear and restore item enchantments", ref passed, ref total, failures);
+        }
 
+        private static void VerifyEquippedSyncBrokenAndItemMaker(EnchantEquipContext ctx, ref int passed, ref int total, List<string> failures)
+        {
+            PlayerEntity player = ctx.Player;
             if (player?.ItemEquipTable == null)
                 return;
 
-            prevRightRing = player.ItemEquipTable.GetItem(EquipSlots.Ring0);
-            prevLeftRing = player.ItemEquipTable.GetItem(EquipSlots.Ring1);
-            player.Items.AddItem(ringA);
-            player.ItemEquipTable.EquipItem(ringA, true, false);
+            ctx.PrevRightRing = player.ItemEquipTable.GetItem(EquipSlots.Ring0);
+            ctx.PrevLeftRing = player.ItemEquipTable.GetItem(EquipSlots.Ring1);
+            player.Items.AddItem(ctx.RingA);
+            player.ItemEquipTable.EquipItem(ctx.RingA, true, false);
             CustomSkillEnchantmentRegistry.ForceSyncEquippedModifiers();
 
             // 7A.4: Equipping multi-enchant ring syncs SkillA=45 (20+25) and SkillB=22 (30-8)
@@ -167,8 +171,8 @@ namespace CustomSkillFramework
                 ref passed, ref total, failures);
 
             // 7A.5: Broken item (currentCondition = 0) suspends equipped modifier (returns to 20)
-            int origCond = ringA.currentCondition;
-            ringA.currentCondition = 0;
+            int origCond = ctx.RingA.currentCondition;
+            ctx.RingA.currentCondition = 0;
             CustomSkillEnchantmentRegistry.ForceSyncEquippedModifiers();
             short liveABroken = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
             if (liveABroken != 20)
@@ -176,11 +180,11 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(liveABroken == 20,
                 $"7A.5: Broken enchanted item (condition=0) should suspend modifier (expected 20, got {liveABroken})",
                 ref passed, ref total, failures);
-            ringA.currentCondition = origCond;
+            ctx.RingA.currentCondition = origCond;
 
             // 7A.6: ItemMaker customMagic ("CustomSkill:<SkillId>") stacks (+25 + +15 = 60), then RemoveItemEnchantments drops ring (+15 -> 35)
-            itemMakerAmulet = ItemBuilder.CreateItem(ItemGroups.Jewellery, (int)Jewellery.Amulet);
-            itemMakerAmulet.customMagic = new CustomEnchantment[]
+            ctx.ItemMakerAmulet = ItemBuilder.CreateItem(ItemGroups.Jewellery, (int)Jewellery.Amulet);
+            ctx.ItemMakerAmulet.customMagic = new CustomEnchantment[]
             {
                 new CustomEnchantment
                 {
@@ -188,52 +192,46 @@ namespace CustomSkillFramework
                     CustomParam = CustomSkillEnchantmentRegistry.CustomSkillTagPrefix + CustomSkillTestHarness.TestSkillA
                 }
             };
-            player.Items.AddItem(itemMakerAmulet);
-            player.ItemEquipTable.EquipItem(itemMakerAmulet, true, false);
+            player.Items.AddItem(ctx.ItemMakerAmulet);
+            player.ItemEquipTable.EquipItem(ctx.ItemMakerAmulet, true, false);
             CustomSkillEnchantmentRegistry.ForceSyncEquippedModifiers();
             short liveAStacked = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
-
-            bool removedRingEnch = CustomSkillEnchantmentRegistry.RemoveItemEnchantments(ringA.UID);
+            bool removedRingEnch = CustomSkillEnchantmentRegistry.RemoveItemEnchantments(ctx.RingA.UID);
             short liveAfterRemove = CustomSkillModifierSystem.GetLiveSkillLevel(CustomSkillTestHarness.TestSkillA);
-            bool stackAndRemoveOk = liveAStacked == 60 && removedRingEnch && !CustomSkillEnchantmentRegistry.HasCustomEnchantments(ringA) && liveAfterRemove == 35;
+            bool stackAndRemoveOk = liveAStacked == 60 && removedRingEnch && !CustomSkillEnchantmentRegistry.HasCustomEnchantments(ctx.RingA) && liveAfterRemove == 35;
             if (!stackAndRemoveOk)
                 Debug.LogWarning($"[7A.6-Diag] ItemMaker stacking / removal mismatch: stacked={liveAStacked}/60, removed={removedRingEnch}, afterRemove={liveAfterRemove}/35.");
             CustomSkillTestHarness.Assert(stackAndRemoveOk,
-                $"7A.6: ItemMaker stacking (expected 60, got {liveAStacked}) or RemoveItemEnchantments (expected 35, got {liveAfterRemove}) failed",
-                ref passed, ref total, failures);
+            $"7A.6: ItemMaker stacking (expected 60, got {liveAStacked}) or RemoveItemEnchantments (expected 35, got {liveAfterRemove}) failed",
+            ref passed, ref total, failures);
         }
-
-        private static void CleanupEquippedItems(
-            PlayerEntity player,
-            DaggerfallUnityItem ringA,
-            DaggerfallUnityItem itemMakerAmulet,
-            DaggerfallUnityItem prevRightRing,
-            DaggerfallUnityItem prevLeftRing)
+        private static void CleanupEquippedItems(EnchantEquipContext ctx)
         {
+            PlayerEntity player = ctx.Player;
             if (player?.ItemEquipTable != null)
             {
-                if (ringA != null)
-                {
-                    if (player.ItemEquipTable.IsEquipped(ringA))
-                        player.ItemEquipTable.UnequipItem(ringA);
-                    if (player.Items.Contains(ringA))
-                        player.Items.RemoveItem(ringA);
-                }
-                if (itemMakerAmulet != null)
-                {
-                    if (player.ItemEquipTable.IsEquipped(itemMakerAmulet))
-                        player.ItemEquipTable.UnequipItem(itemMakerAmulet);
-                    if (player.Items.Contains(itemMakerAmulet))
-                        player.Items.RemoveItem(itemMakerAmulet);
-                }
-                if (prevRightRing != null && !player.ItemEquipTable.IsEquipped(prevRightRing))
-                    player.ItemEquipTable.EquipItem(prevRightRing, true, false);
-                if (prevLeftRing != null && !player.ItemEquipTable.IsEquipped(prevLeftRing))
-                    player.ItemEquipTable.EquipItem(prevLeftRing, true, false);
+                UnequipAndRemoveTemporaryItem(player, ctx.RingA);
+                UnequipAndRemoveTemporaryItem(player, ctx.ItemMakerAmulet);
+                ReEquipPreviousRing(player, ctx.PrevRightRing);
+                ReEquipPreviousRing(player, ctx.PrevLeftRing);
                 CustomSkillEnchantmentRegistry.ForceSyncEquippedModifiers();
             }
-            if (ringA != null && ringA.UID != 0)
-                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(ringA.UID);
+            if (ctx.RingA != null && ctx.RingA.UID != 0)
+                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(ctx.RingA.UID);
+        }
+        private static void UnequipAndRemoveTemporaryItem(PlayerEntity player, DaggerfallUnityItem item)
+        {
+            if (item == null)
+                return;
+            if (player.ItemEquipTable.IsEquipped(item))
+                player.ItemEquipTable.UnequipItem(item);
+            if (player.Items.Contains(item))
+                player.Items.RemoveItem(item);
+        }
+        private static void ReEquipPreviousRing(PlayerEntity player, DaggerfallUnityItem ring)
+        {
+            if (ring != null && !player.ItemEquipTable.IsEquipped(ring))
+                player.ItemEquipTable.EquipItem(ring, true, false);
         }
     }
 }

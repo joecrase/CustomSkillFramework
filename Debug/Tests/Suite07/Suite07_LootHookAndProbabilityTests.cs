@@ -79,39 +79,47 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(pZero == 0f && pOne > 0f && pOne < 1f,
                 $"7B.2: ComputeVanillaParityConversionProbability bounds failed (p0={pZero}, p1={pOne})", ref passed, ref total, failures);
 
-            // 7B.3: CreateCustomSkillMagicItem dictionary, string, null, and unknown overloads
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillB },
-                { ModPayloadKeys.AMOUNT, 18 }
-            }, out DaggerfallUnityItem explicitItem);
-            bool explicitValid = explicitItem != null &&
-                CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(explicitItem)
-                .Exists(e => e.SkillId == CustomSkillTestHarness.TestSkillB && e.FortifyAmount == 18);
-            if (explicitItem != null)
-                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(explicitItem.UID);
-
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, CustomSkillTestHarness.TestSkillA, out DaggerfallUnityItem stringSkillItem);
-            bool stringSkillValid = stringSkillItem != null &&
-                CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(stringSkillItem)
-                .Exists(e => e.SkillId == CustomSkillTestHarness.TestSkillA && e.FortifyAmount == CustomSkillLootHook.DefaultLootFortifyAmount);
-            if (stringSkillItem != null)
-                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(stringSkillItem.UID);
-
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, null, out DaggerfallUnityItem randomLootItem);
-            bool randomLootValid = randomLootItem != null && CustomSkillEnchantmentRegistry.HasCustomEnchantments(randomLootItem);
-            if (randomLootItem != null)
-                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(randomLootItem.UID);
-
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, "CSF.SelfTest.DoesNotExist", out DaggerfallUnityItem badLootItem);
-            bool createOverloadsOk = explicitValid && stringSkillValid && randomLootValid && badLootItem == null;
-            if (!createOverloadsOk)
-                Debug.LogWarning($"[7B.3-Diag] CreateCustomSkillMagicItem overloads failed: explicit={explicitValid}, str={stringSkillValid}, rnd={randomLootValid}, badNull={badLootItem == null}.");
-            CustomSkillTestHarness.Assert(createOverloadsOk,
-                $"7B.3: CreateCustomSkillMagicItem overloads failed (explicit={explicitValid}, str={stringSkillValid}, rnd={randomLootValid}, badNull={badLootItem == null})",
-                ref passed, ref total, failures);
+            // 7B.3: CreateCustomSkillMagicItem dictionary, string, null, and unknown overloads (table-driven)
+            VerifyCreateMagicItemOverloads(ref passed, ref total, failures);
 
             // 7B.4: RollCustomSkillLoot conversion chance, non-magic/artifact/pre-enchant protection, and UID deduplication
+            VerifyLootConversionAndDeduplication(ref passed, ref total, failures);
+            Suite07_EnchantmentsLootAndBooksTests.CleanupAllSuite07Artifacts();
+        }
+
+        private static void VerifyCreateMagicItemOverloads(ref int passed, ref int total, List<string> failures)
+        {
+            MagicItemOverloadCase[] overloadCases = Suite07_EnchantmentAndBookTables.BuildMagicItemOverloadCases();
+            var failedOverloads = new List<string>();
+            for (int i = 0; i != overloadCases.Length; i++)
+            {
+                MagicItemOverloadCase oc = overloadCases[i];
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, oc.Payload, out DaggerfallUnityItem item);
+                bool ok = EvaluateCreatedMagicItem(oc, item);
+                if (!ok)
+                    failedOverloads.Add(oc.Label);
+                if (item != null)
+                    CustomSkillEnchantmentRegistry.RemoveItemEnchantments(item.UID);
+            }
+            if (failedOverloads.Count != 0)
+                Debug.LogWarning($"[7B.3-Diag] CreateCustomSkillMagicItem overloads failed: [{string.Join(", ", failedOverloads)}]");
+            CustomSkillTestHarness.Assert(failedOverloads.Count == 0,
+                $"7B.3: CreateCustomSkillMagicItem overloads failed: [{string.Join(", ", failedOverloads)}]",
+                ref passed, ref total, failures);
+        }
+
+        private static bool EvaluateCreatedMagicItem(MagicItemOverloadCase oc, DaggerfallUnityItem item)
+        {
+            if (!oc.ExpectNonNull)
+                return item == null;
+            if (item == null || !CustomSkillEnchantmentRegistry.HasCustomEnchantments(item))
+                return false;
+            return oc.ExpectedSkillId == null
+                || CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(item).Exists(e => e.SkillId == oc.ExpectedSkillId && e.FortifyAmount == oc.ExpectedAmount);
+        }
+
+        private static void VerifyLootConversionAndDeduplication(ref int passed, ref int total, List<string> failures)
+        {
             var collection = new ItemCollection();
             DaggerfallUnityItem plainIronSword = ItemBuilder.CreateItem(ItemGroups.Weapons, (int)Weapons.Longsword);
             DaggerfallUnityItem artifactItem = new DaggerfallUnityItem(ItemGroups.Artifacts, (int)ArtifactsSubTypes.Ebony_Mail);
@@ -123,36 +131,41 @@ namespace CustomSkillFramework
             collection.AddItem(regMagic1);
             collection.AddItem(regMagic2);
 
-            CustomSkillLootHook.ClearProcessedCache();
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, new Dictionary<string, object>
+            try
             {
-                { ModPayloadKeys.ITEMS, collection },
-                { ModPayloadKeys.CONVERSION_CHANCE, 0.0f }
-            }, out int convertedZeroChance);
+                CustomSkillLootHook.ClearProcessedCache();
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, new Dictionary<string, object>
+                {
+                    { ModPayloadKeys.ITEMS, collection },
+                    { ModPayloadKeys.CONVERSION_CHANCE, 0.0f }
+                }, out int convertedZeroChance);
 
-            CustomSkillLootHook.ClearProcessedCache();
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, new Dictionary<string, object>
+                CustomSkillLootHook.ClearProcessedCache();
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, new Dictionary<string, object>
+                {
+                    { ModPayloadKeys.ITEMS, collection },
+                    { ModPayloadKeys.CONVERSION_CHANCE, 1.0f }
+                }, out int convertedFirstPass);
+
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, collection, out int convertedSecondPass);
+                bool lootRollOk = convertedZeroChance == 0 &&
+                    convertedFirstPass == 1 &&
+                    convertedSecondPass == 0 &&
+                    !CustomSkillEnchantmentRegistry.HasCustomEnchantments(plainIronSword) &&
+                    !CustomSkillEnchantmentRegistry.HasCustomEnchantments(artifactItem) &&
+                    CustomSkillEnchantmentRegistry.HasCustomEnchantments(regMagic1) &&
+                    CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(regMagic2)[0].SkillId == CustomSkillTestHarness.TestSkillB;
+                if (!lootRollOk)
+                    Debug.LogWarning($"[7B.4-Diag] RollCustomSkillLoot filtering/dedup failed: zero={convertedZeroChance}, pass1={convertedFirstPass}, pass2={convertedSecondPass}.");
+                CustomSkillTestHarness.Assert(lootRollOk,
+                    $"7B.4: RollCustomSkillLoot filtering/dedup failed (zero={convertedZeroChance}, pass1={convertedFirstPass}, pass2={convertedSecondPass})",
+                    ref passed, ref total, failures);
+            }
+            finally
             {
-                { ModPayloadKeys.ITEMS, collection },
-                { ModPayloadKeys.CONVERSION_CHANCE, 1.0f }
-            }, out int convertedFirstPass);
-
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, collection, out int convertedSecondPass);
-            bool lootRollOk = convertedZeroChance == 0 &&
-                convertedFirstPass == 1 &&
-                convertedSecondPass == 0 &&
-                !CustomSkillEnchantmentRegistry.HasCustomEnchantments(plainIronSword) &&
-                !CustomSkillEnchantmentRegistry.HasCustomEnchantments(artifactItem) &&
-                CustomSkillEnchantmentRegistry.HasCustomEnchantments(regMagic1) &&
-                CustomSkillEnchantmentRegistry.GetEnchantmentsForItem(regMagic2)[0].SkillId == CustomSkillTestHarness.TestSkillB;
-            if (!lootRollOk)
-                Debug.LogWarning($"[7B.4-Diag] RollCustomSkillLoot filtering/dedup failed: zero={convertedZeroChance}, pass1={convertedFirstPass}, pass2={convertedSecondPass}.");
-            CustomSkillTestHarness.Assert(lootRollOk,
-                $"7B.4: RollCustomSkillLoot filtering/dedup failed (zero={convertedZeroChance}, pass1={convertedFirstPass}, pass2={convertedSecondPass})",
-                ref passed, ref total, failures);
-            if (regMagic1 != null) CustomSkillEnchantmentRegistry.RemoveItemEnchantments(regMagic1.UID);
-            if (regMagic2 != null) CustomSkillEnchantmentRegistry.RemoveItemEnchantments(regMagic2.UID);
-            Suite07_EnchantmentsLootAndBooksTests.CleanupAllSuite07Artifacts();
+                if (regMagic1 != null) CustomSkillEnchantmentRegistry.RemoveItemEnchantments(regMagic1.UID);
+                if (regMagic2 != null) CustomSkillEnchantmentRegistry.RemoveItemEnchantments(regMagic2.UID);
+            }
         }
     }
 }

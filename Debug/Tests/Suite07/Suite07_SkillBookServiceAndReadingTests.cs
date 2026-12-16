@@ -75,12 +75,17 @@ namespace CustomSkillFramework
                     $"7C.1: RegisterSkillBook / GetBookTitle failed (basic='{basicTitle}', adv='{advTitle}')",
                     ref passed, ref total, failures);
 
-                // 7C.2: GetSkillCapForTier across all 4 tiers & deterministic hash lookup
-                bool tierCapsOk =
-                    CustomSkillBookService.GetSkillCapForTier(CustomSkillTier.Primary) == 70 &&
-                    CustomSkillBookService.GetSkillCapForTier(CustomSkillTier.Major) == 60 &&
-                    CustomSkillBookService.GetSkillCapForTier(CustomSkillTier.Minor) == 50 &&
-                    CustomSkillBookService.GetSkillCapForTier(CustomSkillTier.Miscellaneous) == 40;
+                // 7C.2: GetSkillCapForTier across all 4 tiers & deterministic hash lookup (table-driven)
+                BookTierCapCase[] tierCapCases = Suite07_EnchantmentAndBookTables.BookTierCapCases;
+                bool tierCapsOk = true;
+                for (int i = 0; i != tierCapCases.Length; i++)
+                {
+                    if (CustomSkillBookService.GetSkillCapForTier(tierCapCases[i].Tier) != tierCapCases[i].ExpectedCap)
+                    {
+                        tierCapsOk = false;
+                        break;
+                    }
+                }
                 int hashA = CustomSkillBookService.ComputeDeterministicSkillHash(CustomSkillTestHarness.TestSkillA);
                 int hashCaseInsensitive = CustomSkillBookService.ComputeDeterministicSkillHash("  " + CustomSkillTestHarness.TestSkillA.ToUpperInvariant() + "  ");
                 bool capsAndHashOk = tierCapsOk && hashA != 0 && hashA == hashCaseInsensitive;
@@ -130,60 +135,43 @@ namespace CustomSkillFramework
             if (player == null)
                 return;
 
-            // 7C.4: ReadCustomSkillBook state transitions on Advanced book (too low -> eligible study -> too skilled shatter)
             var advBook = new CustomAdvancedSkillBook();
             advBook.BindToSkill(CustomSkillTestHarness.TestSkillA);
-            advBook.currentCondition = 2;
-            CustomSkillDefinition resolved = CustomSkillBookService.ResolveSkillFromBook(advBook);
-
-            // 7C.4a: Below minReq (15 < 40) -> rejects without advancing time or wearing condition
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 15;
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            uint tBeforeTooAdv = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            CustomSkillBookService.ReadCustomSkillBook(advBook, defA);
-            uint tAfterTooAdv = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            bool tooLowRejected = resolved != null && resolved.SkillId == CustomSkillTestHarness.TestSkillA &&
-                advBook.currentCondition == 2 && tAfterTooAdv == tBeforeTooAdv &&
-                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0;
-
-            // 7C.4b: Eligible study (45 <= 60) -> advances 60 classic minutes, wears condition to 1, tallies uses
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 45;
-            player.CurrentMagicka = player.MaxMagicka;
-            uint tBeforeStudy = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            CustomSkillBookService.ReadCustomSkillBook(advBook, defA);
-            uint tAfterStudy = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            short usesAfterStudy = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-            bool eligibleStudyOk = advBook.currentCondition == 1 && (tAfterStudy - tBeforeStudy) == 60 && usesAfterStudy > 0;
-
-            // 7C.4c: Too skilled (70 > 60) on final condition (1 -> 0) -> awards 0 uses and shatters book
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 70;
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            CustomSkillBookService.ReadCustomSkillBook(advBook, defA);
-            bool shatterOk = advBook.currentCondition == 0 && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0;
-
-            if (!tooLowRejected || !eligibleStudyOk || !shatterOk)
-                Debug.LogWarning($"[7C.4-Diag] Advanced book lifecycle mismatch: tooLow={tooLowRejected}, study={eligibleStudyOk} (mins={tAfterStudy - tBeforeStudy}, uses={usesAfterStudy}), shatter={shatterOk} (cond={advBook.currentCondition}).");
-            CustomSkillTestHarness.Assert(tooLowRejected && eligibleStudyOk && shatterOk,
-                "7C.4: Advanced skill book study/cap/shatter lifecycle failed", ref passed, ref total, failures);
-
-            // 7C.5: Basic book works at low skill (15 <= Misc cap 40) and rejects above cap (41 > 40)
             var basicBookObj = new CustomBasicSkillBook();
             basicBookObj.BindToSkill(CustomSkillTestHarness.TestSkillA);
-            basicBookObj.currentCondition = 2;
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 15;
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            CustomSkillBookService.ReadCustomSkillBook(basicBookObj, defA);
-            short basicStudyUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
 
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 41;
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-            CustomSkillBookService.ReadCustomSkillBook(basicBookObj, defA);
-            bool basicBookOk = basicStudyUses > 0 && basicBookObj.currentCondition == 0 &&
-                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0;
-            if (!basicBookOk)
-                Debug.LogWarning($"[7C.5-Diag] Basic book study/cap mismatch: studyUses={basicStudyUses}, cond={basicBookObj.currentCondition}.");
-            CustomSkillTestHarness.Assert(basicBookOk,
-                $"7C.5: CustomBasicSkillBook study/cap mismatch (studyUses={basicStudyUses}, cond={basicBookObj.currentCondition})",
+            CustomSkillDefinition resolved = CustomSkillBookService.ResolveSkillFromBook(advBook);
+            var failedSteps = new List<string>();
+            if (resolved == null || resolved.SkillId != CustomSkillTestHarness.TestSkillA)
+                failedSteps.Add("ResolveSkillFromBook");
+
+            // 7C.4 & 7C.5: Advanced and Basic book study, wear, and shatter transitions (table-driven)
+            BookReadingStepCase[] steps = Suite07_EnchantmentAndBookTables.BookReadingSteps;
+            for (int i = 0; i != steps.Length; i++)
+            {
+                BookReadingStepCase step = steps[i];
+                CustomSkillBookBase targetBook = step.IsAdvanced ? (CustomSkillBookBase)advBook : basicBookObj;
+                targetBook.currentCondition = step.StartCondition;
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = step.SkillLevel;
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
+                player.CurrentMagicka = player.MaxMagicka;
+
+                uint tBefore = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
+                CustomSkillBookService.ReadCustomSkillBook(targetBook, defA);
+                uint minsElapsed = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime() - tBefore;
+                short actualUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
+
+                bool stepOk = targetBook.currentCondition == step.ExpectedEndCondition
+                    && minsElapsed == step.ExpectedMinutesDelta
+                    && (step.ExpectUsesGained ? actualUses > 0 : actualUses == 0);
+                if (!stepOk)
+                    failedSteps.Add($"{step.Label}(cond={targetBook.currentCondition}/{step.ExpectedEndCondition},mins={minsElapsed}/{step.ExpectedMinutesDelta},uses={actualUses})");
+            }
+
+            if (failedSteps.Count != 0)
+                Debug.LogWarning($"[7C.4/7C.5-Diag] Book reading lifecycle mismatches: [{string.Join(", ", failedSteps)}]");
+            CustomSkillTestHarness.Assert(failedSteps.Count == 0,
+                $"7C.4/7C.5: Skill book study/cap/shatter lifecycle failed: [{string.Join(", ", failedSteps)}]",
                 ref passed, ref total, failures);
         }
     }

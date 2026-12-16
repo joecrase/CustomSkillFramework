@@ -198,6 +198,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite06/Suite06_GuildTrainingExecutionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite06/Suite06_GuildProgressionPromotionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite07/Suite07_EnchantmentsLootAndBooksTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite07/Suite07_EnchantmentAndBookTables.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite07/Suite07_EnchantmentApiAndEquipSyncTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite07/Suite07_LootHookAndProbabilityTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite07/Suite07_SkillBookServiceAndReadingTests.cs",
