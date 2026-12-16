@@ -53,22 +53,7 @@ namespace CustomSkillFramework
         private static void RunSection11X(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11X] Testing ApplyPoisonOnHit, ApplyEffectOnHit, OnMaterialHit/Kill events, and live CalculateAttackDamage...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_ONHIT_FX,
-                DisplayName = "Venomhex",
-                EquivalentTier = WeaponMaterialTypes.Daedric,
-                DamageModifier = 5,
-                ToHitModifier = 100,
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 6 } },
-                ApplyPoisonOnHit = Poisons.Nux_Vomica,
-                PoisonChance = 100,
-                BypassPoisonResistance = true,
-                ApplyEffectOnHit = "ContinuousDamage-Health",
-                EffectChance = 100,
-                EffectMagnitude = 6,
-                EffectDuration = 2
-            });
+            Suite11_MaterialCatalog.RegisterOnHitVenomhexMaterial();
 
             const string matEventSkillId = "CSF.SelfTest.MaterialEventListener";
             CustomSkillRegistry.Unregister(matEventSkillId);
@@ -150,29 +135,7 @@ namespace CustomSkillFramework
         private static void RunSection11Z(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11Z] Testing CombatToHitHudOverlay crosshair persistence, signed AC RollMod, special effects breakdown, and die-roll reconstruction...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_HUD_WEP,
-                DisplayName = "Sunsteel",
-                EquivalentTier = WeaponMaterialTypes.Silver,
-                DamageModifier = 3,
-                ToHitModifier = 100,
-                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 12 } },
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 5 } }
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_HUD_ARMOR,
-                DisplayName = "Boneward",
-                ArmorRating = 10,
-                FlatDamageReduction = 2,
-                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 8 } },
-                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 3 } },
-                DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 4 }, { CombatDomainKeys.WEAPON_BLUNT, -5 } },
-                DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 2 }, { CombatDomainKeys.WEAPON_BLUNT, -3 } },
-                DefenseToHitVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.MATERIAL_SILVER, 6 } },
-                DamageReductionVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.MATERIAL_SILVER, 4 } }
-            });
+            Suite11_MaterialCatalog.RegisterOutgoingHudMaterials();
 
             DaggerfallUnityItem sunsteelSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(sunsteelSword, CustomSkillTestConstants.MAT_HUD_WEP);
@@ -274,28 +237,7 @@ namespace CustomSkillFramework
             List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11AA] Testing CombatIncomingHudOverlay across Enemy->Player combos and console modes...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_INCOMING_WEP,
-                DisplayName = "Dreadsteel",
-                EquivalentTier = WeaponMaterialTypes.Ebony,
-                DamageModifier = 4,
-                ToHitModifier = 100,
-                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 10 } },
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 6 } }
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_INCOMING_ARMOR,
-                DisplayName = "Runeguard",
-                ArmorRating = 12,
-                FlatDamageReduction = 2,
-                DefenseStackMode = DefenseStackMode.PerPiece,
-                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 7 } },
-                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 3 } },
-                DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 5 }, { CombatDomainKeys.WEAPON_BLUNT, -4 } },
-                DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 2 }, { CombatDomainKeys.WEAPON_BLUNT, -2 } }
-            });
+            Suite11_MaterialCatalog.RegisterIncomingHudMaterials();
 
             bool savedOutgoingVis = CombatToHitHudOverlay.IsOutgoingVisible;
             bool savedFormulasVis = CombatToHitHudOverlay.IsFormulasVisible;
@@ -304,17 +246,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem runeguardCuirass = null;
             try
             {
-                CustomMaterialConsoleCommands.HandleCombatHudCommand(CombatDomainKeys.ELEMENT_ALL);
-                bool modeAll = CombatToHitHudOverlay.IsOutgoingVisible && CombatToHitHudOverlay.IsFormulasVisible && CombatIncomingHudOverlay.IsVisible;
-                CustomMaterialConsoleCommands.HandleCombatHudCommand("outgoing");
-                bool modeOut = CombatToHitHudOverlay.IsOutgoingVisible && !CombatToHitHudOverlay.IsFormulasVisible && !CombatIncomingHudOverlay.IsVisible;
-                CustomMaterialConsoleCommands.HandleCombatHudCommand("incoming");
-                bool modeIn = !CombatToHitHudOverlay.IsOutgoingVisible && !CombatToHitHudOverlay.IsFormulasVisible && CombatIncomingHudOverlay.IsVisible;
-                CustomMaterialConsoleCommands.HandleCombatHudCommand("formulas");
-                bool modeFormulas = !CombatToHitHudOverlay.IsOutgoingVisible && CombatToHitHudOverlay.IsFormulasVisible && !CombatIncomingHudOverlay.IsVisible;
-                CustomMaterialConsoleCommands.HandleCombatHudCommand("off");
-                bool modeOff = !CombatToHitHudOverlay.IsOutgoingVisible && !CombatToHitHudOverlay.IsFormulasVisible && !CombatIncomingHudOverlay.IsVisible;
-                bool consoleModesOk = modeAll && modeOut && modeIn && modeFormulas && modeOff;
+                bool consoleModesOk = VerifyHudConsoleModes(out string failedModeDetail);
+
 
                 CustomMaterialConsoleCommands.HandleCombatHudCommand("incoming");
                 var incBeh = incGo.AddComponent<DaggerfallEntityBehaviour>();
@@ -349,7 +282,7 @@ namespace CustomSkillFramework
                     rawRoll1 >= dreadClaymore.GetBaseDamageMin() && rawRoll1 <= dreadClaymore.GetBaseDamageMax() &&
                     acc1.Contains("EnemyMatVs +10%") && dmgText1.Contains("YourFlatDR -2");
                 if (!section11AAOk)
-                    Debug.LogWarning($"[11AA.1-Diag] Incoming HUD check failed: modes={consoleModesOk} (all={modeAll},out={modeOut},in={modeIn},form={modeFormulas},off={modeOff}), dmg={dmgCombo1}, hasAtk={snap1.HasAttack}, isHit={snap1.IsHit}, roll={rawRoll1}/{dreadClaymore.GetBaseDamageMin()}..{dreadClaymore.GetBaseDamageMax()}, acc='{acc1}', dmgText='{dmgText1}'.");
+                    Debug.LogWarning($"[11AA.1-Diag] Incoming HUD check failed: modes={consoleModesOk} ({failedModeDetail}), dmg={dmgCombo1}, hasAtk={snap1.HasAttack}, isHit={snap1.IsHit}, roll={rawRoll1}/{dreadClaymore.GetBaseDamageMin()}..{dreadClaymore.GetBaseDamageMax()}, acc='{acc1}', dmgText='{dmgText1}'.");
 
                 CustomSkillTestHarness.Assert(section11AAOk,
                     "11AA.1: Incoming HUD / Enemy->Player combo or console mode switching failed", ref passed, ref total, failures);
@@ -367,17 +300,30 @@ namespace CustomSkillFramework
             }
         }
 
+        private static bool VerifyHudConsoleModes(out string failedDetail)
+        {
+            failedDetail = "OK";
+            HudConsoleModeCase[] modes = Suite11_MaterialTablesAndContexts.HudConsoleModes;
+            for (int i = 0; i != modes.Length; i++)
+            {
+                HudConsoleModeCase mc = modes[i];
+                CustomMaterialConsoleCommands.HandleCombatHudCommand(mc.CommandArg);
+                bool outOk = CombatToHitHudOverlay.IsOutgoingVisible == mc.ExpectOutgoing;
+                bool formOk = CombatToHitHudOverlay.IsFormulasVisible == mc.ExpectFormulas;
+                bool inOk = CombatIncomingHudOverlay.IsVisible == mc.ExpectIncoming;
+                if (!outOk || !formOk || !inOk)
+                {
+                    failedDetail = $"mode={mc.CommandArg} out={CombatToHitHudOverlay.IsOutgoingVisible}/{mc.ExpectOutgoing}, form={CombatToHitHudOverlay.IsFormulasVisible}/{mc.ExpectFormulas}, in={CombatIncomingHudOverlay.IsVisible}/{mc.ExpectIncoming}";
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private static void RunSection11AB(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11AB] Testing deterministic third-party AdjustWeaponHitChanceMod & AdjustWeaponAttackDamage spy...");
-            FieldInfo overridesField = typeof(FormulaHelper).GetField("overrides", BindingFlags.Static | BindingFlags.NonPublic);
-            var overridesDict = overridesField?.GetValue(null) as IDictionary;
-            bool hadPrevHit = overridesDict != null && overridesDict.Contains(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD);
-            object prevHit = hadPrevHit ? overridesDict[FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD] : null;
-            bool hadPrevDmg = overridesDict != null && overridesDict.Contains(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE);
-            object prevDmg = hadPrevDmg ? overridesDict[FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE] : null;
-            var savedPrevDmgDel = CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage;
-            string savedPrevDmgProv = CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle;
+            FormulaOverrideSnapshot snap = CaptureFormulaOverrideSnapshot();
 
             bool abPrevOut = CombatToHitHudOverlay.IsOutgoingVisible;
             bool abPrevForm = CombatToHitHudOverlay.IsFormulasVisible;
@@ -385,64 +331,39 @@ namespace CustomSkillFramework
             var abEnemyGo = new GameObject("CSF_Suite11_MockOverhaulEnemy");
             try
             {
-                if (overridesDict != null)
-                {
-                    overridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD);
-                    overridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE);
-                }
-                CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage = null;
-                CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = null;
-
-                var mockMod = new Mod { LoadPriority = 5 };
-                FieldInfo[] modFields = typeof(Mod).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                for (int f = 0; f < modFields.Length; f++)
-                {
-                    if (modFields[f].FieldType == typeof(ModInfo))
-                    {
-                        modFields[f].SetValue(mockMod, new ModInfo { ModTitle = "MockCombatOverhaul" });
-                        break;
-                    }
-                }
-                string mockTitle = !string.IsNullOrEmpty(mockMod.Title) ? mockMod.Title : "Mod";
-                FormulaHelper.RegisterOverride(mockMod, FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD, (Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>)((a, t, h, tm, w) => h - 7));
-                FormulaHelper.RegisterOverride(mockMod, FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE, (Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>)((a, t, d, tm, w) => d + 5));
+                string mockTitle = RegisterMockOverhaulHooks(snap.OverridesDict);
                 CustomMaterialFormulaHooks.ReverifyOverrides();
                 CustomMaterialConsoleCommands.HandleCombatHudCommand(CombatDomainKeys.ELEMENT_ALL);
+
                 var abBeh = abEnemyGo.AddComponent<DaggerfallEntityBehaviour>();
                 abBeh.enabled = false;
                 var abEnemy = new EnemyEntity(abBeh);
                 abBeh.Entity = abEnemy;
                 abEnemy.SetEnemyCareer(new MobileEnemy { ID = (int)MobileTypes.Rat, MinMetalToHit = WeaponMaterialTypes.Iron, MinHealth = 100, MaxHealth = 100, MinDamage = 1, MaxDamage = 2, Level = 1, LootTableKey = string.Empty }, EntityTypes.EnemyMonster);
                 abEnemy.CurrentHealth = 100;
-                for (int i = 0; i < abEnemy.ArmorValues.Length; i++) abEnemy.ArmorValues[i] = 100;
+                for (int i = 0; i != abEnemy.ArmorValues.Length; i++) abEnemy.ArmorValues[i] = 100;
+
                 DaggerfallUnityItem mockSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(mockSword, CustomSkillTestConstants.MAT_HUD_WEP);
                 int mockOutDmg = 0;
-                for (int attempt = 0; attempt < 25 && mockOutDmg <= 0; attempt++)
+                for (int attempt = 0; attempt != 25 && mockOutDmg <= 0; attempt++)
                     mockOutDmg = CustomMaterialCombatHooks.OnCalculateAttackDamage(player, abEnemy, false, 100, mockSword);
+
                 LastPlayerAttackSnapshot mockOutSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
                 int mockOutRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(mockOutSnap);
                 bool spyOk = mockOutDmg > 0 && mockOutSnap.WeaponAdjHitDelta == -7 &&
-                mockOutSnap.ExternalDamageDelta == 5 &&
-                string.Equals(mockOutSnap.ExternalDamageProvider, mockTitle, StringComparison.Ordinal) &&
-                mockOutRoll >= 1 && mockOutRoll <= 16;
+                    mockOutSnap.ExternalDamageDelta == 5 &&
+                    string.Equals(mockOutSnap.ExternalDamageProvider, mockTitle, StringComparison.Ordinal) &&
+                    mockOutRoll >= 1 && mockOutRoll <= 16;
                 if (!spyOk)
                     Debug.LogWarning($"[11AB.1-Diag] Third-party overhaul spy mismatch: dmg={mockOutDmg}, hitDelta={mockOutSnap.WeaponAdjHitDelta}/-7, dmgDelta={mockOutSnap.ExternalDamageDelta}/5, provider='{mockOutSnap.ExternalDamageProvider}'/'{mockTitle}', roll={mockOutRoll}.");
 
                 CustomSkillTestHarness.Assert(spyOk,
-                "11AB.1: Third-party combat overhaul spy/attribution check failed", ref passed, ref total, failures);
+                    "11AB.1: Third-party combat overhaul spy/attribution check failed", ref passed, ref total, failures);
             }
             finally
             {
-                if (overridesDict != null)
-                {
-                    if (hadPrevHit) overridesDict[FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD] = prevHit;
-                    else overridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD);
-                    if (hadPrevDmg) overridesDict[FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE] = prevDmg;
-                    else overridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE);
-                }
-                CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage = savedPrevDmgDel;
-                CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = savedPrevDmgProv;
+                RestoreFormulaOverrideSnapshot(snap);
                 CustomMaterialFormulaHooks.ReverifyOverrides();
                 CombatToHitHudOverlay.ResetLastAttackForTest();
                 CombatIncomingHudOverlay.ResetLastEnemyAttackForTest();
@@ -450,6 +371,62 @@ namespace CustomSkillFramework
                 CombatIncomingHudOverlay.SetVisible(abPrevIn);
                 UnityEngine.Object.DestroyImmediate(abEnemyGo);
             }
+        }
+
+        private static FormulaOverrideSnapshot CaptureFormulaOverrideSnapshot()
+        {
+            FieldInfo overridesField = typeof(FormulaHelper).GetField("overrides", BindingFlags.Static | BindingFlags.NonPublic);
+            var overridesDict = overridesField?.GetValue(null) as IDictionary;
+            bool hadPrevHit = overridesDict != null && overridesDict.Contains(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD);
+            bool hadPrevDmg = overridesDict != null && overridesDict.Contains(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE);
+            return new FormulaOverrideSnapshot
+            {
+                OverridesDict = overridesDict,
+                HadPrevHit = hadPrevHit,
+                PrevHit = hadPrevHit ? overridesDict[FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD] : null,
+                HadPrevDmg = hadPrevDmg,
+                PrevDmg = hadPrevDmg ? overridesDict[FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE] : null,
+                SavedPrevDmgDel = CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage,
+                SavedPrevDmgProv = CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle
+            };
+        }
+
+        private static string RegisterMockOverhaulHooks(IDictionary overridesDict)
+        {
+            if (overridesDict != null)
+            {
+                overridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD);
+                overridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE);
+            }
+            CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage = null;
+            CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = null;
+
+            var mockMod = new Mod { LoadPriority = 5 };
+            FieldInfo[] modFields = typeof(Mod).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            for (int f = 0; f != modFields.Length; f++)
+            {
+                if (modFields[f].FieldType == typeof(ModInfo))
+                {
+                    modFields[f].SetValue(mockMod, new ModInfo { ModTitle = "MockCombatOverhaul" });
+                    break;
+                }
+            }
+            FormulaHelper.RegisterOverride(mockMod, FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD, (Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>)((a, t, h, tm, w) => h - 7));
+            FormulaHelper.RegisterOverride(mockMod, FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE, (Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>)((a, t, d, tm, w) => d + 5));
+            return !string.IsNullOrEmpty(mockMod.Title) ? mockMod.Title : "Mod";
+        }
+
+        private static void RestoreFormulaOverrideSnapshot(FormulaOverrideSnapshot snap)
+        {
+            if (snap.OverridesDict != null)
+            {
+                if (snap.HadPrevHit) snap.OverridesDict[FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD] = snap.PrevHit;
+                else snap.OverridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD);
+                if (snap.HadPrevDmg) snap.OverridesDict[FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE] = snap.PrevDmg;
+                else snap.OverridesDict.Remove(FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE);
+            }
+            CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage = snap.SavedPrevDmgDel;
+            CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = snap.SavedPrevDmgProv;
         }
     }
 }

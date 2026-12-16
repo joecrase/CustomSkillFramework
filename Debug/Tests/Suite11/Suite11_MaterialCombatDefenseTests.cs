@@ -48,39 +48,38 @@ namespace CustomSkillFramework
         {
             var dummyDaedra = Suite11_MaterialApiTests.CreateTestMonsterEntity(MobileTypes.Daedroth, DFCareer.EnemyGroups.Daedra, WeaponMaterialTypes.Daedric);
             var skeleton = Suite11_MaterialApiTests.CreateTestMonsterEntity(MobileTypes.SkeletalWarrior, DFCareer.EnemyGroups.Undead, WeaponMaterialTypes.Iron);
+            var ctx = new MaterialLoadoutContext
+            {
+                Player = player,
+                OrigChest = origChest,
+                OrigLegs = origLegs,
+                DummyDaedra = dummyDaedra,
+                Skeleton = skeleton
+            };
 
-            RunSection11Dto11G(player, origChest, origLegs, dummyDaedra, skeleton, ref passed, ref total, failures);
+            RunSection11Dto11G(ctx, ref passed, ref total, failures);
             RunSection11Ito11Q(player, origRightHand, skeleton, ref passed, ref total, failures);
             RunSection11U(player, origChest, skeleton, ref passed, ref total, failures);
         }
 
         private static void RunSection11Dto11G(
-            PlayerEntity player,
-            DaggerfallUnityItem origChest,
-            DaggerfallUnityItem origLegs,
-            EnemyEntity dummyDaedra,
-            EnemyEntity skeleton,
+            MaterialLoadoutContext ctx,
             ref int passed,
             ref int total,
             List<string> failures)
         {
             // 11D.1: Material Tier Penetration & Target Immunity Gates
             CustomSkillFrameworkMod.LogTrace("[Suite11][11D] Testing EquivalentTier blocking and CanHitTargets/CanHitTiers/IgnoreMaterialCheck...");
-            var silverEquiv = new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_DAEDRABANE,
-                DisplayName = "Daedrabane",
-                EquivalentTier = WeaponMaterialTypes.Silver
-            };
-            bool blockedByTier = !CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+            CustomMaterialDefinition silverEquiv = Suite11_MaterialCatalog.BuildSilverDaedrabane();
+            bool blockedByTier = !CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, ctx.DummyDaedra);
             silverEquiv.CanHitTargets.Add(MonsterGroupNames.DAEDRA);
-            bool allowedByGroup = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+            bool allowedByGroup = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, ctx.DummyDaedra);
             silverEquiv.CanHitTargets.Clear();
             silverEquiv.CanHitTiers.Add(WeaponMaterialTypes.Daedric);
-            bool allowedByTierList = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+            bool allowedByTierList = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, ctx.DummyDaedra);
             silverEquiv.CanHitTiers.Clear();
             silverEquiv.IgnoreMaterialCheck = true;
-            bool allowedByIgnore = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, dummyDaedra);
+            bool allowedByIgnore = CustomMaterialTargetResolver.CanMaterialHitTarget(silverEquiv, ctx.DummyDaedra);
             if (!blockedByTier || !allowedByGroup || !allowedByTierList || !allowedByIgnore)
                 Debug.LogWarning($"[11D.1-Diag] Tier penetration gate mismatch: blocked={blockedByTier}, group={allowedByGroup}, tier={allowedByTierList}, ignore={allowedByIgnore}.");
             CustomSkillTestHarness.Assert(blockedByTier && allowedByGroup && allowedByTierList && allowedByIgnore,
@@ -88,20 +87,10 @@ namespace CustomSkillFramework
 
             // 11E.1: Weapon Offensive Target Bonuses & AllowPoison = false
             CustomSkillFrameworkMod.LogTrace("[Suite11][11E] Testing DamageVsTarget, ToHitVsTarget, and AllowPoison=false...");
-            var offMat = new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_DAEDRABANE,
-                DisplayName = "Daedrabane",
-                EquivalentTier = WeaponMaterialTypes.Daedric,
-                DamageModifier = 5,
-                ToHitModifier = 25,
-                AllowPoison = false,
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.DAEDRA, 8 }, { MonsterGroupNames.MONSTER_DAEDROTH, 4 } },
-                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.DAEDRA, 15 } }
-            };
-            CustomMaterialRegistry.RegisterMaterial(offMat);
-            int dmgBonus = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(offMat.DamageVsTarget, dummyDaedra);
-            int hitBonus = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(offMat.ToHitVsTarget, dummyDaedra);
+            Suite11_MaterialCatalog.RegisterOffensiveDaedrabane();
+            CustomMaterialDefinition offMat = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_DAEDRABANE);
+            int dmgBonus = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(offMat.DamageVsTarget, ctx.DummyDaedra);
+            int hitBonus = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(offMat.ToHitVsTarget, ctx.DummyDaedra);
             DaggerfallUnityItem poisonedSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             poisonedSword.poisonType = (Poisons)1;
             CustomMaterialRegistry.ApplyMaterial(poisonedSword, CustomSkillTestConstants.MAT_DAEDRABANE);
@@ -111,7 +100,7 @@ namespace CustomSkillFramework
                 $"11E.1: Expected dmgBonus=12 (got {dmgBonus}), hitBonus=15 (got {hitBonus}), poisonType=None (got {poisonedSword.poisonType})",
                 ref passed, ref total, failures);
 
-            RunArmorStackingChecks(player, origChest, origLegs, skeleton, ref passed, ref total, failures);
+            RunArmorStackingChecks(ctx.Player, ctx.OrigChest, ctx.OrigLegs, ctx.Skeleton, ref passed, ref total, failures);
         }
 
         private static void RunArmorStackingChecks(
@@ -127,23 +116,9 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace("[Suite11][11F/11G] Testing ArmorValues AC sync, stacking, MaxStackBonus, and callbacks...");
             bool equipFired = false;
             bool unequipFired = false;
-            var wardMat = new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_WARDPLATE,
-                DisplayName = "Wardplate",
-                ArmorRating = 12,
-                FlatDamageReduction = 3,
-                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 4 } },
-                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 10 } },
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 30 }, { CombatDomainKeys.ELEMENT_POISON, 20 } },
-                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 } },
-                PoisonDurationMultiplier = 0.5f,
-                DefenseStackMode = DefenseStackMode.PerPiece,
-                MaxStackBonus = 11,
-                OnEquipCallback = _ => equipFired = true,
-                OnUnequipCallback = _ => unequipFired = true
-            };
-            CustomMaterialRegistry.RegisterMaterial(wardMat);
+            CustomMaterialDefinition wardMat = Suite11_MaterialCatalog.RegisterWardplateArmor(
+                () => equipFired = true,
+                () => unequipFired = true);
 
             if (origChest != null) player.ItemEquipTable.UnequipItem(origChest);
             if (origLegs != null) player.ItemEquipTable.UnequipItem(origLegs);
@@ -204,18 +179,7 @@ namespace CustomSkillFramework
         {
             // 11I.1 & 11J.1: Weapon-Only Defensive Isolation & Re-Entrant Formula Non-Recursion
             CustomSkillFrameworkMod.LogTrace("[Suite11][11I/11J] Testing hybrid weapon defensive isolation and FormulaHelper override non-recursion...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_HYBRID_ISOLATION,
-                DisplayName = "HybridTest",
-                DamageModifier = 5,
-                ArmorRating = 15,
-                FlatDamageReduction = 6,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 25 } },
-                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 } },
-                PoisonDurationMultiplier = 0.5f,
-                DefenseStackMode = DefenseStackMode.PerPiece
-            });
+            Suite11_MaterialCatalog.RegisterHybridAndEnemyMaterials();
 
             if (origRightHand != null) player.ItemEquipTable.UnequipItem(origRightHand);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
@@ -259,14 +223,6 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(nonRecursiveOk,
                 "11J.1: ReverifyOverrides and formula non-recursion check failed", ref passed, ref total, failures);
             // 11M.1 & 11Q.1: Enemy Armor Sync & Enemy Custom Weapon Damage
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_ENEMY_ARMOR,
-                DisplayName = "Dreadplate",
-                ArmorRating = 15,
-                DamageModifier = 6,
-                ToHitModifier = 100
-            });
             var testEnemy = Suite11_MaterialApiTests.CreateTestMonsterEntity(MobileTypes.SkeletalWarrior, DFCareer.EnemyGroups.Undead, WeaponMaterialTypes.Iron);
             int enemyAcBefore = testEnemy.ArmorValues[(int)BodyParts.Chest];
             DaggerfallUnityItem enemyCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
@@ -293,59 +249,16 @@ namespace CustomSkillFramework
             "11Q.1: Enemy armed with custom-material weapon dealt 0 damage across 25 attempts", ref passed, ref total, failures);
         }
         private static void RunSection11U(
-    PlayerEntity player,
-    DaggerfallUnityItem origChest,
-    EnemyEntity skeleton,
-    ref int passed,
-    ref int total,
-    List<string> failures)
+            PlayerEntity player,
+            DaggerfallUnityItem origChest,
+            EnemyEntity skeleton,
+            ref int passed,
+            ref int total,
+            List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11U] Testing DamageReductionVsWeaponType, DefenseToHitVsWeaponType, VsMaterial, and vanilla parity...");
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, new Dictionary<string, object>
-            {
-                { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_WEAPONTYPE_VULN },
-                { MaterialDefinitionKeys.DISPLAY_NAME, "Crystalglass" },
-                { MaterialDefinitionKeys.ARMOR_RATING, 10 },
-                { MaterialDefinitionKeys.DAMAGE_REDUCTION_VS_WEAPON_TYPE, new Dictionary<string, int>
-                    {
-                        { CombatDomainKeys.WEAPON_WARHAMMER, -6 },
-                        { CombatDomainKeys.WEAPON_POLEARM, -4 },
-                        { CombatDomainKeys.WEAPON_BLUNT, -3 },
-                        { CombatDomainKeys.WEAPON_PIERCING, -1 },
-                        { CombatDomainKeys.WEAPON_RANGED, 2 },
-                        { CombatDomainKeys.WEAPON_EDGED, 1 }
-                    }
-                },
-                { MaterialDefinitionKeys.DEFENSE_TO_HIT_VS_WEAPON_TYPE, new Dictionary<string, int>
-                    {
-                        { CombatDomainKeys.WEAPON_WARHAMMER, -15 },
-                        { CombatDomainKeys.WEAPON_BLUNT, -5 },
-                        { CombatDomainKeys.WEAPON_UNARMED, 8 }
-                    }
-                },
-                { MaterialDefinitionKeys.DAMAGE_REDUCTION_VS_MATERIAL, new Dictionary<string, int>
-                    {
-                        { CombatDomainKeys.MATERIAL_SILVER, -2 },
-                        { CustomSkillTestConstants.MAT_CUSTOM_ATTACKER_WEP, -5 }
-                    }
-                },
-                { MaterialDefinitionKeys.DEFENSE_TO_HIT_VS_MATERIAL, new Dictionary<string, int>
-                    {
-                        { CombatDomainKeys.MATERIAL_DAEDRIC, 10 }
-                    }
-                }
-            }, out bool wtRegOk);
-
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_CUSTOM_ATTACKER_WEP,
-                DisplayName = "Voidglass",
-                EquivalentTier = WeaponMaterialTypes.Silver,
-                CustomProperties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { "DamageTags", new List<string> { CombatDomainKeys.WEAPON_POLEARM } }
-                }
-            });
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, Suite11_MaterialCatalog.BuildWeaponTypeVulnPayload(), out bool wtRegOk);
+            Suite11_MaterialCatalog.RegisterCustomPolearmWeaponMaterial();
 
             DaggerfallUnityItem tempCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(tempCuirass, CustomSkillTestConstants.MAT_WEAPONTYPE_VULN);

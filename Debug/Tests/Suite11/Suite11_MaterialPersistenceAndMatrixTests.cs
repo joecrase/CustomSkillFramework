@@ -55,16 +55,7 @@ namespace CustomSkillFramework
             List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11AC] Testing custom item tint restoration across save/load, cold ItemHelper cache eviction, and late material registration...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_SAVELOAD_TINT,
-                DisplayName = "SaveGlass",
-                ArmorRating = 11,
-                DamageModifier = 3,
-                ItemTintColor = "#38E0B8",
-                WeaponTintColor = "#38E0B8",
-                VisualArmorTypes = new List<string> { CombatDomainKeys.ARMOR_VISUAL_PLATE }
-            });
+            Suite11_MaterialCatalog.RegisterSaveLoadTintMaterial();
 
             DaggerfallUnityItem saveLoadCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(saveLoadCuirass, CustomSkillTestConstants.MAT_SAVELOAD_TINT);
@@ -98,16 +89,7 @@ namespace CustomSkillFramework
                 CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(saveLoadCuirass);
                 CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(saveLoadSword);
                 CustomMaterialItemTintHelper.ClearCache();
-                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                {
-                    MaterialId = CustomSkillTestConstants.MAT_SAVELOAD_TINT,
-                    DisplayName = "SaveGlass",
-                    ArmorRating = 11,
-                    DamageModifier = 3,
-                    ItemTintColor = "#38E0B8",
-                    WeaponTintColor = "#38E0B8",
-                    VisualArmorTypes = new List<string> { CombatDomainKeys.ARMOR_VISUAL_PLATE }
-                });
+                Suite11_MaterialCatalog.RegisterSaveLoadTintMaterial();
                 bool restoredAfterLateRegister =
                     CustomMaterialItemTintHelper.HasSeededTextureInItemHelperForTest(saveLoadCuirass) &&
                     CustomMaterialItemTintHelper.HasSeededTextureInItemHelperForTest(saveLoadSword);
@@ -134,55 +116,11 @@ namespace CustomSkillFramework
         private static void RunSection11AD(ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11AD] Testing exhaustive Enemy vs. Enemy combat across Humanoids and Monsters...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_EVE_WEP,
-                DisplayName = "Blightsteel",
-                EquivalentTier = WeaponMaterialTypes.Silver,
-                CanHitTargets = new List<string> { MonsterGroupNames.DAEDRA },
-                DamageModifier = 6,
-                ToHitModifier = 100,
-                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 15 }, { MonsterGroupNames.UNDEAD, 12 }, { MonsterGroupNames.DAEDRA, 10 } },
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 8 }, { MonsterGroupNames.UNDEAD, 6 }, { MonsterGroupNames.DAEDRA, 5 } },
-                ApplyPoisonOnHit = Poisons.Nux_Vomica,
-                PoisonChance = 100,
-                BypassPoisonResistance = true,
-                ApplyEffectOnHit = "ContinuousDamage-Health",
-                EffectChance = 100,
-                EffectMagnitude = 4,
-                EffectDuration = 2
-            });
-
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_EVE_ARMOR,
-                DisplayName = "Aegisplate",
-                ArmorRating = 12,
-                FlatDamageReduction = 4,
-                DefenseStackMode = DefenseStackMode.PerPiece,
-                DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 10 }, { MonsterGroupNames.UNDEAD, 8 } },
-                DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 5 }, { MonsterGroupNames.UNDEAD, 3 } },
-                DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 6 }, { CombatDomainKeys.WEAPON_BLUNT, -5 }, { CombatDomainKeys.WEAPON_UNARMED, 7 } },
-                DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.WEAPON_SLASHING, 3 }, { CombatDomainKeys.WEAPON_BLUNT, -2 }, { CombatDomainKeys.WEAPON_UNARMED, 4 } },
-                DefenseToHitVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.MATERIAL_SILVER, 8 } },
-                DamageReductionVsMaterial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.MATERIAL_SILVER, 4 } }
-            });
+            Suite11_MaterialCatalog.RegisterEnemyVsEnemyMatrixMaterials();
 
             const string eveLeakSkillId = "CSF.SelfTest.EvePlayerLeakGuard";
             CustomSkillRegistry.Unregister(eveLeakSkillId);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, eveLeakSkillId },
-                { MaterialDefinitionKeys.DISPLAY_NAME, "CSF SelfTest EvE Player Trigger Leak Guard" },
-                { SkillDefinitionKeys.GOVERNING_STAT, "Agility" },
-                {
-                    SkillDefinitionKeys.TRIGGERS, new List<Dictionary<string, object>>
-                    {
-                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, CombatDomainKeys.EVENT_ON_MATERIAL_HIT }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } },
-                        new Dictionary<string, object> { { SkillDefinitionKeys.EVENT_KEY, $"{CombatDomainKeys.EVENT_ON_MATERIAL_HIT}:{CustomSkillTestConstants.MAT_EVE_WEP}" }, { SkillDefinitionKeys.FLAT_AMOUNT, 5 } }
-                    }
-                }
-            }, out bool _);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_SKILL, Suite11_MaterialCatalog.BuildEveLeakGuardSkillPayload(eveLeakSkillId), out bool _);
 
             bool evePrevOut = CombatToHitHudOverlay.IsOutgoingVisible;
             bool evePrevForm = CombatToHitHudOverlay.IsFormulasVisible;
@@ -279,33 +217,18 @@ namespace CustomSkillFramework
             }
         }
         private static void RunSection11AEAnd11AF(
-    PlayerEntity player,
-    DaggerfallUnityItem origChest,
-    ref int passed,
-    ref int total,
-    List<string> failures)
+            PlayerEntity player,
+            DaggerfallUnityItem origChest,
+            ref int passed,
+            ref int total,
+            List<string> failures)
         {
             // 11AE.1: Spell Effect Filtering (HP Damage vs Attribute Drain), Caster-Level Scaling & Elemental Catch-All Keys
             CustomSkillFrameworkMod.LogTrace("[Suite11][11AE] Testing SavingThrowSpellEffect HP-only filtering, caster-level scaling, and Elemental/All catch-all keys...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = "csf_test_spell_ward",
-                DisplayName = "Aetherward",
-                ArmorRating = 10,
-                DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { "Elemental", 15 },
-                    { CombatDomainKeys.ELEMENT_ALL, 5 }
-                },
-                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { CombatDomainKeys.ELEMENT_SHOCK, 10 }
-                }
-            });
+            Suite11_MaterialCatalog.RegisterSpellWardAndFormatterMaterials(out CustomMaterialDefinition defaultMat, out CustomMaterialDefinition richMat);
 
             DaggerfallUnityItem aetherCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
-            CustomMaterialRegistry.ApplyMaterial(aetherCuirass, "csf_test_spell_ward");
+            CustomMaterialRegistry.ApplyMaterial(aetherCuirass, Suite11_MaterialCatalog.MAT_SPELL_WARD);
             if (origChest != null) player.ItemEquipTable.UnequipItem(origChest);
             player.ItemEquipTable.EquipItem(aetherCuirass, alwaysEquip: true);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
@@ -314,67 +237,7 @@ namespace CustomSkillFramework
             {
                 int shockSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Shock, DFCareer.EffectFlags.Shock);
                 int magicSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Magic, DFCareer.EffectFlags.Magic);
-
-                EntityEffectBroker broker = GameManager.Instance?.EntityEffectBroker;
-                IEntityEffect dmgHealthTemplate = broker?.GetEffectTemplate("Damage-Health");
-                IEntityEffect dmgAttrTemplate = broker?.GetEffectTemplate("Damage-Attribute");
-
-                bool spellFilterAndScaleOk = shockSaveBonus == 15 && magicSaveBonus == 5;
-                if (dmgHealthTemplate != null && dmgAttrTemplate != null && player.EntityBehaviour != null)
-                {
-                    int savedPlayerLevel = player.Level;
-                    int savedPlayerHp = player.CurrentHealth;
-                    EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
-                    try
-                    {
-                        player.Level = 9;
-                        var shockBundle = new EntityEffectBundle(new EffectBundleSettings
-                        {
-                            Version = EntityEffectBroker.CurrentSpellVersion,
-                            BundleType = BundleTypes.Spell,
-                            TargetType = TargetTypes.ByTouch,
-                            ElementType = ElementTypes.Shock,
-                            Effects = new EffectEntry[]
-                            {
-                                new EffectEntry("Damage-Health", new EffectSettings
-                                {
-                                    MagnitudeBaseMin = 10, MagnitudeBaseMax = 10,
-                                    MagnitudePlusMin = 10, MagnitudePlusMax = 10,
-                                    MagnitudePerLevel = 1, ChanceBase = 100
-                                }),
-                                new EffectEntry("Damage-Attribute", new EffectSettings
-                                {
-                                    MagnitudeBaseMin = 10, MagnitudeBaseMax = 10, ChanceBase = 100
-                                })
-                            }
-                        }, player.EntityBehaviour);
-
-                        if (playerEffMgr != null)
-                        {
-                            playerEffMgr.AssignBundle(shockBundle, AssignBundleFlags.BypassChance);
-                            LiveEffectBundle[] bundles = playerEffMgr.EffectBundles;
-                            if (bundles != null && bundles.Length > 0)
-                            {
-                                LiveEffectBundle lastBundle = bundles[bundles.Length - 1];
-                                if (lastBundle.liveEffects != null && lastBundle.liveEffects.Count >= 2)
-                                {
-                                    int healthPct = FormulaHelper.SavingThrow(lastBundle.liveEffects[0], player);
-                                    int attrPct = FormulaHelper.SavingThrow(lastBundle.liveEffects[1], player);
-                                    spellFilterAndScaleOk = spellFilterAndScaleOk &&
-                                        (healthPct == 0 || healthPct >= 45) &&
-                                        (attrPct == 0 || attrPct >= 50);
-                                }
-                                playerEffMgr.RemoveBundle(lastBundle);
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        player.Level = savedPlayerLevel;
-                        player.CurrentHealth = savedPlayerHp;
-                        playerEffMgr?.CureAllAttributes();
-                    }
-                }
+                bool spellFilterAndScaleOk = shockSaveBonus == 15 && magicSaveBonus == 5 && VerifyLiveShockBundleFiltering(player);
 
                 if (!spellFilterAndScaleOk)
                     Debug.LogWarning($"[11AE.1-Diag] Spell effect filtering / scaling failed: shockSave={shockSaveBonus}/15, magicSave={magicSaveBonus}/5.");
@@ -386,33 +249,14 @@ namespace CustomSkillFramework
             {
                 player.ItemEquipTable.UnequipItem(aetherCuirass);
                 if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
-                CustomMaterialRegistry.UnregisterMaterial("csf_test_spell_ward");
+                CustomMaterialRegistry.UnregisterMaterial(Suite11_MaterialCatalog.MAT_SPELL_WARD);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             }
 
             // 11AF.1: Shared MaterialModifierFormatter & Inspector Detail Formatting
             CustomSkillFrameworkMod.LogTrace("[Suite11][11AF] Testing MaterialModifierFormatter compact/expanded output and null/default edge cases...");
             string nullColText = CustomMaterialDetailDrawer.BuildEffectsColumnText(null);
-            var defaultMat = new CustomMaterialDefinition { MaterialId = "csf_test_fmt_default", DisplayName = "DefaultAlloy" };
             string defaultColText = CustomMaterialDetailDrawer.BuildEffectsColumnText(defaultMat);
-
-            var richMat = new CustomMaterialDefinition
-            {
-                MaterialId = "csf_test_fmt_rich",
-                DisplayName = "RichAlloy",
-                CanHitTargets = new List<string> { MonsterGroupNames.DAEDRA },
-                CanHitTiers = new List<WeaponMaterialTypes> { WeaponMaterialTypes.Daedric },
-                DamageVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.UNDEAD, 4 } },
-                ToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { MonsterGroupNames.DAEDRA, 15 } },
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 20 } },
-                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_SHOCK, 10 } },
-                ApplyPoisonOnHit = Poisons.Nux_Vomica,
-                PoisonChance = 50,
-                ApplyEffectOnHit = "ContinuousDamage-Health",
-                EffectChance = 25,
-                CanBeEnchanted = false,
-                AllowPoison = false
-            };
 
             string compactCol = CustomMaterialDetailDrawer.BuildEffectsColumnText(richMat);
             var expandedParts = new List<string>();
@@ -432,6 +276,72 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(formatterOk,
                 "11AF.1: MaterialModifierFormatter compact/expanded formatting or null/default handling failed",
                 ref passed, ref total, failures);
+        }
+
+        private static bool VerifyLiveShockBundleFiltering(PlayerEntity player)
+        {
+            const string damageAttributeEffectKey = "Damage-Attribute";
+            EntityEffectBroker broker = GameManager.Instance?.EntityEffectBroker;
+            if (broker?.GetEffectTemplate(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH) == null ||
+                broker.GetEffectTemplate(damageAttributeEffectKey) == null ||
+                player.EntityBehaviour == null)
+            {
+                return true;
+            }
+
+            int savedPlayerLevel = player.Level;
+            int savedPlayerHp = player.CurrentHealth;
+            EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
+            try
+            {
+                player.Level = 9;
+                var dmgSettings = new EffectSettings
+                {
+                    MagnitudeBaseMin = 10,
+                    MagnitudeBaseMax = 10,
+                    MagnitudePlusMin = 10,
+                    MagnitudePlusMax = 10,
+                    MagnitudePerLevel = 1,
+                    ChanceBase = 100
+                };
+                var shockBundle = new EntityEffectBundle(new EffectBundleSettings
+                {
+                    Version = EntityEffectBroker.CurrentSpellVersion,
+                    BundleType = BundleTypes.Spell,
+                    TargetType = TargetTypes.ByTouch,
+                    ElementType = ElementTypes.Shock,
+                    Effects = new EffectEntry[]
+                    {
+                        new EffectEntry(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, dmgSettings),
+                        new EffectEntry(damageAttributeEffectKey, dmgSettings)
+                    }
+                }, player.EntityBehaviour);
+
+                if (playerEffMgr == null)
+                    return true;
+
+                playerEffMgr.AssignBundle(shockBundle, AssignBundleFlags.BypassChance);
+                LiveEffectBundle[] bundles = playerEffMgr.EffectBundles;
+                if (bundles == null || bundles.Length == 0)
+                    return true;
+
+                LiveEffectBundle lastBundle = bundles[bundles.Length - 1];
+                bool result = true;
+                if (lastBundle.liveEffects != null && lastBundle.liveEffects.Count >= 2)
+                {
+                    int healthPct = FormulaHelper.SavingThrow(lastBundle.liveEffects[0], player);
+                    int attrPct = FormulaHelper.SavingThrow(lastBundle.liveEffects[1], player);
+                    result = (healthPct == 0 || healthPct >= 45) && (attrPct == 0 || attrPct >= 50);
+                }
+                playerEffMgr.RemoveBundle(lastBundle);
+                return result;
+            }
+            finally
+            {
+                player.Level = savedPlayerLevel;
+                player.CurrentHealth = savedPlayerHp;
+                playerEffMgr?.CureAllAttributes();
+            }
         }
     }
 }

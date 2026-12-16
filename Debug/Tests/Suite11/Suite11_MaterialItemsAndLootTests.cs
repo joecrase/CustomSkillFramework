@@ -41,27 +41,7 @@ namespace CustomSkillFramework
         private static void RunSection11H(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11H] Testing GetItemEnchantmentPower, ConditionLossMultiplier, and RepairCostMultiplier...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_NULLENCHANT,
-                DisplayName = "Nullstone",
-                WeaponEnchantmentMultiplier = 2.0f,
-                CanBeEnchanted = false
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_BRITTLE,
-                DisplayName = "Brittle",
-                WeaponEnchantmentMultiplier = 1.0f,
-                ConditionLossMultiplier = 3.0f,
-                RepairCostMultiplier = 2.5f
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_INDESTRUCTIBLE,
-                DisplayName = "Eternal",
-                ConditionLossMultiplier = 0.0f
-            });
+            Suite11_MaterialCatalog.RegisterDurabilityAndEnchantmentMaterials();
 
             DaggerfallUnityItem brittleSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             int baseEnchPts = brittleSword.ItemTemplate.enchantmentPoints;
@@ -103,26 +83,7 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace("[Suite11][11L] Testing CustomMaterialLootHook AllowLoot, AllowShops, MinPlayerLevel, and TargetWeaponTags...");
             Suite11_MaterialApiTests.CleanupTestMaterials();
             CustomMaterialLootHook.ClearProcessedCache();
-
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_LOOT_ONLY,
-                DisplayName = "Lootsteel",
-                AllowLoot = true,
-                AllowShops = false,
-                DropWeight = 5.0f,
-                MinPlayerLevel = 5,
-                TargetWeaponTags = new List<string> { "Longsword" }
-            });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_SHOP_ONLY,
-                DisplayName = "Shopgold",
-                AllowLoot = false,
-                AllowShops = true,
-                DropWeight = 5.0f,
-                MinPlayerLevel = 1
-            });
+            Suite11_MaterialCatalog.RegisterLootAndShopPoolMaterials();
 
             List<CustomMaterialDefinition> lootPoolLow = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 1);
             List<CustomMaterialDefinition> lootPoolHigh = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 5);
@@ -154,28 +115,18 @@ namespace CustomSkillFramework
         {
             // 11N.1: Trade Window Info Tooltip Hook Verification
             CustomSkillFrameworkMod.LogTrace("[Suite11][11N] Testing CustomSkillItemTooltipHook trade window handler wiring...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_ENEMY_ARMOR,
-                DisplayName = "Dreadplate",
-                ArmorRating = 15
-            });
+            Suite11_MaterialCatalog.RegisterHybridAndEnemyMaterials();
             var dummyTradeWin = new DaggerfallTradeWindow(DaggerfallUI.UIManager, null, DaggerfallTradeWindow.WindowModes.Buy);
             CustomSkillItemTooltipHook.AttachTradeHoverTracker(dummyTradeWin);
             bool tradeTooltipOk = CustomMaterialExporter.BuildMaterialTooltipSummary(CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_ENEMY_ARMOR)) != null;
             if (!tradeTooltipOk)
                 Debug.LogWarning("[11N.1-Diag] BuildMaterialTooltipSummary returned null for MAT_ENEMY_ARMOR.");
             CustomSkillTestHarness.Assert(tradeTooltipOk,
-            "11N.1: Trade window hover tracker attachment and material tooltip summary failed", ref passed, ref total, failures);
+                "11N.1: Trade window hover tracker attachment and material tooltip summary failed", ref passed, ref total, failures);
+
             // 11O.1: Unrepairable Materials (CanBeRepaired = false & UnrepairableMessage)
             CustomSkillFrameworkMod.LogTrace("[Suite11][11O] Testing CanBeRepaired=false and UnrepairableMessage...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_UNREPAIRABLE,
-                DisplayName = "Glassshard",
-                CanBeRepaired = false,
-                UnrepairableMessage = "Glassshard weapons shatter if hammered on an anvil."
-            });
+            Suite11_MaterialCatalog.RegisterUnrepairableGlassshard();
             CustomMaterialDefinition unrepMat = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_UNREPAIRABLE);
             DaggerfallUnityItem unrepBlade = ItemBuilder.CreateWeapon(Weapons.Shortsword, WeaponMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(unrepBlade, CustomSkillTestConstants.MAT_UNREPAIRABLE);

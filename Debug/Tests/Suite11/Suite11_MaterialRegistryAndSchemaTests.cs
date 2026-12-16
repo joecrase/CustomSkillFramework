@@ -103,16 +103,7 @@ namespace CustomSkillFramework
 
             // 11C.1: Idempotent ApplyMaterial & Baseline Stat Scaling
             CustomSkillFrameworkMod.LogTrace("[Suite11][11C] Testing idempotent ApplyMaterial and baseline item multipliers...");
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_DAEDRABANE,
-                DisplayName = "Daedrabane",
-                EquivalentTier = WeaponMaterialTypes.Silver,
-                DyeColor = DyeColors.Red,
-                ValueMultiplier = 2.0f,
-                WeightMultiplier = 0.5f,
-                ConditionMultiplier = 1.5f
-            });
+            Suite11_MaterialCatalog.RegisterDaedrabaneMultipliers();
 
             DaggerfallUnityItem sword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             int expectedPrice = Mathf.Max(1, Mathf.RoundToInt(sword.ItemTemplate.basePrice * 2.0f));
@@ -142,16 +133,7 @@ namespace CustomSkillFramework
             // 11K.1: Save-File Safety & Graceful Fallback for Unregistered Materials
             CustomSkillFrameworkMod.LogTrace("[Suite11][11K] Testing MaterialFallbacks save/load restoration and live-registration precedence...");
             var saveHandler = new CustomSkillSaveData();
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_FALLBACK_SAVE,
-                DisplayName = "Voidforged",
-                TooltipDescription = "Forged beyond Mundus.",
-                EquivalentTier = WeaponMaterialTypes.Ebony,
-                DamageModifier = 7,
-                ArmorRating = 9,
-                FlatDamageReduction = 2
-            });
+            Suite11_MaterialCatalog.RegisterFallbackSaveAndLiveMaterials(liveOverride: false);
             int savedMatValue = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_FALLBACK_SAVE).MaterialValue;
             var exportedBlob = saveHandler.GetSaveData() as CustomSkillSaveDataBlob;
 
@@ -159,12 +141,7 @@ namespace CustomSkillFramework
             saveHandler.RestoreSaveData(exportedBlob);
             CustomMaterialDefinition restoredFallback = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_FALLBACK_SAVE);
 
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_FALLBACK_SAVE,
-                DisplayName = "Voidforged Live",
-                DamageModifier = 11
-            });
+            Suite11_MaterialCatalog.RegisterFallbackSaveAndLiveMaterials(liveOverride: true);
             CustomMaterialDefinition liveAfterFallback = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_FALLBACK_SAVE);
 
             bool fallbackOk = restoredFallback != null && restoredFallback.IsFallback &&
@@ -180,15 +157,7 @@ namespace CustomSkillFramework
             // 11P.1: Cross-Mod Discovery & Helper ModMessages
             CustomSkillFrameworkMod.LogTrace("[Suite11][11P] Testing cross-mod discovery and item creation ModMessages...");
             var dummyDaedra = Suite11_MaterialApiTests.CreateTestMonsterEntity(MobileTypes.Daedroth, DFCareer.EnemyGroups.Daedra, WeaponMaterialTypes.Daedric);
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = CustomSkillTestConstants.MAT_CROSSMOD_TAG,
-                DisplayName = "Hallowed",
-                EquivalentTier = WeaponMaterialTypes.Silver,
-                DamageModifier = 6,
-                CanHitTargets = new List<string> { MonsterGroupNames.DAEDRA },
-                Tags = new List<string> { "holy_alloy", "undead_bane" }
-            });
+            Suite11_MaterialCatalog.RegisterCrossModTagMaterial();
 
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_MATERIAL_ITEM, new Dictionary<string, object>
             {
@@ -230,23 +199,9 @@ namespace CustomSkillFramework
         {
             // 11T.1: Single-Source-of-Truth DefinitionFieldMapper Round-Trip
             CustomSkillFrameworkMod.LogTrace("[Suite11][11T] Testing DefinitionFieldMapper parse, alias, clamping, export, and fallback round-trip...");
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, new Dictionary<string, object>
-            {
-                { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_SCHEMA_ROUNDTRIP },
-                { MaterialDefinitionKeys.DISPLAY_NAME, "SchemaAlloy" },
-                { MaterialDefinitionKeys.CAN_BE_REPAIRED, false },
-                { MaterialDefinitionKeys.UNREPAIRABLE_MESSAGE, "Cannot hammer SchemaAlloy." },
-                { MaterialDefinitionKeys.ALIAS_DAMAGE_VS_GROUP, new Dictionary<string, int> { { MonsterGroupNames.UNDEAD, 9 } } },
-                { MaterialDefinitionKeys.TAGS, new List<string> { "schema_tag" } }
-            }, out bool schemaRegOk);
-
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UPDATE_MATERIAL, new Dictionary<string, object>
-            {
-                { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_SCHEMA_ROUNDTRIP },
-                { MaterialDefinitionKeys.DISPLAY_NAME, "" },
-                { MaterialDefinitionKeys.POISON_CHANCE, 250 },
-                { MaterialDefinitionKeys.VALUE_MULTIPLIER, -5.0f }
-            }, out bool schemaUpdOk);
+            Suite11_MaterialCatalog.BuildSchemaRoundTripPayloads(out Dictionary<string, object> schemaRegPayload, out Dictionary<string, object> schemaUpdPayload);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, schemaRegPayload, out bool schemaRegOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UPDATE_MATERIAL, schemaUpdPayload, out bool schemaUpdOk);
 
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_MATERIAL, CustomSkillTestConstants.MAT_SCHEMA_ROUNDTRIP, out Dictionary<string, object> schemaExported);
             var schemaSave = new CustomSkillSaveData();
@@ -272,15 +227,7 @@ namespace CustomSkillFramework
 
             // 11Y.1: Armor Enchantment Multiplier, Artifact AC Halving, SavingThrow Hook, Re-Apply & Aliases
             CustomSkillFrameworkMod.LogTrace("[Suite11][11Y] Testing ArmorEnchantmentMultiplier, Artifact AC halving, SavingThrow hook, re-apply, and aliases...");
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, new Dictionary<string, object>
-            {
-                { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_ARMOR_ENCH_ART },
-                { MaterialDefinitionKeys.DISPLAY_NAME, "Aegisite" },
-                { MaterialDefinitionKeys.ARMOR_RATING, 16 },
-                { MaterialDefinitionKeys.ARMOR_ENCHANTMENT_MULTIPLIER, 1.5f },
-                { MaterialDefinitionKeys.SAVING_THROW_MODIFIERS, new Dictionary<string, int> { { CombatDomainKeys.ELEMENT_FIRE, 100 }, { CombatDomainKeys.ELEMENT_POISON, -100 } } },
-                { MaterialDefinitionKeys.POISON_DURATION_MULTIPLIER, 0.5f }
-            }, out bool aegisRegOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, Suite11_MaterialCatalog.BuildAegisitePayload(), out bool aegisRegOk);
 
             DaggerfallUnityItem aegisCuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
             int expectedArmorEnchPower = aegisCuirass.ItemTemplate.enchantmentPoints + Mathf.FloorToInt(aegisCuirass.ItemTemplate.enchantmentPoints * 1.5f);
@@ -312,8 +259,7 @@ namespace CustomSkillFramework
             if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = CustomSkillTestConstants.MAT_REAPPLY_A, DisplayName = "FirstAlloy", ValueMultiplier = 2.0f });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = CustomSkillTestConstants.MAT_REAPPLY_B, DisplayName = "SecondAlloy", ValueMultiplier = 3.0f });
+            Suite11_MaterialCatalog.RegisterReapplyAlloys();
             DaggerfallUnityItem swapSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             int rawSwordPrice = swapSword.ItemTemplate.basePrice;
             CustomMaterialRegistry.ApplyMaterial(swapSword, CustomSkillTestConstants.MAT_REAPPLY_A);
@@ -327,13 +273,7 @@ namespace CustomSkillFramework
                 { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_REAPPLY_B }, { ModPayloadKeys.COUNT, 25 }
             }, out DaggerfallUnityItem customArrows);
 
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, new Dictionary<string, object>
-            {
-                { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_ALIASES_ALL },
-                { MaterialDefinitionKeys.DISPLAY_NAME, "AliasAlloy" },
-                { MaterialDefinitionKeys.ARMOR_TINT_COLOR, "#336699" },
-                { MaterialDefinitionKeys.ALIAS_ARMOR_VARIANT_LIST, "1, 3" }
-            }, out bool aliasRegOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, Suite11_MaterialCatalog.BuildAliasAlloyPayload(), out bool aliasRegOk);
             CustomMaterialDefinition aliasDef = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_ALIASES_ALL);
 
             bool section11YOk = aegisRegOk && scaledArmorEnchPower == expectedArmorEnchPower &&

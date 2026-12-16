@@ -110,10 +110,12 @@ namespace CustomSkillFramework
                     skelMotor.IsHostile = true;
                     skelMotor.MakeEnemyHostileToAttacker(player.EntityBehaviour);
                 }
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemyDef);
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(skelDef);
                 LiveCombatAssertionHelpers.SetUniformPermanentStats(enemyDef, 50);
                 LiveCombatAssertionHelpers.SetUniformPermanentStats(skelDef, 50);
+                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemyDef);
+                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(skelDef);
+                enemyDef.Level = 1;
+                skelDef.Level = 1;
                 if (enemyDef.Career != null) enemyDef.Career.Paralysis = DFCareer.Tolerance.Normal;
                 if (skelDef.Career != null) skelDef.Career.Paralysis = DFCareer.Tolerance.Normal;
 
