@@ -1,4 +1,4 @@
-# Custom Material API — Design Specification
+# Custom Material API (v1.3) — Design Specification
 
 ## 1. Architecture Overview & Core Principles
 
@@ -11,7 +11,7 @@
   * Registering a custom material never alters vanilla items or other mods' items unless `ApplyMaterial` is called on an item or a weapon/armor binding explicitly opts into that material via `AllowedMaterials`.
   * Re-registering an existing `MaterialId` or `MaterialValue` updates the definition in place and logs a `[CustomSkillFramework]` warning.
 * **Lazy Formula Overrides with Delegate Chaining:**
-  * CSF registers `FormulaHelper` overrides (`CalculateAttackDamage`, `GetItemEnchantmentPower`, `DamageEquipment`, `SavingThrow`, `ModifyEffectAmount`, `CalculateItemRepairCost`) **only after** at least one custom material is registered, chaining to any earlier-loaded mod's override when no custom material applies.
+  * CSF registers `FormulaHelper` overrides (`CalculateAttackDamage`, `CalculateArmorToHit`, `AdjustWeaponHitChanceMod`, `GetItemEnchantmentPower`, `DamageEquipment`, `SavingThrow`, `SavingThrowSpellEffect`, `ModifyEffectAmount`, `CalculateItemRepairCost`) **only after** at least one custom material is registered, chaining to any earlier-loaded mod's override when no custom material applies.
 
 ## 2. `RegisterMaterial` Payload Schema (Vanilla Weapon & Armor Parity)
 
@@ -132,25 +132,31 @@ Target mod title: **`"CustomSkillFramework"`**
 | **`GetMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), or `Dictionary<string, object>` | `Dictionary<string, object>` or `null` | Queries a registered material's properties, `Tags`, and `CustomProperties`. |
 | **`GetRegisteredMaterials`** | *(null / ignored)* | `List<Dictionary<string, object>>` | Exports all currently registered custom materials. |
 | **`GetEquippedCustomMaterials`** | *(null / ignored)* | `Dictionary<string, int>` | Returns active `MaterialId`s and equipped piece counts currently worn by the player. |
-| **`RollCustomMaterialLoot`** | `ItemCollection` or `Dictionary<string, object>` (`Items`, optional `ForShop`, `ConversionChance`, `PlayerLevel`) | `int` (converted count) | Runs CSF's weighted loot/shop material conversion on an `ItemCollection` (deduplicated by `item.UID`; skips artifacts and arrows). |
+| **`RollCustomMaterialLoot`** | `ItemCollection` or `Dictionary<string, object>` (`Items`, optional `ForShop` (`bool`), `ConversionChance` (`float`), `PlayerLevel` (`int`)) | `int` (converted count) | Runs CSF's weighted loot/shop material conversion on an `ItemCollection` (deduplicated by `item.UID`; skips artifacts and arrows). |
 | **`GetItemMaterial`** | `DaggerfallUnityItem` or `Dictionary<string, object>` (`Item`) | `Dictionary<string, object>` or `null` | Exports the registered custom material definition applied to `Item`, or `null` if vanilla/unregistered. |
 | **`GetMaterialsByTag`** | `string` (`Tag`) or `Dictionary<string, object>` (`Tag`) | `List<Dictionary<string, object>>` | Returns all registered materials whose `Tags` list contains the specified tag (case-insensitive). |
 | **`HasMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), `DaggerfallUnityItem`, or `Dictionary<string, object>` | `bool` (exists) | Checks whether a material ID/value is registered or whether an item has a registered custom material. |
 | **`CanMaterialHitTarget`** | `Dictionary<string, object>` (`Target` (`DaggerfallEntity`), plus `Item`, `MaterialId`, or `MaterialValue`) | `bool` (can hit) | Evaluates `MinMetalToHit`, `IgnoreMaterialCheck`, `CanHitTiers`, `CanHitTargets`, and `EquivalentTier` against `Target`. |
-| **`CreateCustomMaterialItem`** | `Dictionary<string, object>` (`ItemGroup`, `TemplateIndex`, `MaterialId` or `MaterialValue`, optional `Count`) | `DaggerfallUnityItem` or `null` | Creates a new `DaggerfallUnityItem` (with optional stack `Count` if stackable) and applies the custom material in one call. |
+| **`CreateCustomMaterialItem`** | `Dictionary<string, object>` (`ItemGroup`, `TemplateIndex`, `MaterialId` or `MaterialValue`, optional `Count`, `Gender`, `Race`) | `DaggerfallUnityItem` or `null` | Creates a new `DaggerfallUnityItem` (with optional stack `Count` if stackable, and `Gender`/`Race` for armor visuals) and applies the custom material in one call. |
 
 ### Emitted Gameplay Events
 * **`OnMaterialHit`** & **`OnMaterialHit:<MaterialId>`** — Fired into `SkillEventTriggerSystem` whenever the player strikes an enemy with a custom-material weapon.
 * **`OnMaterialKill`** & **`OnMaterialKill:<MaterialId>`** — Fired when a player-attributed enemy kill is dealt with a custom-material weapon.
 
-### Console Command (`csf_test_material`)
-* **`csf_test_material [optionalMaterialName] [optionalMaterialValue]`** (defaults to `"Bronze"` at `100`):
-  * Registers a test material (`EquivalentTier = Iron`, `DamageModifier = 2`, `CanHitTargets = ["Daedra"]`, `DamageVsTarget = { "Daedra": 5 }`, `SavingThrowModifiers = { "Fire": 20 }`, `ElementalDamageReduction = { "Fire": 3 }`) and applies it to your currently equipped right-hand weapon (or spawns a new `"Bronze Longsword"` in your inventory if no weapon is equipped).
+### Console Commands (`csf_test_material`, `csf_apply_material`, `csf_materials`, `csf_remove_material`)
+* **`csf_test_material [optionalMaterialId] [optionalDisplayName...] [optional hybrid|weapon|armor|poison]`**:
+  * Registers a sample custom material via `ModMessage` (presets: `hybrid` / `both`, `weapon`, `armor`, `poison`; defaults to Astral Steel hybrid material).
+* **`csf_apply_material [materialIdOrName...] [optionalItemType]`**:
+  * Applies a registered custom material to your currently equipped weapon/armor or spawns a new item with it in your inventory (`sword`, `dagger`, `axe`, `mace`, `bow`, `cuirass`, `helm`, `shield`, `boots`, `gauntlets`, `greaves`, `pauldrons`).
+* **`csf_materials`**:
+  * Displays all registered custom materials, stats, multipliers, and equipped piece counts.
+* **`csf_remove_material [materialIdOrName...]`**:
+  * Unregisters a custom material by `MaterialId` or `DisplayName` via `ModMessage`.
 
 ## 6. Third-Party Mod Compatibility & Load Order Notes
 
 * **Combat Overhauls (`Roleplay Realism`, `Physical Combat & Armor Overhaul`, `Meaner Monsters`):**
-  * CSF registers `FormulaHelper` overrides (`CalculateAttackDamage`, `SavingThrow`, `DamageEquipment`, `CalculateItemRepairCost`, `GetItemEnchantmentPower`) lazily and re-verifies override wrapping in `Start()`, chaining to any earlier-loaded combat mod when no custom material applies.
+  * CSF registers `FormulaHelper` overrides (`CalculateAttackDamage`, `CalculateArmorToHit`, `AdjustWeaponHitChanceMod`, `SavingThrow`, `SavingThrowSpellEffect`, `ModifyEffectAmount`, `DamageEquipment`, `CalculateItemRepairCost`, `GetItemEnchantmentPower`) lazily and re-verifies override wrapping in `Start()`, chaining to any earlier-loaded combat mod when no custom material applies.
   * **Load Order:** Place **CustomSkillFramework** below global combat/formula overhaul mods so CSF wraps their `FormulaHelper` delegates cleanly.
 * **Alchemy & Weapon Poison Mods (`Weapon Poisoning`, `Potion Overhaul`):**
   * Uses DFU's native `DaggerfallUnityItem.poisonType` and `FormulaHelper.InflictPoison`. Mods that allow applying poison bottles to weapons automatically respect `AllowPoison = false`, while innate `ApplyPoisonOnHit` works standalone without requiring a poison bottle mod.
