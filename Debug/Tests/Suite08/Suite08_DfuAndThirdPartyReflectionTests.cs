@@ -1,14 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
-using DaggerfallWorkshop;
-using DaggerfallWorkshop.Game;
-using DaggerfallWorkshop.Game.Entity;
-using DaggerfallWorkshop.Game.Guilds;
-using DaggerfallWorkshop.Game.Player;
-using DaggerfallWorkshop.Game.UserInterface;
-using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
@@ -39,9 +31,6 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite08_DfuAndThirdPartyReflectionTests
     {
-        private const BindingFlags InstNonPub = BindingFlags.Instance | BindingFlags.NonPublic;
-        private const string FIELD_SKILLS_ROLLOUT = "skillsRollout";
-
         /// <summary>
         /// Runs sections 8A and 8B sequentially.
         /// </summary>
@@ -52,55 +41,17 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Section 8A: Verifies all private Daggerfall Unity fields, properties, and methods used by the framework.
+        /// Section 8A: Verifies all private Daggerfall Unity fields, properties, and methods via <see cref="Suite08_ReflectionTables.DfuReflectionBindings"/>.
         /// </summary>
         private static void RunSection8A(ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite08][8A] Auditing Daggerfall Unity private reflection bindings...");
             int before8A = failures.Count;
-
-            // 8A.1: PlayerEntity level-up & skill storage fields
-            CustomSkillTestHarness.CheckField(typeof(PlayerEntity), "currentLevelUpSkillSum", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(PlayerEntity), "startingLevelUpSkillSum", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(PlayerEntity), "skills", InstNonPub, ref passed, ref total, failures);
-
-            // 8A.2: Character creation summary, bonus skills, SkillsRollout & custom class creation fields
-            CustomSkillTestHarness.CheckField(typeof(CreateCharSummary), FIELD_SKILLS_ROLLOUT, InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharAddBonusSkills), FIELD_SKILLS_ROLLOUT, InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "primarySkills", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "majorSkills", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "minorSkills", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "primarySkillLabels", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "majorSkillLabels", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(SkillsRollout), "minorSkillLabels", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharCustomClass), "skillButtons", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharCustomClass), "skillLabels", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharCustomClass), "skillsDict", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharCustomClass), "skillsList", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharCustomClass), "lastSkillButtonId", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharCustomClass), "skillPicker", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(CreateCharCustomClass), "exitButton", InstNonPub, ref passed, ref total, failures);
-
-            // 8A.3 - 8A.5: Guild, Item Maker, UI components, GPS, Missile & Guild cooldown bindings
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallGuildServicePopupWindow), "guild", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckProperty(typeof(DaggerfallGuildServiceTraining), "Guild", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallItemMakerWindow), "powersList", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallItemMakerWindow), "enchantmentPrimaryPicker", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallItemMakerWindow), "enchantmentSecondaryPicker", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckMethod(typeof(DaggerfallItemMakerWindow), "AddEnchantmentSettings", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckMethod(typeof(DaggerfallItemMakerWindow), "Refresh", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallMessageBox), "label", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallMessageBox), "nextMessageBox", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(ListBox), "OnUseSelectedItem", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(BaseScreenComponent), "OnMouseClick", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(PlayerGPS), "discoveredLocations", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallMissile), "impactDetected", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(DaggerfallMissile), "impactAssigned", InstNonPub, ref passed, ref total, failures);
-            CustomSkillTestHarness.CheckField(typeof(Guild), "lastRankChange", InstNonPub, ref passed, ref total, failures);
-
+            Suite08_ReflectionTables.VerifySpecs(Suite08_ReflectionTables.DfuReflectionBindings, ref passed, ref total, failures);
             if (failures.Count > before8A)
                 Debug.LogWarning($"[8A.1-Diag] {failures.Count - before8A} DFU reflection binding(s) failed.");
         }
+
         /// <summary>
         /// Section 8B: Verifies optional third-party mod reflection bindings when those mods are active
         /// (Roleplay Realism, Viewable Skill Progress, and Training Service Overhaul).
@@ -108,7 +59,6 @@ namespace CustomSkillFramework
         private static void RunSection8B(ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite08][8B] Auditing optional third-party mod reflection bindings...");
-            const BindingFlags anyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
             // 8B.1: Roleplay Realism (when active: verify TryGetRoleplayRealismCap resolves cleanly)
             if (CustomGuildRrCompat.IsRoleplayRealismActive)
@@ -123,59 +73,56 @@ namespace CustomSkillFramework
             }
 
             // 8B.2: Viewable Skill Progress (when active)
-            if (CustomCharacterSheetVspCompat.IsViewableSkillProgressActive)
-            {
-                Type vspType = ModCompatHelper.FindLoadedType("ViewableSkillProgress.ViewableSkillProgressMain");
-                if (vspType == null)
-                    Debug.LogWarning("[8B.2-Diag] Viewable Skill Progress active but ViewableSkillProgressMain missing.");
-                CustomSkillTestHarness.Assert(vspType != null,
-                    "8B.2: Viewable Skill Progress is active but ViewableSkillProgressMain could not be resolved",
-                    ref passed, ref total, failures);
-
-                if (vspType != null)
-                {
-                    int beforeVsp = failures.Count;
-                    string[] vspProps = CustomSkillTestConstants.ViewableSkillProgressProperties;
-                    for (int i = 0; i < vspProps.Length; i++)
-                    {
-                        CustomSkillTestHarness.CheckProperty(vspType, vspProps[i], anyStatic, ref passed, ref total, failures);
-                    }
-                    if (failures.Count > beforeVsp)
-                        Debug.LogWarning($"[8B.2-Diag] {failures.Count - beforeVsp} ViewableSkillProgress property binding(s) failed.");
-                }
-            }
+            VerifyViewableSkillProgressBindings(ref passed, ref total, failures);
 
             // 8B.3: Training Service Overhaul (when loaded)
+            VerifyTrainingServiceOverhaulBindings(ref passed, ref total, failures);
+        }
+
+        private static void VerifyViewableSkillProgressBindings(ref int passed, ref int total, List<string> failures)
+        {
+            if (!CustomCharacterSheetVspCompat.IsViewableSkillProgressActive)
+                return;
+
+            Type vspType = ModCompatHelper.FindLoadedType("ViewableSkillProgress.ViewableSkillProgressMain");
+            if (vspType == null)
+            {
+                Debug.LogWarning("[8B.2-Diag] Viewable Skill Progress active but ViewableSkillProgressMain missing.");
+                CustomSkillTestHarness.Assert(false,
+                    "8B.2: Viewable Skill Progress is active but ViewableSkillProgressMain could not be resolved",
+                    ref passed, ref total, failures);
+                return;
+            }
+
+            CustomSkillTestHarness.Assert(true,
+                "8B.2: Viewable Skill Progress main type resolved",
+                ref passed, ref total, failures);
+            int beforeVsp = failures.Count;
+            string[] vspProps = CustomSkillTestConstants.ViewableSkillProgressProperties;
+            for (int i = 0; i != vspProps.Length; i++)
+                CustomSkillTestHarness.CheckProperty(vspType, vspProps[i], Suite08_ReflectionTables.AnyStatic, ref passed, ref total, failures);
+            if (failures.Count > beforeVsp)
+                Debug.LogWarning($"[8B.2-Diag] {failures.Count - beforeVsp} ViewableSkillProgress property binding(s) failed.");
+        }
+
+        private static void VerifyTrainingServiceOverhaulBindings(ref int passed, ref int total, List<string> failures)
+        {
             Type tsoWinType = ModCompatHelper.FindLoadedType("DaggerfallWorkshop.Game.UserInterfaceWindows.TrainingServiceOverhaulWindow");
             Type tsoMainType = ModCompatHelper.FindLoadedType("TrainingServiceOverhaul.TrainingServiceOverhaulMain");
-            if (tsoWinType != null || tsoMainType != null)
-            {
-                if (tsoWinType == null || tsoMainType == null)
-                    Debug.LogWarning($"[8B.3-Diag] TrainingServiceOverhaul partial load: win={tsoWinType != null}, main={tsoMainType != null}.");
-                CustomSkillTestHarness.Assert(tsoWinType != null && tsoMainType != null,
-                    "8B.3: TrainingServiceOverhaul partially loaded (missing TrainingServiceOverhaulWindow or TrainingServiceOverhaulMain)",
-                    ref passed, ref total, failures);
+            if (tsoWinType == null && tsoMainType == null)
+                return;
 
-                int beforeTso = failures.Count;
-                if (tsoWinType != null)
-                {
-                    CustomSkillTestHarness.CheckProperty(tsoWinType, "SkillToTrain", BindingFlags.Public | BindingFlags.Static, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoWinType, "CalculateTrainingPrice", BindingFlags.Public | BindingFlags.Instance, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoWinType, "CalculateTrainingMaximum", BindingFlags.Public | BindingFlags.Instance, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoWinType, "CalculateTrainingAmount", BindingFlags.Public | BindingFlags.Instance, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoWinType, "HealthDecreaseAmount", BindingFlags.Public | BindingFlags.Instance, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoWinType, "MagickaDecreaseAmount", BindingFlags.Public | BindingFlags.Instance, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoWinType, "GetTrainedSkillText", BindingFlags.Public | BindingFlags.Instance, ref passed, ref total, failures);
-                }
-                if (tsoMainType != null)
-                {
-                    CustomSkillTestHarness.CheckMethod(tsoMainType, "GetMaxPossibleTrain", BindingFlags.Public | BindingFlags.Static, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoMainType, "GetHoursPassedTraining", BindingFlags.Public | BindingFlags.Static, ref passed, ref total, failures);
-                    CustomSkillTestHarness.CheckMethod(tsoMainType, "GetAllowHPMPDamage", BindingFlags.Public | BindingFlags.Static, ref passed, ref total, failures);
-                }
-                if (failures.Count > beforeTso)
-                    Debug.LogWarning($"[8B.3-Diag] {failures.Count - beforeTso} TrainingServiceOverhaul reflection binding(s) failed.");
-            }
+            if (tsoWinType == null || tsoMainType == null)
+                Debug.LogWarning($"[8B.3-Diag] TrainingServiceOverhaul partial load: win={tsoWinType != null}, main={tsoMainType != null}.");
+            CustomSkillTestHarness.Assert(tsoWinType != null && tsoMainType != null,
+                "8B.3: TrainingServiceOverhaul partially loaded (missing TrainingServiceOverhaulWindow or TrainingServiceOverhaulMain)",
+                ref passed, ref total, failures);
+
+            int beforeTso = failures.Count;
+            ReflectionMemberSpec[] specs = Suite08_ReflectionTables.BuildTrainingServiceOverhaulSpecs(tsoWinType, tsoMainType);
+            Suite08_ReflectionTables.VerifySpecs(specs, ref passed, ref total, failures);
+            if (failures.Count > beforeTso)
+                Debug.LogWarning($"[8B.3-Diag] {failures.Count - beforeTso} TrainingServiceOverhaul reflection binding(s) failed.");
         }
     }
 }

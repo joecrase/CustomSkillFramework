@@ -76,30 +76,33 @@ namespace CustomSkillFramework
 
             // 8C.3: Bidirectional manifest <-> disk .cs file parity when running in source mode
             if (isSourceMode && csfMod.ModInfo?.Files != null)
+                VerifyManifestDiskParity(csfMod.ModInfo.Files, modRootDir, ref passed, ref total, failures);
+        }
+
+        private static void VerifyManifestDiskParity(List<string> manifestFiles, string modRootDir, ref int passed, ref int total, List<string> failures)
+        {
+            var manifestSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i != manifestFiles.Count; i++)
             {
-                var manifestSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                for (int i = 0; i < csfMod.ModInfo.Files.Count; i++)
-                {
-                    string relPath = csfMod.ModInfo.Files[i].Replace('\\', '/');
-                    manifestSet.Add(relPath);
-                    if (!File.Exists(relPath))
-                        Debug.LogWarning($"[8C.3-Diag] Manifest file missing on disk: {relPath}");
-                    CustomSkillTestHarness.Assert(File.Exists(relPath),
-                        $"8C.3: Manifest file missing on disk (.dfmod.json mismatch): {relPath}", ref passed, ref total, failures);
-                }
+                string relPath = manifestFiles[i].Replace('\\', '/');
+                manifestSet.Add(relPath);
+                if (!File.Exists(relPath))
+                    Debug.LogWarning($"[8C.3-Diag] Manifest file missing on disk: {relPath}");
+                CustomSkillTestHarness.Assert(File.Exists(relPath),
+                    $"8C.3: Manifest file missing on disk (.dfmod.json mismatch): {relPath}", ref passed, ref total, failures);
+            }
 
-                string[] diskCsFiles = Directory.GetFiles(modRootDir, "*.cs", SearchOption.AllDirectories);
-                for (int i = 0; i < diskCsFiles.Length; i++)
-                {
-                    string normDiskPath = diskCsFiles[i].Replace('\\', '/');
-                    if (normDiskPath.StartsWith("Assets/Game/Mods/CustomSkillFramework/Docs/", StringComparison.OrdinalIgnoreCase))
-                        continue;
+            string[] diskCsFiles = Directory.GetFiles(modRootDir, "*.cs", SearchOption.AllDirectories);
+            for (int i = 0; i != diskCsFiles.Length; i++)
+            {
+                string normDiskPath = diskCsFiles[i].Replace('\\', '/');
+                if (normDiskPath.StartsWith("Assets/Game/Mods/CustomSkillFramework/Docs/", StringComparison.OrdinalIgnoreCase))
+                    continue;
 
-                    if (!manifestSet.Contains(normDiskPath))
-                        Debug.LogWarning($"[8C.3-Diag] Source file on disk missing from .dfmod.json: {normDiskPath}");
-                    CustomSkillTestHarness.Assert(manifestSet.Contains(normDiskPath),
-                        $"8C.3: Source file on disk missing from CustomSkillFramework.dfmod.json: {normDiskPath}", ref passed, ref total, failures);
-                }
+                if (!manifestSet.Contains(normDiskPath))
+                    Debug.LogWarning($"[8C.3-Diag] Source file on disk missing from .dfmod.json: {normDiskPath}");
+                CustomSkillTestHarness.Assert(manifestSet.Contains(normDiskPath),
+                    $"8C.3: Source file on disk missing from CustomSkillFramework.dfmod.json: {normDiskPath}", ref passed, ref total, failures);
             }
         }
         /// <summary>

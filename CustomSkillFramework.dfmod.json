@@ -203,6 +203,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite07/Suite07_LootHookAndProbabilityTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite07/Suite07_SkillBookServiceAndReadingTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite08/Suite08_ReflectionBindingsHealthTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite08/Suite08_ReflectionTables.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite08/Suite08_DfuAndThirdPartyReflectionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite08/Suite08_ManifestAndRunnerHealthTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite09/Suite09_ThirdPartyCompatibilitiesTests.cs",

@@ -122,6 +122,7 @@ namespace CustomSkillFramework
                 enemyDefEffMgr?.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
                 skelDefEffMgr?.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
 
+                wepDef.EffectChance = 100;
                 string[] spellKeys = CombatDomainKeys.ALL_ON_HIT_SPELL_EFFECT_KEYS;
                 for (int i = 0; i != spellKeys.Length; i++)
                 {
@@ -129,6 +130,7 @@ namespace CustomSkillFramework
                     wepDef.ApplyEffectOnHit = key;
                     wepDef.EffectMagnitude = key == CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH ? 40 : 100;
                     wepDef.EffectDuration = 5;
+
 
                     bool isSoulTrap = key == CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP;
                     var context = new OnHitSpellRunContext
