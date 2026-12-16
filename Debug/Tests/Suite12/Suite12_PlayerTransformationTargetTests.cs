@@ -78,8 +78,10 @@ namespace CustomSkillFramework
             player.MaxHealth = Math.Max(player.MaxHealth, 3000);
             player.CurrentHealth = 3000;
 
-            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S12_XformKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
-            GameObject skelGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S12_XformSkeleton", MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 3000, new Vector3(2f, 0f, 3f), out DaggerfallEntityBehaviour skelBeh, out EnemyEntity skeleton);
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_XformKnight", MobileTypes.Knight, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
+            GameObject skelGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_XformSkeleton", MobileTypes.SkeletalWarrior, 3000, new Vector3(2f, 0f, 3f), out DaggerfallEntityBehaviour skelBeh, out EnemyEntity skeleton);
 
             try
             {

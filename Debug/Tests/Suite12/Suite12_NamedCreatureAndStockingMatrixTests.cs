@@ -74,12 +74,10 @@ namespace CustomSkillFramework
             var groups = new string[totalCreatures];
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
-            GameObject sharedProbeAGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_M4_SharedCareerProbeA", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000,
-                new Vector3(-4f, 0f, 3f), out _, out EnemyEntity sharedProbeA);
-            GameObject sharedProbeBGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_M4_SharedCareerProbeB", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000,
-                new Vector3(-6f, 0f, 3f), out _, out EnemyEntity sharedProbeB);
+            GameObject sharedProbeAGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_M4_SharedCareerProbeA", MobileTypes.Rat, 2000, new Vector3(-4f, 0f, 3f), out _, out EnemyEntity sharedProbeA);
+            GameObject sharedProbeBGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_M4_SharedCareerProbeB", MobileTypes.Rat, 2000, new Vector3(-6f, 0f, 3f), out _, out EnemyEntity sharedProbeB);
             try
             {
                 SpawnAllVanillaCreatures(monsters, objects, behaviours, enemies, names, groups, sharedProbeA);
@@ -216,8 +214,15 @@ namespace CustomSkillFramework
                 if (NeedsLive3DArchetype(mob))
                 {
                     objects[i] = LiveCombatTestFixtures.CreateLiveEnemy(
-                        $"CSF_S12_M4_{names[i]}", mob, entType, WeaponMaterialTypes.Iron, 2000,
-                        new Vector3((i % 8) * 1.5f, 0f, 3f + (i / 8) * 1.5f),
+                        new LiveCombatTestFixtures.LiveEnemySpawnRequest
+                        {
+                            Name = $"CSF_S12_M4_{names[i]}",
+                            MobileType = mob,
+                            EntityType = entType,
+                            MinMetal = WeaponMaterialTypes.Iron,
+                            MaxHealth = 2000,
+                            Position = new Vector3((i % 8) * 1.5f, 0f, 3f + (i / 8) * 1.5f)
+                        },
                         out behaviours[i], out enemies[i]);
                     ConfigureCreatureCareer(enemies[i], monsters, i);
                     groups[i] = ResolveExpectedGroupKey(enemies[i]);
@@ -459,9 +464,12 @@ namespace CustomSkillFramework
         private static bool VerifyOverlappingGroupAndNamedCombatMath(PlayerEntity player, out string detail)
         {
             detail = "OK";
-            GameObject daedrothGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S12_M6_Daedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
-            GameObject fireDaedraGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S12_M6_FireDaedra", MobileTypes.FireDaedra, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(2f, 0f, 3f), out DaggerfallEntityBehaviour fireDaedraBeh, out EnemyEntity fireDaedra);
-            GameObject frostDaedraGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S12_M6_FrostDaedra", MobileTypes.FrostDaedra, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(4f, 0f, 3f), out DaggerfallEntityBehaviour frostDaedraBeh, out EnemyEntity frostDaedra);
+            GameObject daedrothGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_M6_Daedroth", MobileTypes.Daedroth, 2000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
+            GameObject fireDaedraGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_M6_FireDaedra", MobileTypes.FireDaedra, 2000, new Vector3(2f, 0f, 3f), out DaggerfallEntityBehaviour fireDaedraBeh, out EnemyEntity fireDaedra);
+            GameObject frostDaedraGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_M6_FrostDaedra", MobileTypes.FrostDaedra, 2000, new Vector3(4f, 0f, 3f), out DaggerfallEntityBehaviour frostDaedraBeh, out EnemyEntity frostDaedra);
             try
             {
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(daedrothGo, player.EntityBehaviour);

@@ -52,9 +52,13 @@ namespace CustomSkillFramework
             LiveCombatAssertionHelpers.SetUniformPermanentStats(player, 60);
 
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
-            GameObject enemyNearAGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_DestNearA", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 800, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyNearABeh, out EnemyEntity enemyNearA);
-            GameObject enemyNearBGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_DestNearB", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 800, new Vector3(1.5f, 0f, 3f), out DaggerfallEntityBehaviour enemyNearBBeh, out EnemyEntity enemyNearB);
-            GameObject enemyFarGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_DestFar", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 500, new Vector3(0f, 0f, 25f), out DaggerfallEntityBehaviour _, out EnemyEntity enemyFar);
+            GameObject enemyNearAGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_DestNearA", MobileTypes.Knight, 800, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyNearABeh, out EnemyEntity enemyNearA);
+            GameObject enemyNearBGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_DestNearB", MobileTypes.OrcWarlord, 800, new Vector3(1.5f, 0f, 3f), out DaggerfallEntityBehaviour enemyNearBBeh, out EnemyEntity enemyNearB);
+            GameObject enemyFarGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_DestFar", MobileTypes.Rat, 500, new Vector3(0f, 0f, 25f), out DaggerfallEntityBehaviour _, out EnemyEntity enemyFar);
+
 
             try
             {
@@ -99,21 +103,21 @@ namespace CustomSkillFramework
             for (int t = 0; t != fireTrials; t++)
             {
                 arena.NearA.CurrentHealth = 800;
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearABeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                LiveCombatTestFixtures.CastTouchSpell(playerBeh, arena.NearABeh, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 if (arena.NearA.CurrentHealth == 800)
                     fireBlocksA++;
             }
             arena.NearA.CurrentHealth = 800;
 
             int hpB0 = arena.NearB.CurrentHealth;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearBBeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            LiveCombatTestFixtures.CastTouchSpell(playerBeh, arena.NearBBeh, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             int fireLossB = hpB0 - arena.NearB.CurrentHealth;
             bool touchFireOk = fireBlocksA >= 30 && fireLossB >= 30 && fireLossB <= 40;
 
             int hpA1 = arena.NearA.CurrentHealth;
             int hpB1 = arena.NearB.CurrentHealth;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearABeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearBBeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            LiveCombatTestFixtures.CastRangedSpell(playerBeh, arena.NearABeh, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            LiveCombatTestFixtures.CastRangedSpell(playerBeh, arena.NearBBeh, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             int shockLossA = hpA1 - arena.NearA.CurrentHealth;
             int shockLossB = hpB1 - arena.NearB.CurrentHealth;
             bool rangedShockOk = shockLossA >= 15 && shockLossA <= 30 && shockLossB >= 45 && shockLossB <= 60;
@@ -121,7 +125,7 @@ namespace CustomSkillFramework
             int hpA2 = arena.NearA.CurrentHealth;
             int hpB2 = arena.NearB.CurrentHealth;
             int hpFar0 = arena.Far.CurrentHealth;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, arena.NearABeh, TargetTypes.AreaAtRange, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 40, durationRounds: 2);
+            LiveCombatTestFixtures.CastAreaSpell(playerBeh, arena.NearABeh, TargetTypes.AreaAtRange, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 40, durationRounds: 2);
             EntityEffectManager effMgrA = arena.NearAGo.GetComponent<EntityEffectManager>();
             EntityEffectManager effMgrB = arena.NearBGo.GetComponent<EntityEffectManager>();
             effMgrA.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
@@ -132,7 +136,7 @@ namespace CustomSkillFramework
 
             int hpA3 = arena.NearA.CurrentHealth;
             int hpB3 = arena.NearB.CurrentHealth;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(arena.NearABeh, null, TargetTypes.AreaAroundCaster, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            LiveCombatTestFixtures.CastAreaSpell(arena.NearABeh, null, TargetTypes.AreaAroundCaster, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             bool aroundCasterOk = arena.NearA.CurrentHealth == hpA3 && arena.NearB.CurrentHealth != hpB3;
 
             effMgrA.ClearSpellBundles();
@@ -151,10 +155,10 @@ namespace CustomSkillFramework
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             player.CurrentFatigue = 500;
             player.CurrentMagicka = 500;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE, 30);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_FATIGUE, 15, durationRounds: 2);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS, 30);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_SPELL_POINTS, 15, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE, 30);
+            LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_FATIGUE, 15, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS, 30);
+            LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_SPELL_POINTS, 15, durationRounds: 2);
             bool fatigueAndMagickaDrained = player.CurrentFatigue != 500 && player.CurrentMagicka != 500;
             if (!fatigueAndMagickaDrained)
                 Debug.LogWarning($"[13D.2-Diag] Fatigue/Magicka destruction failed: fat={player.CurrentFatigue}/500, mp={player.CurrentMagicka}/500");
@@ -170,9 +174,9 @@ namespace CustomSkillFramework
             player.CurrentHealth = 500;
             player.CurrentFatigue = 500;
             player.CurrentMagicka = 500;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH, 100);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_FATIGUE, 100);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_SPELL_POINTS, 100);
+            LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_HEALTH, 100);
+            LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_FATIGUE, 100);
+            LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_TRANSFER_SPELL_POINTS, 100);
             if (player.CurrentHealth != 500) transfersVerified++;
             else failedTransfers.Add($"Transfer-Health(hp={player.CurrentHealth}/500)");
             if (player.CurrentFatigue != 500) transfersVerified++;
@@ -191,7 +195,7 @@ namespace CustomSkillFramework
             for (int i = 0; i != effectKeys.Length; i++)
             {
                 DFCareer.Stats stat = SkillDefinitionKeys.ALL_STATS[i];
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(casterBeh, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, effectKeys[i], 100, durationRounds: 2);
+                LiveCombatTestFixtures.CastTouchSpell(casterBeh, player.EntityBehaviour, ElementTypes.Magic, effectKeys[i], 100, durationRounds: 2);
                 playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
                 int liveVal = player.Stats.GetLiveStatValue(stat);
                 if (liveVal != 60)
@@ -205,10 +209,11 @@ namespace CustomSkillFramework
         }
         private static void VerifyDisintegrateEffect(DaggerfallEntityBehaviour playerBeh, ref int passed, ref int total, List<string> failures)
         {
-            GameObject disintGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_DisintTarget", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 200, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour disintBeh, out EnemyEntity disintTarget);
+            GameObject disintGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_DisintTarget", MobileTypes.Rat, 200, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour disintBeh, out EnemyEntity disintTarget);
             try
             {
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(playerBeh, disintBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_DISINTEGRATE, 10);
+                LiveCombatTestFixtures.CastTouchSpell(playerBeh, disintBeh, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_DISINTEGRATE, 10);
                 bool disintegrateOk = disintTarget.CurrentHealth == 0;
                 if (!disintegrateOk)
                     Debug.LogWarning($"[13D.4-Diag] Disintegrate failed: hp={disintTarget.CurrentHealth}/0");

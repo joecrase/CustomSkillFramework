@@ -38,12 +38,11 @@ namespace CustomSkillFramework
             try
             {
                 Vector3 basePos = player.EntityBehaviour.transform.position;
-                atkGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                    "CSF_S13_SdoAttacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000,
-                    basePos + Vector3.forward * 2.5f, out DaggerfallEntityBehaviour atkBeh, out EnemyEntity atkEnt);
-                defGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                    "CSF_S13_SdoDefender", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000,
-                    basePos + Vector3.forward * 4.5f, out DaggerfallEntityBehaviour defBeh, out EnemyEntity defEnt);
+                atkGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                    "CSF_S13_SdoAttacker", MobileTypes.Knight, 2000, basePos + Vector3.forward * 2.5f, out DaggerfallEntityBehaviour atkBeh, out EnemyEntity atkEnt);
+                defGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                    "CSF_S13_SdoDefender", MobileTypes.Knight, 2000, basePos + Vector3.forward * 4.5f, out DaggerfallEntityBehaviour defBeh, out EnemyEntity defEnt);
+
 
                 EntityEffectManager atkMgr = atkBeh.GetComponent<EntityEffectManager>();
                 EntityEffectManager defMgr = defBeh.GetComponent<EntityEffectManager>();

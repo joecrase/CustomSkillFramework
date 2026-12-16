@@ -50,33 +50,33 @@ namespace CustomSkillFramework
 
         private static void VerifyAlterationEffects(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)
         {
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 10, durationRounds: 2);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             bool paralyzeOk = player.IsParalyzed;
             playerEffMgr.ClearSpellBundles();
             player.IsParalyzed = false;
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SHIELD, 30, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SHIELD, 30, durationRounds: 2);
             bool shieldOk = playerEffMgr.FindIncumbentEffect<Shield>() != null;
             playerEffMgr.ClearSpellBundles();
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SLOWFALL, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SLOWFALL, 10, durationRounds: 2);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             bool slowfallOk = player.IsSlowFalling;
             playerEffMgr.ClearSpellBundles();
             player.IsSlowFalling = false;
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_WATER_BREATHING, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_WATER_BREATHING, 10, durationRounds: 2);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             bool waterBreathOk = player.IsWaterBreathing;
             playerEffMgr.ClearSpellBundles();
             player.IsWaterBreathing = false;
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CLIMBING, 10, durationRounds: 2);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_JUMPING, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CLIMBING, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_JUMPING, 10, durationRounds: 2);
             bool climbJumpOk = playerEffMgr.FindIncumbentEffect<Climbing>() != null && playerEffMgr.FindIncumbentEffect<Jumping>() != null;
             playerEffMgr.ClearSpellBundles();
 
@@ -85,7 +85,7 @@ namespace CustomSkillFramework
             for (int i = 0; i != CombatDomainKeys.ALL_ELEMENTAL_RESIST_KEYS.Length; i++)
             {
                 string key = CombatDomainKeys.ALL_ELEMENTAL_RESIST_KEYS[i];
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, key, 20, durationRounds: 2);
+                LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, key, 20, durationRounds: 2);
                 if (playerEffMgr.FindIncumbentEffect<ElementalResistance>() != null)
                     elemResVerified++;
                 else
@@ -132,7 +132,7 @@ namespace CustomSkillFramework
         private static bool VerifyConcealmentFlag(PlayerEntity player, EntityEffectManager effMgr, string effectKey, MagicalConcealmentFlags expectedFlag)
         {
             player.MagicalConcealmentFlags = MagicalConcealmentFlags.None;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, effectKey, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, effectKey, 10, durationRounds: 2);
             effMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             bool hasFlag = (player.MagicalConcealmentFlags & expectedFlag) == expectedFlag;
             effMgr.ClearSpellBundles();

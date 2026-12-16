@@ -32,9 +32,8 @@ namespace CustomSkillFramework
             Suite12_MaterialCatalog.RegisterNaturalSpawnMaterial();
             CustomMaterialLootHook.ClearProcessedCache();
 
-            GameObject naturalKnightGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_NaturalSpawnKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 400, new Vector3(0f, 0f, 8f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity naturalKnight);
+            GameObject naturalKnightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_NaturalSpawnKnight", MobileTypes.Knight, 400, new Vector3(0f, 0f, 8f), out DaggerfallEntityBehaviour _, out EnemyEntity naturalKnight);
             try
             {
                 int naturalCustomEquippedCount = 0;

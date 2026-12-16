@@ -128,9 +128,8 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                $"CSF_S12_ProbeTarget_{mat.MaterialId}", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
+            GameObject targetGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                $"CSF_S12_ProbeTarget_{mat.MaterialId}", MobileTypes.Rat, 300, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             try
             {
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(targetGo, player.EntityBehaviour);

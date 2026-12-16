@@ -60,9 +60,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem customSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_PVE_WEP);
             DaggerfallUnityItem vanillaIronSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
 
-            GameObject daedrothGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_Daedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Daedric, 400, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
+            GameObject daedrothGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_Daedroth", MobileTypes.Daedroth, 400, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth, WeaponMaterialTypes.Daedric);
             try
             {
                 LiveCombatTestFixtures.SetPermissiveHitAc(daedroth);
@@ -98,9 +97,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem vanillaDaedricDagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Daedric);
             DaggerfallUnityItem vanillaBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
 
-            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_Knight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 1000, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_Knight", MobileTypes.Knight, 1000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
             try
             {
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(knightGo, player.EntityBehaviour);
@@ -194,9 +192,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem brittleSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_PVE_BRITTLE);
             DaggerfallUnityItem eternalSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_PVE_ETERNAL);
 
-            GameObject ratGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_FragileRat", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 1, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
+            GameObject ratGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_FragileRat", MobileTypes.Rat, 1, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
             try
             {
                 LiveCombatTestFixtures.SetPermissiveHitAc(rat);

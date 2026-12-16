@@ -43,9 +43,8 @@ namespace CustomSkillFramework
         private static void VerifyContinuousDamageOnHit(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             DaggerfallUnityItem viperDagger = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Dagger, Suite13_MaterialCatalog.MAT_POISON_WEP);
-            GameObject dotTargetGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S13_DotTarget", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 400, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour dotTargetBeh, out EnemyEntity dotTarget);
+            GameObject dotTargetGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_DotTarget", MobileTypes.OrcWarlord, 400, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour dotTargetBeh, out EnemyEntity dotTarget);
             try
             {
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(dotTargetGo, player.EntityBehaviour);
@@ -103,12 +102,10 @@ namespace CustomSkillFramework
             player.MaxHealth = Math.Max(player.MaxHealth, 1000);
             player.MaxMagicka = Math.Max(player.MaxMagicka, 1000);
 
-            GameObject enemyAttGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S13_OnHitAttacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 500, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity enemyAtt);
-            GameObject enemyDefGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S13_OnHitDefender", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 1000, new Vector3(0f, 0f, 4f),
-                out DaggerfallEntityBehaviour enemyDefBeh, out EnemyEntity enemyDef);
+            GameObject enemyAttGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_OnHitAttacker", MobileTypes.Knight, 500, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity enemyAtt);
+            GameObject enemyDefGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_OnHitDefender", MobileTypes.Knight, 1000, new Vector3(0f, 0f, 4f), out DaggerfallEntityBehaviour enemyDefBeh, out EnemyEntity enemyDef);
 
             bool matrixOk = true;
             try

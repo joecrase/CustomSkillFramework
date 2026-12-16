@@ -67,9 +67,8 @@ namespace CustomSkillFramework
         {
             CustomMaterialLootHook.ClearProcessedCache();
 
-            GameObject taggedKnightGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_TaggedKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 400, new Vector3(0f, 0f, 4f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity taggedKnight);
+            GameObject taggedKnightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_TaggedKnight", MobileTypes.Knight, 400, new Vector3(0f, 0f, 4f), out DaggerfallEntityBehaviour _, out EnemyEntity taggedKnight);
             try
             {
                 CountConvertedEquippedCategories(taggedKnight, Suite12_MaterialCatalog.MAT_HIT_TAG_ARMOR, out int armors, out int weapons, out List<string> convertedNames);
@@ -117,9 +116,8 @@ namespace CustomSkillFramework
             player.CurrentHealth = 1000;
             LiveCombatTestFixtures.SetPermissiveHitAc(player);
 
-            GameObject archerGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_ArcherCentaur", MobileTypes.Centaur, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 8f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity archer);
+            GameObject archerGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_ArcherCentaur", MobileTypes.Centaur, 300, new Vector3(0f, 0f, 8f), out DaggerfallEntityBehaviour _, out EnemyEntity archer);
             try
             {
                 archer.Skills.SetPermanentSkillValue(DFCareer.Skills.Archery, 100);

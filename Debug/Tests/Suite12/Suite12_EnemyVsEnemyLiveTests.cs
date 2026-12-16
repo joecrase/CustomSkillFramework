@@ -43,15 +43,13 @@ namespace CustomSkillFramework
             CombatToHitHudOverlay.ResetLastAttackForTest();
             CombatIncomingHudOverlay.ResetLastEnemyAttackForTest();
 
-            GameObject humAttGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_EveHumAtt", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 5f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity humAtt);
-            GameObject humDefGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_EveHumDef", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 800, new Vector3(0f, 0f, 6f),
-                out DaggerfallEntityBehaviour humDefBeh, out EnemyEntity humDef);
-            GameObject monAttGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_EveMonAtt", MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 7f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity monAtt);
+            GameObject humAttGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_EveHumAtt", MobileTypes.Knight, 300, new Vector3(0f, 0f, 5f), out DaggerfallEntityBehaviour _, out EnemyEntity humAtt);
+            GameObject humDefGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_EveHumDef", MobileTypes.Knight, 800, new Vector3(0f, 0f, 6f), out DaggerfallEntityBehaviour humDefBeh, out EnemyEntity humDef);
+            GameObject monAttGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_EveMonAtt", MobileTypes.SkeletalWarrior, 300, new Vector3(0f, 0f, 7f), out DaggerfallEntityBehaviour _, out EnemyEntity monAtt);
+
 
             try
             {

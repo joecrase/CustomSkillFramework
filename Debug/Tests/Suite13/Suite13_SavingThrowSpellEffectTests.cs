@@ -44,7 +44,8 @@ namespace CustomSkillFramework
             CustomMaterialFormulaHooks.ReverifyOverrides();
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
 
-            GameObject sharedTargetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_SharedTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out _, out EnemyEntity sharedTarget);
+            GameObject sharedTargetGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_13J_SharedTarget", MobileTypes.Knight, 3000, new Vector3(0f, 0f, 3f), out _, out EnemyEntity sharedTarget);
             try
             {
                 VerifyNullGuardsAndAllThirtyFourEffects(player, sharedTargetGo, sharedTarget, ref passed, ref total, failures);
@@ -165,8 +166,10 @@ namespace CustomSkillFramework
             DFCareer.Tolerance savedPlayerMagicTol = player.Career != null ? player.Career.Magic : DFCareer.Tolerance.Normal;
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
 
-            GameObject casterEnemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_CasterEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(1.5f, 0f, 3f), out DaggerfallEntityBehaviour casterEnemyBeh, out EnemyEntity casterEnemy);
-            GameObject targetEnemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_TargetEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out _, out EnemyEntity targetEnemy);
+            GameObject casterEnemyGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_13J_CasterEnemy", MobileTypes.Knight, 3000, new Vector3(1.5f, 0f, 3f), out DaggerfallEntityBehaviour casterEnemyBeh, out EnemyEntity casterEnemy);
+            GameObject targetEnemyGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_13J_TargetEnemy", MobileTypes.Knight, 3000, new Vector3(0f, 0f, 3f), out _, out EnemyEntity targetEnemy);
 
             try
             {

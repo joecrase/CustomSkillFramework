@@ -50,25 +50,24 @@ namespace CustomSkillFramework
 
         private static void VerifyMysticismEffects(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)
         {
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 10, durationRounds: 2);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             bool silenceOk = player.IsSilenced;
             playerEffMgr.ClearSpellBundles();
             player.IsSilenced = false;
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_COMPREHEND_LANGUAGES, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_COMPREHEND_LANGUAGES, 10, durationRounds: 2);
             bool comprehendOk = playerEffMgr.FindIncumbentEffect<ComprehendLanguages>() != null;
             playerEffMgr.ClearSpellBundles();
 
-            GameObject soulTargetGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S13_SoulTarget", MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 200, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour soulTargetBeh, out EnemyEntity soulTarget);
+            GameObject soulTargetGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_SoulTarget", MobileTypes.SkeletalWarrior, 200, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour soulTargetBeh, out EnemyEntity soulTarget);
             bool soulTrapOk = false;
             try
             {
                 EntityEffectManager soulEffMgr = soulTargetGo.GetComponent<EntityEffectManager>();
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, soulTargetBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP, 10, durationRounds: 2);
+                LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, soulTargetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SOUL_TRAP, 10, durationRounds: 2);
                 soulEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
                 soulEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
                 soulTrapOk = soulTarget.SoulTrapActive;
@@ -90,15 +89,15 @@ namespace CustomSkillFramework
 
         private static void VerifyThaumaturgyEffects(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)
         {
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_WATER_WALKING, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_WATER_WALKING, 10, durationRounds: 2);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
             playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             bool waterWalkOk = player.IsWaterWalking;
             playerEffMgr.ClearSpellBundles();
             player.IsWaterWalking = false;
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 10, durationRounds: 2);
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_RESISTANCE, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 10, durationRounds: 2);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_RESISTANCE, 10, durationRounds: 2);
             bool reflectAndResistOk = playerEffMgr.FindIncumbentEffect<SpellReflection>() != null &&
                                       playerEffMgr.FindIncumbentEffect<SpellResistance>() != null;
             playerEffMgr.ClearSpellBundles();
@@ -129,13 +128,21 @@ namespace CustomSkillFramework
         private static bool VerifyPacifyOrCharm(DaggerfallEntityBehaviour caster, MobileTypes mobileType, EntityTypes entityType, string effectKey)
         {
             GameObject go = LiveCombatTestFixtures.CreateLiveEnemy(
-                $"CSF_S13_Pacify_{effectKey}", mobileType, entityType, WeaponMaterialTypes.Iron, 200, new Vector3(0f, 0f, 3f),
+                new LiveCombatTestFixtures.LiveEnemySpawnRequest
+                {
+                    Name = $"CSF_S13_Pacify_{effectKey}",
+                    MobileType = mobileType,
+                    EntityType = entityType,
+                    MinMetal = WeaponMaterialTypes.Iron,
+                    MaxHealth = 200,
+                    Position = new Vector3(0f, 0f, 3f)
+                },
                 out DaggerfallEntityBehaviour targetBeh, out EnemyEntity _);
             try
             {
                 EnemyMotor motor = go.GetComponent<EnemyMotor>() ?? go.AddComponent<EnemyMotor>();
                 motor.IsHostile = true;
-                LiveCombatTestFixtures.CastLiveSpellByTargetType(caster, targetBeh, TargetTypes.ByTouch, ElementTypes.Magic, effectKey, 10);
+                LiveCombatTestFixtures.CastTouchSpell(caster, targetBeh, ElementTypes.Magic, effectKey, 10);
                 if (motor.IsHostile)
                     Debug.LogWarning($"[13G-PacifyDiag] {effectKey} on {mobileType} left motor.IsHostile=True");
                 return !motor.IsHostile;

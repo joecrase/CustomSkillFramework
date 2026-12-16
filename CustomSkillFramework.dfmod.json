@@ -228,6 +228,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite11/Suite11_MaterialPersistenceAndMatrixTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatTestFixtures.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatActionFixtures.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatSpawnAndCastShortcuts.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatAssertionHelpers.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatTestContexts.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite12/Suite12_MaterialCatalog.cs",

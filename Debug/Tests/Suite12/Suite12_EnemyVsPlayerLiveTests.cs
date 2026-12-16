@@ -50,13 +50,11 @@ namespace CustomSkillFramework
             DaggerfallUnityItem enemyVanillaHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem enemyVanillaBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
 
-            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_EvpKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity knight);
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_EvpKnight", MobileTypes.Knight, 300, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity knight);
 
-            GameObject skeletonGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_EvpSkeleton", MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 4f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity skeleton);
+            GameObject skeletonGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_EvpSkeleton", MobileTypes.SkeletalWarrior, 300, new Vector3(0f, 0f, 4f), out DaggerfallEntityBehaviour _, out EnemyEntity skeleton);
             try
             {
                 // Keep Knight's unarmed natural average at 0 so DFU never discards Long_Bow for HandToHand

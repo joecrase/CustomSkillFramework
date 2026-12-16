@@ -51,9 +51,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem cursedSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_EDGE_CURSED_WEP);
             DaggerfallUnityItem vanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
 
-            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_EdgeKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_EdgeKnight", MobileTypes.Knight, 2000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
             try
             {
                 const int swings = 200;
@@ -94,9 +93,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem nonBypassDagger = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Dagger, Suite12_MaterialCatalog.MAT_EDGE_POISON_NOBYPASS);
             DaggerfallUnityItem bypassDagger = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Dagger, Suite12_MaterialCatalog.MAT_EDGE_POISON_BYPASS);
 
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_PoisonResistTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 500, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
+            GameObject targetGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_PoisonResistTarget", MobileTypes.Knight, 500, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             DaggerfallUnityItem poisonWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_EDGE_POISON_WARD_ARMOR);
 
             try
@@ -156,9 +154,8 @@ namespace CustomSkillFramework
             bool extremeElemDrClampedAtZero = fireLossPreSave == 0;
 
             DaggerfallUnityItem wetNoodleSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_EDGE_EXTREME_WEAK);
-            GameObject ratGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_ExtremeRat", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 300, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
+            GameObject ratGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_ExtremeRat", MobileTypes.Rat, 300, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
             try
             {
                 LiveCombatTestFixtures.SetPermissiveHitAc(rat);

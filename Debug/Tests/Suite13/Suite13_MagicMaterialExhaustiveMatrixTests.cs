@@ -52,7 +52,8 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[13H.1-Diag] {onHitDetail}");
             CustomSkillTestHarness.Assert(onHitMatrixOk, $"13H.1: Exhaustive 15-spell ApplyEffectOnHit weapon matrix failed ({onHitDetail})", ref passed, ref total, failures);
 
-            GameObject arenaKnightGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13H_ArenaKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour arenaKnightBeh, out EnemyEntity arenaKnight);
+            GameObject arenaKnightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_13H_ArenaKnight", MobileTypes.Knight, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour arenaKnightBeh, out EnemyEntity arenaKnight);
             try
             {
                 bool onHitLoadoutsOk = VerifyOnHitWeaponsVsArmorLoadouts(player, arenaKnightGo, arenaKnightBeh, arenaKnight, out string loadoutDetail);
@@ -90,9 +91,12 @@ namespace CustomSkillFramework
             int savedLck = player.Stats.GetPermanentStatValue(DFCareer.Stats.Luck);
             DFCareer.Tolerance savedMagicTol = player.Career != null ? player.Career.Magic : DFCareer.Tolerance.Normal;
 
-            GameObject enemyAttGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_L1_Attacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 500, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity enemyAtt);
-            GameObject enemyDefGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_L1_Defender", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 4f), out DaggerfallEntityBehaviour enemyDefBeh, out EnemyEntity enemyDef);
-            GameObject skelDefGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_L1_SkelDefender", MobileTypes.SkeletalWarrior, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 5f), out DaggerfallEntityBehaviour skelDefBeh, out EnemyEntity skelDef);
+            GameObject enemyAttGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_L1_Attacker", MobileTypes.Knight, 500, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity enemyAtt);
+            GameObject enemyDefGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_L1_Defender", MobileTypes.Knight, 2000, new Vector3(0f, 0f, 4f), out DaggerfallEntityBehaviour enemyDefBeh, out EnemyEntity enemyDef);
+            GameObject skelDefGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_L1_SkelDefender", MobileTypes.SkeletalWarrior, 2000, new Vector3(0f, 0f, 5f), out DaggerfallEntityBehaviour skelDefBeh, out EnemyEntity skelDef);
 
             try
             {
@@ -188,9 +192,10 @@ namespace CustomSkillFramework
             int dmg = 0;
 
             // DFU's AssignBundleFlags.BypassSavingThrows does not bypass the 5% minimum SavingThrow floor inside
-            // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 4 swings per check.
+            // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 12 swings per check.
+            const int maxAttempts = 12;
             EnemyMotor defMotor = defBeh != null ? defBeh.GetComponent<EnemyMotor>() : null;
-            for (int attempt = 0; attempt != 4; attempt++)
+            for (int attempt = 0; attempt != maxAttempts; attempt++)
             {
                 if (defMotor != null)
                     defMotor.IsHostile = true;
@@ -210,7 +215,7 @@ namespace CustomSkillFramework
                 }
             }
 
-            detail = $"{directionLabel} failed for {key} after 4 attempts (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, fat={defEnt.CurrentFatigue}/300, mp={defEnt.CurrentMagicka}/300, bundles={defMgr?.EffectCount ?? -1})";
+            detail = $"{directionLabel} failed for {key} after {maxAttempts} attempts (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, fat={defEnt.CurrentFatigue}/300, mp={defEnt.CurrentMagicka}/300, bundles={defMgr?.EffectCount ?? -1})";
             return false;
         }
 

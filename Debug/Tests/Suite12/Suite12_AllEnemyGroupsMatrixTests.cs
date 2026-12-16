@@ -85,8 +85,16 @@ namespace CustomSkillFramework
                 for (int i = 0; i != count; i++)
                 {
                     arena.Objects[i] = LiveCombatTestFixtures.CreateLiveEnemy(
-                        $"CSF_S12_Grp_{groupNames[i]}_{groupMobiles[i]}", groupMobiles[i], groupEntityTypes[i], WeaponMaterialTypes.Iron, 2000,
-                        new Vector3(i * 2f, 0f, 4f), out arena.Behaviours[i], out arena.Enemies[i]);
+                        new LiveCombatTestFixtures.LiveEnemySpawnRequest
+                        {
+                            Name = $"CSF_S12_Grp_{groupNames[i]}_{groupMobiles[i]}",
+                            MobileType = groupMobiles[i],
+                            EntityType = groupEntityTypes[i],
+                            MinMetal = WeaponMaterialTypes.Iron,
+                            MaxHealth = 2000,
+                            Position = new Vector3(i * 2f, 0f, 4f)
+                        },
+                        out arena.Behaviours[i], out arena.Enemies[i]);
 
                     if (groupEntityTypes[i] == EntityTypes.EnemyMonster)
                     {

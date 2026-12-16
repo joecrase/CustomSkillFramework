@@ -60,7 +60,8 @@ namespace CustomSkillFramework
             player.MaxHealth = Math.Max(player.MaxHealth, 3000);
             player.CurrentHealth = 3000;
 
-            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13I_KnightArena", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_13I_KnightArena", MobileTypes.Knight, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
             try
             {
                 VerifyLayer1VanillaBaselineMath(player, knightGo, knightBeh, knight, ref passed, ref total, failures);
@@ -84,11 +85,11 @@ namespace CustomSkillFramework
             int lossMag60 = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, targetBeh, target, ElementTypes.Magic, 60);
 
             target.CurrentHealth = 3000;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, targetBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 20, durationRounds: 1);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 20, durationRounds: 1);
             LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 2, secondsPerRound: 60);
             int bundlesAfterShortExpire = effMgr.EffectBundles != null ? effMgr.EffectBundles.Length : 0;
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, targetBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 20, durationRounds: 4);
+            LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 20, durationRounds: 4);
             LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 2, secondsPerRound: 60);
             int bundlesMidLong = effMgr.EffectBundles != null ? effMgr.EffectBundles.Length : 0;
             effMgr.ClearSpellBundles();
@@ -105,7 +106,8 @@ namespace CustomSkillFramework
             CustomMaterialDefinition fluxDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_PROB_WEP);
             DaggerfallUnityItem fluxSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite13_MaterialCatalog.MAT_PROB_WEP);
 
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13I_ProbTarget", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
+            GameObject targetGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_13I_ProbTarget", MobileTypes.OrcWarlord, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             try
             {
                 target.Level = 5;
@@ -474,7 +476,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem invalidKeySword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite13_MaterialCatalog.MAT_PROB_INVALID_KEY_WEP);
 
             int savedPlayerLevel = player.Level;
-            GameObject enemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13I_ComboEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
+            GameObject enemyGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_13I_ComboEnemy", MobileTypes.Knight, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
             try
             {
                 player.Level = Math.Max(player.Level, 5);
@@ -578,7 +581,8 @@ namespace CustomSkillFramework
         private static void RunEnemyVsEnemyComboProcs(
             ComboTargetContext enemyCtx, out int e2ePoisonHits, out int e2eSpellHits)
         {
-            GameObject enemyAttGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13I_ComboAttacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 5000, new Vector3(1.5f, 0f, 3f), out _, out EnemyEntity enemyAtt);
+            GameObject enemyAttGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S13_13I_ComboAttacker", MobileTypes.Knight, 5000, new Vector3(1.5f, 0f, 3f), out _, out EnemyEntity enemyAtt);
             try
             {
                 ConfigureWardEnemyCombatant(enemyAtt, equipPerPieceWard: false);

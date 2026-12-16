@@ -45,9 +45,9 @@ namespace CustomSkillFramework
             DaggerfallUnityItem vanillaSilverHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Silver);
             vanillaSilverHammer.flags |= 0x10;
 
-            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_HitKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 5000, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour _, out EnemyEntity knight);
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_HitKnight", MobileTypes.Knight, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity knight);
+
             try
             {
                 // Use 200 simulated swings per comparison (>5 sigma separation across DFU's 5%..95% hit clamp)
@@ -90,9 +90,8 @@ namespace CustomSkillFramework
             DaggerfallUnityItem tierBypassSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_HIT_TIER_WEP);
             DaggerfallUnityItem ignoreCheckSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_HIT_IGNORE_WEP);
 
-            GameObject daedrothGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_TierDaedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Daedric, 500, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
+            GameObject daedrothGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_TierDaedroth", MobileTypes.Daedroth, 500, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth, WeaponMaterialTypes.Daedric);
             try
             {
                 LiveCombatTestFixtures.SetPermissiveHitAc(daedroth);

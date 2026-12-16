@@ -96,8 +96,10 @@ namespace CustomSkillFramework
                 Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
                 Vector3 origin = playerBeh.transform.position + fwd * 0.6f + Vector3.up * 1.0f;
 
-                enemyAGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S14_PhysEnemyA", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 500, playerBeh.transform.position + fwd * 2.5f, out DaggerfallEntityBehaviour enemyABeh, out EnemyEntity enemyA);
-                enemyBGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S14_PhysEnemyB", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 500, playerBeh.transform.position + fwd * 2.5f + right * 1.2f, out DaggerfallEntityBehaviour enemyBBeh, out EnemyEntity enemyB);
+                enemyAGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                    "CSF_S14_PhysEnemyA", MobileTypes.Knight, 500, playerBeh.transform.position + fwd * 2.5f, out DaggerfallEntityBehaviour enemyABeh, out EnemyEntity enemyA);
+                enemyBGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                    "CSF_S14_PhysEnemyB", MobileTypes.OrcWarlord, 500, playerBeh.transform.position + fwd * 2.5f + right * 1.2f, out DaggerfallEntityBehaviour enemyBBeh, out EnemyEntity enemyB);
                 ConfigurePhysicsEnemy(enemyA);
                 ConfigurePhysicsEnemy(enemyB);
 
@@ -233,7 +235,9 @@ namespace CustomSkillFramework
             state.Player.ItemEquipTable.EquipItem(playerWardCuirass, alwaysEquip: true, playEquipSounds: false);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: state.Player);
 
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(state.EnemyABeh, state.EnemyABeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 10, durationRounds: 5);
+            LiveCombatTestFixtures.CastTouchSpell(
+                state.EnemyABeh, state.EnemyABeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 10, durationRounds: 5);
+
             int playerHpBeforeReflect = state.Player.CurrentHealth;
             EntityEffectBundle reflectShockBundle = BuildShockDamageBundle(state.EnemyABeh, TargetTypes.AreaAtRange, 40);
             yield return null;

@@ -91,8 +91,8 @@ namespace CustomSkillFramework
         {
             target.MaxHealth = Math.Max(target.MaxHealth, 3000);
             target.CurrentHealth = 3000;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(
-                casterBeh, targetBeh, TargetTypes.ByTouch, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, magnitude);
+            LiveCombatTestFixtures.CastTouchSpell(
+                casterBeh, targetBeh, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, magnitude);
             EntityEffectManager effMgr = targetBeh.GetComponent<EntityEffectManager>();
             effMgr?.ClearSpellBundles();
             return 3000 - target.CurrentHealth;

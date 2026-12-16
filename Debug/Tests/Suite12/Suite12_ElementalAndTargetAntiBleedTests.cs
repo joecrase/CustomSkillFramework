@@ -126,7 +126,8 @@ namespace CustomSkillFramework
         private static int CastSelfDamage(PlayerEntity player, ElementTypes element)
         {
             player.CurrentHealth = 1000;
-            LiveCombatTestFixtures.CastLiveSpellByTargetType(player.EntityBehaviour, player.EntityBehaviour, TargetTypes.ByTouch, element, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            LiveCombatTestFixtures.CastTouchSpell(
+                player.EntityBehaviour, player.EntityBehaviour, element, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             return 1000 - player.CurrentHealth;
         }
 
@@ -135,15 +136,12 @@ namespace CustomSkillFramework
             DaggerfallUnityItem undeadWep = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_ISO_UNDEAD_WEP);
             DaggerfallUnityItem bluntSilverArmor = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_ISO_BLUNT_SILVER_ARMOR);
 
-            GameObject knightGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_IsoKnight", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
-            GameObject ratGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_IsoRat", MobileTypes.Rat, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 2000, new Vector3(0f, 0f, 4f),
-                out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
-            GameObject daedrothGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_IsoDaedroth", MobileTypes.Daedroth, EntityTypes.EnemyMonster, WeaponMaterialTypes.Daedric, 500, new Vector3(0f, 0f, 5f),
-                out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth);
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_IsoKnight", MobileTypes.Knight, 2000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
+            GameObject ratGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_IsoRat", MobileTypes.Rat, 2000, new Vector3(0f, 0f, 4f), out DaggerfallEntityBehaviour ratBeh, out EnemyEntity rat);
+            GameObject daedrothGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_IsoDaedroth", MobileTypes.Daedroth, 500, new Vector3(0f, 0f, 5f), out DaggerfallEntityBehaviour daedrothBeh, out EnemyEntity daedroth, WeaponMaterialTypes.Daedric);
 
             try
             {

@@ -58,9 +58,8 @@ namespace CustomSkillFramework
         private static bool VerifyAllWildcardElementMatrix(PlayerEntity player, out string detail)
         {
             detail = "OK";
-            GameObject enemyGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_M1_WildcardEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
+            GameObject enemyGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_M1_WildcardEnemy", MobileTypes.Knight, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour enemyBeh, out EnemyEntity enemy);
             try
             {
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
@@ -113,9 +112,8 @@ namespace CustomSkillFramework
         private static bool VerifyMixedMultiMaterialArmorStacking(PlayerEntity player, out string detail)
         {
             detail = "OK";
-            GameObject attackerGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S12_M2_Attacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 1000, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour attackerBeh, out EnemyEntity attacker);
+            GameObject attackerGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_M2_Attacker", MobileTypes.Knight, 1000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour attackerBeh, out EnemyEntity attacker);
             try
             {
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);

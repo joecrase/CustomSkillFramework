@@ -51,9 +51,10 @@ namespace CustomSkillFramework
             CustomMaterialDefinition poisonWepDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_POISON_WEP);
 
             uint savedClassicTime = DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.ToClassicDaggerfallTime();
-            GameObject targetGo = LiveCombatTestFixtures.CreateLiveEnemy(
-                "CSF_S13_PoisonTarget", MobileTypes.OrcWarlord, EntityTypes.EnemyMonster, WeaponMaterialTypes.Iron, 500, new Vector3(0f, 0f, 3f),
-                out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
+            GameObject targetGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S13_PoisonTarget", MobileTypes.OrcWarlord, 500, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
+
+
             try
             {
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(targetGo, player.EntityBehaviour);

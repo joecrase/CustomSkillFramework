@@ -60,33 +60,6 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Legacy 8-parameter overload forwarding to <see cref="CreateLiveEnemy(LiveEnemySpawnRequest, out DaggerfallEntityBehaviour, out EnemyEntity)"/>.
-        /// </summary>
-        internal static GameObject CreateLiveEnemy(
-            string name,
-            MobileTypes mobileType,
-            EntityTypes entityType,
-            WeaponMaterialTypes minMetal,
-            int maxHealth,
-            Vector3 position,
-            out DaggerfallEntityBehaviour behaviour,
-            out EnemyEntity enemy)
-        {
-            return CreateLiveEnemy(
-                new LiveEnemySpawnRequest
-                {
-                    Name = name,
-                    MobileType = mobileType,
-                    EntityType = entityType,
-                    MinMetal = minMetal,
-                    MaxHealth = maxHealth,
-                    Position = position
-                },
-                out behaviour,
-                out enemy);
-        }
-
-        /// <summary>
         /// Enables <see cref="EnemySenses"/> on <paramref name="enemyGo"/> and assigns
         /// <paramref name="attacker"/> as its active target so DFU's <c>WeaponManager</c>
         /// never treats the enemy as unaware and applies a random <c>3x</c> backstab multiplier.
@@ -233,33 +206,6 @@ namespace CustomSkillFramework
             }
             return targets.Count;
         }
-
-        /// <summary>
-        /// Legacy 8-parameter overload forwarding to <see cref="CastLiveSpellByTargetType(LiveSpellCastRequest)"/>.
-        /// </summary>
-        internal static int CastLiveSpellByTargetType(
-            DaggerfallEntityBehaviour casterBehaviour,
-            DaggerfallEntityBehaviour primaryTarget,
-            TargetTypes targetType,
-            ElementTypes element,
-            string effectKey,
-            int fixedMagnitude,
-            int durationRounds = 1,
-            float explosionRadius = 4.0f)
-        {
-            return CastLiveSpellByTargetType(new LiveSpellCastRequest
-            {
-                CasterBehaviour = casterBehaviour,
-                PrimaryTarget = primaryTarget,
-                TargetType = targetType,
-                Element = element,
-                EffectKey = effectKey,
-                FixedMagnitude = fixedMagnitude,
-                DurationRounds = durationRounds,
-                ExplosionRadius = explosionRadius
-            });
-        }
-
         /// <summary>
         /// Resolves all <see cref="DaggerfallEntityBehaviour"/> recipients affected by <paramref name="targetType"/>
         /// and <paramref name="explosionRadius"/>.
