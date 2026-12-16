@@ -207,6 +207,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite08/Suite08_DfuAndThirdPartyReflectionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite08/Suite08_ManifestAndRunnerHealthTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite09/Suite09_ThirdPartyCompatibilitiesTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite09/Suite09_CompatTables.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite09/Suite09_ModHelperAndPenwickTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite09/Suite09_GuildAndUiCompatTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite09/Suite09_BooksAndShopCompatTests.cs",

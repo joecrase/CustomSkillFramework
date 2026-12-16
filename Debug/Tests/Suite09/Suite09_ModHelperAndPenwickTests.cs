@@ -50,15 +50,20 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite09][9A] Testing ModCompatHelper lookups, settings wrappers & type resolution...");
 
-            // 9A.1: FindEnabledMod: missing/null/empty vs exact & substring title match
-            Mod missingMod = ModCompatHelper.FindEnabledMod("00000000-0000-0000-0000-000000000000", "CSF.NonExistentModTitle", "", null);
-            Mod exactCsf = ModCompatHelper.FindEnabledMod(null, CustomSkillFrameworkMod.ModTitle);
-            Mod substrCsf = ModCompatHelper.FindEnabledMod(null, "SkillFramework");
-            bool modFindOk = missingMod == null && exactCsf != null && substrCsf != null && ReferenceEquals(exactCsf, substrCsf);
-            if (!modFindOk)
-                Debug.LogWarning($"[9A.1-Diag] FindEnabledMod mismatch: missingNull={missingMod == null}, exact={exactCsf != null}, substr={substrCsf != null}.");
-            CustomSkillTestHarness.Assert(modFindOk,
-                "9A.1: FindEnabledMod failed missing vs exact/substring resolution", ref passed, ref total, failures);
+            // 9A.1: FindEnabledMod: missing/null/empty vs exact & substring title match (table-driven)
+            ModLookupTestCase[] modCases = Suite09_CompatTables.BuildModLookupCases();
+            var failedModLookups = new List<string>();
+            for (int i = 0; i != modCases.Length; i++)
+            {
+                ModLookupTestCase mc = modCases[i];
+                bool found = ModCompatHelper.FindEnabledMod(mc.Guid, mc.Names) != null;
+                if (found != mc.ExpectFound)
+                    failedModLookups.Add($"{mc.Label}({found}/{mc.ExpectFound})");
+            }
+            if (failedModLookups.Count != 0)
+                Debug.LogWarning($"[9A.1-Diag] FindEnabledMod mismatches: [{string.Join(", ", failedModLookups)}]");
+            CustomSkillTestHarness.Assert(failedModLookups.Count == 0,
+                $"9A.1: FindEnabledMod failed: [{string.Join(", ", failedModLookups)}]", ref passed, ref total, failures);
 
             // 9A.2: Null ModSettings safe guards
             bool nullSettingsOk =
@@ -71,16 +76,20 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(nullSettingsOk,
                 "9A.2: ModCompatHelper null Mod guards must return false", ref passed, ref total, failures);
 
-            // 9A.3: FindLoadedType valid vs null/whitespace/unknown
-            bool typeLookupOk =
-                ModCompatHelper.FindLoadedType(null) == null &&
-                ModCompatHelper.FindLoadedType("   ") == null &&
-                ModCompatHelper.FindLoadedType("CSF.NonExistentNamespace.FakeType") == null &&
-                ModCompatHelper.FindLoadedType("CustomSkillFramework.CustomSkillRegistry") != null;
-            if (!typeLookupOk)
-                Debug.LogWarning("[9A.3-Diag] FindLoadedType failed valid/invalid type resolution checks.");
-            CustomSkillTestHarness.Assert(typeLookupOk,
-                "9A.3: FindLoadedType failed valid/invalid type resolution checks", ref passed, ref total, failures);
+            // 9A.3: FindLoadedType valid vs null/whitespace/unknown (table-driven)
+            TypeLookupTestCase[] typeCases = Suite09_CompatTables.TypeLookupCases;
+            var failedTypeLookups = new List<string>();
+            for (int i = 0; i != typeCases.Length; i++)
+            {
+                TypeLookupTestCase tc = typeCases[i];
+                bool found = ModCompatHelper.FindLoadedType(tc.TypeName) != null;
+                if (found != tc.ExpectFound)
+                    failedTypeLookups.Add($"{tc.Label}({found}/{tc.ExpectFound})");
+            }
+            if (failedTypeLookups.Count != 0)
+                Debug.LogWarning($"[9A.3-Diag] FindLoadedType mismatches: [{string.Join(", ", failedTypeLookups)}]");
+            CustomSkillTestHarness.Assert(failedTypeLookups.Count == 0,
+                $"9A.3: FindLoadedType failed: [{string.Join(", ", failedTypeLookups)}]", ref passed, ref total, failures);
         }
         /// <summary>
         /// Section 9B: Verifies Penwick Papers Governing Attributes inactive fallback or active
@@ -126,57 +135,74 @@ namespace CustomSkillFramework
             int origInt = player.Stats.GetPermanentStatValue(DFCareer.Stats.Intelligence);
             try
             {
-                // 9B.2: Minimum floor boundary: Level=1, GoverningStat=100 (clamped >= 1)
-                player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 100);
-                state.Level = 1;
-                bool minOk = CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int minTallies);
-                if (!minOk || minTallies < 1)
-                    Debug.LogWarning($"[9B.2-Diag] Penwick min boundary failed: ok={minOk}, tallies={minTallies}.");
-                CustomSkillTestHarness.Assert(minOk && minTallies >= 1,
-                    $"9B.2: Penwick min boundary (Level=1, Stat=100) expected >=1, got {minTallies}", ref passed, ref total, failures);
-
-                // 9B.3: Mid-range comparison: higher GoverningStat strictly reduces required tallies at fixed Level=30
-                state.Level = 30;
-                player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 100);
-                CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int tStat100);
-                player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 50);
-                CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int tStat50);
-                player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 10);
-                CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int tStat10);
-                if (!(tStat100 < tStat50 && tStat50 < tStat10))
-                    Debug.LogWarning($"[9B.3-Diag] Penwick stat scaling mismatch: 100->{tStat100}, 50->{tStat50}, 10->{tStat10}.");
-                CustomSkillTestHarness.Assert(tStat100 < tStat50 && tStat50 < tStat10,
-                    $"9B.3: Penwick governing stat scaling failed at Level=30: Stat100({tStat100}) < Stat50({tStat50}) < Stat10({tStat10})",
-                    ref passed, ref total, failures);
-
-                // 9B.4: Exceeding-governing-attribute 2x penalty boundary: Level=49 (< Stat=50) vs Level=50 (>= Stat=50)
-                player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 50);
-                state.Level = 49;
-                CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int belowStatTallies);
-                state.Level = 50;
-                CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int atOrAboveStatTallies);
-                if (atOrAboveStatTallies < Mathf.FloorToInt(belowStatTallies * 1.9f))
-                    Debug.LogWarning($"[9B.4-Diag] Penwick 2x penalty failed: Lvl49={belowStatTallies}, Lvl50={atOrAboveStatTallies}.");
-                CustomSkillTestHarness.Assert(atOrAboveStatTallies >= Mathf.FloorToInt(belowStatTallies * 1.9f),
-                    $"9B.4: Penwick 2x penalty at Level >= GoverningStat failed (Level49={belowStatTallies}, Level50={atOrAboveStatTallies})",
-                    ref passed, ref total, failures);
-
-                // 9B.5: Max level (Level=100, Stat=10) & GoverningStat == None branch
-                player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 10);
-                state.Level = 100;
-                bool maxOk = CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int maxTallies);
-                def.GoverningStat = DFCareer.Stats.None;
-                bool noneStatOk = CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int noneStatTallies);
-                if (!maxOk || maxTallies <= atOrAboveStatTallies || !noneStatOk || noneStatTallies < 1)
-                    Debug.LogWarning($"[9B.5-Diag] Penwick max/None boundary failed: max={maxTallies}/{atOrAboveStatTallies}, none={noneStatTallies}.");
-                CustomSkillTestHarness.Assert(maxOk && maxTallies > atOrAboveStatTallies && noneStatOk && noneStatTallies >= 1,
-                    $"9B.5: Penwick max boundary (Level=100) or GoverningStat=None failed (max={maxTallies}, none={noneStatTallies})",
-                    ref passed, ref total, failures);
+                VerifyActivePenwickMathAndBoundaries(player, def, state, ref passed, ref total, failures);
             }
             finally
             {
                 player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, origInt);
             }
+        }
+
+        /// <summary>
+        /// Sections 9B.2–9B.5 helper: Verifies Penwick floor clamping, 100/50/10 stat scaling,
+        /// 2.0x exceeding-stat penalty boundary, and <see cref="DFCareer.Stats.None"/> fallback.
+        /// </summary>
+        private static void VerifyActivePenwickMathAndBoundaries(
+            PlayerEntity player,
+            CustomSkillDefinition def,
+            CustomSkillState state,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            // 9B.2: Minimum floor boundary: Level=1, GoverningStat=100 (clamped >= 1)
+            player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 100);
+            state.Level = 1;
+            bool minOk = CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int minTallies);
+            if (!minOk || minTallies < 1)
+                Debug.LogWarning($"[9B.2-Diag] Penwick min boundary failed: ok={minOk}, tallies={minTallies}.");
+            CustomSkillTestHarness.Assert(minOk && minTallies >= 1,
+                $"9B.2: Penwick min boundary (Level=1, Stat=100) expected >=1, got {minTallies}", ref passed, ref total, failures);
+
+            // 9B.3: Mid-range comparison across Suite09_CompatTables.PenwickStatSamples (100, 50, 10)
+            state.Level = 30;
+            PenwickStatSampleCase[] statSamples = Suite09_CompatTables.PenwickStatSamples;
+            int[] talliesByStat = new int[statSamples.Length];
+            for (int i = 0; i != statSamples.Length; i++)
+            {
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, statSamples[i].StatValue);
+                CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out talliesByStat[i]);
+            }
+            bool statOrderOk = talliesByStat[0] < talliesByStat[1] && talliesByStat[1] < talliesByStat[2];
+            if (!statOrderOk)
+                Debug.LogWarning($"[9B.3-Diag] Penwick stat scaling mismatch: 100->{talliesByStat[0]}, 50->{talliesByStat[1]}, 10->{talliesByStat[2]}.");
+            CustomSkillTestHarness.Assert(statOrderOk,
+                $"9B.3: Penwick governing stat scaling failed at Level=30: Stat100({talliesByStat[0]}) < Stat50({talliesByStat[1]}) < Stat10({talliesByStat[2]})",
+                ref passed, ref total, failures);
+
+            // 9B.4: Exceeding-governing-attribute 2x penalty boundary: Level=49 (< Stat=50) vs Level=50 (>= Stat=50)
+            player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 50);
+            state.Level = 49;
+            CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int belowStatTallies);
+            state.Level = 50;
+            CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int atOrAboveStatTallies);
+            if (atOrAboveStatTallies < Mathf.FloorToInt(belowStatTallies * 1.9f))
+                Debug.LogWarning($"[9B.4-Diag] Penwick 2x penalty failed: Lvl49={belowStatTallies}, Lvl50={atOrAboveStatTallies}.");
+            CustomSkillTestHarness.Assert(atOrAboveStatTallies >= Mathf.FloorToInt(belowStatTallies * 1.9f),
+                $"9B.4: Penwick 2x penalty at Level >= GoverningStat failed (Level49={belowStatTallies}, Level50={atOrAboveStatTallies})",
+                ref passed, ref total, failures);
+
+            // 9B.5: Max level (Level=100, Stat=10) & GoverningStat == None branch
+            player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 10);
+            state.Level = 100;
+            bool maxOk = CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int maxTallies);
+            def.GoverningStat = DFCareer.Stats.None;
+            bool noneStatOk = CustomSkillPenwickCompat.TryCalculateTalliesNeeded(def, state, player, out int noneStatTallies);
+            if (!maxOk || maxTallies <= atOrAboveStatTallies || !noneStatOk || noneStatTallies < 1)
+                Debug.LogWarning($"[9B.5-Diag] Penwick max/None boundary failed: max={maxTallies}/{atOrAboveStatTallies}, none={noneStatTallies}.");
+            CustomSkillTestHarness.Assert(maxOk && maxTallies > atOrAboveStatTallies && noneStatOk && noneStatTallies >= 1,
+                $"9B.5: Penwick max boundary (Level=100) or GoverningStat=None failed (max={maxTallies}, none={noneStatTallies})",
+                ref passed, ref total, failures);
         }
     }
 }

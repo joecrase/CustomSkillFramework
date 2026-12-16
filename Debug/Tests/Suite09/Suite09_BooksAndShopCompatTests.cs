@@ -128,46 +128,56 @@ namespace CustomSkillFramework
                 StartingValueMisc = 15,
                 AllowSkillBook = true
             });
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_BOOK, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
-                { ModPayloadKeys.IS_ADVANCED, false }
-            }, out DaggerfallUnityItem basicBook);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_BOOK, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
-                { ModPayloadKeys.IS_ADVANCED, true }
-            }, out DaggerfallUnityItem advBook);
 
-            bool basicResolved = basicBook is CustomSkillBookBase b1 && CustomSkillBookService.ResolveSkillFromBook(b1)?.SkillId == CustomSkillTestHarness.TestSkillA;
-            bool advResolved = advBook is CustomSkillBookBase b2 && CustomSkillBookService.ResolveSkillFromBook(b2)?.SkillId == CustomSkillTestHarness.TestSkillA;
-            if (!basicResolved || !advResolved)
-                Debug.LogWarning($"[9F.3-Diag] Skill Books creation/resolution mismatch: basic={basicResolved}, adv={advResolved}.");
-            CustomSkillTestHarness.Assert(basicResolved && advResolved,
-                $"9F.3: Skill Books creation or FNV-1a hash resolution failed (basic={basicResolved}, adv={advResolved})",
+            // 9F.3: Basic & Advanced book creation and FNV-1a resolution (table-driven)
+            SkillBookRoundTripCase[] bookCases = Suite09_CompatTables.SkillBookRoundTripCases;
+            var failedBooks = new List<string>();
+            for (int i = 0; i != bookCases.Length; i++)
+            {
+                SkillBookRoundTripCase bc = bookCases[i];
+                CustomSkillTestHarness.SendModMessageSync(ModMessageNames.CREATE_CUSTOM_SKILL_BOOK, new Dictionary<string, object>
+                {
+                    { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA },
+                    { ModPayloadKeys.IS_ADVANCED, bc.IsAdvanced }
+                }, out DaggerfallUnityItem createdBook);
+                bool resolved = createdBook is CustomSkillBookBase bookBase
+                    && CustomSkillBookService.ResolveSkillFromBook(bookBase)?.SkillId == CustomSkillTestHarness.TestSkillA;
+                if (!resolved)
+                    failedBooks.Add(bc.Label);
+            }
+            if (failedBooks.Count != 0)
+                Debug.LogWarning($"[9F.3-Diag] Skill Books creation/resolution mismatch: [{string.Join(", ", failedBooks)}]");
+            CustomSkillTestHarness.Assert(failedBooks.Count == 0,
+                $"9F.3: Skill Books creation or FNV-1a hash resolution failed: [{string.Join(", ", failedBooks)}]",
                 ref passed, ref total, failures);
 
+            // 9F.4: Proportional loot replacement preserves collection item count
+            VerifyProportionalBookReplacement(ref passed, ref total, failures);
+        }
+
+        private static void VerifyProportionalBookReplacement(ref int passed, ref int total, List<string> failures)
+        {
             MethodInfo replaceMethod = typeof(CustomSkillBookLootHook).GetMethod("ReplaceProportionalSkillBooksInCollection", BindingFlags.Static | BindingFlags.NonPublic);
-            if (replaceMethod != null)
+            if (replaceMethod == null)
+                return;
+
+            var lootItems = new ItemCollection();
+            for (int i = 0; i != 20; i++)
             {
-                var lootItems = new ItemCollection();
-                for (int i = 0; i < 20; i++)
+                DaggerfallUnityItem vBook = ItemBuilder.CreateItem(ItemGroups.UselessItems2, (i % 2 == 0) ? 551 : 552);
+                if (vBook != null)
                 {
-                    DaggerfallUnityItem vBook = ItemBuilder.CreateItem(ItemGroups.UselessItems2, (i % 2 == 0) ? 551 : 552);
-                    if (vBook != null)
-                    {
-                        vBook.maxCondition = 5;
-                        vBook.currentCondition = 5;
-                        lootItems.AddItem(vBook);
-                    }
+                    vBook.maxCondition = 5;
+                    vBook.currentCondition = 5;
+                    lootItems.AddItem(vBook);
                 }
-                replaceMethod.Invoke(null, new object[] { lootItems, "Suite09SelfTest" });
-                if (lootItems.Count != 20)
-                    Debug.LogWarning($"[9F.4-Diag] ReplaceProportionalSkillBooksInCollection altered count to {lootItems.Count} (expected 20).");
-                CustomSkillTestHarness.Assert(lootItems.Count == 20,
-                    $"9F.4: ReplaceProportionalSkillBooksInCollection preserved collection count (expected 20, got {lootItems.Count})",
-                    ref passed, ref total, failures);
             }
+            replaceMethod.Invoke(null, new object[] { lootItems, "Suite09SelfTest" });
+            if (lootItems.Count != 20)
+                Debug.LogWarning($"[9F.4-Diag] ReplaceProportionalSkillBooksInCollection altered count to {lootItems.Count} (expected 20).");
+            CustomSkillTestHarness.Assert(lootItems.Count == 20,
+                $"9F.4: ReplaceProportionalSkillBooksInCollection preserved collection count (expected 20, got {lootItems.Count})",
+                ref passed, ref total, failures);
         }
 
         /// <summary>
@@ -200,50 +210,14 @@ namespace CustomSkillFramework
                     DropWeight = 1.0f
                 });
 
-                // 9G.1: Targeted custom-material query ("armor UccGlass")
-                var targetedArmorShelf = new ItemCollection();
-                int addedTargetedArmor = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedArmorShelf, new[] { "armor", CustomSkillTestConstants.UCC_GLASS_NAME });
-                bool allTargetedAreUccGlassArmor = addedTargetedArmor > 0 && targetedArmorShelf.Count == addedTargetedArmor;
-                for (int i = 0; i < targetedArmorShelf.Count && allTargetedAreUccGlassArmor; i++)
-                {
-                    DaggerfallUnityItem it = targetedArmorShelf.GetItem(i);
-                    if (it.ItemGroup != ItemGroups.Armor || CustomMaterialRegistry.GetMaterialForItem(it)?.MaterialId != CustomSkillTestConstants.UCC_SHOP_MAT_ID)
-                        allTargetedAreUccGlassArmor = false;
-                }
-                if (!allTargetedAreUccGlassArmor)
-                    Debug.LogWarning($"[9G.1-Diag] Targeted 'armor UccGlass' shelf mismatch: added={addedTargetedArmor}.");
-                CustomSkillTestHarness.Assert(allTargetedAreUccGlassArmor,
-                    $"9G.1: UCCShop targeted 'armor UccGlass' shelf failed (added={addedTargetedArmor})", ref passed, ref total, failures);
-
-                // 9G.2: Shorthand custom-material query ("UccGlass") includes both armor & weapons
-                var targetedMixedShelf = new ItemCollection();
-                int addedTargetedMixed = CustomMaterialUccShopCompat.PopulateUccShopShelf(targetedMixedShelf, new[] { CustomSkillTestConstants.UCC_GLASS_NAME });
-                if (addedTargetedMixed <= addedTargetedArmor)
-                    Debug.LogWarning($"[9G.2-Diag] Shorthand 'UccGlass' shelf added {addedTargetedMixed} (expected > {addedTargetedArmor}).");
-                CustomSkillTestHarness.Assert(addedTargetedMixed > addedTargetedArmor,
-                    $"9G.2: UCCShop shorthand 'UccGlass' expected > {addedTargetedArmor} items, got {addedTargetedMixed}", ref passed, ref total, failures);
+                // 9G.1 & 9G.2: Targeted 'armor UccGlass' and shorthand 'UccGlass' queries (table-driven)
+                UccShopShelfQueryCase[] queryCases = Suite09_CompatTables.BuildUccShopQueryCases();
+                int armorCount = 0;
+                for (int i = 0; i != queryCases.Length; i++)
+                    EvaluateUccShopQueryCase(queryCases[i], ref armorCount, ref passed, ref total, failures);
 
                 // 9G.3: Single-item all-materials catalog mode appends UccGlass and skips AllowShops=false
-                var singleWeaponShelf = new ItemCollection();
-                for (int m = 0; m < 10; m++)
-                    singleWeaponShelf.AddItem(ItemBuilder.CreateWeapon(Weapons.Longsword, (WeaponMaterialTypes)m));
-                int beforeSingleCount = singleWeaponShelf.Count;
-                int addedSingle = CustomMaterialUccShopCompat.PopulateUccShopShelf(singleWeaponShelf, new[] { "weapons", "longsword" });
-                bool foundUccGlassLongsword = false;
-                bool foundForbiddenLongsword = false;
-                for (int i = 0; i < singleWeaponShelf.Count; i++)
-                {
-                    string mId = CustomMaterialRegistry.GetMaterialForItem(singleWeaponShelf.GetItem(i))?.MaterialId;
-                    if (mId == CustomSkillTestConstants.UCC_SHOP_MAT_ID) foundUccGlassLongsword = true;
-                    if (mId == CustomSkillTestConstants.UCC_NO_SHOP_MAT_ID) foundForbiddenLongsword = true;
-                }
-                bool singleCatalogOk = addedSingle >= 1 && singleWeaponShelf.Count == beforeSingleCount + addedSingle &&
-                    foundUccGlassLongsword && !foundForbiddenLongsword;
-                if (!singleCatalogOk)
-                    Debug.LogWarning($"[9G.3-Diag] UCCShop single-item catalog failed: added={addedSingle}, glass={foundUccGlassLongsword}, forbidden={foundForbiddenLongsword}.");
-                CustomSkillTestHarness.Assert(singleCatalogOk,
-                    $"9G.3: UCCShop single-item catalog mode failed (added={addedSingle}, glassFound={foundUccGlassLongsword}, forbiddenFound={foundForbiddenLongsword})",
-                    ref passed, ref total, failures);
+                VerifySingleItemUccCatalog(ref passed, ref total, failures);
             }
             finally
             {
@@ -251,6 +225,63 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.UnregisterMaterial(CustomSkillTestConstants.UCC_NO_SHOP_MAT_ID);
                 CustomMaterialUccShopCompat.ClearProcessedCache();
             }
+        }
+
+        private static void EvaluateUccShopQueryCase(
+            UccShopShelfQueryCase qc,
+            ref int armorBaselineCount,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            var shelf = new ItemCollection();
+            int added = CustomMaterialUccShopCompat.PopulateUccShopShelf(shelf, qc.QueryTokens);
+            bool ok = qc.RequireStrictArmorOnly
+                ? (added > 0 && shelf.Count == added && AllShelfItemsAreUccGlassArmor(shelf))
+                : (added > armorBaselineCount);
+            if (qc.RequireStrictArmorOnly)
+                armorBaselineCount = added;
+
+            if (!ok)
+                Debug.LogWarning($"[{qc.TestId}-Diag] UCCShop {qc.Label} shelf mismatch: added={added}, baseline={armorBaselineCount}.");
+            CustomSkillTestHarness.Assert(ok,
+                $"{qc.TestId}: UCCShop {qc.Label} shelf failed (added={added}, baseline={armorBaselineCount})",
+                ref passed, ref total, failures);
+        }
+
+        private static bool AllShelfItemsAreUccGlassArmor(ItemCollection shelf)
+        {
+            for (int i = 0; i != shelf.Count; i++)
+            {
+                DaggerfallUnityItem it = shelf.GetItem(i);
+                if (it.ItemGroup != ItemGroups.Armor || CustomMaterialRegistry.GetMaterialForItem(it)?.MaterialId != CustomSkillTestConstants.UCC_SHOP_MAT_ID)
+                    return false;
+            }
+            return true;
+        }
+
+        private static void VerifySingleItemUccCatalog(ref int passed, ref int total, List<string> failures)
+        {
+            var singleWeaponShelf = new ItemCollection();
+            for (int m = 0; m != 10; m++)
+                singleWeaponShelf.AddItem(ItemBuilder.CreateWeapon(Weapons.Longsword, (WeaponMaterialTypes)m));
+            int beforeSingleCount = singleWeaponShelf.Count;
+            int addedSingle = CustomMaterialUccShopCompat.PopulateUccShopShelf(singleWeaponShelf, new[] { "weapons", "longsword" });
+            bool foundUccGlassLongsword = false;
+            bool foundForbiddenLongsword = false;
+            for (int i = 0; i != singleWeaponShelf.Count; i++)
+            {
+                string mId = CustomMaterialRegistry.GetMaterialForItem(singleWeaponShelf.GetItem(i))?.MaterialId;
+                if (mId == CustomSkillTestConstants.UCC_SHOP_MAT_ID) foundUccGlassLongsword = true;
+                if (mId == CustomSkillTestConstants.UCC_NO_SHOP_MAT_ID) foundForbiddenLongsword = true;
+            }
+            bool singleCatalogOk = addedSingle >= 1 && singleWeaponShelf.Count == beforeSingleCount + addedSingle &&
+                foundUccGlassLongsword && !foundForbiddenLongsword;
+            if (!singleCatalogOk)
+                Debug.LogWarning($"[9G.3-Diag] UCCShop single-item catalog failed: added={addedSingle}, glass={foundUccGlassLongsword}, forbidden={foundForbiddenLongsword}.");
+            CustomSkillTestHarness.Assert(singleCatalogOk,
+                $"9G.3: UCCShop single-item catalog mode failed (added={addedSingle}, glassFound={foundUccGlassLongsword}, forbiddenFound={foundForbiddenLongsword})",
+                ref passed, ref total, failures);
         }
     }
 }
