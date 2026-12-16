@@ -51,6 +51,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomSkillBookLootHook.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialRriClassifier.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialRriArmorScaler.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialRriVisualBridge.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialUccShopCompat.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/UccShopShelfClassifier.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/UccShopTargetedShelfBuilder.cs",

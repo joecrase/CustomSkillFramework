@@ -137,6 +137,7 @@ namespace CustomSkillFramework
             tintedImageDataCache.Clear();
             assignedDyeSlots.Clear();
             cacheKeyOwnerMaterial.Clear();
+            CustomMaterialRriVisualBridge.ClearCache();
         }
 
         /// <summary>
@@ -196,6 +197,12 @@ namespace CustomSkillFramework
                 !string.Equals(mat.MaterialId, filterMaterialId, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
+            }
+
+            if (CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec rriSpec))
+            {
+                CustomMaterialRriVisualBridge.ApplyRriVisuals(item, rriSpec, mat);
+                return true;
             }
 
             if (!string.IsNullOrWhiteSpace(mat.ItemTintColor))
@@ -335,6 +342,57 @@ namespace CustomSkillFramework
             cache[key] = data;
             if (!string.IsNullOrWhiteSpace(materialId))
                 cacheKeyOwnerMaterial[key] = materialId;
+        }
+
+        /// <summary>
+        /// Assigns a custom dye slot (<c>26..31</c>) to <paramref name="item"/> and injects a prebuilt
+        /// <see cref="ImageData"/> frame (such as an R&amp;R-Items variant or metal-tinted texture) into <see cref="ItemHelper"/>.
+        /// </summary>
+        internal static void SeedCustomImageDataForItem(
+            DaggerfallUnityItem item,
+            CustomMaterialDefinition def,
+            int archive,
+            int record,
+            ImageData data)
+        {
+            if (item == null || def == null || data.texture == null)
+                return;
+
+            int customDyeSlot = ResolveSafeCustomDyeSlot(def.MaterialId, def.MaterialValue);
+            item.dyeColor = (DyeColors)customDyeSlot;
+
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (helper == null || itemImagesField == null)
+                return;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return;
+
+            StoreCustomImageKeys(cache, def.MaterialId, customDyeSlot, archive, record, data);
+
+            int dollArchive = item.PlayerTextureArchive;
+            if (dollArchive != 0 && dollArchive != archive)
+                StoreCustomImageKeys(cache, def.MaterialId, customDyeSlot, dollArchive, record, data);
+        }
+
+        private static void StoreCustomImageKeys(
+            Dictionary<int, ImageData> cache,
+            string materialId,
+            int customDyeSlot,
+            int archive,
+            int record,
+            ImageData data)
+        {
+            int keyTrue = MakeImageKey(customDyeSlot, archive, record, removeMask: true);
+            int keyFalse = MakeImageKey(customDyeSlot, archive, record, removeMask: false);
+            cache[keyTrue] = data;
+            cache[keyFalse] = data;
+            if (!string.IsNullOrWhiteSpace(materialId))
+            {
+                cacheKeyOwnerMaterial[keyTrue] = materialId;
+                cacheKeyOwnerMaterial[keyFalse] = materialId;
+            }
         }
 
         /// <summary>

@@ -17,6 +17,9 @@ namespace CustomSkillFramework
         internal const string MAT_FMT_DEFAULT = "csf_test_fmt_default";
         internal const string MAT_FMT_RICH = "csf_test_fmt_rich";
         internal const string MAT_VARIANT_LIST = "csf_test_variant_list";
+        internal const string MAT_RRI_TEST_ID = "Suite11.RriCompatTestMat";
+        internal const string MAT_RRI_NO_ENCH_ID = "Suite11.RriCompatNoEnchMat";
+        internal const string MAT_RRI_IRON_DAEDRIC_ID = "Suite11.RriIronDaedricLookMat";
 
         internal static void RegisterOffensiveDaedrabane()
         {
@@ -508,6 +511,62 @@ namespace CustomSkillFramework
                 VisualArmorTypes = new List<string> { CombatDomainKeys.ARMOR_VISUAL_PLATE },
                 ArmorVariants = new List<int> { 1, 3 }
             };
+        }
+
+        internal static void RegisterRriCompatMaterials()
+        {
+            DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance.SendModMessage(
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_MATERIAL,
+                new Dictionary<string, object>
+                {
+                    { MaterialDefinitionKeys.MATERIAL_ID, MAT_RRI_TEST_ID },
+                    { MaterialDefinitionKeys.DISPLAY_NAME, "Starlight Alloy" },
+                    { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Ebony },
+                    { MaterialDefinitionKeys.ARMOR_RATING, 20 },
+                    { MaterialDefinitionKeys.ARMOR_ENCHANTMENT_MULTIPLIER, 0.80f },
+                    { MaterialDefinitionKeys.WEAPON_ENCHANTMENT_MULTIPLIER, 0.60f },
+                    { MaterialDefinitionKeys.CAN_BE_ENCHANTED, true },
+                    { MaterialDefinitionKeys.DROP_WEIGHT, 10f },
+                    { MaterialDefinitionKeys.ALLOW_LOOT, true },
+                    { MaterialDefinitionKeys.ALLOW_SHOPS, true }
+                });
+
+            DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance.SendModMessage(
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_MATERIAL,
+                new Dictionary<string, object>
+                {
+                    { MaterialDefinitionKeys.MATERIAL_ID, MAT_RRI_NO_ENCH_ID },
+                    { MaterialDefinitionKeys.DISPLAY_NAME, "Nullstone" },
+                    { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Iron },
+                    { MaterialDefinitionKeys.ARMOR_RATING, 10 },
+                    { MaterialDefinitionKeys.CAN_BE_ENCHANTED, false },
+                    { MaterialDefinitionKeys.DROP_WEIGHT, 0f },
+                    { MaterialDefinitionKeys.ALLOW_LOOT, false },
+                    { MaterialDefinitionKeys.ALLOW_SHOPS, false }
+                });
+
+            DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance.SendModMessage(
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_MATERIAL,
+                new Dictionary<string, object>
+                {
+                    { MaterialDefinitionKeys.MATERIAL_ID, MAT_RRI_IRON_DAEDRIC_ID },
+                    { MaterialDefinitionKeys.DISPLAY_NAME, "Ironbound Daedric-Look" },
+                    { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Iron },
+                    { MaterialDefinitionKeys.VISUAL_METAL_TYPE, MetalTypes.Daedric },
+                    { MaterialDefinitionKeys.ARMOR_RATING, 10 },
+                    { MaterialDefinitionKeys.ALLOW_LOOT, false },
+                    { MaterialDefinitionKeys.ALLOW_SHOPS, false }
+                });
+        }
+
+        internal static void UnregisterRriCompatMaterials()
+        {
+            CustomMaterialRegistry.UnregisterMaterial(MAT_RRI_TEST_ID);
+            CustomMaterialRegistry.UnregisterMaterial(MAT_RRI_NO_ENCH_ID);
+            CustomMaterialRegistry.UnregisterMaterial(MAT_RRI_IRON_DAEDRIC_ID);
         }
     }
 }

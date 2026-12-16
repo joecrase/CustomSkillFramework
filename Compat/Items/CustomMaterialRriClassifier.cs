@@ -25,6 +25,17 @@ namespace CustomSkillFramework
     }
 
     /// <summary>
+    /// Visual sub-variant family for <c>RoleplayRealism-Items</c> armor templates (<c>520..526</c>).
+    /// </summary>
+    internal enum RriSubVariant
+    {
+        Default = 0,
+        Fur = 1,
+        Brigandine = 2,
+        Leather = 3
+    }
+
+    /// <summary>
     /// Immutable single-source-of-truth descriptor for a custom weapon or armor template added by
     /// <c>RoleplayRealism-Items</c> (<c>TemplateIndex 513..526</c>).
     /// </summary>
@@ -170,6 +181,42 @@ namespace CustomSkillFramework
                 return true;
 
             return IsRoleplayRealismItemsActive();
+        }
+
+        /// <summary>
+        /// Resolves the target <see cref="RriSubVariant"/> (<c>Fur</c>, <c>Brigandine</c>, or <c>Leather</c>)
+        /// for a <c>520..526</c> template from <see cref="CustomMaterialDefinition.ArmorVariants"/>,
+        /// <see cref="CustomMaterialDefinition.ArmorVariant"/>, or <see cref="CustomMaterialDefinition.VisualArmorTypes"/>.
+        /// </summary>
+        public static RriSubVariant ResolveRriSubVariant(RriTemplateSpec spec, CustomMaterialDefinition def)
+        {
+            if (spec == null || def == null || !spec.SupportsFurAndLeatherVariants)
+                return RriSubVariant.Default;
+
+            // Explicit variant index: 0 = Fur, 1 = Brigandine, 2 = Leather
+            int explicitVariant = -1;
+            if (def.ArmorVariants != null && def.ArmorVariants.Count > 0)
+                explicitVariant = def.ArmorVariants.Count == 1 ? def.ArmorVariants[0] : def.ArmorVariants[UnityEngine.Random.Range(0, def.ArmorVariants.Count)];
+            else if (def.ArmorVariant >= 0)
+                explicitVariant = def.ArmorVariant;
+
+            if (explicitVariant == 0)
+                return RriSubVariant.Fur;
+            if (explicitVariant == 1)
+                return RriSubVariant.Brigandine;
+            if (explicitVariant == 2)
+                return RriSubVariant.Leather;
+
+            if (def.VisualArmorTypes != null && def.VisualArmorTypes.Count > 0)
+            {
+                ArmorMaterialTypes visualMat = CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType(def);
+                if (visualMat == ArmorMaterialTypes.Chain2)
+                    return RriSubVariant.Fur;
+                if (visualMat == ArmorMaterialTypes.Leather)
+                    return RriSubVariant.Leather;
+            }
+
+            return RriSubVariant.Brigandine;
         }
     }
 }

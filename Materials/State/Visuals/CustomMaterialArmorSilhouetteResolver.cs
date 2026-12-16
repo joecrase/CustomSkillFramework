@@ -75,12 +75,19 @@ namespace CustomSkillFramework
                     armorMat = ArmorMaterialTypes.Leather;
                     return true;
 
+                case "fur":
+                case "hide":
+                    armorMat = ArmorMaterialTypes.Chain2;
+                    return true;
+
                 case "chain":
                 case "chain2":
                 case "chainmail":
+                case "mail":
                     armorMat = ArmorMaterialTypes.Chain;
                     return true;
 
+                case "brigandine":
                 case "plate":
                 case "iron":
                 case "steel":

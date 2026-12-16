@@ -103,17 +103,53 @@ namespace CustomSkillFramework
         /// </summary>
         internal static void EnsureValidPlayerGenderRaceArchive(DaggerfallUnityItem item)
         {
-
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (player == null)
+                return;
+
             const int lastVanillaArmorArchive = ItemBuilder.firstMaleArchive + 3; // 252
             bool hasValidGenderRaceArchive = item.PlayerTextureArchive >= ItemBuilder.firstFemaleArchive &&
                                              item.PlayerTextureArchive <= lastVanillaArmorArchive;
-            if (player != null && !hasValidGenderRaceArchive)
+            if (!hasValidGenderRaceArchive)
+                AlignRriArmorGenderRaceArchive(item);
+        }
+
+        /// <summary>
+        /// Aligns <c>RoleplayRealism-Items</c> armors (whose template defaults to <c>245</c> Female Human)
+        /// to the active player's gender and race archive (<c>245..252</c>).
+        /// </summary>
+        internal static void AlignRriArmorGenderRaceArchive(DaggerfallUnityItem item)
+        {
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (player == null || item == null)
+                return;
+
+            int genderBase = (player.Gender == Genders.Female)
+                ? ItemBuilder.firstFemaleArchive
+                : ItemBuilder.firstMaleArchive;
+            int expectedArchive = genderBase + ResolveRaceArchiveOffset(player.Race);
+
+            if (item.PlayerTextureArchive != expectedArchive)
             {
-                item.PlayerTextureArchive = (player.Gender == Genders.Female)
-                    ? ItemBuilder.firstFemaleArchive
-                    : ItemBuilder.firstMaleArchive;
+                item.PlayerTextureArchive = expectedArchive;
                 ItemBuilder.SetRace(item, player.Race);
+            }
+        }
+
+        private static int ResolveRaceArchiveOffset(Races race)
+        {
+            switch (race)
+            {
+                case Races.DarkElf:
+                case Races.HighElf:
+                case Races.WoodElf:
+                    return 1;
+                case Races.Khajiit:
+                    return 2;
+                case Races.Argonian:
+                    return 3;
+                default:
+                    return 0;
             }
         }
 

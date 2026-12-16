@@ -46,17 +46,17 @@ namespace CustomSkillFramework
                 ? Mathf.Clamp01((float)item.currentCondition / item.maxCondition)
                 : 1.0f;
 
-            // For R&R-Items armors, ensure PlayerTextureArchive (245..252) is initialized so R&R's
-            // InventoryTextureRecord math resolves valid sprites without touching CurrentVariant or dye.
-            if (isRriItem && item.ItemGroup == ItemGroups.Armor)
-                CustomMaterialArmorVisualHelper.EnsureValidPlayerGenderRaceArchive(item);
-            else if (!isRriItem && item.ItemGroup == ItemGroups.Armor)
+            if (!isRriItem && item.ItemGroup == ItemGroups.Armor)
                 CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(item, def);
 
             item.nativeMaterialValue = def.MaterialValue;
             item.shortName = baseItemName;
 
-            if (!isRriItem)
+            if (isRriItem)
+            {
+                CustomMaterialRriVisualBridge.ApplyRriVisuals(item, rriSpec, def);
+            }
+            else
             {
                 if (def.DyeColor != DyeColors.Unchanged)
                     item.dyeColor = def.DyeColor;

@@ -319,7 +319,9 @@ Registers a pre-configured test custom material via the `RegisterMaterial` `ModM
 Applies a registered custom material via the `ApplyMaterial` `ModMessage` API to an equipped item or spawns a new item in your inventory with that material applied.
 * **Arguments:**
   * `materialIdOrName...` *(optional, defaults to the first registered custom material)* — Registered custom material's `MaterialId`, numeric `MaterialValue`, or `DisplayName` (supports multi-word names with or without quotes).
-  * `optionalItemType` *(optional)* — If specified, spawns a new item of that type in your inventory with the material applied. Supported keywords: `sword` (`longsword`), `dagger`, `axe` (`battleaxe`), `mace`, `bow` (`longbow`), `cuirass` (`armor`), `helm` (`helmet`), `shield` (`kiteshield`), `boots`, `gauntlets` (`gloves`), `greaves` (`legs`), `pauldrons`.
+  * `optionalItemType` *(optional)* — If specified, spawns a new item of that type in your inventory with the material applied. Supported keywords:
+    * **Vanilla:** `sword` (`longsword`), `dagger`, `axe` (`battleaxe`), `mace`, `bow` (`longbow`), `cuirass` (`armor`), `helm` (`helmet`), `shield` (`kiteshield`), `boots`, `gauntlets` (`gloves`), `greaves` (`legs`), `pauldrons`.
+    * **`RoleplayRealism-Items` (when active):** `archersaxe` (`archeraxe`), `lightflail`, `hauberk`, `chausses`, `leftspaulder`, `rightspaulder`, `sollerets`, `jerkin`, `cuisse`, `brighelmet`, `brigboots`, `briggloves`, `leftvambrace`, `rightvambrace`.
   * *(Omitted `optionalItemType`)* — Applies the material to your **currently equipped right-hand weapon** (or your **first equipped armor/shield piece** if the material is armor-only), or spawns a fresh Longsword / Cuirass in your inventory if nothing suitable is equipped.
 * **Examples:**
   ```text
@@ -327,6 +329,23 @@ Applies a registered custom material via the `ApplyMaterial` `ModMessage` API to
   csf_apply_material Daedrabane
   csf_apply_material Wardplate cuirass
   csf_apply_material "Star Steel" dagger
+  csf_apply_material "Astral Steel" archersaxe
+  ```
+
+### `csf_test_rri_armor [leather|fur|materialIdOrName...] [all]`
+Spawns `RoleplayRealism-Items` armor sets into your inventory when the **RoleplayRealism-Items** mod is active.
+* **Arguments:**
+  * *(Omitted)* — Spawns all **12 custom-material R&R armors** (`515`–`526` with a zero-dye test material) plus the **7 R&R Leather armors** (`520`–`526`, `CurrentVariant = 0`) and **7 R&R Fur armors** (`520`–`526`, `CurrentVariant = 1`).
+  * `leather` — Spawns only the **7 R&R Leather armors** (`520`–`526`).
+  * `fur` — Spawns only the **7 R&R Fur armors** (`520`–`526`).
+  * `materialIdOrName...` *(optional, followed by `all`)* — Spawns the **12 custom-material R&R armors** (`515`–`526`) using that registered custom material (and includes the Leather + Fur sets when `all` is appended).
+* **Examples:**
+  ```text
+  csf_test_rri_armor
+  csf_test_rri_armor leather
+  csf_test_rri_armor fur
+  csf_test_rri_armor Wardplate
+  csf_test_rri_armor "Astral Steel" all
   ```
 
 ### `csf_materials`

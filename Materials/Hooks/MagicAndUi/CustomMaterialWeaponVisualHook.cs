@@ -69,7 +69,11 @@ namespace CustomSkillFramework
         /// </summary>
         private static void ApplyCustomWeaponVisuals(FPSWeapon screenWeapon, CustomMaterialDefinition mat)
         {
-            if (TryResolveWeaponTintColor(mat.WeaponTintColor, out Color parsedTint))
+            string effectiveTintHex = !string.IsNullOrWhiteSpace(mat.WeaponTintColor)
+                ? mat.WeaponTintColor
+                : mat.ItemTintColor;
+
+            if (TryResolveWeaponTintColor(effectiveTintHex, out Color parsedTint))
             {
                 MetalTypes targetMetal = mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel;
                 if (screenWeapon.MetalType != targetMetal)

@@ -155,11 +155,25 @@ Streamline test readability so test methods read like clean, declarative specifi
 
 ---
 
-## 3. Next Session Kickoff Checklist
+## TODO Queue: Material Targeting, Item Tagging & Variant Selection Overhaul
 
-1. **Inspect `Suite 11` (`Suite11_*.cs`)** as our structural, documentation, and running-number reference template.
-2. **Confirm Split vs. Unified Decision** (`Suite 12` + `Suite 13` vs. single `Suite 12`) and lock in the exact running number scheme (`12.1.1`...).
-3. **Create `Suite12_TestMaterialCatalog.cs` & `Suite12_TestContexts.cs`** and centralize the repeated helpers in `Suite12_CombatTestFixtures` / `Suite12_LiveActionFixtures`.
-4. **Slim Down Each Section File** in small, bite-sized batches so test files contain only concise test assertions, then update `CustomSkillFramework.dfmod.json`.
+### Context & Motivation
+Now that custom weapons, vanilla armors, and `RoleplayRealism-Items` (`513`–`526`) are all supported under `CustomMaterialRegistry`, the original weapon-centric targeting and shared variant keys have outgrown their initial design:
+1. **`TargetWeaponTags` Naming & Scope:** `TargetWeaponTags` currently filters both weapons and armors during loot/shop conversion (`CustomMaterialLootHook.ItemMatchesTargetTags`), which is misleading for armor/hide materials and lacks first-class `"Fur"` / `"Hide"` / `"Mail"` / `"Brigandine"` tag parity.
+2. **Vanilla vs. R&R Variant Collisions (`ArmorVariant` / `ArmorVariants`):** A single material that applies to both vanilla armor and `RoleplayRealism-Items` (`520`–`526`) currently shares `ArmorVariant` / `ArmorVariants`, even though vanilla variant indices (`0..N` per slot) and R&R sub-variants (`0 = Fur`, `1 = Brigandine`, `2 = Leather`) have different meanings.
+3. **End-to-End Material Targeting & Visual Pipeline Audit:** Revisit how loot eligibility, shop generation, silhouette selection (`VisualArmorTypes`), and per-mod variant overrides compose together so third-party material authors have a unified, intuitive schema.
+
+### Action Items for Next Session
+- [ ] **1. Audit & Rename/Alias `TargetWeaponTags`:**
+  - Introduce `TargetItemTags` (with `TargetWeaponTags` and `AllowedItemTags` retained as full backwards-compatible aliases in `MaterialDefinitionKeys.AliasKeys`).
+  - Ensure `CustomMaterialLootHook.ItemMatchesTargetTags` cleanly supports item-group tags (`"Weapon"`, `"Armor"`, `"Shield"`), vanilla material-family tags (`"Leather"`, `"Chain"`, `"Plate"`), `RoleplayRealism-Items` family tags (`"Mail"`, `"Brigandine"`, `"Fur"`, `"Hide"`, `"Axe"`, `"Flail"`), and specific template names (`"Cuirass"`, `"Jerkin"`, `"Hauberk"`, etc.).
+- [ ] **2. Decouple Vanilla Armor Variants from R&R Sub-Variants:**
+  - Add dedicated R&R sub-variant keys (e.g., `RriSubVariants` / `RriArmorVariants` supporting `"Fur"`, `"Leather"`, `"Brigandine"`, or `0`/`1`/`2`) that take precedence on `520`–`526` without colliding with vanilla `ArmorVariant` / `ArmorVariants`.
+  - Allow a single material definition (such as a hide/pelt material) to pin specific vanilla Leather variants (e.g., `ArmorVariants = [0]`) while independently selecting R&R Fur (`RriSubVariants = ["Fur"]`) on `520`–`526`.
+- [ ] **3. Holistic Review of Material Targeting, Spawning & Visual Resolution:**
+  - Review `CustomMaterialLootHook`, `CustomMaterialArmorSilhouetteResolver`, `CustomMaterialArmorVisualHelper`, and `CustomMaterialRriVisualBridge` together to eliminate duplicate resolution paths, verify edge cases (mixed vanilla + R&R loot pools, shop restocks, save/load persistence), and document the unified targeting & visual workflow in `Docs/Custom Material API.md`.
+- [ ] **4. Regression Coverage:**
+  - Add targeted Suite 11 tests covering `TargetItemTags` aliases, `"Fur"`/`"Hide"` loot/shop tag filtering, and simultaneous vanilla `ArmorVariants` + `RriSubVariants` resolution on the same material.
+
 
 Follow the prompt rules closely, and mention that you are following which ones always
