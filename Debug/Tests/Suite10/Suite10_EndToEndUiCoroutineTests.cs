@@ -58,17 +58,7 @@ namespace CustomSkillFramework
             int passed = 0;
             int total = 0;
             var failures = new List<string>();
-            ulong testAmuletUid = 0;
-
-            PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            var suite10SaveInterface = new CustomSkillSaveData();
-            object suite10PreTestSaveBlob = suite10SaveInterface.GetSaveData();
-            short[] origAllSkills = CaptureAllVanillaSkills(player);
-            int origGold = player != null ? player.GoldPieces : 0;
-            uint origTime = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime();
-            uint origLastTrain = player != null ? player.TimeOfLastSkillTraining : 0;
-            int origFatigue = player != null ? player.CurrentFatigue : 0;
-            int origTrainingHours = CustomGuildTrainingConfig.TrainingHours;
+            var snap = CaptureSuite10SessionSnapshot();
 
             try
             {
@@ -85,11 +75,11 @@ namespace CustomSkillFramework
 
                 // Sections 10A-10B: Character Sheet popups & Guild Training picker
                 yield return Suite10_CharacterSheetAndGuildUiTests.Run(
-                    player, origGold, r => passed += r.passed, r => total += r.total, failures);
+                    snap.Player, snap.OrigGold, r => passed += r.passed, r => total += r.total, failures);
 
                 // Sections 10C-10D: Item Maker secondary picker & Inventory item hover tooltips
                 yield return Suite10_ItemMakerAndInventoryUiTests.RunItemMakerAndTooltipTests(
-                    uid => testAmuletUid = uid, r => passed += r.passed, r => total += r.total, failures);
+                    uid => snap.TestAmuletUid = uid, r => passed += r.passed, r => total += r.total, failures);
 
                 // Sections 10E-10F: Custom Class Creation 12-slot stress matrix & OnStartGame finalization
                 yield return Suite10_CustomClassCreationUiTests.Run(
@@ -97,13 +87,11 @@ namespace CustomSkillFramework
 
                 // Section 10G: Custom Material Armor PaperDoll label & Info Panel live update
                 yield return Suite10_ItemMakerAndInventoryUiTests.RunPaperDollMaterialUiTest(
-                    player, r => passed += r.passed, r => total += r.total, failures);
+                    snap.Player, r => passed += r.passed, r => total += r.total, failures);
             }
             finally
             {
-                RestoreSuite10SessionState(
-                    player, suite10SaveInterface, suite10PreTestSaveBlob, origAllSkills,
-                    origGold, origTime, origLastTrain, origFatigue, origTrainingHours, testAmuletUid);
+                RestoreSuite10SessionState(snap);
                 suiteWatch.Stop();
                 onCompleted?.Invoke();
             }
@@ -185,41 +173,49 @@ namespace CustomSkillFramework
             return snapshot;
         }
 
-        private static void RestoreSuite10SessionState(
-            PlayerEntity player,
-            CustomSkillSaveData saveInterface,
-            object preTestSaveBlob,
-            short[] origAllSkills,
-            int origGold,
-            uint origTime,
-            uint origLastTrain,
-            int origFatigue,
-            int origTrainingHours,
-            ulong testAmuletUid)
+        private static Suite10SessionSnapshot CaptureSuite10SessionSnapshot()
+        {
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            var saveInterface = new CustomSkillSaveData();
+            return new Suite10SessionSnapshot
+            {
+                Player = player,
+                SaveInterface = saveInterface,
+                PreTestSaveBlob = saveInterface.GetSaveData(),
+                OrigAllSkills = CaptureAllVanillaSkills(player),
+                OrigGold = player != null ? player.GoldPieces : 0,
+                OrigTime = DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime(),
+                OrigLastTrain = player != null ? player.TimeOfLastSkillTraining : 0,
+                OrigFatigue = player != null ? player.CurrentFatigue : 0,
+                OrigTrainingHours = CustomGuildTrainingConfig.TrainingHours
+            };
+        }
+
+        private static void RestoreSuite10SessionState(Suite10SessionSnapshot snap)
         {
             while (DaggerfallUI.UIManager != null && DaggerfallUI.UIManager.WindowCount > 1)
                 DaggerfallUI.UIManager.PopWindow();
             DaggerfallUI.Instance.PopToHUD();
 
-            if (saveInterface != null && preTestSaveBlob != null)
-                saveInterface.RestoreSaveData(preTestSaveBlob);
-            DaggerfallUnity.Instance.WorldTime.Now.FromClassicDaggerfallTime(origTime);
+            if (snap.SaveInterface != null && snap.PreTestSaveBlob != null)
+                snap.SaveInterface.RestoreSaveData(snap.PreTestSaveBlob);
+            DaggerfallUnity.Instance.WorldTime.Now.FromClassicDaggerfallTime(snap.OrigTime);
 
-            if (player != null)
+            if (snap.Player != null)
             {
-                player.GoldPieces = origGold;
-                player.TimeOfLastSkillTraining = origLastTrain;
-                player.CurrentFatigue = origFatigue;
-                if (player.Skills != null && origAllSkills != null)
+                snap.Player.GoldPieces = snap.OrigGold;
+                snap.Player.TimeOfLastSkillTraining = snap.OrigLastTrain;
+                snap.Player.CurrentFatigue = snap.OrigFatigue;
+                if (snap.Player.Skills != null && snap.OrigAllSkills != null)
                 {
                     for (int sIdx = 0; sIdx < DaggerfallSkills.Count; sIdx++)
-                        player.Skills.SetPermanentSkillValue(sIdx, origAllSkills[sIdx]);
+                        snap.Player.Skills.SetPermanentSkillValue(sIdx, snap.OrigAllSkills[sIdx]);
                 }
             }
 
-            CustomGuildTrainingConfig.TrainingHours = origTrainingHours;
-            if (testAmuletUid != 0)
-                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(testAmuletUid);
+            CustomGuildTrainingConfig.TrainingHours = snap.OrigTrainingHours;
+            if (snap.TestAmuletUid != 0)
+                CustomSkillEnchantmentRegistry.RemoveItemEnchantments(snap.TestAmuletUid);
             CleanupAllSuite10Artifacts();
         }
 

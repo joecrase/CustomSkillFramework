@@ -40,8 +40,7 @@ namespace CustomSkillFramework
             {
                 if (string.IsNullOrEmpty(expectedSlotText[slot]))
                     continue;
-                TextLabel lbl = slot < 3 ? primLabels[slot]
-                    : (slot < 6 ? majLabels[slot - 3] : minLabels[slot - 6]);
+                TextLabel lbl = ResolveSlotLabel(slot, primLabels, majLabels, minLabels);
                 string actual = lbl?.Text ?? "";
                 if (!string.Equals(actual, expectedSlotText[slot], StringComparison.Ordinal))
                 {
@@ -50,6 +49,15 @@ namespace CustomSkillFramework
                 }
             }
             return true;
+        }
+
+        private static TextLabel ResolveSlotLabel(int slot, TextLabel[] primLabels, TextLabel[] majLabels, TextLabel[] minLabels)
+        {
+            if (slot < 3)
+                return primLabels[slot];
+            if (slot < 6)
+                return majLabels[slot - 3];
+            return minLabels[slot - 6];
         }
 
         internal static Button FindButtonAtY(CustomCharacterSheetWindow sheetWin, float targetX, float targetY)
@@ -115,16 +123,21 @@ namespace CustomSkillFramework
                 BaseScreenComponent comp = panel.Components[i];
                 if (comp is TextLabel tl && !string.IsNullOrEmpty(tl.Text))
                     sb.AppendLine(tl.Text);
-                else if (comp is MultiFormatTextLabel mftl && mftl.TextLabels != null)
-                {
-                    for (int j = 0; j < mftl.TextLabels.Count; j++)
-                    {
-                        if (!string.IsNullOrEmpty(mftl.TextLabels[j]?.Text))
-                            sb.AppendLine(mftl.TextLabels[j].Text);
-                    }
-                }
+                else if (comp is MultiFormatTextLabel mftl)
+                    AppendMultiFormatLabels(mftl, sb);
                 else if (comp is Panel subPanel)
                     CollectPanelLabels(subPanel, sb);
+            }
+        }
+
+        private static void AppendMultiFormatLabels(MultiFormatTextLabel mftl, StringBuilder sb)
+        {
+            if (mftl?.TextLabels == null)
+                return;
+            for (int j = 0; j < mftl.TextLabels.Count; j++)
+            {
+                if (!string.IsNullOrEmpty(mftl.TextLabels[j]?.Text))
+                    sb.AppendLine(mftl.TextLabels[j].Text);
             }
         }
     }

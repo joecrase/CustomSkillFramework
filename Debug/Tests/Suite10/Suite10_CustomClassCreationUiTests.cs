@@ -69,34 +69,26 @@ namespace CustomSkillFramework
                 });
             }
 
-            bool[] allCustomMask = new bool[] { true, true, true, true, true, true, true, true, true, true, true, true };
-            yield return RunCustomClassLayoutScenario("All12Custom", allCustomMask, false, false, addPassed, addTotal, failures);
-
-            bool[] primaryOnlyMask = new bool[] { true, true, true, false, false, false, false, false, false, false, false, false };
-            yield return RunCustomClassLayoutScenario("PrimaryOnlyCustom", primaryOnlyMask, false, false, addPassed, addTotal, failures);
-
-            bool[] majorOnlyMask = new bool[] { false, false, false, true, true, true, false, false, false, false, false, false };
-            yield return RunCustomClassLayoutScenario("MajorOnlyCustom", majorOnlyMask, false, false, addPassed, addTotal, failures);
-
-            bool[] minorOnlyMask = new bool[] { false, false, false, false, false, false, true, true, true, true, true, true };
-            yield return RunCustomClassLayoutScenario("MinorOnlyCustom", minorOnlyMask, false, false, addPassed, addTotal, failures);
-
-            bool[] interspersedMask = new bool[] { true, false, true, false, true, false, true, false, true, false, true, false };
-            yield return RunCustomClassLayoutScenario("InterspersedAllCategories", interspersedMask, true, true, addPassed, addTotal, failures);
+            CustomClassLayoutCase[] layoutCases = Suite10_UiTablesAndContexts.BuildCustomClassLayoutCases();
+            for (int c = 0; c != layoutCases.Length; c++)
+            {
+                var ctx = new CustomClassScenarioContext
+                {
+                    Case = layoutCases[c],
+                    AddPassed = addPassed,
+                    AddTotal = addTotal,
+                    Failures = failures
+                };
+                yield return RunCustomClassLayoutScenario(ctx);
+            }
 
             DaggerfallUI.Instance.PopToHUD();
             yield return null;
         }
 
-        private static IEnumerator RunCustomClassLayoutScenario(
-            string scenarioName,
-            bool[] customSlotMask,
-            bool testSwapBackOnSlot0,
-            bool verifyFinalizationOnTempPlayer,
-            Action<(int passed, int total)> addPassed,
-            Action<(int passed, int total)> addTotal,
-            List<string> failures)
+        private static IEnumerator RunCustomClassLayoutScenario(CustomClassScenarioContext ctx)
         {
+            string scenarioName = ctx.Case.ScenarioName;
             int localPassed = 0;
             int localTotal = 0;
             var customClassWin = new CreateCharCustomClass(DaggerfallUI.UIManager);
@@ -107,13 +99,13 @@ namespace CustomSkillFramework
             if (slotButtons == null || slotButtons.Length < CustomSkillTestConstants.STRESS_SLOT_COUNT)
             {
                 Debug.LogWarning($"[10E.1-Diag] [{scenarioName}] skillButtons missing on CreateCharCustomClass (count={slotButtons?.Length ?? -1}).");
-                CustomSkillTestHarness.Assert(false, $"10E.1 [{scenarioName}]: skillButtons missing", ref localPassed, ref localTotal, failures);
-                addPassed((localPassed, localTotal));
-                addTotal((localPassed, localTotal));
+                CustomSkillTestHarness.Assert(false, $"10E.1 [{scenarioName}]: skillButtons missing", ref localPassed, ref localTotal, ctx.Failures);
+                ctx.AddPassed((localPassed, localTotal));
+                ctx.AddTotal((localPassed, localTotal));
                 yield break;
             }
 
-            if (testSwapBackOnSlot0)
+            if (ctx.Case.TestSwapBackOnSlot0)
                 yield return ExecuteSlot0SwapBack(slotButtons[0], ListBoxOnUseField);
 
             var expectedSlotText = new string[CustomSkillTestConstants.STRESS_SLOT_COUNT];
@@ -132,10 +124,10 @@ namespace CustomSkillFramework
                         Debug.LogWarning($"[10E.1-Diag] [{scenarioName}] Locked hidden skill appeared in Custom Class picker at index {hiddenInClassPicker}.");
                     CustomSkillTestHarness.Assert(hiddenInClassPicker < 0,
                         $"10E.1 [{scenarioName}]: Locked hidden skill must not appear in Custom Class skill picker",
-                        ref localPassed, ref localTotal, failures);
+                        ref localPassed, ref localTotal, ctx.Failures);
                 }
 
-                SelectSlotEntry(picker, slot, customSlotMask[slot], expectedSlotText, ListBoxOnUseField);
+                SelectSlotEntry(picker, slot, ctx.Case.CustomSlotMask[slot], expectedSlotText, ListBoxOnUseField);
                 yield return null;
             }
 
@@ -144,14 +136,15 @@ namespace CustomSkillFramework
             yield return null;
 
             yield return VerifySummaryBonusAndFinalization(
-                scenarioName, customClassWin, customSlotMask, expectedSlotText, verifyFinalizationOnTempPlayer,
-                r => localPassed += r.passed, r => localTotal += r.total, failures);
+                ctx, customClassWin, expectedSlotText,
+                r => localPassed += r.passed, r => localTotal += r.total);
 
             CleanupCustomClassWindows();
             yield return null;
-            addPassed((localPassed, localTotal));
-            addTotal((localPassed, localTotal));
+            ctx.AddPassed((localPassed, localTotal));
+            ctx.AddTotal((localPassed, localTotal));
         }
+
         private static IEnumerator ExecuteSlot0SwapBack(Button slot0Btn, FieldInfo onUseField)
         {
             slot0Btn.TriggerMouseClick();
@@ -223,15 +216,13 @@ namespace CustomSkillFramework
         }
 
         private static IEnumerator VerifySummaryBonusAndFinalization(
-            string scenarioName,
+            CustomClassScenarioContext ctx,
             CreateCharCustomClass customClassWin,
-            bool[] customSlotMask,
             string[] expectedSlotText,
-            bool verifyFinalizationOnTempPlayer,
             Action<(int passed, int total)> addPassed,
-            Action<(int passed, int total)> addTotal,
-            List<string> failures)
+            Action<(int passed, int total)> addTotal)
         {
+            string scenarioName = ctx.Case.ScenarioName;
             int passed = 0;
             int total = 0;
 
@@ -248,7 +239,7 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[10E.2-Diag] [{scenarioName}] CreateCharSummary rollout mismatch: {sumMismatchDetail}");
             CustomSkillTestHarness.Assert(summaryAllMatched,
                 $"10E.2 [{scenarioName}]: CreateCharSummary rollout mismatch: {sumMismatchDetail}",
-                ref passed, ref total, failures);
+                ref passed, ref total, ctx.Failures);
 
             var bonusWin = new CreateCharAddBonusSkills(DaggerfallUI.UIManager);
             DaggerfallUI.UIManager.PushWindow(bonusWin);
@@ -263,14 +254,15 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[10F.1-Diag] [{scenarioName}] CreateCharAddBonusSkills rollout mismatch: {bonusMismatchDetail}");
             CustomSkillTestHarness.Assert(bonusAllMatched,
                 $"10F.1 [{scenarioName}]: CreateCharAddBonusSkills rollout mismatch: {bonusMismatchDetail}",
-                ref passed, ref total, failures);
+                ref passed, ref total, ctx.Failures);
 
-            if (verifyFinalizationOnTempPlayer)
-                VerifyOnStartGameFinalization(scenarioName, customClassWin, customSlotMask, ref passed, ref total, failures);
+            if (ctx.Case.VerifyFinalizationOnTempPlayer)
+                VerifyOnStartGameFinalization(scenarioName, customClassWin, ctx.Case.CustomSlotMask, ref passed, ref total, ctx.Failures);
 
             addPassed((passed, total));
             addTotal((passed, total));
         }
+
         private static void VerifyOnStartGameFinalization(
             string scenarioName,
             CreateCharCustomClass customClassWin,
@@ -286,62 +278,18 @@ namespace CustomSkillFramework
 
             try
             {
-                var tempPlayer = new PlayerEntity(null);
-                tempPlayer.Career = customClassWin.CreatedClass;
+                var tempPlayer = new PlayerEntity(null) { Career = customClassWin.CreatedClass };
+                List<DFCareer.Skills> customPlaceholders = StageTempPlayerCreationSlots(tempPlayer, customSlotMask);
 
-                var customPlaceholders = new List<DFCareer.Skills>();
-                for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
-                {
-                    if (!customSlotMask[slot])
-                        continue;
-                    DFCareer.Skills phSkill = CustomCreateCharCustomClassHook.GetCareerSlotSkill(tempPlayer.Career, slot);
-                    if (phSkill != DFCareer.Skills.None)
-                    {
-                        customPlaceholders.Add(phSkill);
-                        short simVal = slot == 0 ? (short)0 : (short)(30 - slot);
-                        tempPlayer.Skills.SetPermanentSkillValue(phSkill, simVal);
-                    }
-                }
-
-                string bonusSlotId = Suite10_UiTestHelpers.GetStressSkillId(2);
-                CharacterCreationStaging.ApplyCreationSkillBonus(bonusSlotId, 5);
+                CharacterCreationStaging.ApplyCreationSkillBonus(Suite10_UiTestHelpers.GetStressSkillId(2), 5);
                 CustomClassCreationHook.FinalizeCustomSkillsOnCreatedCharacter(tempPlayer);
                 CustomClassCreationHook.NeutralizeAndRestorePlaceholderSkills(tempPlayer);
 
                 var finalizationIssues = new List<string>();
-                for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
-                {
-                    if (!customSlotMask[slot])
-                        continue;
-                    string sid = Suite10_UiTestHelpers.GetStressSkillId(slot);
-                    CustomSkillTier expectedTier = CustomCreateCharCustomClassHook.GetTierForSlotIndex(slot);
-                    short expectedLevel = slot == 0 ? (short)1 : (slot == 2 ? (short)33 : (short)(30 - slot));
-                    if (!CustomSkillRegistry.ActiveStates.TryGetValue(sid, out CustomSkillState st))
-                        finalizationIssues.Add($"slot{slot}({sid}) missing state");
-                    else if (st.Tier != expectedTier || st.Level != expectedLevel)
-                        finalizationIssues.Add($"slot{slot}({sid}) tier={st.Tier}/{expectedTier} lvl={st.Level}/{expectedLevel}");
-                }
-
-                for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
-                {
-                    if (!customSlotMask[slot])
-                        continue;
-                    DFCareer.Skills slotSkill = CustomCreateCharCustomClassHook.GetCareerSlotSkill(tempPlayer.Career, slot);
-                    if (slotSkill == DFCareer.Skills.None || !CharacterCreationStaging.IsPlaceholderSkill(slotSkill))
-                        finalizationIssues.Add($"slot{slot} careerSkill={slotSkill} not placeholder");
-                }
-
-                for (int i = 0; i < customPlaceholders.Count; i++)
-                {
-                    DFCareer.Skills ph = customPlaceholders[i];
-                    short phVal = tempPlayer.Skills.GetPermanentSkillValue(ph);
-                    if (phVal != 0 || !CharacterCreationStaging.IsPlaceholderSkill(ph))
-                        finalizationIssues.Add($"placeholder {ph} val={phVal}/0 isPh={CharacterCreationStaging.IsPlaceholderSkill(ph)}");
-                }
+                CollectFinalizedSlotIssues(tempPlayer, customSlotMask, customPlaceholders, finalizationIssues);
 
                 if (CharacterCreationStaging.HasPendingCreationSlots)
                     finalizationIssues.Add("HasPendingCreationSlots=true");
-
                 int combinedSum = SkillAdvancementFormulas.ComputeCombinedLevelUpSkillSum(tempPlayer);
                 if (combinedSum <= 0)
                     finalizationIssues.Add($"combinedSum={combinedSum}/<=0");
@@ -365,6 +313,65 @@ namespace CustomSkillFramework
                         origBaseMap[kvp.Key] = kvp.Value;
                 }
             }
+        }
+
+        private static List<DFCareer.Skills> StageTempPlayerCreationSlots(PlayerEntity tempPlayer, bool[] customSlotMask)
+        {
+            var customPlaceholders = new List<DFCareer.Skills>();
+            for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
+            {
+                if (!customSlotMask[slot])
+                    continue;
+                DFCareer.Skills phSkill = CustomCreateCharCustomClassHook.GetCareerSlotSkill(tempPlayer.Career, slot);
+                if (phSkill != DFCareer.Skills.None)
+                {
+                    customPlaceholders.Add(phSkill);
+                    short simVal = slot == 0 ? (short)0 : (short)(30 - slot);
+                    tempPlayer.Skills.SetPermanentSkillValue(phSkill, simVal);
+                }
+            }
+            return customPlaceholders;
+        }
+
+        private static void CollectFinalizedSlotIssues(
+            PlayerEntity tempPlayer,
+            bool[] customSlotMask,
+            List<DFCareer.Skills> customPlaceholders,
+            List<string> issuesOut)
+        {
+            for (int slot = 0; slot < CustomSkillTestConstants.STRESS_SLOT_COUNT; slot++)
+            {
+                if (!customSlotMask[slot])
+                    continue;
+                string sid = Suite10_UiTestHelpers.GetStressSkillId(slot);
+                CustomSkillTier expectedTier = CustomCreateCharCustomClassHook.GetTierForSlotIndex(slot);
+                short expectedLevel = ComputeExpectedFinalizedLevel(slot);
+                if (!CustomSkillRegistry.ActiveStates.TryGetValue(sid, out CustomSkillState st))
+                    issuesOut.Add($"slot{slot}({sid}) missing state");
+                else if (st.Tier != expectedTier || st.Level != expectedLevel)
+                    issuesOut.Add($"slot{slot}({sid}) tier={st.Tier}/{expectedTier} lvl={st.Level}/{expectedLevel}");
+
+                DFCareer.Skills slotSkill = CustomCreateCharCustomClassHook.GetCareerSlotSkill(tempPlayer.Career, slot);
+                if (slotSkill == DFCareer.Skills.None || !CharacterCreationStaging.IsPlaceholderSkill(slotSkill))
+                    issuesOut.Add($"slot{slot} careerSkill={slotSkill} not placeholder");
+            }
+
+            for (int i = 0; i != customPlaceholders.Count; i++)
+            {
+                DFCareer.Skills ph = customPlaceholders[i];
+                short phVal = tempPlayer.Skills.GetPermanentSkillValue(ph);
+                if (phVal != 0 || !CharacterCreationStaging.IsPlaceholderSkill(ph))
+                    issuesOut.Add($"placeholder {ph} val={phVal}/0 isPh={CharacterCreationStaging.IsPlaceholderSkill(ph)}");
+            }
+        }
+
+        private static short ComputeExpectedFinalizedLevel(int slot)
+        {
+            if (slot == 0)
+                return 1;
+            if (slot == 2)
+                return 33;
+            return (short)(30 - slot);
         }
 
         private static void CleanupCustomClassWindows()

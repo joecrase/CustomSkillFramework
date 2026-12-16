@@ -73,88 +73,12 @@ namespace CustomSkillFramework
 
             if (topSheet is CustomCharacterSheetWindow sheetWin)
             {
-                float[] tierButtonYs = new float[] { 106f, 116f, 126f, 136f };
-                string[] tierNames = new string[] { "Primary", "Major", "Minor", "Miscellaneous" };
-
-                for (int t = 0; t < tierButtonYs.Length; t++)
-                {
-                    Button tierBtn = Suite10_UiTestHelpers.FindButtonAtY(sheetWin, 11f, tierButtonYs[t]);
-                    if (tierBtn == null)
-                        Debug.LogWarning($"[10A.2-Diag] Missing {tierNames[t]} Skills button on Character Sheet.");
-                    CustomSkillTestHarness.Assert(tierBtn != null,
-                        $"10A.2: Could not locate {tierNames[t]} Skills button on Character Sheet",
-                        ref passed, ref total, failures);
-
-                    if (tierBtn != null)
-                    {
-                        tierBtn.TriggerMouseClick();
-                        yield return null;
-
-                        DaggerfallMessageBox popup = DaggerfallUI.UIManager?.TopWindow as DaggerfallMessageBox;
-                        if (popup == null)
-                            Debug.LogWarning($"[10A.2-Diag] Clicking {tierNames[t]} Skills button did not open popup.");
-                        CustomSkillTestHarness.Assert(popup != null,
-                            $"10A.2: Clicking {tierNames[t]} Skills button did not open DaggerfallMessageBox popup",
-                            ref passed, ref total, failures);
-
-                        if (popup != null)
-                        {
-                            string popupText = Suite10_UiTestHelpers.ExtractMessageBoxText(popup);
-                            bool hiddenExcluded = popupText.IndexOf(CustomSkillTestConstants.SKILL_NAME_HIDDEN, StringComparison.Ordinal) < 0;
-                            if (!hiddenExcluded)
-                                Debug.LogWarning($"[10A.2-Diag] Locked hidden skill leaked into {tierNames[t]} popup.");
-                            CustomSkillTestHarness.Assert(hiddenExcluded,
-                                $"10A.2: Locked hidden skill leaked into {tierNames[t]} Skills popup",
-                                ref passed, ref total, failures);
-
-                            if (t == 0)
-                            {
-                                bool primFound = popupText.IndexOf(CustomSkillTestConstants.SKILL_NAME_UI_A, StringComparison.Ordinal) >= 0;
-                                if (!primFound)
-                                    Debug.LogWarning($"[10A.2-Diag] Primary popup missing {CustomSkillTestConstants.SKILL_NAME_UI_A}.");
-                                CustomSkillTestHarness.Assert(primFound,
-                                    $"10A.2: Primary popup missing '{CustomSkillTestConstants.SKILL_NAME_UI_A}'",
-                                    ref passed, ref total, failures);
-                            }
-                            else if (t == 3)
-                            {
-                                bool miscFound = popupText.IndexOf(CustomSkillTestConstants.SKILL_NAME_UI_B, StringComparison.Ordinal) >= 0;
-                                if (!miscFound)
-                                    Debug.LogWarning($"[10A.2-Diag] Misc popup missing {CustomSkillTestConstants.SKILL_NAME_UI_B}.");
-                                CustomSkillTestHarness.Assert(miscFound,
-                                    $"10A.2: Miscellaneous popup missing '{CustomSkillTestConstants.SKILL_NAME_UI_B}'",
-                                    ref passed, ref total, failures);
-                            }
-
-                            popup.CloseWindow();
-                            yield return null;
-                        }
-                    }
-                }
+                CharacterSheetTierTabCase[] tierTabs = Suite10_UiTablesAndContexts.BuildTierTabCases();
+                for (int t = 0; t != tierTabs.Length; t++)
+                    yield return VerifySingleTierTabPopup(sheetWin, tierTabs[t], r => passed += r.passed, r => total += r.total, failures);
 
                 // 10A.3: Unlock hidden skill and verify it appears in Primary popup
-                SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestHiddenSkill, showNotification: false);
-                Button primaryBtnAfterUnlock = Suite10_UiTestHelpers.FindButtonAtY(sheetWin, 11f, 106f);
-                if (primaryBtnAfterUnlock != null)
-                {
-                    primaryBtnAfterUnlock.TriggerMouseClick();
-                    yield return null;
-                    if (DaggerfallUI.UIManager?.TopWindow is DaggerfallMessageBox unlockedPopup)
-                    {
-                        string unlockedText = Suite10_UiTestHelpers.ExtractMessageBoxText(unlockedPopup);
-                        bool unlockedVisible = unlockedText.IndexOf(CustomSkillTestConstants.SKILL_NAME_HIDDEN, StringComparison.Ordinal) >= 0;
-                        if (!unlockedVisible)
-                            Debug.LogWarning("[10A.3-Diag] Newly unlocked hidden skill missing from Primary popup.");
-                        CustomSkillTestHarness.Assert(unlockedVisible,
-                            $"10A.3: Newly unlocked skill '{CustomSkillTestConstants.SKILL_NAME_HIDDEN}' did not appear in Primary popup",
-                            ref passed, ref total, failures);
-                        unlockedPopup.CloseWindow();
-                        yield return null;
-                    }
-                }
-
-                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].IsUnlocked = false;
-                SkillUnlockManager.RecomputeLockedSkillCount();
+                yield return VerifyUnlockedSkillAppearsInPrimaryPopup(sheetWin, r => passed += r.passed, r => total += r.total, failures);
             }
 
             DaggerfallUI.Instance.PopToHUD();
@@ -162,6 +86,109 @@ namespace CustomSkillFramework
             addPassed((passed, total));
             addTotal((passed, total));
         }
+
+        private static IEnumerator VerifySingleTierTabPopup(
+            CustomCharacterSheetWindow sheetWin,
+            CharacterSheetTierTabCase tab,
+            Action<(int passed, int total)> addPassed,
+            Action<(int passed, int total)> addTotal,
+            List<string> failures)
+        {
+            int passed = 0;
+            int total = 0;
+
+            Button tierBtn = Suite10_UiTestHelpers.FindButtonAtY(sheetWin, 11f, tab.ButtonY);
+            if (tierBtn == null)
+                Debug.LogWarning($"[10A.2-Diag] Missing {tab.TierName} Skills button on Character Sheet.");
+            CustomSkillTestHarness.Assert(tierBtn != null,
+                $"10A.2: Could not locate {tab.TierName} Skills button on Character Sheet",
+                ref passed, ref total, failures);
+
+            if (tierBtn != null)
+            {
+                tierBtn.TriggerMouseClick();
+                yield return null;
+
+                DaggerfallMessageBox popup = DaggerfallUI.UIManager?.TopWindow as DaggerfallMessageBox;
+                if (popup == null)
+                    Debug.LogWarning($"[10A.2-Diag] Clicking {tab.TierName} Skills button did not open popup.");
+                CustomSkillTestHarness.Assert(popup != null,
+                    $"10A.2: Clicking {tab.TierName} Skills button did not open DaggerfallMessageBox popup",
+                    ref passed, ref total, failures);
+
+                if (popup != null)
+                {
+                    ValidateTierPopupContents(popup, tab, ref passed, ref total, failures);
+                    popup.CloseWindow();
+                    yield return null;
+                }
+            }
+
+            addPassed((passed, total));
+            addTotal((passed, total));
+        }
+
+        private static void ValidateTierPopupContents(
+            DaggerfallMessageBox popup,
+            CharacterSheetTierTabCase tab,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            string popupText = Suite10_UiTestHelpers.ExtractMessageBoxText(popup);
+            bool hiddenExcluded = popupText.IndexOf(CustomSkillTestConstants.SKILL_NAME_HIDDEN, StringComparison.Ordinal) < 0;
+            if (!hiddenExcluded)
+                Debug.LogWarning($"[10A.2-Diag] Locked hidden skill leaked into {tab.TierName} popup.");
+            CustomSkillTestHarness.Assert(hiddenExcluded,
+                $"10A.2: Locked hidden skill leaked into {tab.TierName} Skills popup",
+                ref passed, ref total, failures);
+
+            if (string.IsNullOrEmpty(tab.RequiredSkillDisplayName))
+                return;
+
+            bool expectedFound = popupText.IndexOf(tab.RequiredSkillDisplayName, StringComparison.Ordinal) >= 0;
+            if (!expectedFound)
+                Debug.LogWarning($"[10A.2-Diag] {tab.TierName} popup missing {tab.RequiredSkillDisplayName}.");
+            CustomSkillTestHarness.Assert(expectedFound,
+                $"10A.2: {tab.TierName} popup missing '{tab.RequiredSkillDisplayName}'",
+                ref passed, ref total, failures);
+        }
+
+        private static IEnumerator VerifyUnlockedSkillAppearsInPrimaryPopup(
+            CustomCharacterSheetWindow sheetWin,
+            Action<(int passed, int total)> addPassed,
+            Action<(int passed, int total)> addTotal,
+            List<string> failures)
+        {
+            int passed = 0;
+            int total = 0;
+
+            SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestHiddenSkill, showNotification: false);
+            Button primaryBtnAfterUnlock = Suite10_UiTestHelpers.FindButtonAtY(sheetWin, 11f, 106f);
+            if (primaryBtnAfterUnlock != null)
+            {
+                primaryBtnAfterUnlock.TriggerMouseClick();
+                yield return null;
+                if (DaggerfallUI.UIManager?.TopWindow is DaggerfallMessageBox unlockedPopup)
+                {
+                    string unlockedText = Suite10_UiTestHelpers.ExtractMessageBoxText(unlockedPopup);
+                    bool unlockedVisible = unlockedText.IndexOf(CustomSkillTestConstants.SKILL_NAME_HIDDEN, StringComparison.Ordinal) >= 0;
+                    if (!unlockedVisible)
+                        Debug.LogWarning("[10A.3-Diag] Newly unlocked hidden skill missing from Primary popup.");
+                    CustomSkillTestHarness.Assert(unlockedVisible,
+                        $"10A.3: Newly unlocked skill '{CustomSkillTestConstants.SKILL_NAME_HIDDEN}' did not appear in Primary popup",
+                        ref passed, ref total, failures);
+                    unlockedPopup.CloseWindow();
+                    yield return null;
+                }
+            }
+
+            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].IsUnlocked = false;
+            SkillUnlockManager.RecomputeLockedSkillCount();
+            addPassed((passed, total));
+            addTotal((passed, total));
+        }
+
         private static IEnumerator RunSection10B(
             PlayerEntity player,
             int origGold,
@@ -180,10 +207,7 @@ namespace CustomSkillFramework
                 if (DaggerfallUI.UIManager.TopWindow is DaggerfallMessageBox)
                     DaggerfallUI.UIManager.PopWindow();
 
-                var trainPicker = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, trainingService);
-                trainPicker.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_DESTRUCTION);
-                trainPicker.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_MYSTICISM);
-                DaggerfallUI.UIManager.PushWindow(trainPicker);
+                DaggerfallListPickerWindow trainPicker = PushGuildTrainingPicker(trainingService);
                 yield return null;
 
                 // 10B.1: Alphabetical ordering & hidden skill filtering
@@ -198,107 +222,17 @@ namespace CustomSkillFramework
                     $"10B.1: Guild training picker ordering/filtering failed (Aaa={idxAaa}, Destr={idxDestruction}, Hidden={idxHiddenExcluded}, ZzzLocked={idxZzzLocked})",
                     ref passed, ref total, failures);
 
-                FieldInfo trainOnUseField = typeof(ListBox).GetField(CustomSkillTestConstants.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
                 if (DaggerfallUnity.Instance.WorldTime.Now.ToClassicDaggerfallTime() < 800)
                     DaggerfallUnity.Instance.WorldTime.Now.RaiseTime(14 * 3600);
-                player.GoldPieces = Math.Max(origGold, 500000);
-                player.TimeOfLastSkillTraining = 0;
                 CustomGuildTrainingConfig.TrainingHours = 0;
 
-                // 10B.2: Clicking locked hidden skill shows locked message without charging gold
-                if (idxZzzLocked >= 0)
-                {
-                    int goldBeforeLocked = player.GoldPieces;
-                    trainPicker.ListBox.SelectedIndex = idxZzzLocked;
-                    (trainOnUseField?.GetValue(trainPicker.ListBox) as Delegate)?.DynamicInvoke();
-                    yield return null;
+                // 10B.2–10B.5: Locked hidden skill, 0-gold rejection, valid training, and over-cap rejection (table-driven)
+                int ampleGold = Math.Max(origGold, 500000);
+                GuildTrainingClickCase[] clickCases = Suite10_UiTablesAndContexts.BuildGuildClickCases(ampleGold);
+                for (int i = 0; i != clickCases.Length; i++)
+                    yield return VerifyGuildTrainingClickCase(player, trainingService, clickCases[i], r => passed += r.passed, r => total += r.total, failures);
 
-                    DaggerfallMessageBox lockedBox = DaggerfallUI.UIManager?.TopWindow as DaggerfallMessageBox;
-                    string lockedMsg = lockedBox != null ? Suite10_UiTestHelpers.ExtractMessageBoxText(lockedBox) : string.Empty;
-                    bool lockedBlocked = lockedBox != null &&
-                        lockedMsg.IndexOf("Cannot train ZzzLockedTrainSkill yet.", StringComparison.Ordinal) >= 0 &&
-                        player.GoldPieces == goldBeforeLocked &&
-                        CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestChainedSkill].Uses == 0;
-                    if (!lockedBlocked)
-                        Debug.LogWarning($"[10B.2-Diag] Locked training click check failed: msg='{lockedMsg}'.");
-                    CustomSkillTestHarness.Assert(lockedBlocked,
-                        $"10B.2: Clicking locked hidden skill should show locked message without charging gold (msg='{lockedMsg}')",
-                        ref passed, ref total, failures);
-                    while (DaggerfallUI.UIManager.TopWindow is DaggerfallMessageBox)
-                        DaggerfallUI.UIManager.PopWindow();
-                    yield return null;
-                }
-
-                // 10B.3: Insufficient gold rejection (GoldPieces = 0)
-                var trainPicker2 = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, trainingService);
-                trainPicker2.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_DESTRUCTION);
-                trainPicker2.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_MYSTICISM);
-                DaggerfallUI.UIManager.PushWindow(trainPicker2);
-                yield return null;
-                int idxAaa2 = Suite10_UiTestHelpers.FindListBoxItemIndex(trainPicker2.ListBox, CustomSkillTestConstants.SKILL_NAME_UI_A);
-                if (idxAaa2 >= 0)
-                {
-                    player.GoldPieces = 0;
-                    trainPicker2.ListBox.SelectedIndex = idxAaa2;
-                    (trainOnUseField?.GetValue(trainPicker2.ListBox) as Delegate)?.DynamicInvoke();
-                    yield return null;
-                    bool zeroGoldBlocked = player.GoldPieces == 0 && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0;
-                    if (!zeroGoldBlocked)
-                        Debug.LogWarning("[10B.3-Diag] Training with 0 gold was not rejected.");
-                    CustomSkillTestHarness.Assert(zeroGoldBlocked,
-                        "10B.3: Selecting custom training skill with 0 gold should reject training",
-                        ref passed, ref total, failures);
-                    while (DaggerfallUI.UIManager.TopWindow is DaggerfallMessageBox)
-                        DaggerfallUI.UIManager.PopWindow();
-                    yield return null;
-                    player.GoldPieces = Math.Max(origGold, 500000);
-                }
-
-                // 10B.4 & 10B.5: Valid training execution & over-cap rejection (56 > 55)
-                var trainPicker3 = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, trainingService);
-                trainPicker3.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_DESTRUCTION);
-                trainPicker3.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_MYSTICISM);
-                DaggerfallUI.UIManager.PushWindow(trainPicker3);
-                yield return null;
-                int idxAaa3 = Suite10_UiTestHelpers.FindListBoxItemIndex(trainPicker3.ListBox, CustomSkillTestConstants.SKILL_NAME_UI_A);
-                if (idxAaa3 >= 0)
-                {
-                    short levelBeforeTrain = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level;
-                    trainPicker3.ListBox.SelectedIndex = idxAaa3;
-                    (trainOnUseField?.GetValue(trainPicker3.ListBox) as Delegate)?.DynamicInvoke();
-                    yield return null;
-
-                    short trainedUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses;
-                    short levelAfterTrain = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level;
-                    bool trainingSucceeded = (trainedUses >= 10 && trainedUses <= 20) || (levelAfterTrain > levelBeforeTrain);
-                    if (!trainingSucceeded)
-                        Debug.LogWarning($"[10B.4-Diag] Valid training failed: uses={trainedUses}, lvl {levelBeforeTrain}->{levelAfterTrain}.");
-                    CustomSkillTestHarness.Assert(trainingSucceeded,
-                        $"10B.4: Selecting custom training skill expected 10-20 uses or level-up (uses={trainedUses}, level {levelBeforeTrain}->{levelAfterTrain})",
-                        ref passed, ref total, failures);
-                    while (DaggerfallUI.UIManager.TopWindow is DaggerfallMessageBox)
-                        DaggerfallUI.UIManager.PopWindow();
-                    yield return null;
-                }
-
-                if (idxAaa >= 0)
-                {
-                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 56;
-                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses = 0;
-                    player.TimeOfLastSkillTraining = 0;
-                    int goldBeforeOverCap = player.GoldPieces;
-                    trainPicker.ListBox.SelectedIndex = idxAaa;
-                    (trainOnUseField?.GetValue(trainPicker.ListBox) as Delegate)?.DynamicInvoke();
-                    yield return null;
-
-                    bool overCapBlocked = player.GoldPieces == goldBeforeOverCap && CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Uses == 0;
-                    if (!overCapBlocked)
-                        Debug.LogWarning("[10B.5-Diag] Over-cap training (56 > 55) was not rejected.");
-                    CustomSkillTestHarness.Assert(overCapBlocked,
-                        "10B.5: Selecting custom skill above MaxTrainingSkill (56 > 55) should reject training",
-                        ref passed, ref total, failures);
-                    CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 35;
-                }
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 35;
             }
 
             DaggerfallUI.Instance.PopToHUD();
@@ -306,6 +240,71 @@ namespace CustomSkillFramework
             addPassed((passed, total));
             addTotal((passed, total));
         }
+
+        private static DaggerfallListPickerWindow PushGuildTrainingPicker(DaggerfallGuildServiceTraining trainingService)
+        {
+            var picker = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, trainingService);
+            picker.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_DESTRUCTION);
+            picker.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_MYSTICISM);
+            DaggerfallUI.UIManager.PushWindow(picker);
+            return picker;
+        }
+
+        private static IEnumerator VerifyGuildTrainingClickCase(
+            PlayerEntity player,
+            DaggerfallGuildServiceTraining trainingService,
+            GuildTrainingClickCase c,
+            Action<(int passed, int total)> addPassed,
+            Action<(int passed, int total)> addTotal,
+            List<string> failures)
+        {
+            int passed = 0;
+            int total = 0;
+            DaggerfallListPickerWindow picker = PushGuildTrainingPicker(trainingService);
+            yield return null;
+
+            int idx = Suite10_UiTestHelpers.FindListBoxItemIndex(picker.ListBox, c.SkillDisplayName);
+            if (idx >= 0)
+            {
+                CustomSkillState st = CustomSkillRegistry.ActiveStates[c.SkillId];
+                st.Level = c.StagedLevel;
+                st.Uses = 0;
+                player.GoldPieces = c.StagedGold;
+                player.TimeOfLastSkillTraining = 0;
+                FieldInfo trainOnUseField = typeof(ListBox).GetField(CustomSkillTestConstants.FIELD_ON_USE_SELECTED_ITEM, BindingFlags.Instance | BindingFlags.NonPublic);
+                picker.ListBox.SelectedIndex = idx;
+                (trainOnUseField?.GetValue(picker.ListBox) as Delegate)?.DynamicInvoke();
+                yield return null;
+                bool ok = EvaluateGuildClickOutcome(player, st, c, out string diagMsg);
+                if (!ok)
+                    Debug.LogWarning($"[{c.TestId}-Diag] {c.Label} failed: {diagMsg}");
+                CustomSkillTestHarness.Assert(ok,
+                $"{c.TestId}: Selecting {c.Label} failed ({diagMsg})",
+                ref passed, ref total, failures);
+                while (DaggerfallUI.UIManager.TopWindow is DaggerfallMessageBox)
+                    DaggerfallUI.UIManager.PopWindow();
+                yield return null;
+            }
+            addPassed((passed, total));
+            addTotal((passed, total));
+        }
+        private static bool EvaluateGuildClickOutcome(PlayerEntity player, CustomSkillState st, GuildTrainingClickCase c, out string diagMsg)
+        {
+            if (c.ExpectLockedPopup)
+            {
+                DaggerfallMessageBox lockedBox = DaggerfallUI.UIManager?.TopWindow as DaggerfallMessageBox;
+                string lockedMsg = lockedBox != null ? Suite10_UiTestHelpers.ExtractMessageBoxText(lockedBox) : string.Empty;
+                diagMsg = $"msg='{lockedMsg}', gold={player.GoldPieces}/{c.StagedGold}, uses={st.Uses}";
+                return lockedBox != null && lockedMsg.IndexOf("Cannot train ZzzLockedTrainSkill yet.", StringComparison.Ordinal) >= 0 &&
+                player.GoldPieces == c.StagedGold && st.Uses == 0;
+            }
+            if (c.ExpectTrainingGain)
+            {
+                diagMsg = $"uses={st.Uses}, level={st.Level}/{c.StagedLevel}";
+                return (st.Uses >= 10 && st.Uses <= 20) || st.Level > c.StagedLevel;
+            }
+            diagMsg = $"gold={player.GoldPieces}/{c.StagedGold}, uses={st.Uses}/0";
+            return player.GoldPieces == c.StagedGold && st.Uses == 0;
+        }
     }
 }
-

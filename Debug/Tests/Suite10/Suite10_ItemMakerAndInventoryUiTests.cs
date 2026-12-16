@@ -83,48 +83,7 @@ namespace CustomSkillFramework
                         ref passed, ref total, failures);
 
                     if (makerAaaIdx >= 0 && powersList != null)
-                    {
-                        powersList.ClearItems();
-                        secPicker.ListBox.SelectedIndex = makerAaaIdx;
-                        secPicker.ListBox.UseSelectedItem();
-                        yield return null;
-
-                        bool addedToPowers = false;
-                        for (int i = 0; i < powersList.ListItems.Count; i++)
-                        {
-                            if (powersList.ListItems[i].tag is EnchantmentSettings es &&
-                                es.CustomParam == CustomSkillEnchantmentRegistry.CustomSkillTagPrefix + CustomSkillTestHarness.TestSkillA)
-                            {
-                                addedToPowers = true;
-                                break;
-                            }
-                        }
-                        if (!addedToPowers)
-                            Debug.LogWarning("[10C.2-Diag] Selecting custom skill in Item Maker failed to add enchantment to powersList.");
-                        CustomSkillTestHarness.Assert(addedToPowers,
-                            "10C.2: Selecting custom skill in Item Maker secondary picker failed to add CustomSkill enchantment to powersList",
-                            ref passed, ref total, failures);
-
-                        secPicker.ListBox.ClearItems();
-                        secPicker.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_SHORT_BLADE, out ListBox.ListItem sampleItem2);
-                        sampleItem2.tag = new EnchantmentSettings
-                        {
-                            EffectKey = "EnhancesSkill",
-                            PrimaryDisplayName = "Enhance Skill",
-                            SecondaryDisplayName = CustomSkillTestConstants.VANILLA_SKILL_SHORT_BLADE,
-                            EnchantCost = 900
-                        };
-                        DaggerfallUI.UIManager.PushWindow(secPicker);
-                        yield return null;
-
-                        int dupCheckIdx = Suite10_UiTestHelpers.FindListBoxItemIndex(secPicker.ListBox, CustomSkillTestConstants.SKILL_NAME_UI_A);
-                        if (dupCheckIdx >= 0)
-                            Debug.LogWarning($"[10C.3-Diag] Item Maker secondary picker offered already-added skill at idx={dupCheckIdx}.");
-                        CustomSkillTestHarness.Assert(dupCheckIdx < 0,
-                            $"10C.3: Item Maker secondary picker must not offer already-added custom skill (idx={dupCheckIdx})",
-                            ref passed, ref total, failures);
-                        powersList.ClearItems();
-                    }
+                        yield return VerifyItemMakerSelectionAndDupFilter(secPicker, powersList, makerAaaIdx, r => passed += r.passed, r => total += r.total, failures);
                 }
             }
 
@@ -133,6 +92,64 @@ namespace CustomSkillFramework
             yield return RunInventoryTooltipChecks(setTestAmuletUid, r => passed += r.passed, r => total += r.total, failures);
             addPassed((passed, total));
             addTotal((passed, total));
+        }
+
+        private static IEnumerator VerifyItemMakerSelectionAndDupFilter(
+            DaggerfallListPickerWindow secPicker,
+            ListBox powersList,
+            int makerAaaIdx,
+            Action<(int passed, int total)> addPassed,
+            Action<(int passed, int total)> addTotal,
+            List<string> failures)
+        {
+            int passed = 0;
+            int total = 0;
+
+            powersList.ClearItems();
+            secPicker.ListBox.SelectedIndex = makerAaaIdx;
+            secPicker.ListBox.UseSelectedItem();
+            yield return null;
+
+            bool addedToPowers = HasCustomSkillEnchantmentInPowers(powersList, CustomSkillTestHarness.TestSkillA);
+            if (!addedToPowers)
+                Debug.LogWarning("[10C.2-Diag] Selecting custom skill in Item Maker failed to add enchantment to powersList.");
+            CustomSkillTestHarness.Assert(addedToPowers,
+                "10C.2: Selecting custom skill in Item Maker secondary picker failed to add CustomSkill enchantment to powersList",
+                ref passed, ref total, failures);
+
+            secPicker.ListBox.ClearItems();
+            secPicker.ListBox.AddItem(CustomSkillTestConstants.VANILLA_SKILL_SHORT_BLADE, out ListBox.ListItem sampleItem2);
+            sampleItem2.tag = new EnchantmentSettings
+            {
+                EffectKey = "EnhancesSkill",
+                PrimaryDisplayName = "Enhance Skill",
+                SecondaryDisplayName = CustomSkillTestConstants.VANILLA_SKILL_SHORT_BLADE,
+                EnchantCost = 900
+            };
+            DaggerfallUI.UIManager.PushWindow(secPicker);
+            yield return null;
+
+            int dupCheckIdx = Suite10_UiTestHelpers.FindListBoxItemIndex(secPicker.ListBox, CustomSkillTestConstants.SKILL_NAME_UI_A);
+            if (dupCheckIdx >= 0)
+                Debug.LogWarning($"[10C.3-Diag] Item Maker secondary picker offered already-added skill at idx={dupCheckIdx}.");
+            CustomSkillTestHarness.Assert(dupCheckIdx < 0,
+                $"10C.3: Item Maker secondary picker must not offer already-added custom skill (idx={dupCheckIdx})",
+                ref passed, ref total, failures);
+            powersList.ClearItems();
+
+            addPassed((passed, total));
+            addTotal((passed, total));
+        }
+
+        private static bool HasCustomSkillEnchantmentInPowers(ListBox powersList, string skillId)
+        {
+            string expectedParam = CustomSkillEnchantmentRegistry.CustomSkillTagPrefix + skillId;
+            for (int i = 0; i < powersList.ListItems.Count; i++)
+            {
+                if (powersList.ListItems[i].tag is EnchantmentSettings es && es.CustomParam == expectedParam)
+                    return true;
+            }
+            return false;
         }
 
         private static IEnumerator RunInventoryTooltipChecks(
@@ -316,10 +333,10 @@ namespace CustomSkillFramework
         {
             if (label?.TextLabels == null)
                 return string.Empty;
-            string result = string.Empty;
+            var sb = new System.Text.StringBuilder();
             for (int idx = 0; idx < label.TextLabels.Count; idx++)
-                result += (label.TextLabels[idx]?.Text ?? string.Empty) + " ";
-            return result;
+                sb.Append(label.TextLabels[idx]?.Text ?? string.Empty).Append(' ');
+            return sb.ToString();
         }
     }
 }
