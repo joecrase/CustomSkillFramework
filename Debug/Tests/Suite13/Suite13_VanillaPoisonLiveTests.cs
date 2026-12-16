@@ -56,6 +56,7 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour targetBeh, out EnemyEntity target);
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(targetGo, player.EntityBehaviour);
                 EntityEffectManager effMgr = targetGo.GetComponent<EntityEffectManager>();
                 for (int pIdx = 0; pIdx != CombatDomainKeys.ALL_VANILLA_POISONS.Length; pIdx++)
                 {

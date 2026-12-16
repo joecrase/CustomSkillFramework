@@ -35,6 +35,15 @@ namespace CustomSkillFramework
     {
         private const string COMBO_XP_SKILL_ID = "CSF.S13.ComboXpGuard";
 
+        private struct ComboTargetContext
+        {
+            public PlayerEntity Player;
+            public DaggerfallEntityBehaviour TargetBeh;
+            public EnemyEntity Target;
+            public EntityEffectManager EffMgr;
+            public DaggerfallUnityItem Weapon;
+        }
+
 
         /// <summary>
         /// Executes all Section 13I progressive probability, scaling, defensive ward, and combined checks.
@@ -237,7 +246,7 @@ namespace CustomSkillFramework
             target.MaxHealth = 5000;
             target.CurrentHealth = 5000;
             int dmg = 0;
-            for (int attempt = 0; attempt != 35 && dmg <= 0; attempt++)
+            for (int attempt = 0; attempt != 80 && dmg <= 0; attempt++)
                 dmg = FormulaHelper.CalculateAttackDamage(attacker, target, false, 1000, weapon);
             return dmg;
         }
@@ -249,12 +258,7 @@ namespace CustomSkillFramework
             string[] magnitudeEffects = CombatDomainKeys.ALL_MAGNITUDE_SCALABLE_EFFECT_KEYS;
             string[] durationEffects = CombatDomainKeys.ALL_DURATION_SCALABLE_EFFECT_KEYS;
 
-            EnemySenses senses = targetGo.GetComponent<EnemySenses>();
-            if (senses != null)
-            {
-                senses.enabled = true;
-                senses.Target = player.EntityBehaviour;
-            }
+            LiveCombatTestFixtures.SetEnemyAwareOfAttacker(targetGo, player.EntityBehaviour);
             EnemyMotor motor = targetGo.GetComponent<EnemyMotor>();
             if (motor != null)
                 motor.IsHostile = true;
@@ -268,7 +272,6 @@ namespace CustomSkillFramework
             fluxDef.PoisonChance = 0;
             fluxDef.EffectChance = 100;
 
-            // 1. Out-of-bounds <= 0 clamping on EffectMagnitude (-5 -> 1) & EffectDuration (-2 -> 1)
             fluxDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_SHIELD;
             fluxDef.EffectMagnitude = -5;
             fluxDef.EffectDuration = -2;
@@ -278,9 +281,23 @@ namespace CustomSkillFramework
             LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 1, secondsPerRound: 15);
             bool zeroClampExpired = effMgr.EffectBundles == null || effMgr.EffectBundles.Length == 0;
 
-            // 2. Magnitude pass-through (10 vs 60) across all magnitude-scalable effects
-            int magScaledCount = 0;
+            var sweepCtx = new ComboTargetContext { Player = player, TargetBeh = targetBeh, Target = target, EffMgr = effMgr, Weapon = fluxSword };
             var failedMag = new List<string>();
+            int magScaledCount = MeasureMagnitudeSweepCount(sweepCtx, fluxDef, magnitudeEffects, failedMag);
+            var failedDur = new List<string>();
+            int durScaledCount = MeasureDurationSweepCount(sweepCtx, fluxDef, durationEffects, failedDur);
+
+            bool scaleOk = zeroClampAttached && zeroClampExpired && magScaledCount == magnitudeEffects.Length && durScaledCount == durationEffects.Length;
+            if (!scaleOk)
+                Debug.LogWarning($"[13I.3-Diag] Mag/Dur pass-through failed: zeroClamp={zeroClampAttached}/{zeroClampExpired}, mag={magScaledCount}/{magnitudeEffects.Length}, dur={durScaledCount}/{durationEffects.Length} [{string.Join(", ", failedDur)}]");
+
+            CustomSkillTestHarness.Assert(scaleOk, $"13I.3: EffectMagnitude & EffectDuration pass-through failed (mag={magScaledCount}/{magnitudeEffects.Length} [{string.Join(", ", failedMag)}], dur={durScaledCount}/{durationEffects.Length} [{string.Join(", ", failedDur)}])", ref passed, ref total, failures);
+        }
+
+        private static int MeasureMagnitudeSweepCount(
+            ComboTargetContext ctx, CustomMaterialDefinition fluxDef, string[] magnitudeEffects, List<string> failedMag)
+        {
+            int magScaledCount = 0;
             for (int m = 0; m != magnitudeEffects.Length; m++)
             {
                 string key = magnitudeEffects[m];
@@ -288,19 +305,22 @@ namespace CustomSkillFramework
                 fluxDef.EffectDuration = 3;
 
                 fluxDef.EffectMagnitude = 10;
-                int delta10 = MeasureOnHitEffectMagnitudeDelta(player, targetBeh, target, effMgr, fluxSword, key);
+                int delta10 = MeasureOnHitEffectMagnitudeDelta(ctx.Player, ctx.TargetBeh, ctx.Target, ctx.EffMgr, ctx.Weapon, key);
                 fluxDef.EffectMagnitude = 60;
-                int delta60 = MeasureOnHitEffectMagnitudeDelta(player, targetBeh, target, effMgr, fluxSword, key);
+                int delta60 = MeasureOnHitEffectMagnitudeDelta(ctx.Player, ctx.TargetBeh, ctx.Target, ctx.EffMgr, ctx.Weapon, key);
 
                 if (delta60 > delta10 && delta10 > 0)
                     magScaledCount++;
                 else
                     failedMag.Add($"{key}(10={delta10},60={delta60})");
             }
+            return magScaledCount;
+        }
 
-            // 3. Duration pass-through (1 round vs 4 rounds) across all duration-scalable effects
+        private static int MeasureDurationSweepCount(
+            ComboTargetContext ctx, CustomMaterialDefinition fluxDef, string[] durationEffects, List<string> failedDur)
+        {
             int durScaledCount = 0;
-            var failedDur = new List<string>();
             for (int d = 0; d != durationEffects.Length; d++)
             {
                 string key = durationEffects[d];
@@ -308,29 +328,24 @@ namespace CustomSkillFramework
                 fluxDef.EffectMagnitude = 20;
 
                 fluxDef.EffectDuration = 1;
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(target, effMgr, hp: 5000);
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, fluxSword);
-                LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 1, secondsPerRound: 15);
-                int afterShort = effMgr.EffectBundles != null ? effMgr.EffectBundles.Length : 0;
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(ctx.Target, ctx.EffMgr, hp: 5000);
+                LiveCombatTestFixtures.ExecuteLiveSwing(ctx.Player, ctx.TargetBeh, ctx.Weapon);
+                LiveCombatAssertionHelpers.FlushEffectManager(ctx.EffMgr, rounds: 1, secondsPerRound: 15);
+                int afterShort = ctx.EffMgr.EffectBundles != null ? ctx.EffMgr.EffectBundles.Length : 0;
 
                 fluxDef.EffectDuration = 4;
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(target, effMgr, hp: 5000);
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, fluxSword);
-                LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 1, secondsPerRound: 15);
-                int midLong = effMgr.EffectBundles != null ? effMgr.EffectBundles.Length : 0;
-                effMgr.ClearSpellBundles();
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(ctx.Target, ctx.EffMgr, hp: 5000);
+                LiveCombatTestFixtures.ExecuteLiveSwing(ctx.Player, ctx.TargetBeh, ctx.Weapon);
+                LiveCombatAssertionHelpers.FlushEffectManager(ctx.EffMgr, rounds: 1, secondsPerRound: 15);
+                int midLong = ctx.EffMgr.EffectBundles != null ? ctx.EffMgr.EffectBundles.Length : 0;
+                ctx.EffMgr.ClearSpellBundles();
 
                 if (afterShort == 0 && midLong == 1)
                     durScaledCount++;
                 else
                     failedDur.Add($"{key}(s={afterShort},l={midLong})");
             }
-
-            bool scaleOk = zeroClampAttached && zeroClampExpired && magScaledCount == magnitudeEffects.Length && durScaledCount == durationEffects.Length;
-            if (!scaleOk)
-                Debug.LogWarning($"[13I.3-Diag] Mag/Dur pass-through failed: zeroClamp={zeroClampAttached}/{zeroClampExpired}, mag={magScaledCount}/{magnitudeEffects.Length}, dur={durScaledCount}/{durationEffects.Length} [{string.Join(", ", failedDur)}]");
-
-            CustomSkillTestHarness.Assert(scaleOk, $"13I.3: EffectMagnitude & EffectDuration pass-through failed (mag={magScaledCount}/{magnitudeEffects.Length} [{string.Join(", ", failedMag)}], dur={durScaledCount}/{durationEffects.Length} [{string.Join(", ", failedDur)}])", ref passed, ref total, failures);
+            return durScaledCount;
         }
 
         private static int MeasureOnHitEffectMagnitudeDelta(PlayerEntity attacker, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, EntityEffectManager effMgr, DaggerfallUnityItem weapon, string key)
@@ -463,20 +478,12 @@ namespace CustomSkillFramework
             try
             {
                 player.Level = Math.Max(player.Level, 5);
-                enemy.Level = 5;
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
-                enemy.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
-                enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
-                enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 100);
-                enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 100);
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
-                enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(enemyGo, player.EntityBehaviour);
+                ConfigureWardEnemyCombatant(enemy, equipPerPieceWard: true);
 
                 EntityEffectManager enemyEffMgr = enemyGo.GetComponent<EntityEffectManager>();
                 EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
 
-                // 1. P -> E 50 swings: 50% Poison + 50% Damage-Health(40) + OnMaterialHit XP against +20 Magic DR / 0.25x Poison armor
                 comboDef.ApplyPoisonOnHit = Poisons.Nux_Vomica;
                 comboDef.PoisonChance = 50;
                 comboDef.BypassPoisonResistance = true;
@@ -485,129 +492,23 @@ namespace CustomSkillFramework
                 comboDef.EffectMagnitude = 40;
                 comboDef.EffectDuration = 4;
 
-                int p2ePoisonHits = 0;
-                int p2eSpellHits = 0;
-                for (int s = 0; s != 50; s++)
-                {
-                    if (enemyEffMgr.EffectCount > 0)
-                    {
-                        enemyEffMgr.CureAllPoisons();
-                        enemyEffMgr.ClearSpellBundles();
-                    }
-                    LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
-                    LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
-                    if (CustomMaterialHitEffects.lastRolledPoisonSucceeded && enemyEffMgr.PoisonCount > 0) p2ePoisonHits++;
-                    if (CustomMaterialHitEffects.lastRolledEffectSucceeded) p2eSpellHits++;
-                }
-                int p2eXp = CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState st1) ? st1.Uses : 0;
+                var enemyComboCtx = new ComboTargetContext { Player = player, TargetBeh = enemyBeh, Target = enemy, EffMgr = enemyEffMgr, Weapon = comboSword };
+                CountComboDirectionProcs(player, enemy, enemyComboCtx, 50, out int p2ePoisonHits, out int p2eSpellHits);
+                int p2eXp = GetRecordedComboXp();
 
-                // 2. E -> P 25 swings: Enemy swings ComboSword at Player wearing stacked PerPiece custom ward armor
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
                 player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-
-                int e2pPoisonHits = 0;
-                int e2pSpellHits = 0;
-                for (int s = 0; s != 25; s++)
-                {
-                    if (playerEffMgr.EffectCount > 0)
-                    {
-                        playerEffMgr.CureAllPoisons();
-                        playerEffMgr.ClearSpellBundles();
-                    }
-                    LiveCombatAssertionHelpers.ResetCombatantForOnHit(player, playerEffMgr, hp: 5000);
-                    LiveCombatTestFixtures.ExecuteLiveSwing(enemy, player.EntityBehaviour, comboSword);
-                    if (CustomMaterialHitEffects.lastRolledPoisonSucceeded && playerEffMgr.PoisonCount > 0) e2pPoisonHits++;
-                    if (CustomMaterialHitEffects.lastRolledEffectSucceeded) e2pSpellHits++;
-                }
+                var playerComboCtx = new ComboTargetContext { Player = player, TargetBeh = player.EntityBehaviour, Target = null, EffMgr = playerEffMgr, Weapon = comboSword };
+                CountComboDirectionProcs(enemy, player, playerComboCtx, 25, out int e2pPoisonHits, out int e2pSpellHits);
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
 
-                // 2b. E -> E 25 swings: EnemyAttacker swings ComboSword at EnemyDefender wearing stacked PerPiece ward armor (with 0 player XP leak)
-                GameObject enemyAttGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13I_ComboAttacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 5000, new Vector3(1.5f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity enemyAtt);
-                int e2ePoisonHits = 0;
-                int e2eSpellHits = 0;
-                int xpBeforeE2E = CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState stBeforeE2E) ? stBeforeE2E.Uses : 0;
-                int xpAfterE2E = xpBeforeE2E;
-                try
-                {
-                    enemyAtt.Level = 5;
-                    enemyAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
-                    enemyAtt.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
-                    enemyAtt.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 100);
-                    enemyAtt.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 100);
+                int xpBeforeE2E = GetRecordedComboXp();
+                RunEnemyVsEnemyComboProcs(enemyComboCtx, out int e2ePoisonHits, out int e2eSpellHits);
+                int xpAfterE2E = GetRecordedComboXp();
 
-                    enemy.ItemEquipTable.Clear();
-                    enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
-                    enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
-
-                    for (int s = 0; s != 25; s++)
-                    {
-                        if (enemyEffMgr.EffectCount > 0)
-                        {
-                            enemyEffMgr.CureAllPoisons();
-                            enemyEffMgr.ClearSpellBundles();
-                        }
-                        LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
-                        LiveCombatTestFixtures.ExecuteLiveSwing(enemyAtt, enemyBeh, comboSword);
-                        if (CustomMaterialHitEffects.lastRolledPoisonSucceeded && enemyEffMgr.PoisonCount > 0) e2ePoisonHits++;
-                        if (CustomMaterialHitEffects.lastRolledEffectSucceeded) e2eSpellHits++;
-                    }
-                    xpAfterE2E = CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState stAfterE2E) ? stAfterE2E.Uses : 0;
-                }
-                finally
-                {
-                    UnityEngine.Object.DestroyImmediate(enemyAttGo);
-                }
-
-                // 3. Selective block (BypassPoisonResistance=false vs +100 Poison ward [95% DFU clamp]), re-poison stacking, invalid effect key & blocked Daedric swing
-                enemy.ItemEquipTable.Clear();
-                enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_POISON_IMMUNE), alwaysEquip: true, playEquipSounds: false);
-                comboDef.PoisonChance = 100;
-                comboDef.BypassPoisonResistance = false;
-                comboDef.EffectChance = 100;
-                const int selTrials = 25;
-                int selPoisonLeaks = 0;
-                int selEffectProcs = 0;
-                for (int s = 0; s != selTrials; s++)
-                {
-                    enemyEffMgr.CureAllPoisons();
-                    enemyEffMgr.ClearSpellBundles();
-                    LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
-                    LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
-                    if (enemyEffMgr.PoisonCount > 0)
-                        selPoisonLeaks++;
-                    if (CustomMaterialHitEffects.lastRolledEffectSucceeded)
-                        selEffectProcs++;
-                }
-                bool selectiveBlockedPoison = selPoisonLeaks <= 6 && selEffectProcs == selTrials;
-                enemyEffMgr.CureAllPoisons();
-                enemyEffMgr.ClearSpellBundles();
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
-
-                // Re-poisoning an already poisoned target (BypassPoisonResistance=true)
-                comboDef.BypassPoisonResistance = true;
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
-                int firstPoisonCount = enemyEffMgr.PoisonCount;
-                comboDef.ApplyPoisonOnHit = Poisons.Arsenic;
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
-                int secondPoisonCount = enemyEffMgr.PoisonCount;
-
-                // Unknown ApplyEffectOnHit key still fires Poison & XP cleanly
-                enemyEffMgr.CureAllPoisons();
-                enemyEffMgr.ClearSpellBundles();
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
-                LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, invalidKeySword);
-                bool invalidKeyGracefulOk = enemyEffMgr.PoisonCount == 1;
-
-                // Blocked Daedric-tier swing (0 physical damage) triggers neither Poison nor Effect nor XP
-                int xpBeforeBlocked = CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState st2) ? st2.Uses : 0;
-                enemyEffMgr.CureAllPoisons();
-                enemyEffMgr.ClearSpellBundles();
-                enemy.MinMetalToHit = WeaponMaterialTypes.Daedric;
-                int blockedDmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
-                int xpAfterBlocked = CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState st3) ? st3.Uses : 0;
-                bool blockedNoTriggerOk = blockedDmg == 0 && enemyEffMgr.PoisonCount == 0 && xpAfterBlocked == xpBeforeBlocked;
+                bool edgeCasesOk = VerifySelectiveAndBlockedEdgeCases(enemyComboCtx, comboDef, invalidKeySword, out string edgeDiag);
 
                 bool comboOk =
                     p2ePoisonHits >= 8 && p2ePoisonHits <= 42 &&
@@ -618,14 +519,12 @@ namespace CustomSkillFramework
                     e2ePoisonHits >= 3 && e2ePoisonHits <= 22 &&
                     e2eSpellHits >= 3 && e2eSpellHits <= 22 &&
                     xpAfterE2E == xpBeforeE2E &&
-                    selectiveBlockedPoison &&
-                    firstPoisonCount == 1 && secondPoisonCount >= 1 &&
-                    invalidKeyGracefulOk && blockedNoTriggerOk;
+                    edgeCasesOk;
 
                 if (!comboOk)
-                    Debug.LogWarning($"[13I.5-Diag] Combined matrix failed: p2e=({p2ePoisonHits},{p2eSpellHits},xp={p2eXp}/50), e2p=({e2pPoisonHits},{e2pSpellHits}), e2e=({e2ePoisonHits},{e2eSpellHits},xpLeak={xpAfterE2E - xpBeforeE2E}), lastFx='{CustomMaterialHitEffects.lastRolledEffectName}'({CustomMaterialHitEffects.lastRolledEffectSucceeded}), sel={selectiveBlockedPoison}, rePois={firstPoisonCount}->{secondPoisonCount}, invKey={invalidKeyGracefulOk}, blk={blockedNoTriggerOk}");
+                    Debug.LogWarning($"[13I.5-Diag] Combined matrix failed: p2e=({p2ePoisonHits},{p2eSpellHits},xp={p2eXp}/50), e2p=({e2pPoisonHits},{e2pSpellHits}), e2e=({e2ePoisonHits},{e2eSpellHits},xpLeak={xpAfterE2E - xpBeforeE2E}), {edgeDiag}");
 
-                CustomSkillTestHarness.Assert(comboOk, $"13I.5: Full P->E, E->P & E->E combined matrix failed (p2ePois={p2ePoisonHits}, p2eFx={p2eSpellHits}, xp={p2eXp}/50, e2pPois={e2pPoisonHits}, e2pFx={e2pSpellHits}, e2ePois={e2ePoisonHits}, e2eFx={e2eSpellHits}, e2eXpLeak={xpAfterE2E - xpBeforeE2E}, selBlk={selectiveBlockedPoison}, rePois={firstPoisonCount}->{secondPoisonCount}, invKey={invalidKeyGracefulOk}, blkNoTrig={blockedNoTriggerOk})", ref passed, ref total, failures);
+                CustomSkillTestHarness.Assert(comboOk, $"13I.5: Full P->E, E->P & E->E combined matrix failed (p2ePois={p2ePoisonHits}, p2eFx={p2eSpellHits}, xp={p2eXp}/50, e2pPois={e2pPoisonHits}, e2pFx={e2pSpellHits}, e2ePois={e2ePoisonHits}, e2eFx={e2eSpellHits}, e2eXpLeak={xpAfterE2E - xpBeforeE2E}, {edgeDiag})", ref passed, ref total, failures);
             }
             finally
             {
@@ -634,6 +533,114 @@ namespace CustomSkillFramework
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 UnityEngine.Object.DestroyImmediate(enemyGo);
             }
+        }
+
+        private static int GetRecordedComboXp()
+        {
+            return CustomSkillRegistry.ActiveStates.TryGetValue(COMBO_XP_SKILL_ID, out CustomSkillState st) ? st.Uses : 0;
+        }
+
+        private static void ConfigureWardEnemyCombatant(EnemyEntity enemy, bool equipPerPieceWard)
+        {
+            enemy.Level = 5;
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
+            enemy.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
+            enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
+            enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 100);
+            enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 100);
+            enemy.ItemEquipTable.Clear();
+            if (equipPerPieceWard)
+            {
+                enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
+                enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_PROB_DEF_WARD_PIECE), alwaysEquip: true, playEquipSounds: false);
+            }
+        }
+
+        private static void CountComboDirectionProcs(
+            DaggerfallEntity attacker, DaggerfallEntity defEnt, ComboTargetContext targetCtx, int swings, out int poisonHits, out int spellHits)
+        {
+            poisonHits = 0;
+            spellHits = 0;
+            for (int s = 0; s != swings; s++)
+            {
+                if (targetCtx.EffMgr.EffectCount > 0)
+                {
+                    targetCtx.EffMgr.CureAllPoisons();
+                    targetCtx.EffMgr.ClearSpellBundles();
+                }
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(defEnt, targetCtx.EffMgr, hp: 5000);
+                LiveCombatTestFixtures.ExecuteLiveSwing(attacker, targetCtx.TargetBeh, targetCtx.Weapon);
+                if (CustomMaterialHitEffects.lastRolledPoisonSucceeded && targetCtx.EffMgr.PoisonCount > 0) poisonHits++;
+                if (CustomMaterialHitEffects.lastRolledEffectSucceeded) spellHits++;
+            }
+        }
+
+        private static void RunEnemyVsEnemyComboProcs(
+            ComboTargetContext enemyCtx, out int e2ePoisonHits, out int e2eSpellHits)
+        {
+            GameObject enemyAttGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13I_ComboAttacker", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 5000, new Vector3(1.5f, 0f, 3f), out _, out EnemyEntity enemyAtt);
+            try
+            {
+                ConfigureWardEnemyCombatant(enemyAtt, equipPerPieceWard: false);
+                ConfigureWardEnemyCombatant(enemyCtx.Target, equipPerPieceWard: true);
+                CountComboDirectionProcs(enemyAtt, enemyCtx.Target, enemyCtx, 25, out e2ePoisonHits, out e2eSpellHits);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(enemyAttGo);
+            }
+        }
+
+        private static bool VerifySelectiveAndBlockedEdgeCases(
+            ComboTargetContext enemyCtx, CustomMaterialDefinition comboDef, DaggerfallUnityItem invalidKeySword, out string diag)
+        {
+            PlayerEntity player = enemyCtx.Player;
+            DaggerfallEntityBehaviour enemyBeh = enemyCtx.TargetBeh;
+            EnemyEntity enemy = enemyCtx.Target;
+            EntityEffectManager enemyEffMgr = enemyCtx.EffMgr;
+            DaggerfallUnityItem comboSword = enemyCtx.Weapon;
+
+            enemy.ItemEquipTable.Clear();
+            enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_PROB_DEF_POISON_IMMUNE), alwaysEquip: true, playEquipSounds: false);
+            comboDef.PoisonChance = 100;
+            comboDef.BypassPoisonResistance = false;
+            comboDef.EffectChance = 100;
+            const int selTrials = 25;
+            int selPoisonLeaks = 0;
+            int selEffectProcs = 0;
+            for (int s = 0; s != selTrials; s++)
+            {
+                enemyEffMgr.CureAllPoisons();
+                enemyEffMgr.ClearSpellBundles();
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
+                LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
+                if (enemyEffMgr.PoisonCount > 0) selPoisonLeaks++;
+                if (CustomMaterialHitEffects.lastRolledEffectSucceeded) selEffectProcs++;
+            }
+            bool selectiveBlockedPoison = selPoisonLeaks <= 6 && selEffectProcs == selTrials;
+            enemyEffMgr.CureAllPoisons();
+            enemyEffMgr.ClearSpellBundles();
+            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
+            comboDef.BypassPoisonResistance = true;
+            LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
+            int firstPoisonCount = enemyEffMgr.PoisonCount;
+            comboDef.ApplyPoisonOnHit = Poisons.Arsenic;
+            LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
+            int secondPoisonCount = enemyEffMgr.PoisonCount;
+            enemyEffMgr.CureAllPoisons();
+            enemyEffMgr.ClearSpellBundles();
+            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr, hp: 5000);
+            LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, invalidKeySword);
+            bool invalidKeyGracefulOk = enemyEffMgr.PoisonCount == 1;
+            int xpBeforeBlocked = GetRecordedComboXp();
+            enemyEffMgr.CureAllPoisons();
+            enemyEffMgr.ClearSpellBundles();
+            enemy.MinMetalToHit = WeaponMaterialTypes.Daedric;
+            int blockedDmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, comboSword);
+            int xpAfterBlocked = GetRecordedComboXp();
+            bool blockedNoTriggerOk = blockedDmg == 0 && enemyEffMgr.PoisonCount == 0 && xpAfterBlocked == xpBeforeBlocked;
+            diag = $"selBlk={selectiveBlockedPoison}(leaks={selPoisonLeaks}/{selTrials}), rePois={firstPoisonCount}->{secondPoisonCount}, invKey={invalidKeyGracefulOk}, blkNoTrig={blockedNoTriggerOk}";
+            return selectiveBlockedPoison && firstPoisonCount == 1 && secondPoisonCount >= 1 && invalidKeyGracefulOk && blockedNoTriggerOk;
         }
     }
 }

@@ -1,8 +1,24 @@
 ﻿using DaggerfallConnect;
+using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.MagicAndEffects;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Bundles the live attacker, defender, and player entity references shared across
+    /// <see cref="Suite13_SpellDefenseOrderTests"/> and <see cref="Suite13_SpellDefenseCascadeTests"/>.
+    /// </summary>
+    internal struct SpellDefenseArena
+    {
+        public PlayerEntity Player;
+        public DaggerfallEntityBehaviour AtkBeh;
+        public EnemyEntity AtkEnt;
+        public EntityEffectManager AtkMgr;
+        public DaggerfallEntityBehaviour DefBeh;
+        public EnemyEntity DefEnt;
+        public EntityEffectManager DefMgr;
+    }
+
     /// <summary>
     /// Enumerates every Daggerfall Unity spell absorption source checked by
     /// <c>EntityEffectManager.TryAbsorption</c> (and future equipped-material absorption).

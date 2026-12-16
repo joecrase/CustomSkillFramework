@@ -48,6 +48,7 @@ namespace CustomSkillFramework
                 out DaggerfallEntityBehaviour dotTargetBeh, out EnemyEntity dotTarget);
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(dotTargetGo, player.EntityBehaviour);
                 LiveCombatTestFixtures.SetPermissiveHitAc(dotTarget);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(dotTarget);
 
@@ -87,18 +88,6 @@ namespace CustomSkillFramework
                 CombatDomainKeys.SPELL_EFFECT_SHIELD
             };
 
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-            {
-                MaterialId = Suite13_MaterialCatalog.MAT_SPELLBLADE_WEP,
-                DisplayName = "Spellblade",
-                DamageModifier = 4,
-                ToHitModifier = 100,
-                ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE,
-                EffectChance = 100,
-                EffectMagnitude = 100,
-                EffectDuration = 3
-            });
-
             CustomMaterialDefinition def = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_SPELLBLADE_WEP);
             DaggerfallUnityItem spellSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite13_MaterialCatalog.MAT_SPELLBLADE_WEP);
 
@@ -124,6 +113,7 @@ namespace CustomSkillFramework
             bool matrixOk = true;
             try
             {
+                LiveCombatTestFixtures.SetEnemyAwareOfAttacker(enemyDefGo, player.EntityBehaviour);
                 enemyAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
                 if (enemyDef.Career != null)
                 {

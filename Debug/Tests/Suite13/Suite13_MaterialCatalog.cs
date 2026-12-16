@@ -77,6 +77,17 @@ namespace CustomSkillFramework
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_POISON, -100 } },
                 PoisonDurationMultiplier = 0.5f
             });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_SPELLBLADE_WEP,
+                DisplayName = "Spellblade",
+                DamageModifier = 4,
+                ToHitModifier = 100,
+                ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE,
+                EffectChance = 100,
+                EffectMagnitude = 100,
+                EffectDuration = 3
+            });
         }
 
         internal static void RegisterDestructionMaterials()
@@ -146,6 +157,40 @@ namespace CustomSkillFramework
                 DefenseStackMode = DefenseStackMode.PerPiece,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 } },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 } }
+            });
+        }
+
+        internal static void RegisterElementTrialMaterials(string elemName, out string immId, out string drId, out string vulnId)
+        {
+            immId = $"csf_s13_mat_imm_{elemName}";
+            drId = $"csf_s13_mat_dr_{elemName}";
+            vulnId = $"csf_s13_mat_vuln_{elemName}";
+
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = immId,
+                DisplayName = $"{elemName}Imm",
+                ArmorRating = 6,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 100 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = drId,
+                DisplayName = $"{elemName}Ward",
+                ArmorRating = 6,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 15 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = vulnId,
+                DisplayName = $"{elemName}Bane",
+                ArmorRating = 6,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } },
+                ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -15 } }
             });
         }
 

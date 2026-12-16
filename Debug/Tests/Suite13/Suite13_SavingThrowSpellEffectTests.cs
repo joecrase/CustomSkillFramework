@@ -44,14 +44,14 @@ namespace CustomSkillFramework
             CustomMaterialFormulaHooks.ReverifyOverrides();
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
 
-            GameObject sharedTargetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_SharedTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour sharedTargetBeh, out EnemyEntity sharedTarget);
+            GameObject sharedTargetGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_SharedTarget", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out _, out EnemyEntity sharedTarget);
             try
             {
-                VerifyNullGuardsAndAllThirtyFourEffects(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
-                VerifyDirectHpDamageDrScalingAndClamping(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
+                VerifyNullGuardsAndAllThirtyFourEffects(player, sharedTargetGo, sharedTarget, ref passed, ref total, failures);
+                VerifyDirectHpDamageDrScalingAndClamping(player, sharedTargetGo, sharedTarget, ref passed, ref total, failures);
                 VerifyLiveAssignBundleWithoutBypassAcrossDirections(player, ref passed, ref total, failures);
-                VerifyMultiPieceStackingAndBreakageOnSpellEffects(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
-                VerifyUpstreamSavingThrowSpellEffectChaining(player, sharedTargetGo, sharedTargetBeh, sharedTarget, ref passed, ref total, failures);
+                VerifyMultiPieceStackingAndBreakageOnSpellEffects(player, sharedTargetGo, sharedTarget, ref passed, ref total, failures);
+                VerifyUpstreamSavingThrowSpellEffectChaining(player, sharedTargetGo, sharedTarget, ref passed, ref total, failures);
             }
             finally
             {
@@ -59,7 +59,7 @@ namespace CustomSkillFramework
             }
         }
 
-        private static void VerifyNullGuardsAndAllThirtyFourEffects(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
+        private static void VerifyNullGuardsAndAllThirtyFourEffects(PlayerEntity player, GameObject targetGo, EnemyEntity target, ref int passed, ref int total, List<string> failures)
         {
             target.Level = 5;
 
@@ -114,7 +114,7 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(sweepOk, $"13J.1: SavingThrowSpellEffect null guards & 34-effect sweep failed (null={nullEffectPct}/100, paraSaves={paraSavesUnderParaWard}/{saveTrials}, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}])", ref passed, ref total, failures);
         }
 
-        private static void VerifyDirectHpDamageDrScalingAndClamping(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
+        private static void VerifyDirectHpDamageDrScalingAndClamping(PlayerEntity player, GameObject targetGo, EnemyEntity target, ref int passed, ref int total, List<string> failures)
         {
             target.Level = 5;
 
@@ -166,7 +166,7 @@ namespace CustomSkillFramework
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
 
             GameObject casterEnemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_CasterEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(1.5f, 0f, 3f), out DaggerfallEntityBehaviour casterEnemyBeh, out EnemyEntity casterEnemy);
-            GameObject targetEnemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_TargetEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour targetEnemyBeh, out EnemyEntity targetEnemy);
+            GameObject targetEnemyGo = LiveCombatTestFixtures.CreateLiveEnemy("CSF_S13_13J_TargetEnemy", MobileTypes.Knight, EntityTypes.EnemyClass, WeaponMaterialTypes.Iron, 3000, new Vector3(0f, 0f, 3f), out _, out EnemyEntity targetEnemy);
 
             try
             {
@@ -189,9 +189,9 @@ namespace CustomSkillFramework
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
                 // P -> E, E -> E, E -> P AssignBundle WITHOUT BypassSavingThrows
-                bool p2eBlocked = AssignBundleWithoutBypassAndVerifyBlocked(player.EntityBehaviour, targetEnemyBeh, targetEnemy, targetEnemyEffMgr);
-                bool e2eBlocked = AssignBundleWithoutBypassAndVerifyBlocked(casterEnemyBeh, targetEnemyBeh, targetEnemy, targetEnemyEffMgr);
-                bool e2pBlocked = AssignBundleWithoutBypassAndVerifyBlocked(casterEnemyBeh, player.EntityBehaviour, player, playerEffMgr);
+                bool p2eBlocked = AssignBundleWithoutBypassAndVerifyBlocked(player.EntityBehaviour, targetEnemy, targetEnemyEffMgr);
+                bool e2eBlocked = AssignBundleWithoutBypassAndVerifyBlocked(casterEnemyBeh, targetEnemy, targetEnemyEffMgr);
+                bool e2pBlocked = AssignBundleWithoutBypassAndVerifyBlocked(casterEnemyBeh, player, playerEffMgr);
 
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 bool allDirsOk = p2eBlocked && e2eBlocked && e2pBlocked;
@@ -215,7 +215,7 @@ namespace CustomSkillFramework
             }
         }
 
-        private static bool AssignBundleWithoutBypassAndVerifyBlocked(DaggerfallEntityBehaviour casterBeh, DaggerfallEntityBehaviour targetBeh, DaggerfallEntity targetEnt, EntityEffectManager targetEffMgr)
+        private static bool AssignBundleWithoutBypassAndVerifyBlocked(DaggerfallEntityBehaviour casterBeh, DaggerfallEntity targetEnt, EntityEffectManager targetEffMgr)
         {
             // DFU clamps +100 Magic SavingThrow at 95%, so verify across 30 trials (>= 22/30 blocks per effect)
             const int trials = 30;
@@ -228,8 +228,8 @@ namespace CustomSkillFramework
                 targetEffMgr.CureAllAttributes();
                 targetEffMgr.ClearSpellBundles();
 
-                EntityEffectBundle silenceBundle = BuildSingleEffectBundle(casterBeh, targetBeh, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
-                EntityEffectBundle drainBundle = BuildSingleEffectBundle(casterBeh, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH, 30, 2);
+                EntityEffectBundle silenceBundle = BuildSingleEffectBundle(casterBeh, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
+                EntityEffectBundle drainBundle = BuildSingleEffectBundle(casterBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH, 30, 2);
                 targetEffMgr.AssignBundle(silenceBundle, AssignBundleFlags.None);
                 targetEffMgr.AssignBundle(drainBundle, AssignBundleFlags.None);
                 LiveCombatAssertionHelpers.FlushEffectManager(targetEffMgr, rounds: 1, secondsPerRound: 5);
@@ -247,7 +247,7 @@ namespace CustomSkillFramework
             return silenceBlockedCount >= 22 && drainBlockedCount >= 22;
         }
 
-        private static void VerifyMultiPieceStackingAndBreakageOnSpellEffects(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
+        private static void VerifyMultiPieceStackingAndBreakageOnSpellEffects(PlayerEntity player, GameObject targetGo, EnemyEntity target, ref int passed, ref int total, List<string> failures)
         {
             target.Level = 5;
 
@@ -290,7 +290,7 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(stackOk, $"13J.4: SavingThrowSpellEffect PerPiece/HighestOnly/Broken check failed (pp={pctPerPiece}%, hi={pctHighest}%, broken={pctBroken}%)", ref passed, ref total, failures);
         }
 
-        private static void VerifyUpstreamSavingThrowSpellEffectChaining(PlayerEntity player, GameObject targetGo, DaggerfallEntityBehaviour targetBeh, EnemyEntity target, ref int passed, ref int total, List<string> failures)
+        private static void VerifyUpstreamSavingThrowSpellEffectChaining(PlayerEntity player, GameObject targetGo, EnemyEntity target, ref int passed, ref int total, List<string> failures)
         {
             EntityEffectManager targetEffMgr = targetGo.GetComponent<EntityEffectManager>();
 
@@ -351,7 +351,7 @@ namespace CustomSkillFramework
         private static IEntityEffect CreateBoundEffect(DaggerfallEntityBehaviour casterBeh, EntityEffectManager targetEffMgr, ElementTypes elementType, string effectKey, int magnitude, int durationRounds)
         {
             targetEffMgr.ClearSpellBundles();
-            EntityEffectBundle bundle = BuildSingleEffectBundle(casterBeh, null, elementType, effectKey, magnitude, durationRounds);
+            EntityEffectBundle bundle = BuildSingleEffectBundle(casterBeh, elementType, effectKey, magnitude, durationRounds);
             targetEffMgr.AssignBundle(bundle, AssignBundleFlags.BypassSavingThrows);
             if (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length > 0 &&
                 targetEffMgr.EffectBundles[0].liveEffects != null && targetEffMgr.EffectBundles[0].liveEffects.Count > 0)
@@ -374,7 +374,7 @@ namespace CustomSkillFramework
             return fallbackEffect;
         }
 
-        private static EntityEffectBundle BuildSingleEffectBundle(DaggerfallEntityBehaviour casterBeh, DaggerfallEntityBehaviour _, ElementTypes elementType, string effectKey, int magnitude, int durationRounds)
+        private static EntityEffectBundle BuildSingleEffectBundle(DaggerfallEntityBehaviour casterBeh, ElementTypes elementType, string effectKey, int magnitude, int durationRounds)
         {
             var settings = new EffectBundleSettings
             {

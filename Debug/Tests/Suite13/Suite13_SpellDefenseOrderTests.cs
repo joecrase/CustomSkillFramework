@@ -50,11 +50,21 @@ namespace CustomSkillFramework
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(atkEnt, includeElements: true);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(defEnt, includeElements: true);
 
-                VerifyDeclarativeLayerMatrix(atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, ref passed, ref total, failures);
-                VerifyAllAbsorptionVariantsAcrossLayers(atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, ref passed, ref total, failures);
-                VerifyLayer2ReflectionSaveAndBounce(atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, ref passed, ref total, failures);
-                VerifyLayer3And4SpecialCases(atkBeh, defBeh, defEnt, defMgr, ref passed, ref total, failures);
-                Suite13_SpellDefenseCascadeTests.Run(player, atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, ref passed, ref total, failures);
+                var arena = new SpellDefenseArena
+                {
+                    Player = player,
+                    AtkBeh = atkBeh,
+                    AtkEnt = atkEnt,
+                    AtkMgr = atkMgr,
+                    DefBeh = defBeh,
+                    DefEnt = defEnt,
+                    DefMgr = defMgr
+                };
+                VerifyDeclarativeLayerMatrix(arena, ref passed, ref total, failures);
+                VerifyAllAbsorptionVariantsAcrossLayers(arena, ref passed, ref total, failures);
+                VerifyLayer2ReflectionSaveAndBounce(arena, ref passed, ref total, failures);
+                VerifyLayer3And4SpecialCases(arena, ref passed, ref total, failures);
+                Suite13_SpellDefenseCascadeTests.Run(arena, ref passed, ref total, failures);
             }
             finally
             {
@@ -63,27 +73,24 @@ namespace CustomSkillFramework
             }
         }
 
-        private static void VerifyDeclarativeLayerMatrix(
-            DaggerfallEntityBehaviour atkBeh, EnemyEntity atkEnt, EntityEffectManager atkMgr,
-            DaggerfallEntityBehaviour defBeh, EnemyEntity defEnt, EntityEffectManager defMgr,
-            ref int passed, ref int total, List<string> failures)
+        private static void VerifyDeclarativeLayerMatrix(SpellDefenseArena arena, ref int passed, ref int total, List<string> failures)
         {
             var failed = new List<string>();
-            DFCareer.SpellAbsorptionFlags savedCareerAbsorb = defEnt.Career.SpellAbsorption;
+            DFCareer.SpellAbsorptionFlags savedCareerAbsorb = arena.DefEnt.Career.SpellAbsorption;
             uint savedTime = DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.ToClassicDaggerfallTime();
             try
             {
                 DefenseScenarioCase[] cases = Suite13_SpellDefenseScenarioMatrix.CoreLayerPermutations;
                 for (int c = 0; c != cases.Length; c++)
-                    EvaluateDefenseScenarioCase(cases[c], atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, failed);
+                    EvaluateDefenseScenarioCase(cases[c], arena, failed);
             }
             finally
             {
                 DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.FromClassicDaggerfallTime(savedTime);
-                defEnt.Career.SpellAbsorption = savedCareerAbsorb;
-                defEnt.IsAbsorbingSpells = false;
-                atkEnt.ItemEquipTable.Clear();
-                defEnt.ItemEquipTable.Clear();
+                arena.DefEnt.Career.SpellAbsorption = savedCareerAbsorb;
+                arena.DefEnt.IsAbsorbingSpells = false;
+                arena.AtkEnt.ItemEquipTable.Clear();
+                arena.DefEnt.ItemEquipTable.Clear();
             }
 
             if (failed.Count != 0)
@@ -91,94 +98,85 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(failed.Count == 0, $"13K.1: Declarative 5-element layer permutation matrix failed: [{string.Join(", ", failed)}]", ref passed, ref total, failures);
         }
 
-        private static void VerifyAllAbsorptionVariantsAcrossLayers(
-            DaggerfallEntityBehaviour atkBeh, EnemyEntity atkEnt, EntityEffectManager atkMgr,
-            DaggerfallEntityBehaviour defBeh, EnemyEntity defEnt, EntityEffectManager defMgr,
-            ref int passed, ref int total, List<string> failures)
+        private static void VerifyAllAbsorptionVariantsAcrossLayers(SpellDefenseArena arena, ref int passed, ref int total, List<string> failures)
         {
             var failed = new List<string>();
-            DFCareer.SpellAbsorptionFlags savedCareerAbsorb = defEnt.Career.SpellAbsorption;
+            DFCareer.SpellAbsorptionFlags savedCareerAbsorb = arena.DefEnt.Career.SpellAbsorption;
             uint savedTime = DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.ToClassicDaggerfallTime();
             bool isInside = GameManager.Instance.PlayerEnterExit != null && GameManager.Instance.PlayerEnterExit.IsPlayerInside;
             try
             {
                 AbsorptionVariant[] variants = Suite13_SpellDefenseScenarioMatrix.AllActiveAbsorptionVariants;
-                bool[] timesOfDay = { false, true }; // false = Noon (Hour 12), true = Midnight (Hour 0)
+                bool[] timesOfDay = { false, true };
                 for (int v = 0; v != variants.Length; v++)
                 {
-                    AbsorptionVariant variant = variants[v];
                     for (int td = 0; td != timesOfDay.Length; td++)
-                    {
-                        bool isNight = timesOfDay[td];
-                        bool shouldAbsorb = IsAbsorptionExpectedActive(variant, isNight, isInside);
-
-                        // Pass 1: Solo L1 vs L4 vulnerability (-15 DR)
-                        EvaluateDefenseScenarioCase(new DefenseScenarioCase
-                        {
-                            Name = $"SoloL1_{variant}_Night{isNight}",
-                            Absorption = variant,
-                            CustomCurMp = 100,
-                            IsNight = isNight,
-                            DefenderArmorMat = Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN,
-                            TargetType = TargetTypes.ByTouch,
-                            EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
-                            BundleType = BundleTypes.Spell,
-                            SweepAllFiveElements = false,
-                            ExpectedOutcome = shouldAbsorb ? LayerOutcome.AbsorbedByL1 : LayerOutcome.EvaluatedByL4,
-                            MinExpectedLoss = 45,
-                            MaxExpectedLoss = 60
-                        }, atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, failed);
-
-                        // Pass 2: Stacked L1 + L2 (Reflection 100%) -> L1 pre-empts L2 when active, falls to L2 when inactive
-                        EvaluateDefenseScenarioCase(new DefenseScenarioCase
-                        {
-                            Name = $"CascadeL1ToL2_{variant}_Night{isNight}",
-                            Absorption = variant,
-                            CustomCurMp = 100,
-                            IsNight = isNight,
-                            ReflectChance = 100,
-                            DefenderArmorMat = Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN,
-                            TargetType = TargetTypes.SingleTargetAtRange,
-                            EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
-                            BundleType = BundleTypes.Spell,
-                            SweepAllFiveElements = false,
-                            ExpectedOutcome = shouldAbsorb ? LayerOutcome.AbsorbedByL1 : LayerOutcome.ReflectedByL2,
-                            MinExpectedLoss = 30,
-                            MaxExpectedLoss = 40
-                        }, atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, failed);
-
-                        // Pass 3: Full MP (500/500) + L2 -> Every variant skips L1 and falls through to L2
-                        EvaluateDefenseScenarioCase(new DefenseScenarioCase
-                        {
-                            Name = $"FullMpL1ToL2_{variant}_Night{isNight}",
-                            Absorption = variant,
-                            CustomCurMp = 500,
-                            IsNight = isNight,
-                            ReflectChance = 100,
-                            DefenderArmorMat = Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN,
-                            TargetType = TargetTypes.SingleTargetAtRange,
-                            EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
-                            BundleType = BundleTypes.Spell,
-                            SweepAllFiveElements = false,
-                            ExpectedOutcome = LayerOutcome.ReflectedByL2,
-                            MinExpectedLoss = 30,
-                            MaxExpectedLoss = 40
-                        }, atkBeh, atkEnt, atkMgr, defBeh, defEnt, defMgr, failed);
-                    }
+                        EvaluateVariantTimePasses(variants[v], timesOfDay[td], isInside, arena, failed);
                 }
             }
             finally
             {
                 DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.FromClassicDaggerfallTime(savedTime);
-                defEnt.Career.SpellAbsorption = savedCareerAbsorb;
-                defEnt.IsAbsorbingSpells = false;
-                atkEnt.ItemEquipTable.Clear();
-                defEnt.ItemEquipTable.Clear();
+                arena.DefEnt.Career.SpellAbsorption = savedCareerAbsorb;
+                arena.DefEnt.IsAbsorbingSpells = false;
+                arena.AtkEnt.ItemEquipTable.Clear();
+                arena.DefEnt.ItemEquipTable.Clear();
             }
 
             if (failed.Count != 0)
                 UnityEngine.Debug.LogWarning($"[13K.2-Diag] All absorption variants across L1/L2/L4 failed: [{string.Join(", ", failed)}]");
             CustomSkillTestHarness.Assert(failed.Count == 0, $"13K.2: All absorption variants across L1/L2/L4 failed: [{string.Join(", ", failed)}]", ref passed, ref total, failures);
+        }
+
+        private static void EvaluateVariantTimePasses(AbsorptionVariant variant, bool isNight, bool isInside, SpellDefenseArena arena, List<string> failed)
+        {
+            bool shouldAbsorb = IsAbsorptionExpectedActive(variant, isNight, isInside);
+            EvaluateDefenseScenarioCase(new DefenseScenarioCase
+            {
+                Name = $"SoloL1_{variant}_Night{isNight}",
+                Absorption = variant,
+                CustomCurMp = 100,
+                IsNight = isNight,
+                DefenderArmorMat = Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN,
+                TargetType = TargetTypes.ByTouch,
+                EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+                BundleType = BundleTypes.Spell,
+                ExpectedOutcome = shouldAbsorb ? LayerOutcome.AbsorbedByL1 : LayerOutcome.EvaluatedByL4,
+                MinExpectedLoss = 45,
+                MaxExpectedLoss = 60
+            }, arena, failed);
+
+            EvaluateDefenseScenarioCase(new DefenseScenarioCase
+            {
+                Name = $"CascadeL1ToL2_{variant}_Night{isNight}",
+                Absorption = variant,
+                CustomCurMp = 100,
+                IsNight = isNight,
+                ReflectChance = 100,
+                DefenderArmorMat = Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN,
+                TargetType = TargetTypes.SingleTargetAtRange,
+                EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+                BundleType = BundleTypes.Spell,
+                ExpectedOutcome = shouldAbsorb ? LayerOutcome.AbsorbedByL1 : LayerOutcome.ReflectedByL2,
+                MinExpectedLoss = 30,
+                MaxExpectedLoss = 40
+            }, arena, failed);
+
+            EvaluateDefenseScenarioCase(new DefenseScenarioCase
+            {
+                Name = $"FullMpL1ToL2_{variant}_Night{isNight}",
+                Absorption = variant,
+                CustomCurMp = 500,
+                IsNight = isNight,
+                ReflectChance = 100,
+                DefenderArmorMat = Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN,
+                TargetType = TargetTypes.SingleTargetAtRange,
+                EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+                BundleType = BundleTypes.Spell,
+                ExpectedOutcome = LayerOutcome.ReflectedByL2,
+                MinExpectedLoss = 30,
+                MaxExpectedLoss = 40
+            }, arena, failed);
         }
 
         private static bool IsAbsorptionExpectedActive(AbsorptionVariant variant, bool isNight, bool isInside)
@@ -198,84 +196,111 @@ namespace CustomSkillFramework
             }
         }
 
-        private static void EvaluateDefenseScenarioCase(
-            DefenseScenarioCase c,
-            DaggerfallEntityBehaviour atkBeh, EnemyEntity atkEnt, EntityEffectManager atkMgr,
-            DaggerfallEntityBehaviour defBeh, EnemyEntity defEnt, EntityEffectManager defMgr,
-            List<string> failed)
+        private static void EvaluateDefenseScenarioCase(DefenseScenarioCase c, SpellDefenseArena arena, List<string> failed)
         {
             DaggerfallUnity.Instance.WorldTime.DaggerfallDateTime.Hour = c.IsNight ? 0 : 12;
-            if (!string.IsNullOrEmpty(c.DefenderArmorMat)) EquipEnemyArmor(defEnt, c.DefenderArmorMat);
-            else defEnt.ItemEquipTable.Clear();
-            if (!string.IsNullOrEmpty(c.AttackerArmorMat)) EquipEnemyArmor(atkEnt, c.AttackerArmorMat);
-            else atkEnt.ItemEquipTable.Clear();
+            ApplyOptionalEnemyArmor(arena.DefEnt, c.DefenderArmorMat);
+            ApplyOptionalEnemyArmor(arena.AtkEnt, c.AttackerArmorMat);
 
             ElementTypes[] elements = c.SweepAllFiveElements ? CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS : new[] { ElementTypes.Shock };
             int startMp = c.CustomCurMp > 0 ? c.CustomCurMp : 100;
             for (int i = 0; i != elements.Length; i++)
             {
                 ElementTypes elem = elements[i];
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(atkEnt, atkMgr, 1000);
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
                 int buffAbsorb = c.Absorption == AbsorptionVariant.EffectBuff ? 100 : 0;
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, startMp, absorbChance: buffAbsorb, reflectChance: c.ReflectChance, resistChance: c.ResistChance);
-                defEnt.Career.SpellAbsorption = c.Absorption == AbsorptionVariant.CareerAlways ? DFCareer.SpellAbsorptionFlags.Always
-                    : c.Absorption == AbsorptionVariant.CareerInDarkness ? DFCareer.SpellAbsorptionFlags.InDarkness
-                    : c.Absorption == AbsorptionVariant.CareerInLight ? DFCareer.SpellAbsorptionFlags.InLight
-                    : DFCareer.SpellAbsorptionFlags.None;
-                defEnt.IsAbsorbingSpells = c.Absorption == AbsorptionVariant.PersistentFlag;
+                ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, startMp, absorbChance: buffAbsorb, reflectChance: c.ReflectChance, resistChance: c.ResistChance);
+                arena.DefEnt.Career.SpellAbsorption = ResolveCareerAbsorptionFlags(c.Absorption);
+                arena.DefEnt.IsAbsorbingSpells = c.Absorption == AbsorptionVariant.PersistentFlag;
 
-                CastSpellForDefenseOrder(atkBeh, defBeh, c.TargetType, elem, c.EffectKey, 40, bundleType: c.BundleType);
-                int defLoss = 1000 - defEnt.CurrentHealth;
-                int atkLoss = 1000 - atkEnt.CurrentHealth;
-
-                if (c.ExpectedOutcome == LayerOutcome.AbsorbedByL1 && (defLoss != 0 || atkLoss != 0 || defEnt.CurrentMagicka <= startMp))
-                    failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss},mp={defEnt.CurrentMagicka}/{startMp}");
-                else if (c.ExpectedOutcome == LayerOutcome.ReflectedByL2 && (defLoss != 0 || atkLoss < c.MinExpectedLoss || atkLoss > c.MaxExpectedLoss))
-                    failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss}/{c.MinExpectedLoss}..{c.MaxExpectedLoss}");
-                else if (c.ExpectedOutcome == LayerOutcome.ResistedByL3 && (defLoss != 0 || atkLoss != 0))
-                    failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss}");
-                else if (c.ExpectedOutcome == LayerOutcome.EvaluatedByL4 && (defLoss < c.MinExpectedLoss || defLoss > c.MaxExpectedLoss))
-                    failed.Add($"{c.Name}({elem}):defLoss={defLoss}/{c.MinExpectedLoss}..{c.MaxExpectedLoss}");
-                defEnt.IsAbsorbingSpells = false;
+                CastSpellBundleInternal(arena.AtkBeh, arena.DefBeh, c.TargetType, elem, c.EffectKey, (40, 2), c.BundleType);
+                VerifyLayerOutcome(c, elem, startMp, arena.DefEnt, arena.AtkEnt, failed);
+                arena.DefEnt.IsAbsorbingSpells = false;
             }
         }
-        private static void VerifyLayer2ReflectionSaveAndBounce(
-            DaggerfallEntityBehaviour atkBeh, EnemyEntity atkEnt, EntityEffectManager atkMgr,
-            DaggerfallEntityBehaviour defBeh, EnemyEntity defEnt, EntityEffectManager defMgr,
-            ref int passed, ref int total, List<string> failures)
+
+        private static void ApplyOptionalEnemyArmor(EnemyEntity enemy, string materialId)
+        {
+            if (!string.IsNullOrEmpty(materialId))
+                EquipEnemyArmor(enemy, materialId);
+            else
+                enemy.ItemEquipTable.Clear();
+        }
+
+        private static DFCareer.SpellAbsorptionFlags ResolveCareerAbsorptionFlags(AbsorptionVariant absorption)
+        {
+            switch (absorption)
+            {
+                case AbsorptionVariant.CareerAlways:
+                    return DFCareer.SpellAbsorptionFlags.Always;
+                case AbsorptionVariant.CareerInDarkness:
+                    return DFCareer.SpellAbsorptionFlags.InDarkness;
+                case AbsorptionVariant.CareerInLight:
+                    return DFCareer.SpellAbsorptionFlags.InLight;
+                default:
+                    return DFCareer.SpellAbsorptionFlags.None;
+            }
+        }
+
+        private static void VerifyLayerOutcome(DefenseScenarioCase c, ElementTypes elem, int startMp, EnemyEntity defEnt, EnemyEntity atkEnt, List<string> failed)
+        {
+            int defLoss = 1000 - defEnt.CurrentHealth;
+            int atkLoss = 1000 - atkEnt.CurrentHealth;
+            switch (c.ExpectedOutcome)
+            {
+                case LayerOutcome.AbsorbedByL1:
+                    if (defLoss != 0 || atkLoss != 0 || defEnt.CurrentMagicka <= startMp)
+                        failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss},mp={defEnt.CurrentMagicka}/{startMp}");
+                    break;
+                case LayerOutcome.ReflectedByL2:
+                    if (defLoss != 0 || atkLoss < c.MinExpectedLoss || atkLoss > c.MaxExpectedLoss)
+                        failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss}/{c.MinExpectedLoss}..{c.MaxExpectedLoss}");
+                    break;
+                case LayerOutcome.ResistedByL3:
+                    if (defLoss != 0 || atkLoss != 0)
+                        failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss}");
+                    break;
+                case LayerOutcome.EvaluatedByL4:
+                    if (defLoss < c.MinExpectedLoss || defLoss > c.MaxExpectedLoss)
+                        failed.Add($"{c.Name}({elem}):defLoss={defLoss}/{c.MinExpectedLoss}..{c.MaxExpectedLoss}");
+                    break;
+            }
+        }
+
+        private static void VerifyLayer2ReflectionSaveAndBounce(SpellDefenseArena arena, ref int passed, ref int total, List<string> failures)
         {
             var failed = new List<string>();
             try
             {
-                EquipEnemyArmor(defEnt, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN);
-                EquipEnemyArmor(atkEnt, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_SAVE_IMM);
+                EquipEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN);
+                EquipEnemyArmor(arena.AtkEnt, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_SAVE_IMM);
                 for (int i = 0; i != CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS.Length; i++)
                 {
                     ElementTypes elem = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS[i];
                     int fullBlocks = 0;
                     for (int t = 0; t != 40; t++)
                     {
-                        LiveCombatAssertionHelpers.ResetCombatantForOnHit(atkEnt, atkMgr, 1000);
-                        ResetDefenderWithBuffs(defEnt, defMgr, 500, 100, reflectChance: 100);
-                        CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.SingleTargetAtRange, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                        if (defEnt.CurrentHealth == 1000 && atkEnt.CurrentHealth == 1000) fullBlocks++;
+                        LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
+                        ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, reflectChance: 100);
+                        CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.SingleTargetAtRange, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                        if (arena.DefEnt.CurrentHealth == 1000 && arena.AtkEnt.CurrentHealth == 1000) fullBlocks++;
                     }
                     if (fullBlocks < 30) failed.Add($"reflectSaveImm({elem}):blocks={fullBlocks}/40");
                 }
 
-                atkEnt.ItemEquipTable.Clear();
-                LiveCombatAssertionHelpers.ResetCombatantForOnHit(atkEnt, atkMgr, 1000);
-                GrantDefenseBuff(atkBeh, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 100);
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100, reflectChance: 100);
-                CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                int bounceAtkLoss = 1000 - atkEnt.CurrentHealth;
-                if (defEnt.CurrentHealth != 1000 || bounceAtkLoss < 30 || bounceAtkLoss > 40)
-                    failed.Add($"singleBounceGuard:defHp={defEnt.CurrentHealth}/1000,atkLoss={bounceAtkLoss}/30..40");
+                arena.AtkEnt.ItemEquipTable.Clear();
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
+                GrantDefenseBuff(arena.AtkBeh, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 100);
+                ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, reflectChance: 100);
+                CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                int bounceAtkLoss = 1000 - arena.AtkEnt.CurrentHealth;
+                if (arena.DefEnt.CurrentHealth != 1000 || bounceAtkLoss < 30 || bounceAtkLoss > 40)
+                    failed.Add($"singleBounceGuard:defHp={arena.DefEnt.CurrentHealth}/1000,atkLoss={bounceAtkLoss}/30..40");
             }
             finally
             {
-                atkEnt.ItemEquipTable.Clear();
-                defEnt.ItemEquipTable.Clear();
+                arena.AtkEnt.ItemEquipTable.Clear();
+                arena.DefEnt.ItemEquipTable.Clear();
             }
 
             if (failed.Count != 0)
@@ -283,84 +308,91 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(failed.Count == 0, $"13K.3: Layer 2 reflection save & single-bounce failed: [{string.Join(", ", failed)}]", ref passed, ref total, failures);
         }
 
-        private static void VerifyLayer3And4SpecialCases(
-            DaggerfallEntityBehaviour atkBeh, DaggerfallEntityBehaviour defBeh, EnemyEntity defEnt, EntityEffectManager defMgr,
-            ref int passed, ref int total, List<string> failures)
+        private static void VerifyLayer3And4SpecialCases(SpellDefenseArena arena, ref int passed, ref int total, List<string> failures)
         {
             var failed = new List<string>();
             try
             {
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100, absorbChance: 100);
-                CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, durationRounds: 2);
-                defMgr.SendMessage("DoConstantEffects");
-                if (!defEnt.IsSilenced || defEnt.CurrentMagicka != 100)
-                    failed.Add($"nonDestructionSilence:silenced={defEnt.IsSilenced},mp={defEnt.CurrentMagicka}/100");
+                ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, absorbChance: 100);
+                CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, durationRounds: 2);
+                arena.DefMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS);
+                if (!arena.DefEnt.IsSilenced || arena.DefEnt.CurrentMagicka != 100)
+                    failed.Add($"nonDestructionSilence:silenced={arena.DefEnt.IsSilenced},mp={arena.DefEnt.CurrentMagicka}/100");
 
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100, resistChance: 100);
-                defEnt.CurrentHealth = 400;
-                CastSpellForDefenseOrder(defBeh, defBeh, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_HEAL_HEALTH, 40);
-                if (defEnt.CurrentHealth != 440) failed.Add($"casterOnlyBypass:hp={defEnt.CurrentHealth}/440");
+                ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, resistChance: 100);
+                arena.DefEnt.CurrentHealth = 400;
+                CastSpellForDefenseOrder(arena.DefBeh, arena.DefBeh, TargetTypes.CasterOnly, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_HEAL_HEALTH, 40);
+                if (arena.DefEnt.CurrentHealth != 440) failed.Add($"casterOnlyBypass:hp={arena.DefEnt.CurrentHealth}/440");
 
-                EquipEnemyArmor(defEnt, Suite13_MaterialCatalog.MAT_SDO_MIXED_POS_NEG);
-                int fireBlocks = 0;
-                for (int t = 0; t != 40; t++)
-                {
-                    ResetDefenderWithBuffs(defEnt, defMgr, 500, 100);
-                    CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                    if (defEnt.CurrentHealth == 1000) fireBlocks++;
-                }
-                if (fireBlocks < 30) failed.Add($"mixedFireSave:blocks={fireBlocks}/40");
-
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100);
-                CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Cold, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                int coldLoss = 1000 - defEnt.CurrentHealth;
-                if (coldLoss < 15 || coldLoss > 30) failed.Add($"mixedColdDr:loss={coldLoss}/15..30");
-
-                EquipTwoPieceEnemyArmor(defEnt, Suite13_MaterialCatalog.MAT_SDO_PER_PIECE_WARD);
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100);
-                CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                int twoPieceWardLoss = 1000 - defEnt.CurrentHealth;
-                if (twoPieceWardLoss < 10 || twoPieceWardLoss > 20) failed.Add($"perPieceWard2x:loss={twoPieceWardLoss}/10..20");
-
-                EquipTwoPieceEnemyArmor(defEnt, Suite13_MaterialCatalog.MAT_SDO_PER_PIECE_VULN);
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100);
-                CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                int twoPieceVulnLoss = 1000 - defEnt.CurrentHealth;
-                if (twoPieceVulnLoss < 50 || twoPieceVulnLoss > 65) failed.Add($"perPieceVuln2x:loss={twoPieceVulnLoss}/50..65");
-
-                EquipEnemyArmor(defEnt, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_SAVE_IMM);
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100, absorbChance: 100);
-                CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH, 5, durationRounds: 2);
-                if (defEnt.Stats.LiveStrength != 50 || defEnt.CurrentMagicka <= 100)
-                    failed.Add($"drainStrL1Absorb:str={defEnt.Stats.LiveStrength},mp={defEnt.CurrentMagicka}/{defEnt.MaxMagicka}");
-
-                int paraBlocks = 0;
-                for (int t = 0; t != 40; t++)
-                {
-                    ResetDefenderWithBuffs(defEnt, defMgr, 500, 100);
-                    CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, durationRounds: 2);
-                    if (!defEnt.IsParalyzed) paraBlocks++;
-                }
-                if (paraBlocks < 30) failed.Add($"paralyzeL4Save:blocks={paraBlocks}/40");
-
-                DaggerfallUnityItem brokenWard = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_DR_WARD);
-                brokenWard.currentCondition = 0;
-                defEnt.ItemEquipTable.Clear();
-                defEnt.ItemEquipTable.EquipItem(brokenWard, alwaysEquip: true, playEquipSounds: false);
-                CustomMaterialEntityArmorSync.SyncEnemyArmorValues(defEnt);
-                ResetDefenderWithBuffs(defEnt, defMgr, 500, 100);
-                CastSpellForDefenseOrder(atkBeh, defBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                int brokenLoss = 1000 - defEnt.CurrentHealth;
-                if (brokenLoss < 30 || brokenLoss > 40) failed.Add($"brokenArmorIgnored:loss={brokenLoss}/30..40");
+                VerifyLayer4MaterialEdgeCases(arena, failed);
             }
             finally
             {
-                defEnt.ItemEquipTable.Clear();
+                arena.DefEnt.ItemEquipTable.Clear();
             }
 
             if (failed.Count != 0)
                 UnityEngine.Debug.LogWarning($"[13K.4-Diag] Layer 3 & 4 special cases failed: [{string.Join(", ", failed)}]");
             CustomSkillTestHarness.Assert(failed.Count == 0, $"13K.4: Layer 3 & 4 special cases failed: [{string.Join(", ", failed)}]", ref passed, ref total, failures);
+        }
+
+        private static void VerifyLayer4MaterialEdgeCases(SpellDefenseArena arena, List<string> failed)
+        {
+            EquipEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_MIXED_POS_NEG);
+            int fireBlocks = 0;
+            for (int t = 0; t != 40; t++)
+            {
+                ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
+                CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                if (arena.DefEnt.CurrentHealth == 1000) fireBlocks++;
+            }
+            if (fireBlocks < 30) failed.Add($"mixedFireSave:blocks={fireBlocks}/40");
+
+            ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
+            CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Cold, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            int coldLoss = 1000 - arena.DefEnt.CurrentHealth;
+            if (coldLoss < 15 || coldLoss > 30) failed.Add($"mixedColdDr:loss={coldLoss}/15..30");
+
+            EquipTwoPieceEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_PER_PIECE_WARD);
+            ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
+            CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            int twoPieceWardLoss = 1000 - arena.DefEnt.CurrentHealth;
+            if (twoPieceWardLoss < 10 || twoPieceWardLoss > 20) failed.Add($"perPieceWard2x:loss={twoPieceWardLoss}/10..20");
+            EquipTwoPieceEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_PER_PIECE_VULN);
+            ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
+            CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            int twoPieceVulnLoss = 1000 - arena.DefEnt.CurrentHealth;
+            if (twoPieceVulnLoss < 50 || twoPieceVulnLoss > 65) failed.Add($"perPieceVuln2x:loss={twoPieceVulnLoss}/50..65");
+
+            VerifyLayer4DrainParalyzeAndBrokenArmor(arena, failed);
+        }
+
+        private static void VerifyLayer4DrainParalyzeAndBrokenArmor(SpellDefenseArena arena, List<string> failed)
+        {
+            EquipEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_SAVE_IMM);
+            ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, absorbChance: 100);
+            CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DRAIN_STRENGTH, 5, durationRounds: 2);
+            if (arena.DefEnt.Stats.LiveStrength != 50 || arena.DefEnt.CurrentMagicka <= 100)
+                failed.Add($"drainStrL1Absorb:str={arena.DefEnt.Stats.LiveStrength},mp={arena.DefEnt.CurrentMagicka}/{arena.DefEnt.MaxMagicka}");
+
+            int paraBlocks = 0;
+            for (int t = 0; t != 40; t++)
+            {
+                ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
+                CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, durationRounds: 2);
+                if (!arena.DefEnt.IsParalyzed) paraBlocks++;
+            }
+            if (paraBlocks < 30) failed.Add($"paralyzeL4Save:blocks={paraBlocks}/40");
+
+            DaggerfallUnityItem brokenWard = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_DR_WARD);
+            brokenWard.currentCondition = 0;
+            arena.DefEnt.ItemEquipTable.Clear();
+            arena.DefEnt.ItemEquipTable.EquipItem(brokenWard, alwaysEquip: true, playEquipSounds: false);
+            CustomMaterialEntityArmorSync.SyncEnemyArmorValues(arena.DefEnt);
+            ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
+            CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            int brokenLoss = 1000 - arena.DefEnt.CurrentHealth;
+            if (brokenLoss < 30 || brokenLoss > 40) failed.Add($"brokenArmorIgnored:loss={brokenLoss}/30..40");
         }
         internal static void EquipEnemyArmor(EnemyEntity enemy, string materialId)
         {
@@ -417,14 +449,22 @@ namespace CustomSkillFramework
         internal static void CastSpellForDefenseOrder(
             DaggerfallEntityBehaviour casterBeh, DaggerfallEntityBehaviour targetBeh,
             TargetTypes targetType, ElementTypes element, string effectKey, int magnitude,
-            int durationRounds = 1, BundleTypes bundleType = BundleTypes.Spell)
+            int durationRounds = 2)
+        {
+            CastSpellBundleInternal(casterBeh, targetBeh, targetType, element, effectKey, (magnitude, durationRounds), BundleTypes.Spell);
+        }
+
+        private static void CastSpellBundleInternal(
+            DaggerfallEntityBehaviour casterBeh, DaggerfallEntityBehaviour targetBeh,
+            TargetTypes targetType, ElementTypes element, string effectKey, (int Magnitude, int DurationRounds) values,
+            BundleTypes bundleType)
         {
             var settings = new EffectSettings
             {
-                MagnitudeBaseMin = magnitude,
-                MagnitudeBaseMax = magnitude,
+                MagnitudeBaseMin = values.Magnitude,
+                MagnitudeBaseMax = values.Magnitude,
                 MagnitudePerLevel = 1,
-                DurationBase = durationRounds,
+                DurationBase = values.DurationRounds,
                 DurationPerLevel = 1,
                 ChanceBase = 100,
                 ChancePerLevel = 1

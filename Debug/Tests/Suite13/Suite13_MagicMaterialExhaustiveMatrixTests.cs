@@ -84,6 +84,7 @@ namespace CustomSkillFramework
             DaggerfallUnityItem spellBlade = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite13_MaterialCatalog.MAT_ONHIT_WEP);
 
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
+            int savedPlayerLevel = player.Level;
             int savedStr = player.Stats.GetPermanentStatValue(DFCareer.Stats.Strength);
             int savedWil = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
             int savedLck = player.Stats.GetPermanentStatValue(DFCareer.Stats.Luck);
@@ -95,34 +96,12 @@ namespace CustomSkillFramework
 
             try
             {
+                player.Level = Math.Max(player.Level, 5);
                 if (player.Career != null)
                     player.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
                 enemyAtt.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
-                EnemyMotor defMotor = enemyDefGo.GetComponent<EnemyMotor>();
-                if (defMotor != null)
-                {
-                    defMotor.IsHostile = true;
-                    defMotor.MakeEnemyHostileToAttacker(player.EntityBehaviour);
-                }
-                EnemyMotor skelMotor = skelDefGo.GetComponent<EnemyMotor>();
-                if (skelMotor != null)
-                {
-                    skelMotor.IsHostile = true;
-                    skelMotor.MakeEnemyHostileToAttacker(player.EntityBehaviour);
-                }
-                LiveCombatAssertionHelpers.SetUniformPermanentStats(enemyDef, 50);
-                LiveCombatAssertionHelpers.SetUniformPermanentStats(skelDef, 50);
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemyDef);
-                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(skelDef);
-                enemyDef.Level = 1;
-                skelDef.Level = 1;
-                if (enemyDef.Career != null) enemyDef.Career.Paralysis = DFCareer.Tolerance.Normal;
-                if (skelDef.Career != null) skelDef.Career.Paralysis = DFCareer.Tolerance.Normal;
-
-                EntityEffectManager enemyDefEffMgr = enemyDefGo.GetComponent<EntityEffectManager>();
-                EntityEffectManager skelDefEffMgr = skelDefGo.GetComponent<EntityEffectManager>();
-                enemyDefEffMgr?.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
-                skelDefEffMgr?.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
+                EntityEffectManager enemyDefEffMgr = ConfigureOnHitDefenderTarget(enemyDefGo, enemyDef, player.EntityBehaviour);
+                EntityEffectManager skelDefEffMgr = ConfigureOnHitDefenderTarget(skelDefGo, skelDef, player.EntityBehaviour);
 
                 wepDef.EffectChance = 100;
                 string[] spellKeys = CombatDomainKeys.ALL_ON_HIT_SPELL_EFFECT_KEYS;
@@ -153,6 +132,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                player.Level = savedPlayerLevel;
                 if (player.Career != null)
                     player.Career.Magic = savedMagicTol;
                 player.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, savedStr);
@@ -167,6 +147,25 @@ namespace CustomSkillFramework
                 UnityEngine.Object.DestroyImmediate(enemyDefGo);
                 UnityEngine.Object.DestroyImmediate(skelDefGo);
             }
+        }
+
+        private static EntityEffectManager ConfigureOnHitDefenderTarget(GameObject defGo, EnemyEntity def, DaggerfallEntityBehaviour playerBeh)
+        {
+            LiveCombatTestFixtures.SetEnemyAwareOfAttacker(defGo, playerBeh);
+            EnemyMotor motor = defGo.GetComponent<EnemyMotor>();
+            if (motor != null)
+            {
+                motor.IsHostile = true;
+                motor.MakeEnemyHostileToAttacker(playerBeh);
+            }
+            LiveCombatAssertionHelpers.SetUniformPermanentStats(def, 50);
+            LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(def);
+            def.Level = 5;
+            if (def.Career != null)
+                def.Career.Paralysis = DFCareer.Tolerance.Normal;
+            EntityEffectManager effMgr = defGo.GetComponent<EntityEffectManager>();
+            effMgr?.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
+            return effMgr;
         }
 
         private static bool VerifyAllDirectionsForOnHitSpell(string key, OnHitSpellRunContext ctx, out string detail)
@@ -377,13 +376,7 @@ namespace CustomSkillFramework
             ElementTypes elem = trial.Element;
             string elemName = trial.ElementName;
             ElementTypes otherElem = trial.OtherElement;
-            string immId = $"csf_s13_mat_imm_{elemName}";
-            string drId = $"csf_s13_mat_dr_{elemName}";
-            string vulnId = $"csf_s13_mat_vuln_{elemName}";
-
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = immId, DisplayName = $"{elemName}Imm", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 100 } } });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = drId, DisplayName = $"{elemName}Ward", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, 15 } } });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = vulnId, DisplayName = $"{elemName}Bane", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { elemName, -15 } } });
+            Suite13_MaterialCatalog.RegisterElementTrialMaterials(elemName, out string immId, out string drId, out string vulnId);
 
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
@@ -492,24 +485,33 @@ namespace CustomSkillFramework
                     return target.CurrentMagicka != 300;
                 case CombatDomainKeys.HIT_EFFECT_DISINTEGRATE:
                     return target.CurrentHealth <= 0;
-                case CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE:
-                    return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.BlendingTrue) == MagicalConcealmentFlags.BlendingTrue || (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0);
-                case CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE:
-                    return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.InvisibleTrue) == MagicalConcealmentFlags.InvisibleTrue || (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0);
-                case CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE:
-                    return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.ShadeTrue) == MagicalConcealmentFlags.ShadeTrue || (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0);
                 case CombatDomainKeys.SPELL_EFFECT_SHIELD:
                     return targetEffMgr.FindIncumbentEffect<Shield>() != null;
                 case CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION:
                     return targetEffMgr.FindIncumbentEffect<SpellReflection>() != null;
+                default:
+                    return CheckConcealmentOrDefaultOutcome(effectKey, target, targetEffMgr);
+            }
+        }
+
+        private static bool CheckConcealmentOrDefaultOutcome(string effectKey, DaggerfallEntity target, EntityEffectManager targetEffMgr)
+        {
+            bool hasBundles = targetEffMgr != null && targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length != 0;
+            switch (effectKey)
+            {
+                case CombatDomainKeys.SPELL_EFFECT_CHAMELEON_TRUE:
+                    return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.BlendingTrue) == MagicalConcealmentFlags.BlendingTrue || hasBundles;
+                case CombatDomainKeys.SPELL_EFFECT_INVISIBILITY_TRUE:
+                    return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.InvisibleTrue) == MagicalConcealmentFlags.InvisibleTrue || hasBundles;
+                case CombatDomainKeys.SPELL_EFFECT_SHADOW_TRUE:
+                    return (target.MagicalConcealmentFlags & MagicalConcealmentFlags.ShadeTrue) == MagicalConcealmentFlags.ShadeTrue || hasBundles;
                 default:
                     if (effectKey.StartsWith("Heal-", StringComparison.Ordinal) ||
                         effectKey.StartsWith("Cure-", StringComparison.Ordinal) ||
                         effectKey.StartsWith("Pacify-", StringComparison.Ordinal) ||
                         effectKey == CombatDomainKeys.SPELL_EFFECT_CHARM)
                         return true;
-                    return targetEffMgr != null && (targetEffMgr.EffectCount > 0 || (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length > 0));
-
+                    return targetEffMgr != null && (targetEffMgr.EffectCount > 0 || hasBundles);
             }
         }
     }
