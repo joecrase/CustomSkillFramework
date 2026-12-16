@@ -7,14 +7,95 @@ using DaggerfallWorkshop.Game.Entity;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Parses, indexes, and evaluates composite event trigger expressions of the form
+    /// <c>"AnchorEvent + Condition1 + !Condition2"</c> against live player and world state.
+    /// </summary>
+    /// <seealso cref="SkillEventTriggerSystem"/>
+    /// <seealso cref="CompositeContextHelper"/>
     internal static class CompositeEventEvaluator
     {
+        private struct ParsedCondition
+        {
+            public string Token;
+            public bool Negate;
+        }
+
         private sealed class CompositeTriggerEntry
         {
             public SkillTriggerBinding Binding;
             public string NormalizedKey;
             public string AnchorEvent;
-            public List<string> Conditions = new List<string>();
+            public List<ParsedCondition> Conditions = new List<ParsedCondition>();
+        }
+
+        /// <summary>
+        /// Single-source-of-truth case-insensitive dispatch table mapping all supported context
+        /// condition tokens and aliases to their live boolean evaluators.
+        /// </summary>
+        private static readonly Dictionary<string, Func<bool>> conditionEvaluators =
+            new Dictionary<string, Func<bool>>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "ismounted", () => CompositeContextHelper.IsMounted() },
+                { "mounted", () => CompositeContextHelper.IsMounted() },
+                { "isonship", () => CompositeContextHelper.IsOnShip() },
+                { "onship", () => CompositeContextHelper.IsOnShip() },
+                { "isinwilderness", () => CompositeContextHelper.IsInWilderness() },
+                { "inwilderness", () => CompositeContextHelper.IsInWilderness() },
+                { "wilderness", () => CompositeContextHelper.IsInWilderness() },
+                { "isindungeon", () => CompositeContextHelper.IsInDungeon() },
+                { "indungeon", () => CompositeContextHelper.IsInDungeon() },
+                { "dungeon", () => CompositeContextHelper.IsInDungeon() },
+                { "isintown", () => CompositeContextHelper.IsInTownExterior() },
+                { "intown", () => CompositeContextHelper.IsInTownExterior() },
+                { "town", () => CompositeContextHelper.IsInTownExterior() },
+                { "isnight", () => CompositeContextHelper.IsNight() },
+                { "night", () => CompositeContextHelper.IsNight() },
+                { "iswinter", () => CompositeContextHelper.IsWinter() },
+                { "winter", () => CompositeContextHelper.IsWinter() },
+                { "isfullmoon", () => CompositeContextHelper.IsFullMoon() },
+                { "fullmoon", () => CompositeContextHelper.IsFullMoon() },
+                { "isharshweather", () => CompositeContextHelper.IsHarshWeather() },
+                { "harshweather", () => CompositeContextHelper.IsHarshWeather() },
+                { "isoffroad", () => CompositeContextHelper.IsOffRoad() },
+                { "offroad", () => CompositeContextHelper.IsOffRoad() },
+                { "isunderwater", () => CompositeContextHelper.IsUnderwater() },
+                { "underwater", () => CompositeContextHelper.IsUnderwater() },
+                { "iscrouching", () => CompositeContextHelper.IsCrouching() },
+                { "crouching", () => CompositeContextHelper.IsCrouching() },
+                { "sneaking", () => CompositeContextHelper.IsCrouching() },
+                { "islowhealth", () => CompositeContextHelper.IsLowHealth() },
+                { "lowhealth", () => CompositeContextHelper.IsLowHealth() },
+                { "isunarmored", () => CompositeContextHelper.IsUnarmored() },
+                { "unarmored", () => CompositeContextHelper.IsUnarmored() },
+                { "hasnolightsource", () => CompositeContextHelper.HasNoLightSource() },
+                { "nolight", () => CompositeContextHelper.HasNoLightSource() },
+                { "indarkness", () => CompositeContextHelper.HasNoLightSource() },
+                { "incombat", () => GameManager.Instance?.PlayerEntity?.EnemyAlertActive ?? false },
+                { "enemyalert", () => GameManager.Instance?.PlayerEntity?.EnemyAlertActive ?? false }
+            };
+
+        /// <summary>
+        /// Splits a raw condition segment into its trimmed token and optional <c>!</c> negation flag.
+        /// </summary>
+        private static ParsedCondition ParseCondition(string rawCondition)
+        {
+            if (string.IsNullOrWhiteSpace(rawCondition))
+                return new ParsedCondition { Token = string.Empty, Negate = false };
+
+            bool negate = false;
+            string token = rawCondition.Trim();
+            if (token.StartsWith("!", StringComparison.Ordinal))
+            {
+                negate = true;
+                token = token.Substring(1).Trim();
+            }
+
+            return new ParsedCondition
+            {
+                Token = token,
+                Negate = negate
+            };
         }
 
         private static readonly Dictionary<string, List<CompositeTriggerEntry>> compositesByAnchorEvent =
@@ -64,7 +145,7 @@ namespace CustomSkillFramework
                 : $"SkillId='{binding.SkillId}'";
 
             string anchor = parts[0];
-            var conditions = new List<string>(parts.Count - 1);
+            var conditions = new List<ParsedCondition>(parts.Count - 1);
             for (int i = 1; i < parts.Count; i++)
             {
                 string cond = parts[i];
@@ -72,7 +153,7 @@ namespace CustomSkillFramework
                 {
                     Debug.LogWarning($"[CustomSkillFramework] Composite trigger '{binding.EventKey}' for {targetLabel} contains unrecognized condition token '{cond}' (will always evaluate false).");
                 }
-                conditions.Add(cond);
+                conditions.Add(ParseCondition(cond));
             }
 
             string normalizedKey = string.Join(" + ", parts);
@@ -202,6 +283,10 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Checks whether <paramref name="condition"/> (with optional leading <c>!</c> negation)
+        /// maps to a registered predicate token in <see cref="conditionEvaluators"/>.
+        /// </summary>
         internal static bool IsKnownConditionToken(string condition)
         {
             if (string.IsNullOrWhiteSpace(condition))
@@ -211,138 +296,63 @@ namespace CustomSkillFramework
             if (token.StartsWith("!", StringComparison.Ordinal))
                 token = token.Substring(1).Trim();
 
-            switch (token.ToLowerInvariant())
-            {
-                case "ismounted":
-                case "mounted":
-                case "isonship":
-                case "onship":
-                case "isinwilderness":
-                case "inwilderness":
-                case "wilderness":
-                case "isindungeon":
-                case "indungeon":
-                case "dungeon":
-                case "isintown":
-                case "intown":
-                case "town":
-                case "isnight":
-                case "night":
-                case "iswinter":
-                case "winter":
-                case "isfullmoon":
-                case "fullmoon":
-                case "isharshweather":
-                case "harshweather":
-                case "isoffroad":
-                case "offroad":
-                case "isunderwater":
-                case "underwater":
-                case "iscrouching":
-                case "crouching":
-                case "sneaking":
-                case "islowhealth":
-                case "lowhealth":
-                case "isunarmored":
-                case "unarmored":
-                case "hasnolightsource":
-                case "nolight":
-                case "indarkness":
-                case "incombat":
-                case "enemyalert":
-                    return true;
-                default:
-                    return false;
-            }
+            return conditionEvaluators.ContainsKey(token);
         }
 
+        /// <summary>
+        /// Evaluates a single condition token (including optional leading <c>!</c> negation)
+        /// against current game state.
+        /// </summary>
         internal static bool EvaluateSingleCondition(string condition)
         {
             if (string.IsNullOrWhiteSpace(condition))
                 return true;
 
-            bool negate = false;
-            string token = condition.Trim();
-            if (token.StartsWith("!", StringComparison.Ordinal))
-            {
-                negate = true;
-                token = token.Substring(1).Trim();
-            }
-
-            bool result = EvaluateConditionToken(token);
-            return negate ? !result : result;
+            ParsedCondition parsed = ParseCondition(condition);
+            bool result = EvaluateLowerConditionToken(parsed.Token);
+            return parsed.Negate ? !result : result;
         }
 
-        private static bool AreAllConditionsMet(List<string> conditions)
+        /// <summary>
+        /// Evaluates every parsed condition in <paramref name="conditions"/> using short-circuit
+        /// logical AND semantics.
+        /// </summary>
+        private static bool AreAllConditionsMet(List<ParsedCondition> conditions)
         {
             for (int i = 0; i < conditions.Count; i++)
             {
-                if (!EvaluateSingleCondition(conditions[i]))
+                ParsedCondition parsed = conditions[i];
+                bool result = string.IsNullOrEmpty(parsed.Token) || EvaluateLowerConditionToken(parsed.Token);
+                if (parsed.Negate)
+                    result = !result;
+                if (!result)
                     return false;
             }
             return true;
         }
 
-        private static bool EvaluateConditionToken(string token)
+        /// <summary>
+        /// Evaluates a normalized condition token without negation, returning <see langword="false"/>
+        /// for unknown tokens.
+        /// </summary>
+        private static bool EvaluateLowerConditionToken(string lowerToken)
         {
-            switch (token.ToLowerInvariant())
-            {
-                case "ismounted":
-                case "mounted":
-                    return CompositeContextHelper.IsMounted();
-                case "isonship":
-                case "onship":
-                    return CompositeContextHelper.IsOnShip();
-                case "isinwilderness":
-                case "inwilderness":
-                case "wilderness":
-                    return CompositeContextHelper.IsInWilderness();
-                case "isindungeon":
-                case "indungeon":
-                case "dungeon":
-                    return CompositeContextHelper.IsInDungeon();
-                case "isintown":
-                case "intown":
-                case "town":
-                    return CompositeContextHelper.IsInTownExterior();
-                case "isnight":
-                case "night":
-                    return CompositeContextHelper.IsNight();
-                case "iswinter":
-                case "winter":
-                    return CompositeContextHelper.IsWinter();
-                case "isfullmoon":
-                case "fullmoon":
-                    return CompositeContextHelper.IsFullMoon();
-                case "isharshweather":
-                case "harshweather":
-                    return CompositeContextHelper.IsHarshWeather();
-                case "isoffroad":
-                case "offroad":
-                    return CompositeContextHelper.IsOffRoad();
-                case "isunderwater":
-                case "underwater":
-                    return CompositeContextHelper.IsUnderwater();
-                case "iscrouching":
-                case "crouching":
-                case "sneaking":
-                    return CompositeContextHelper.IsCrouching();
-                case "islowhealth":
-                case "lowhealth":
-                    return CompositeContextHelper.IsLowHealth();
-                case "isunarmored":
-                case "unarmored":
-                    return CompositeContextHelper.IsUnarmored();
-                case "hasnolightsource":
-                case "nolight":
-                case "indarkness":
-                    return CompositeContextHelper.HasNoLightSource();
-                case "incombat":
-                case "enemyalert":
-                    return GameManager.Instance?.PlayerEntity?.EnemyAlertActive ?? false;
-                default:
-                    return false;
-            }
+            TryEvaluateLowerConditionToken(lowerToken, evaluateValue: true, out bool result);
+            return result;
+        }
+
+        /// <summary>
+        /// Looks up <paramref name="lowerToken"/> in <see cref="conditionEvaluators"/> and
+        /// optionally invokes its predicate when <paramref name="evaluateValue"/> is <see langword="true"/>.
+        /// </summary>
+        private static void TryEvaluateLowerConditionToken(string lowerToken, bool evaluateValue, out bool result)
+        {
+            result = false;
+            if (string.IsNullOrEmpty(lowerToken) || !conditionEvaluators.TryGetValue(lowerToken, out Func<bool> evaluator))
+                return;
+
+            if (evaluateValue)
+                result = evaluator();
         }
         private static string NormalizeExpression(string expression)
         {

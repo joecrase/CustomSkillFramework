@@ -11,17 +11,19 @@ using DaggerfallWorkshop.Game.Utility.ModSupport;
 namespace ExampleCustomSkillMod
 {
     /// <summary>
-    /// Comprehensive, zero-dependency reference template demonstrating every feature of CustomSkillFramework (v1.2).
+    /// Comprehensive, zero-dependency reference template demonstrating every skill, trigger, guild,
+    /// enchantment, book, and auto-pacify feature of CustomSkillFramework (v1.3).
+    /// (For Custom Materials API examples, see <c>ExampleCustomMaterialMod.cs</c>.)
     ///
     /// Notice this mod requires NO compile-time .dll reference to CustomSkillFramework—all communication
     /// happens through Daggerfall Unity's built-in ModManager.Instance.SendModMessage(...) API.
     ///
     /// Covered Features:
-    ///   1. RegisterSkill (inline Triggers, mixed Guilds, AllowLootEnchantments, Skill Books, Hidden/Locked skills)
+    ///   1. RegisterSkill (inline Triggers, mixed Guilds, QualifyingGuildFactions, AllowLootEnchantments, Skill Books, Hidden/Locked skills)
     ///   2. Hidden / Locked Skills (StartHidden, UnlockEventKey, UnlockEventKeys, UnlockConditionGroups, UnlockSkill, IsSkillUnlocked)
-    ///   3. RegisterTrigger, UnregisterTrigger, RegisterVanillaTrigger, UnregisterVanillaTrigger & FireEvent
+    ///   3. RegisterTrigger, UnregisterTrigger, UnregisterAllTriggersForSkill, RegisterVanillaTrigger, UnregisterVanillaTrigger, UnregisterAllTriggersForVanillaSkill & FireEvent
     ///   4. RegisterGuildSkill & SetTrainingConfig (standalone guild bindings, training-only vs. rank-only, per-guild overrides)
-    ///   5. TallySkill, GetSkillLevel, GetLiveSkillLevel, GetSkillTier & Character Creation Bonuses
+    ///   5. TallySkill, GetSkillLevel, GetLiveSkillLevel, GetSkillTier, ApplyCreationSkillBonus & GetPendingCreationSkills
     ///   6. ModifySkill & RemoveSkillModifier (timed & permanent fortify/drain modifiers)
     ///   7. RollSkillCheck (vanilla-parity D100 checks with stat/Luck/fatigue bonuses and auto-XP)
     ///   8. EnchantItem, GetItemEnchantments, CreateCustomSkillMagicItem & RollCustomSkillLoot
@@ -64,7 +66,7 @@ namespace ExampleCustomSkillMod
 
             mod.IsReady = true;
         }
-
+        #region Registering Skills
         // =====================================================================
         // 1. REGISTERING SKILLS (INLINE TRIGGERS, GUILDS, BOOKS & LOOT)
         // =====================================================================
@@ -146,7 +148,7 @@ namespace ExampleCustomSkillMod
                             { "GuildName", "Fighters Guild" },
                             { "AvailableForTraining", true },
                             { "CountsForRank", false },
-                            { "TrainingMax", 60 } // Optional cap override (overrides default guild cap of 50)
+                            { "TrainingMaxOverride", 60 } // Optional cap override (overrides default guild cap of 50)
                         },
                         // Counts toward Temple of Kynareth rank, even though temple NPCs don't train it
                         new Dictionary<string, object>
@@ -190,7 +192,8 @@ namespace ExampleCustomSkillMod
 
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterSkill", beastLorePayload);
         }
-
+        #endregion
+        #region HIDDEN / LOCKED
         // =====================================================================
         // 2. HIDDEN / LOCKED SKILLS & EVENT-DRIVEN UNLOCK CONDITIONS
         // =====================================================================
@@ -279,6 +282,8 @@ namespace ExampleCustomSkillMod
             });
         }
 
+        #endregion
+        #region Guild & Global Configs
         // =====================================================================
         // 3. STANDALONE GUILD BINDINGS & GLOBAL TRAINING CONFIGURATION
         // =====================================================================
@@ -292,12 +297,10 @@ namespace ExampleCustomSkillMod
                 { "GuildName", "Thieves Guild" },
                 { "AvailableForTraining", true },
                 { "CountsForRank", false },
-                { "TrainingMax", 65 },       // Max trainable skill level at this guild (-1 = guild default)
-                { "TrainingPrice", -1 },     // -1 = use vanilla guild training price
-                { "HoursPassed", 3.0f },     // Hours elapsed per training session
-                { "FatigueCost", 10 },       // Fatigue drained per training session
-                { "MinTally", 10 },          // Minimum raw XP uses granted per session
-                { "MaxTally", 20 }           // Maximum raw XP uses granted per session
+                { "TrainingMaxOverride", 65 },   // Max trainable skill level at this guild (-1 = guild default)
+                { "TrainingPriceOverride", -1 }, // -1 = use vanilla guild training price
+                { "HoursPassedOverride", 3.0f }, // Hours elapsed per training session
+                { "FatigueCostOverride", 10 }    // Fatigue drained per training session
             };
 
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterGuildSkill", guildBinding);
@@ -305,15 +308,17 @@ namespace ExampleCustomSkillMod
             // Optional: Configure global fallback defaults across all custom guild skills
             var globalTrainingDefaults = new Dictionary<string, object>
             {
-                { "PriceMultiplier", 1.0f },
-                { "HoursPassed", 3.0f },
-                { "FatigueCost", 10 },
-                { "MinTally", 10 },
-                { "MaxTally", 20 }
+                { "GlobalPriceMultiplier", 1.0f },
+                { "GlobalTrainingMax", 50 },
+                { "TrainingHours", 3.0f },
+                { "BaseGoldCostPerLevel", 10 },
+                { "MinTallyAmount", 10 },
+                { "MaxTallyAmount", 20 }
             };
             ModManager.Instance.SendModMessage(FrameworkModTitle, "SetTrainingConfig", globalTrainingDefaults);
         }
-
+        #endregion
+        #region Event Triggers
         // =====================================================================
         // 4. STANDALONE EVENT TRIGGERS (CUSTOM & VANILLA) & CUSTOM EVENTS
         // =====================================================================
@@ -335,6 +340,14 @@ namespace ExampleCustomSkillMod
                 { "FlatAmount", 4 }
             });
 
+            // Custom skills can also subscribe to custom-material combat events ("OnMaterialHit", "OnMaterialHit:<MaterialId>", "OnMaterialKill")
+            ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterTrigger", new Dictionary<string, object>
+            {
+                { "SkillId", BeastLoreSkillId },
+                { "EventKey", "OnMaterialHit:ExoticMaterials.Daedrabane" },
+                { "FlatAmount", 1 }
+            });
+
             // You can also bind built-in or custom events to VANILLA Daggerfall skills!
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterVanillaTrigger", new Dictionary<string, object>
             {
@@ -353,12 +366,9 @@ namespace ExampleCustomSkillMod
                 new object[] { BeastLoreSkillId, "OnEnemyKilled:Animals" }
             );
 
-            // Or unbind a trigger from a vanilla skill
-            ModManager.Instance.SendModMessage(
-                FrameworkModTitle,
-                "UnregisterVanillaTrigger",
-                new object[] { DFCareer.Skills.Medical, "OnWildernessIngredientCollected" }
-            );
+            // Or unbind ALL triggers for a custom or vanilla skill at once
+            ModManager.Instance.SendModMessage(FrameworkModTitle, "UnregisterAllTriggersForSkill", BeastLoreSkillId);
+            ModManager.Instance.SendModMessage(FrameworkModTitle, "UnregisterAllTriggersForVanillaSkill", DFCareer.Skills.Medical);
         }
 
         /// <summary>
@@ -373,7 +383,8 @@ namespace ExampleCustomSkillMod
                 new object[] { "ExampleMod.RareHerbFound", quantityFound }
             );
         }
-
+        #endregion
+        #region Tallying Queries & Character Creation
         // =====================================================================
         // 5. DIRECT TALLYING, QUERIES & CHARACTER CREATION BONUSES
         // =====================================================================
@@ -404,6 +415,13 @@ namespace ExampleCustomSkillMod
                     { "Amount", bonusDelta }
                 }
             );
+
+            // Query any staged custom skill tier selections during character creation
+            ModManager.Instance.SendModMessage(FrameworkModTitle, "GetPendingCreationSkills", null, (msg, data) =>
+            {
+                if (data is Dictionary<string, int> pendingTiers)
+                    Debug.Log($"[ExampleCustomSkillMod] Pending creation custom skills: {pendingTiers.Count}");
+            });
         }
 
         /// <summary>
@@ -430,7 +448,8 @@ namespace ExampleCustomSkillMod
                 Debug.Log($"[ExampleCustomSkillMod] Foraging Tier: {tier}");
             });
         }
-
+        #endregion
+        #region Live Fortify / Drains
         // =====================================================================
         // 6. LIVE FORTIFY / DRAIN MODIFIERS (TIMED & PERMANENT)
         // =====================================================================
@@ -459,7 +478,8 @@ namespace ExampleCustomSkillMod
                 new object[] { ForagingSkillId, "ExampleMod.ForagingPotion" }
             );
         }
-
+        #endregion
+        #region Vanilla-Parity
         // =====================================================================
         // 7. VANILLA-PARITY D100 SKILL CHECKS
         // =====================================================================
@@ -497,6 +517,8 @@ namespace ExampleCustomSkillMod
             );
         }
 
+        #endregion
+        #region Magic & Skill books
         // =====================================================================
         // 8. MAGIC ITEM ENCHANTING, RANDOM LOOT & SKILL BOOKS
         // =====================================================================
@@ -554,10 +576,23 @@ namespace ExampleCustomSkillMod
         }
 
         /// <summary>
-        /// Creates a Basic or Advanced Custom Skill Book when Ralzar's Skill Books mod is active.
+        /// Registers or updates skill book titles and creates a Basic or Advanced Custom Skill Book
+        /// when Ralzar's Skill Books mod is active.
         /// </summary>
         public static void GrantCustomSkillBook(PlayerEntity player, bool isAdvanced = false)
         {
+            // Optional standalone book title registration (if not already set in RegisterSkill)
+            ModManager.Instance.SendModMessage(
+                FrameworkModTitle,
+                "RegisterSkillBook",
+                new Dictionary<string, object>
+                {
+                    { "SkillId", ForagingSkillId },
+                    { "BasicBookTitle", "Herbalist's Field Primer" },
+                    { "AdvancedBookTitle", "Compendium of Rare Flora" }
+                }
+            );
+
             if (player == null)
                 return;
 
@@ -576,7 +611,8 @@ namespace ExampleCustomSkillMod
                 }
             );
         }
-
+        #endregion
+        #region Auto-Pacify Rules
         // =====================================================================
         // 9. DECLARATIVE AUTO-PACIFY RULES
         // =====================================================================
@@ -584,44 +620,42 @@ namespace ExampleCustomSkillMod
         private static void RegisterAutoPacifyRules()
         {
             // Valid RegisterAutoPacify dictionary keys:
-            //   "RuleId"             (string)
-            //   "SkillId"            (string — custom skill ID) or "VanillaSkill" (DFCareer.Skills / string / int)
-            //   "EnemyGroups"        (IEnumerable<DFCareer.EnemyGroups | string | int>)
-            //   "MobileTypes"        (IEnumerable<int>)
-            //   "CareerIndices"      (IEnumerable<int>)
-            //   "EntityTypes"        (IEnumerable<EntityTypes | string | int>)
-            //   "ExcludeMobileIds"   (IEnumerable<int>)
-            //   "TallyOnSuccess"     (short, default: 3)
-            //   "TallyOnFail"        (short, default: 1; 0 for Etiquette/Streetwise)
-            //   "ShowHudMessage"     (bool, default: true)
-            //   "EnabledPredicate"   (Func<bool>)
-            //   "CanPacifyPredicate" (Func<PlayerEntity, EnemyEntity, bool>)
-            //   "CustomRollFormula"  (Func<PlayerEntity, EnemyEntity, short, bool>)
-            //   "OnPacifiedCallback" (Action<EnemyEntity, string>)
+            //   "RuleId"                  (string)
+            //   "SkillId"                 (string — custom skill ID) or "VanillaSkill" (DFCareer.Skills / string / int)
+            //   "TargetKind"              ("MonsterGroup", "EnemyId", "CareerIndex", or "EntityType")
+            //   "MonsterGroupName"        (string — e.g. "Animals", "Undead", "Daedra", "Humanoid")
+            //   "EnemyId"                 (int — MobileTypes value when TargetKind = "EnemyId")
+            //   "CareerIndices"           (IEnumerable<int>)
+            //   "EntityTypes"             (IEnumerable<EntityTypes | string | int>)
+            //   "MinSkillLevel"           (int, default: 0)
+            //   "BaseChance"              (int, default: 0)
+            //   "ChancePerSkillPoint"     (float, default: 1.0f)
+            //   "Difficulty"              (int, default: 0)
+            //   "UseSkillCheckRoll"       (bool, default: false)
+            //   "TallyOnSuccess"          (short, default: 3)
+            //   "TallyOnFail"             (short, default: 1)
+            //   "RequirePlayerNotAttacked"(bool, default: true)
+            //   "SuccessMessage"          (string — supports %s enemy name placeholder)
+            //   "EnabledPredicate"        (Func<bool>)
+            //   "CanPacifyPredicate"      (Func<PlayerEntity, EnemyEntity, bool>)
+            //   "CustomRollFormula"       (Func<PlayerEntity, EnemyEntity, short, bool>)
             var pacifyRule = new Dictionary<string, object>
             {
                 { "RuleId", "ExampleMod.BeastPacify" },
                 { "SkillId", BeastLoreSkillId },
-                { "EnemyGroups", new string[] { "Animals" } },
+                { "TargetKind", "MonsterGroup" },
+                { "MonsterGroupName", "Animals" },
+                { "MinSkillLevel", 35 },
+                { "UseSkillCheckRoll", true },
+                { "Difficulty", 0 },
                 { "TallyOnSuccess", (short)3 },
                 { "TallyOnFail", (short)1 },
-                { "ShowHudMessage", true },
+                { "RequirePlayerNotAttacked", true },
+                { "SuccessMessage", "You calm the %s." },
                 {
                     "CanPacifyPredicate", (Func<PlayerEntity, EnemyEntity, bool>)((player, enemy) =>
                     {
-                        // Example condition: require at least 35 live Beast Lore before attempting auto-pacify
-                        short liveSkill = 0;
-                        ModManager.Instance.SendModMessage(FrameworkModTitle, "GetLiveSkillLevel", BeastLoreSkillId, (m, d) =>
-                        {
-                            if (d is short s) liveSkill = s;
-                        });
-                        return liveSkill >= 35;
-                    })
-                },
-                {
-                    "OnPacifiedCallback", (Action<EnemyEntity, string>)((enemy, skillId) =>
-                    {
-                        Debug.Log($"[ExampleCustomSkillMod] Auto-pacified '{enemy.Name}' using '{skillId}'.");
+                        return enemy != null && enemy.CurrentHealth > 0;
                     })
                 }
             };
@@ -635,3 +669,4 @@ namespace ExampleCustomSkillMod
         }
     }
 }
+        #endregion

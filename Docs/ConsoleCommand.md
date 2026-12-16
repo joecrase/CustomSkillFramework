@@ -279,15 +279,91 @@ Sets your guild reputation (plus minimum social faction reputations for Scholars
 ## 6. Automated Regression Testing
 
 ### `csf_run_all_tests [optionalFilter]`
-Executes the built-in automated regression test runner (`CustomSkillTestRunner`) against live framework APIs, math formulas, triggers, hidden skill unlocks, guild hooks, enchantments, DFU reflection bindings, third-party mod compatibilities, and optional end-to-end UI flows—cleaning up all temporary `CSF.SelfTest.*` artifacts automatically afterward.
+Executes the built-in automated regression test runner (`CustomSkillTestRunner`) against live framework APIs, math formulas, triggers, hidden skill unlocks, guild hooks, enchantments, custom materials, DFU reflection bindings, third-party mod compatibilities, and optional end-to-end UI flows—cleaning up all temporary `CSF.SelfTest.*` artifacts automatically afterward.
 * **Arguments:**
-  * *(Omitted)* — Runs all **9 synchronous suites** (`1` through `9`) in `< 10ms` without opening any UI windows.
-  * `ui` or `all` — Runs all **9 synchronous suites** plus **Suite 10** (a multi-frame coroutine that opens, tests, and closes Character Sheet, Guild Training, Item Maker, Inventory Tooltip, Custom Class Creation, and Add Bonus Skills windows).
-  * `1`..`10` or `<keyword>` — Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`).
+  * *(Omitted)* — Runs all **10 synchronous suites** (`1`–`9` and `11`) in `< 15ms` without opening any UI windows.
+  * `ui` or `all` — Runs all **10 synchronous suites** plus **Suite 10** (a multi-frame coroutine that opens, tests, and closes Character Sheet, Guild Training, Item Maker, Inventory Tooltip, Custom Class Creation, and Add Bonus Skills windows).
+  * `1`..`11` or `<keyword>` — Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`).
 * **Examples:**
   ```text
   csf_run_all_tests
   csf_run_all_tests ui
-  csf_run_all_tests 8
-  csf_run_all_tests enchant
+  csf_run_all_tests 11
+  csf_run_all_tests material
   ```
+
+## 7. Custom Material Testing & Inspection
+
+### `csf_test_material [optionalMaterialId] [optionalDisplayName...] [optional hybrid|weapon|armor|poison]`
+Registers a pre-configured test custom material via the `RegisterMaterial` `ModMessage` API so you can immediately test material formulas, tinting, tooltips, and equipment stacking in-game.
+* **Presets (`optional hybrid|weapon|armor|poison` as final argument; `both` aliases to `hybrid`):**
+  * `hybrid` *(default)* — Registers **`TestMod.AstralSteel`** (`"Astral Steel"`): Ebony-equivalent hybrid alloy with `DamageModifier = +4`, `ToHitModifier = +20%`, `CanHitTargets = ["Daedra"]`, `+6` damage vs. `Daedra` / `+4` vs. `Undead`, `ArmorRating = +14`, `FlatDamageReduction = 3`, `+25` Fire / `+15` Magic saves, `8` flat Fire DR, `0.75x` poison duration, `PerPiece` stacking (`MaxStackBonus = 15`), `0.85x` enchantment multipliers, `2.25x` value, `0.85x` weight, `1.4x` condition, and aquamarine dye/Mithril visual metal tint.
+  * `weapon` — Registers **`TestMod.Daedrabane`** (`"Daedrabane"`): Silver-equivalent tier with `CanHitTargets = ["Daedra"]`, `DamageModifier = +4`, `ToHitModifier = +20%`, `+8` damage and `+15%` to-hit vs. `Daedra`, `WeaponEnchantmentMultiplier = 0.75`, `ValueMultiplier = 2.0x`, `WeightMultiplier = 0.9x`, `ConditionMultiplier = 1.25x`, and red dye/silver visual metal tint.
+  * `armor` — Registers **`TestMod.Wardplate`** (`"Wardplate"`): Ebony-equivalent tier with `ArmorRating = +12`, `FlatDamageReduction = 3`, `+4` damage reduction and `+10%` evasion vs. `Undead`, `+30` Fire save, `+20` Poison save, `10` flat Fire damage reduction, `0.5x` poison duration, `DefenseStackMode = "PerPiece"`, `MaxStackBonus = 15`, `ArmorEnchantmentMultiplier = 1.0`, `ValueMultiplier = 2.5x`, `WeightMultiplier = 0.85x`, `ConditionMultiplier = 1.5x`, and blue dye/silver visual metal tint.
+  * `poison` — Registers **`TestMod.Venomsteel`** (`"Venomsteel"`): Elven-equivalent tier with `DamageModifier = +2`, `ToHitModifier = +15%`, `50%` chance to inflict poison on hit, `ValueMultiplier = 1.8x`, `ConditionLossMultiplier = 1.25x`, and green dye/Orcish visual metal tint.
+* **Custom ID & Display Name:**
+  * You can override the preset's `MaterialId` and `DisplayName` by passing `[materialId] [displayName...]` before the optional preset keyword.
+* **Examples:**
+  ```text
+  csf_test_material
+  csf_test_material weapon
+  csf_test_material armor
+  csf_test_material poison
+  csf_test_material MyMod.Starsteel "Star Steel" weapon
+  ```
+
+
+### `csf_apply_material [materialIdOrName...] [optionalItemType]`
+Applies a registered custom material via the `ApplyMaterial` `ModMessage` API to an equipped item or spawns a new item in your inventory with that material applied.
+* **Arguments:**
+  * `materialIdOrName...` *(optional, defaults to the first registered custom material)* — Registered custom material's `MaterialId`, numeric `MaterialValue`, or `DisplayName` (supports multi-word names with or without quotes).
+  * `optionalItemType` *(optional)* — If specified, spawns a new item of that type in your inventory with the material applied. Supported keywords: `sword` (`longsword`), `dagger`, `axe` (`battleaxe`), `mace`, `bow` (`longbow`), `cuirass` (`armor`), `helm` (`helmet`), `shield` (`kiteshield`), `boots`, `gauntlets` (`gloves`), `greaves` (`legs`), `pauldrons`.
+  * *(Omitted `optionalItemType`)* — Applies the material to your **currently equipped right-hand weapon** (or your **first equipped armor/shield piece** if the material is armor-only), or spawns a fresh Longsword / Cuirass in your inventory if nothing suitable is equipped.
+* **Examples:**
+  ```text
+  csf_apply_material
+  csf_apply_material Daedrabane
+  csf_apply_material Wardplate cuirass
+  csf_apply_material "Star Steel" dagger
+  ```
+
+### `csf_materials`
+Prints a summary of all currently registered custom materials in the console, including each material's `DisplayName`, `MaterialId`, deterministic or explicit `MaterialValue`, `EquivalentTier`, active equipped piece count (`[EQUIPPED xN]`), weapon damage/to-hit modifiers, armor rating/flat damage reduction, and value/weight/enchantment multipliers.
+* **Example:**
+  ```text
+  csf_materials
+  ```
+
+### `csf_remove_material [materialIdOrName...]`
+Unregisters a custom material by `MaterialId`, numeric `MaterialValue`, or `DisplayName` via the `UnregisterMaterial` `ModMessage` API.
+* **Arguments:**
+  * `materialIdOrName...` — Registered custom material's `MaterialId`, `MaterialValue`, or `DisplayName`.
+* **Examples:**
+  ```text
+  csf_remove_material Daedrabane
+  csf_remove_material TestMod.Wardplate
+  ```
+
+### `csf_material_ui`
+Opens the interactive **Debug Inspector** (`CustomSkillDebugOverlay`) directly onto the **Materials** tab.
+* Displays all registered custom materials alongside DFU's vanilla weapon and armor materials (toggleable via `Show Vanilla Materials`), with clickable sortable headers (`Material Name`, `Tier`, `Dmg / Hit`, `Armor / DR`, `Ench (W/A)`, `Val / Wt`), a text filter, equipped piece badges (`[xN]`), and a click-to-inspect detail drawer with one-click **`Spawn Sword`**, **`Spawn Cuirass`**, and **`Apply to Right-Hand`** buttons.
+* **Example:**
+  ```text
+  csf_material_ui
+  ```
+
+### `csf_equipped_ui`
+Opens the interactive **Debug Inspector** (`CustomSkillDebugOverlay`) directly onto the **Equipped Gear & Combat Modifiers** tab.
+* Displays a live breakdown of every currently equipped weapon, shield, and armor slot, active custom material and custom skill modifiers, aggregated physical/elemental damage reductions, saving throw bonuses, and target-specific combat multipliers.
+* **Example:**
+  ```text
+  csf_equipped_ui
+  ```
+
+### `csf_hit_hud`
+Toggles the bottom-center live **Combat To-Hit & Attack Roll HUD** (`CombatToHitHudOverlay`), showing real-time attacker/defender hit chance calculations, custom material to-hit bonuses, and attack roll outcomes during combat.
+* **Example:**
+  ```text
+  csf_hit_hud
+  ```
+

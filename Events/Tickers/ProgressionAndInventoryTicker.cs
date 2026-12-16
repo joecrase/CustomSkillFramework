@@ -1,57 +1,61 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using DaggerfallConnect;
-using DaggerfallConnect.Arena2;
-using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
-using DaggerfallWorkshop.Game.Guilds;
-using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.UserInterface;
 using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Tracks fixed-update player progression deltas (vanilla skill tallies, vanilla skill level-ups,
+    /// player level-ups, crafted spells, gold gains, and temple donations) and schedules periodic
+    /// slow-poll checks via <see cref="InventoryGuildAndBuildingPoller"/>.
+    /// </summary>
+    /// <seealso cref="InventoryGuildAndBuildingPoller"/>
+    /// <seealso cref="PlayerActivityAndVitalsTicker"/>
     internal static class ProgressionAndInventoryTicker
     {
-        private static readonly FieldInfo discoveredLocationsField =
-            typeof(PlayerGPS).GetField("discoveredLocations", BindingFlags.Instance | BindingFlags.NonPublic);
+        private const int VanillaSkillCount = 35;
+        private const float SlowPollIntervalSeconds = 0.25f;
 
-        private static readonly short[] lastKnownSkillUses = new short[35];
-        private static readonly short[] lastKnownSkillValues = new short[35];
-        private static readonly HashSet<int> knownDiscoveredBuildingKeys = new HashSet<int>();
+        private static readonly short[] lastKnownSkillUses = new short[VanillaSkillCount];
+        private static readonly short[] lastKnownSkillValues = new short[VanillaSkillCount];
 
         private static PlayerEntity trackedPlayer;
         private static float nextSlowPollTime = 0f;
 
         private static int lastPlayerLevel = 1;
         private static int lastGoldPieces = 0;
-        private static int lastIngredientCount = 0;
-        private static int lastPotionCount = 0;
         private static int lastSpellbookCount = 0;
-        private static int lastEnchantedItemCount = 0;
-        private static int lastWagonItemCount = 0;
-        private static int lastGuildCount = 0;
-        private static int lastTotalGuildRank = 0;
-        private static int lastDiscoveredMapPixelId = -1;
-        private static int lastDiscoveredBuildingCount = 0;
 
+        /// <summary>
+        /// Clears all cached skill-use/level baselines, resets <see cref="InventoryGuildAndBuildingPoller"/>,
+        /// and resets equipment visual tracking.
+        /// </summary>
         public static void RegisterAll()
         {
             CustomSkillFrameworkMod.LogTrace("ProgressionAndInventoryTicker.RegisterAll: enter.");
             trackedPlayer = null;
             Array.Clear(lastKnownSkillUses, 0, lastKnownSkillUses.Length);
             Array.Clear(lastKnownSkillValues, 0, lastKnownSkillValues.Length);
-            knownDiscoveredBuildingKeys.Clear();
             nextSlowPollTime = 0f;
-            lastDiscoveredMapPixelId = -1;
-            lastDiscoveredBuildingCount = 0;
+            lastPlayerLevel = 1;
+            lastGoldPieces = 0;
+            lastSpellbookCount = 0;
+            InventoryGuildAndBuildingPoller.Reset();
+            CustomMaterialInventoryUiHook.ResetEquipTracking();
             CustomSkillFrameworkMod.LogTrace("ProgressionAndInventoryTicker.RegisterAll: exit.");
         }
 
-
+        /// <summary>
+        /// Advances <see cref="lastKnownSkillUses"/> when CSF or a third-party mod programmatically
+        /// adds uses to <paramref name="skill"/> so the next fixed update does not re-emit a redundant
+        /// <c>OnVanillaSkill</c> event.
+        /// </summary>
+        /// <param name="skill">The vanilla <see cref="DFCareer.Skills"/> slot modified.</param>
+        /// <param name="amount">The positive tally amount added.</param>
         internal static void NotifyProgrammaticVanillaTally(DFCareer.Skills skill, short amount)
         {
             if (amount <= 0)
@@ -63,11 +67,15 @@ namespace CustomSkillFramework
                 lastKnownSkillUses[idx] = (short)Mathf.Clamp(
                     lastKnownSkillUses[idx] + amount,
                     0,
-                    short.MaxValue
-                );
+                    short.MaxValue);
             }
         }
 
+        /// <summary>
+        /// Polls vanilla skill use/level changes, player level-ups, spell crafting, and gold deltas
+        /// on each fixed update, and triggers <see cref="InventoryGuildAndBuildingPoller"/> every
+        /// <see cref="SlowPollIntervalSeconds"/>.
+        /// </summary>
         public static void TickFixedUpdate()
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
@@ -76,31 +84,52 @@ namespace CustomSkillFramework
 
             if (!ReferenceEquals(trackedPlayer, player))
             {
-                trackedPlayer = player;
-                (lastDiscoveredMapPixelId, lastDiscoveredBuildingCount) = GetCurrentLocationDiscoveredBuildingCount();
-
-                Array.Copy(player.SkillUses, lastKnownSkillUses, 35);
-                for (int i = 0; i < 35; i++)
-                    lastKnownSkillValues[i] = player.Skills.GetPermanentSkillValue(i);
-
-                lastPlayerLevel = player.Level;
-                lastGoldPieces = player.GoldPieces;
-                lastIngredientCount = CountIngredients(player.Items);
-                lastPotionCount = CountPotions(player.Items);
-                lastSpellbookCount = player.SpellbookCount();
-                lastEnchantedItemCount = CountEnchantedItems(player.Items);
-                lastWagonItemCount = CountTotalItems(player.WagonItems);
-                SyncCurrentLocationDiscoveredBuildings(emitEvents: false);
-                (lastGuildCount, lastTotalGuildRank) = GetGuildTotals();
-
-                nextSlowPollTime = Time.unscaledTime + 0.25f;
+                InitializeTrackedPlayer(player);
                 return;
             }
 
             IUserInterfaceWindow topWindow = DaggerfallUI.UIManager?.TopWindow;
 
+            PollVanillaSkillChanges(player);
+            PollLevelSpellsAndGoldChanges(player, topWindow);
+            CustomMaterialInventoryUiHook.TickEquipChangeSync(player);
+
+            if (Time.unscaledTime >= nextSlowPollTime)
+            {
+                nextSlowPollTime = Time.unscaledTime + SlowPollIntervalSeconds;
+                InventoryGuildAndBuildingPoller.Poll(player, topWindow);
+            }
+        }
+
+        /// <summary>
+        /// Snapshots initial vanilla skill uses/values, player level, gold, spellbook count, and
+        /// subordinate poller state for <paramref name="player"/> without firing startup events.
+        /// </summary>
+        private static void InitializeTrackedPlayer(PlayerEntity player)
+        {
+            CustomSkillFrameworkMod.LogTrace("ProgressionAndInventoryTicker.InitializeTrackedPlayer: snapshotting player progression baselines.");
+            trackedPlayer = player;
+
+            Array.Copy(player.SkillUses, lastKnownSkillUses, VanillaSkillCount);
+            for (int i = 0; i < VanillaSkillCount; i++)
+                lastKnownSkillValues[i] = player.Skills.GetPermanentSkillValue(i);
+
+            lastPlayerLevel = player.Level;
+            lastGoldPieces = player.GoldPieces;
+            lastSpellbookCount = player.SpellbookCount();
+
+            InventoryGuildAndBuildingPoller.Initialize(player);
+            nextSlowPollTime = Time.unscaledTime + SlowPollIntervalSeconds;
+        }
+
+        /// <summary>
+        /// Compares all 35 vanilla skill use counters and permanent skill levels against cached
+        /// baselines and emits <c>OnVanillaSkill</c> / <c>OnVanillaSkillLevelUp</c> events on gains.
+        /// </summary>
+        private static void PollVanillaSkillChanges(PlayerEntity player)
+        {
             short[] currentUses = player.SkillUses;
-            for (int i = 0; i < 35; i++)
+            for (int i = 0; i < VanillaSkillCount; i++)
             {
                 DFCareer.Skills skill = (DFCareer.Skills)i;
 
@@ -111,6 +140,7 @@ namespace CustomSkillFramework
                     short delta = (short)(currentUse - previousUse);
                     SkillEventTriggerSystem.FireEvent($"OnVanillaSkill:{skill}", delta);
 
+                    // CriticalStrike tallies are incremented by DFU on successful melee/ranged weapon hits
                     if (skill == DFCareer.Skills.CriticalStrike)
                     {
                         SkillEventTriggerSystem.FireEvent("OnWeaponHit", 1);
@@ -129,7 +159,13 @@ namespace CustomSkillFramework
                 }
                 lastKnownSkillValues[i] = currentVal;
             }
+        }
 
+        /// <summary>
+        /// Diffs player character level, crafted spellbook count, and gold piece deltas.
+        /// </summary>
+        private static void PollLevelSpellsAndGoldChanges(PlayerEntity player, IUserInterfaceWindow topWindow)
+        {
             if (player.Level > lastPlayerLevel)
                 SkillEventTriggerSystem.FireEvent("OnPlayerLevelUp", (short)(player.Level - lastPlayerLevel));
             lastPlayerLevel = player.Level;
@@ -150,160 +186,6 @@ namespace CustomSkillFramework
                 SkillEventTriggerSystem.FireEvent("OnGoldGained", goldDelta);
             }
             lastGoldPieces = player.GoldPieces;
-
-            if (Time.unscaledTime >= nextSlowPollTime)
-            {
-                nextSlowPollTime = Time.unscaledTime + 0.25f;
-                PollInventoryGuildsAndBuildings(player, topWindow);
-            }
-        }
-
-        private static void PollInventoryGuildsAndBuildings(PlayerEntity player, IUserInterfaceWindow topWindow)
-        {
-            bool inTradeWindow = topWindow is DaggerfallTradeWindow;
-
-            int currentIngredients = CountIngredients(player.Items);
-            if (!inTradeWindow && currentIngredients > lastIngredientCount)
-                SkillEventTriggerSystem.FireEvent("OnIngredientCollected", (short)Mathf.Clamp(currentIngredients - lastIngredientCount, 1, short.MaxValue));
-            lastIngredientCount = currentIngredients;
-
-            int currentPotions = CountPotions(player.Items);
-            if (!inTradeWindow && currentPotions > lastPotionCount)
-                SkillEventTriggerSystem.FireEvent("OnPotionBrewed", (short)Mathf.Clamp(currentPotions - lastPotionCount, 1, short.MaxValue));
-            lastPotionCount = currentPotions;
-
-            int curEnchanted = CountEnchantedItems(player.Items);
-            if (curEnchanted > lastEnchantedItemCount && topWindow is DaggerfallItemMakerWindow)
-                SkillEventTriggerSystem.FireEvent("OnItemEnchanted", (short)(curEnchanted - lastEnchantedItemCount));
-            lastEnchantedItemCount = curEnchanted;
-
-            int currentWagonItems = CountTotalItems(player.WagonItems);
-            if (currentWagonItems > lastWagonItemCount)
-                SkillEventTriggerSystem.FireEvent("OnWagonStored", (short)Mathf.Clamp(currentWagonItems - lastWagonItemCount, 1, short.MaxValue));
-            lastWagonItemCount = currentWagonItems;
-
-            (int curGuilds, int curTotalRank) = GetGuildTotals();
-            if (curGuilds > lastGuildCount)
-                SkillEventTriggerSystem.FireEvent("OnGuildJoined", (short)(curGuilds - lastGuildCount));
-            if (curTotalRank > lastTotalGuildRank)
-                SkillEventTriggerSystem.FireEvent("OnGuildRankUp", (short)(curTotalRank - lastTotalGuildRank));
-            lastGuildCount = curGuilds;
-            lastTotalGuildRank = curTotalRank;
-
-            SyncCurrentLocationDiscoveredBuildings(emitEvents: true);
-            (int curMapPixelId, int curDiscoveredBuildings) = GetCurrentLocationDiscoveredBuildingCount();
-            if (curMapPixelId != -1 && curMapPixelId == lastDiscoveredMapPixelId && curDiscoveredBuildings > lastDiscoveredBuildingCount)
-                SkillEventTriggerSystem.FireEvent("OnBuildingDiscovered", (short)Mathf.Clamp(curDiscoveredBuildings - lastDiscoveredBuildingCount, 1, short.MaxValue));
-            lastDiscoveredMapPixelId = curMapPixelId;
-            lastDiscoveredBuildingCount = curDiscoveredBuildings;
-        }
-
-        private static int CountIngredients(ItemCollection items)
-        {
-            if (items == null) return 0;
-            int total = 0;
-            for (int i = 0; i < items.Count; i++)
-            {
-                DaggerfallUnityItem item = items.GetItem(i);
-                if (item != null && item.IsIngredient) total += Mathf.Max(1, item.stackCount);
-            }
-            return total;
-        }
-
-        private static int CountPotions(ItemCollection items)
-        {
-            if (items == null) return 0;
-            int total = 0;
-            for (int i = 0; i < items.Count; i++)
-            {
-                DaggerfallUnityItem item = items.GetItem(i);
-                if (item != null && item.IsPotion) total += Mathf.Max(1, item.stackCount);
-            }
-            return total;
-        }
-        private static int CountEnchantedItems(ItemCollection items)
-        {
-            if (items == null) return 0;
-            int total = 0;
-            for (int i = 0; i < items.Count; i++)
-            {
-                DaggerfallUnityItem item = items.GetItem(i);
-                if (item != null && item.IsEnchanted) total++;
-            }
-            return total;
-        }
-        private static int CountTotalItems(ItemCollection items)
-        {
-            if (items == null) return 0;
-            int total = 0;
-            for (int i = 0; i < items.Count; i++)
-            {
-                DaggerfallUnityItem item = items.GetItem(i);
-                if (item != null) total += Mathf.Max(1, item.stackCount);
-            }
-            return total;
-        }
-        private static (int count, int totalRank) GetGuildTotals()
-        {
-            GuildManager gm = GameManager.Instance?.GuildManager;
-            var memberships = gm?.GetMemberships();
-            if (memberships == null) return (0, 0);
-            int rankSum = 0;
-            for (int i = 0; i < memberships.Count; i++)
-                if (memberships[i] != null) rankSum += Mathf.Max(0, memberships[i].Rank);
-            return (memberships.Count, rankSum);
-        }
-        private static (int mapPixelId, int count) GetCurrentLocationDiscoveredBuildingCount()
-        {
-            PlayerGPS gps = GameManager.Instance?.PlayerGPS;
-            if (gps == null || !gps.HasCurrentLocation || !gps.CurrentLocation.Loaded)
-                return (-1, 0);
-            int mapPixelId = MapsFile.GetMapPixelIDFromLongitudeLatitude(
-            (int)gps.CurrentLocation.MapTableData.Longitude,
-            gps.CurrentLocation.MapTableData.Latitude);
-            var discoveryData = discoveredLocationsField?.GetValue(gps) as Dictionary<int, PlayerGPS.DiscoveredLocation>;
-            if (discoveryData != null &&
-            discoveryData.TryGetValue(mapPixelId, out PlayerGPS.DiscoveredLocation loc) &&
-            loc.discoveredBuildings != null)
-            {
-                return (mapPixelId, loc.discoveredBuildings.Count);
-            }
-            return (mapPixelId, 0);
-        }
-        private static void SyncCurrentLocationDiscoveredBuildings(bool emitEvents)
-        {
-            PlayerGPS gps = GameManager.Instance?.PlayerGPS;
-            if (gps == null || !gps.HasCurrentLocation || !gps.CurrentLocation.Loaded)
-            {
-                lastDiscoveredMapPixelId = -1;
-                knownDiscoveredBuildingKeys.Clear();
-                return;
-            }
-            int mapPixelId = MapsFile.GetMapPixelIDFromLongitudeLatitude(
-            (int)gps.CurrentLocation.MapTableData.Longitude,
-            gps.CurrentLocation.MapTableData.Latitude);
-            if (mapPixelId != lastDiscoveredMapPixelId)
-            {
-                lastDiscoveredMapPixelId = mapPixelId;
-                knownDiscoveredBuildingKeys.Clear();
-                emitEvents = false;
-            }
-            var discoveryData = discoveredLocationsField?.GetValue(gps) as Dictionary<int, PlayerGPS.DiscoveredLocation>;
-            if (discoveryData == null ||
-            !discoveryData.TryGetValue(mapPixelId, out PlayerGPS.DiscoveredLocation loc) ||
-            loc.discoveredBuildings == null)
-            {
-                return;
-            }
-            foreach (var kvp in loc.discoveredBuildings)
-            {
-                if (knownDiscoveredBuildingKeys.Add(kvp.Key) && emitEvents)
-                {
-                    PlayerGPS.DiscoveredBuilding db = kvp.Value;
-                    SkillEventTriggerSystem.FireEvent("OnBuildingDiscovered", 1);
-                    SkillEventTriggerSystem.FireEvent($"OnBuildingDiscovered:{db.buildingType}", 1);
-                }
-            }
         }
     }
 }

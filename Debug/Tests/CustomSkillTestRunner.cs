@@ -1,26 +1,97 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using UnityEngine;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Orchestrates execution of CustomSkillFramework's automated synchronous and coroutine-based
+    /// regression test suites (<c>Suites 01–12</c>) via the <c>csf_run_all_tests</c> console command.
+    /// </summary>
+    /// <seealso cref="CustomSkillTestHarness"/>
+    /// <seealso cref="SuiteOutcome"/>
     public class CustomSkillTestRunner : MonoBehaviour
     {
         private static CustomSkillTestRunner instance;
         private static bool uiSuiteRunning = false;
+        private static bool combatCoroutineRunning = false;
 
+        /// <summary>
+        /// Executes all synchronous and/or coroutine regression suites matching <paramref name="args"/>
+        /// and returns a formatted console report with per-suite pass/fail counts and failure details.
+        /// </summary>
+        /// <param name="args">
+        /// Optional filter argument (<c>all</c>, <c>ui</c>, suite number <c>1..12</c>, or suite keyword).
+        /// </param>
+        /// <returns>Formatted test execution report string printed to the developer console.</returns>
+        /// <seealso cref="RunFilteredSyncSuites"/>
+        /// <seealso cref="TryStartCoroutineSuite"/>
         public static string RunCommand(params string[] args)
         {
             string filter = (args != null && args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]))
                 ? args[0].Trim()
                 : string.Empty;
 
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: enter (filter='{filter}').");
+
             bool runUi = string.Equals(filter, "ui", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(filter, "10", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase);
 
-            var allSuites = new NamedSuite[]
+            bool runPhysicsCoroutine = string.Equals(filter, "14", StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
+                                       (!string.IsNullOrEmpty(filter) && "physics".IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
+
+            var report = new StringBuilder();
+            report.AppendLine("=== CustomSkillFramework Automated Regression Suite ===");
+
+            var sw = Stopwatch.StartNew();
+            int ranCount = RunFilteredSyncSuites(filter, report, out int totalPassed, out int totalChecks, out int failedSuites);
+            sw.Stop();
+
+            if (ranCount == 0 && !runUi && !runPhysicsCoroutine)
+            {
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: early exit (no suite matched filter='{filter}').");
+                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..14, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat, magic, physics.";
+            }
+
+            if (ranCount > 0)
+                report.AppendLine(FormatRunnerSummary(totalPassed, totalChecks, ranCount, failedSuites, sw.ElapsedMilliseconds));
+
+            if (runPhysicsCoroutine)
+            {
+                TryStartCoroutineSuite(
+                    report,
+                    "14. Live 3D Physics & Projectile Coroutine",
+                    "14. Live 3D Physics, Projectiles & EnemyAttack Coroutine started (results will print to console in ~1-2s).",
+                    ref combatCoroutineRunning,
+                    onDone => Suite14_LivePhysicsCoroutineTests.Run(onDone));
+            }
+
+            if (runUi)
+            {
+                TryStartCoroutineSuite(
+                    report,
+                    "10. End-to-End UI Suite",
+                    "10. End-to-End UI Feature Suite started (results will print to console in ~2s).",
+                    ref uiSuiteRunning,
+                    onDone => Suite10_EndToEndUiCoroutineTests.Run(onDone));
+            }
+
+            CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: exit (ranCount={ranCount}, totalPassed={totalPassed}/{totalChecks}, failedSuites={failedSuites}, elapsedMs={sw.ElapsedMilliseconds}).");
+            return report.ToString();
+        }
+
+        /// <summary>
+        /// Returns the ordered catalog of synchronous automated regression suites (<c>01–09, 11–12</c>).
+        /// </summary>
+        /// <returns>Array of <see cref="NamedSuite"/> descriptors.</returns>
+        /// <seealso cref="RunFilteredSyncSuites"/>
+        private static NamedSuite[] GetRegisteredSyncSuites()
+        {
+            return new NamedSuite[]
             {
                 new NamedSuite { Number = 1, Key = "registry", Runner = Suite01_RegistryCreationAndSaveTests.Run },
                 new NamedSuite { Number = 2, Key = "advancement", Runner = Suite02_AdvancementAndLevelSyncTests.Run },
@@ -30,25 +101,46 @@ namespace CustomSkillFramework
                 new NamedSuite { Number = 6, Key = "guild", Runner = Suite06_GuildRegistryAndPromotionTests.Run },
                 new NamedSuite { Number = 7, Key = "enchant", Runner = Suite07_EnchantmentsLootAndBooksTests.Run },
                 new NamedSuite { Number = 8, Key = "reflection", Runner = Suite08_ReflectionBindingsHealthTests.Run },
-                new NamedSuite { Number = 9, Key = "compat", Runner = Suite09_ThirdPartyCompatibilitiesTests.Run }
+                new NamedSuite { Number = 9, Key = "compat", Runner = Suite09_ThirdPartyCompatibilitiesTests.Run },
+                new NamedSuite { Number = 11, Key = "material", Runner = Suite11_MaterialApiTests.Run },
+                new NamedSuite { Number = 12, Key = "combat", Runner = Suite12_LivePhysicalCombatTests.Run },
+                new NamedSuite { Number = 13, Key = "magic", Runner = Suite13_LiveMagicTests.Run }
             };
+        }
 
-            var report = new StringBuilder();
-            var sw = Stopwatch.StartNew();
-            int totalPassed = 0;
-            int totalChecks = 0;
+        /// <summary>
+        /// Executes all synchronous suites matching <paramref name="filter"/>, appends formatted
+        /// pass/fail lines to <paramref name="report"/>, and logs errors for any failed assertions.
+        /// </summary>
+        /// <param name="filter">Normalized filter string (empty, <c>"all"</c>, <c>"ui"</c>, suite number, or keyword).</param>
+        /// <param name="report">Output <see cref="StringBuilder"/> receiving per-suite results.</param>
+        /// <param name="totalPassed">Cumulative passing check count across executed suites.</param>
+        /// <param name="totalChecks">Cumulative total check count across executed suites.</param>
+        /// <param name="failedSuites">Number of executed suites with at least one failed assertion or exception.</param>
+        /// <returns>The count of synchronous suites executed.</returns>
+        /// <seealso cref="ExecuteSuiteSafely"/>
+        private static int RunFilteredSyncSuites(
+            string filter,
+            StringBuilder report,
+            out int totalPassed,
+            out int totalChecks,
+            out int failedSuites)
+        {
+            totalPassed = 0;
+            totalChecks = 0;
+            failedSuites = 0;
             int ranCount = 0;
 
-            report.AppendLine("=== CustomSkillFramework Automated Regression Suite ===");
+            bool filterMatchesAllSync = string.IsNullOrEmpty(filter) ||
+                                        string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
+                                        string.Equals(filter, "ui", StringComparison.OrdinalIgnoreCase);
 
-            bool filterMatchesSyncSuite = string.IsNullOrEmpty(filter) ||
-                                          string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
-                                          string.Equals(filter, "ui", StringComparison.OrdinalIgnoreCase);
-
+            NamedSuite[] allSuites = GetRegisteredSyncSuites();
+            var suiteWatch = new Stopwatch();
             for (int i = 0; i < allSuites.Length; i++)
             {
                 NamedSuite s = allSuites[i];
-                bool shouldRun = filterMatchesSyncSuite ||
+                bool shouldRun = filterMatchesAllSync ||
                                  string.Equals(filter, s.Number.ToString(), StringComparison.OrdinalIgnoreCase) ||
                                  s.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -56,54 +148,152 @@ namespace CustomSkillFramework
                     continue;
 
                 ranCount++;
-                SuiteOutcome outcome = s.Runner();
+                suiteWatch.Restart();
+                SuiteOutcome outcome = ExecuteSuiteSafely(s);
+                suiteWatch.Stop();
                 totalPassed += outcome.Passed;
                 totalChecks += outcome.Total;
 
-                string tag = outcome.Passed == outcome.Total ? "[PASS]" : "[FAIL]";
-                report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks)");
+                bool suitePassed = IsSuiteOutcomePassed(outcome);
+                if (!suitePassed)
+                    failedSuites++;
 
-                for (int f = 0; f < outcome.Failures.Count; f++)
+                string tag = suitePassed ? "[PASS]" : "[FAIL]";
+                report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks, {suiteWatch.ElapsedMilliseconds}ms)");
+
+                if (outcome.Failures != null)
                 {
-                    report.AppendLine($"       -> {outcome.Failures[f]}");
-                    UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
+                    for (int f = 0; f < outcome.Failures.Count; f++)
+                    {
+                        report.AppendLine($"       -> {outcome.Failures[f]}");
+                        UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
+                    }
                 }
             }
 
-            sw.Stop();
-
-            if (ranCount == 0 && !runUi)
-            {
-                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..10, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat.";
-            }
-
-            if (ranCount > 0)
-            {
-                report.AppendLine($"Summary: {totalPassed}/{totalChecks} synchronous checks passed in {sw.ElapsedMilliseconds}ms.");
-            }
-
-            if (runUi)
-            {
-                EnsureRunnerComponent();
-                if (instance == null)
-                {
-                    report.AppendLine("[FAIL] 10. End-to-End UI Suite: Could not attach CustomSkillTestRunner host.");
-                }
-                else if (uiSuiteRunning)
-                {
-                    report.AppendLine("[WARN] 10. End-to-End UI Suite is already running.");
-                }
-                else
-                {
-                    uiSuiteRunning = true;
-                    instance.StartCoroutine(Suite10_EndToEndUiCoroutineTests.Run(() => uiSuiteRunning = false));
-                    report.AppendLine("[RUNNING] 10. End-to-End UI Feature Suite started (results will print to console in ~2s).");
-                }
-            }
-
-            return report.ToString();
+            return ranCount;
         }
 
+        /// <summary>
+        /// Ensures the <see cref="CustomSkillTestRunner"/> <see cref="MonoBehaviour"/> host is attached
+        /// and starts a single-instance coroutine test suite if not already running.
+        /// </summary>
+        /// <param name="report">Output <see cref="StringBuilder"/> receiving status feedback.</param>
+        /// <param name="suiteLabel">Display label used in failure/warning report lines.</param>
+        /// <param name="startedMessage">Report line appended when the coroutine starts successfully.</param>
+        /// <param name="isRunningFlag">Static re-entrancy guard flag cleared when the coroutine completes.</param>
+        /// <param name="coroutineFactory">Factory accepting a completion callback and returning the suite enumerator.</param>
+        private static void TryStartCoroutineSuite(
+            StringBuilder report,
+            string suiteLabel,
+            string startedMessage,
+            ref bool isRunningFlag,
+            Func<Action, System.Collections.IEnumerator> coroutineFactory)
+        {
+            EnsureRunnerComponent();
+            if (instance == null)
+            {
+                UnityEngine.Debug.LogWarning($"[CustomSkillFramework] {suiteLabel}: Could not attach CustomSkillTestRunner host.");
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.TryStartCoroutineSuite: early exit ({suiteLabel}, host instance null).");
+                report.AppendLine($"[FAIL] {suiteLabel}: Could not attach CustomSkillTestRunner host.");
+                return;
+            }
+
+            if (isRunningFlag)
+            {
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.TryStartCoroutineSuite: early exit ({suiteLabel} already running).");
+                report.AppendLine($"[WARN] {suiteLabel} is already running.");
+                return;
+            }
+
+            isRunningFlag = true;
+            bool isUiSuite = string.Equals(suiteLabel, "10. End-to-End UI Suite", StringComparison.Ordinal);
+            // Seed deterministic PRNG for coroutine suites and restore live Random.state on completion
+            UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(isUiSuite ? 10010 : 10014);
+            instance.StartCoroutine(coroutineFactory(() =>
+            {
+                CustomSkillTestHarness.RestoreRng(prevRng);
+                if (isUiSuite)
+                    uiSuiteRunning = false;
+                else
+                    combatCoroutineRunning = false;
+            }));
+            report.AppendLine($"[RUNNING] {startedMessage}");
+        }
+
+        /// <summary>
+        /// Determines whether a <see cref="SuiteOutcome"/> represents a clean pass (all checks passed
+        /// and zero recorded failure messages).
+        /// </summary>
+        /// <param name="outcome">The suite execution result to evaluate.</param>
+        /// <returns><see langword="true"/> if the suite passed with zero failures; otherwise, <see langword="false"/>.</returns>
+        internal static bool IsSuiteOutcomePassed(SuiteOutcome outcome)
+        {
+            return outcome.Passed == outcome.Total &&
+                   (outcome.Failures == null || outcome.Failures.Count == 0);
+        }
+
+        /// <summary>
+        /// Formats the final summary line reporting cumulative pass/check totals, failed suites,
+        /// and elapsed wall-clock milliseconds.
+        /// </summary>
+        /// <param name="totalPassed">Total passing assertions across executed suites.</param>
+        /// <param name="totalChecks">Total assertions executed across suites.</param>
+        /// <param name="ranCount">Number of suites executed.</param>
+        /// <param name="failedSuites">Number of suites with failures.</param>
+        /// <param name="elapsedMs">Elapsed execution time in milliseconds.</param>
+        /// <returns>Formatted summary line string.</returns>
+        internal static string FormatRunnerSummary(int totalPassed, int totalChecks, int ranCount, int failedSuites, long elapsedMs)
+        {
+            if (failedSuites > 0 || totalPassed != totalChecks)
+            {
+                int failedChecks = Mathf.Max(0, totalChecks - totalPassed);
+                return $"Summary: {totalPassed}/{totalChecks} synchronous checks passed ({failedChecks} failed across {failedSuites}/{ranCount} suite(s)) in {elapsedMs}ms.";
+            }
+            return $"Summary: {totalPassed}/{totalChecks} synchronous checks passed across {ranCount} suite(s) in {elapsedMs}ms.";
+        }
+
+        /// <summary>
+        /// Invokes a synchronous <see cref="NamedSuite"/> delegate inside a <see langword="try"/>/<see langword="catch"/>
+        /// guard so unhandled exceptions are recorded as structured failures without aborting subsequent suites.
+        /// </summary>
+        /// <param name="suite">The suite descriptor to run.</param>
+        /// <returns>The populated <see cref="SuiteOutcome"/> for <paramref name="suite"/>.</returns>
+        /// <seealso cref="CustomSkillTestHarness.RecordException"/>
+        private static SuiteOutcome ExecuteSuiteSafely(NamedSuite suite)
+        {
+            // Seed a per-suite deterministic PRNG state and restore live Random.state unconditionally
+            UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(10000 + suite.Number);
+            try
+            {
+                SuiteOutcome outcome = suite.Runner();
+                if (outcome.Failures == null)
+                    outcome.Failures = new List<string>();
+                return outcome;
+            }
+            catch (Exception ex)
+            {
+                int total = 0;
+                var failures = new List<string>();
+                CustomSkillTestHarness.RecordException($"{suite.Number}. {suite.Key}", ex, ref total, failures);
+                return new SuiteOutcome
+                {
+                    Name = $"{suite.Number}. {suite.Key}",
+                    Passed = 0,
+                    Total = total,
+                    Failures = failures
+                };
+            }
+            finally
+            {
+                CustomSkillTestHarness.RestoreRng(prevRng);
+            }
+        }
+
+        /// <summary>
+        /// Lazily locates <c>CustomSkillFrameworkHost</c> and attaches a <see cref="CustomSkillTestRunner"/>
+        /// <see cref="MonoBehaviour"/> component for starting coroutine test suites.
+        /// </summary>
         private static void EnsureRunnerComponent()
         {
             if (instance != null)
@@ -112,6 +302,8 @@ namespace CustomSkillFramework
             GameObject host = GameObject.Find("CustomSkillFrameworkHost");
             if (host != null)
                 instance = host.AddComponent<CustomSkillTestRunner>();
+            else
+                UnityEngine.Debug.LogWarning("[CustomSkillFramework] CustomSkillTestRunner.EnsureRunnerComponent: 'CustomSkillFrameworkHost' GameObject not found.");
         }
     }
 }

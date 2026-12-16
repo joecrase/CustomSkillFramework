@@ -7,49 +7,42 @@ using DaggerfallWorkshop.Game.Entity;
 
 namespace CustomSkillFramework
 {
-    [Serializable]
-    public class SkillTriggerBinding
-    {
-        public string SkillId;
-        public DFCareer.Skills VanillaSkill = DFCareer.Skills.None;
-        public string EventKey;
-        public short FlatAmount = 1;
-        public float Multiplier = 0.0f;
-
-        public bool IsVanillaBinding =>
-            VanillaSkill != DFCareer.Skills.None && VanillaSkill != DFCareer.Skills.Count;
-    }
-
+    /// <summary>
+    /// Central event-bus <see cref="MonoBehaviour"/> that hosts gameplay event hook lifecycles,
+    /// manages custom and vanilla skill trigger registration via <see cref="SkillTriggerBindingIndex"/>
+    /// and <see cref="CompositeEventEvaluator"/>, and dispatches skill advancement tallies when events fire.
+    /// </summary>
     public class SkillEventTriggerSystem : MonoBehaviour
     {
-        private static readonly Dictionary<string, List<SkillTriggerBinding>> bindingsByEvent =
-            new Dictionary<string, List<SkillTriggerBinding>>(StringComparer.OrdinalIgnoreCase);
-
-        private static readonly Dictionary<string, HashSet<string>> eventKeysBySkill =
-            new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-
-        private static readonly Dictionary<DFCareer.Skills, HashSet<string>> eventKeysByVanillaSkill =
-            new Dictionary<DFCareer.Skills, HashSet<string>>();
-
         private static SkillEventTriggerSystem instance;
-        private static int activePacifyTriggerCount = 0;
 
-        public static bool HasAnyPacifyTriggers => activePacifyTriggerCount > 0;
+        /// <summary>
+        /// Gets a value indicating whether any pacification event trigger is currently registered.
+        /// </summary>
+        public static bool HasAnyPacifyTriggers => SkillTriggerBindingIndex.HasAnyPacifyTriggers;
 
+        /// <summary>
+        /// Attaches <see cref="SkillEventTriggerSystem"/> to <paramref name="host"/> and registers all core event hooks.
+        /// </summary>
+        /// <param name="host">The persistent mod host <see cref="GameObject"/>.</param>
         public static void Initialize(GameObject host)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.Initialize: enter (alreadyInitialized={instance != null}, hasHost={host != null}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.Initialize: enter (alreadyInitialized={instance != null}, hasHost={host != null}).");
+
             if (instance != null || host == null)
             {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.Initialize: early exit (already initialized or null host).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.Initialize: early exit (already initialized or null host).");
                 return;
             }
 
             instance = host.AddComponent<SkillEventTriggerSystem>();
             RegisterCoreHooks();
-            CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.Initialize: exit (initialized=true).");
-        }
 
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.Initialize: exit (initialized=true).");
+        }
 
         private static void RegisterCoreHooks()
         {
@@ -80,6 +73,14 @@ namespace CustomSkillFramework
             ProgressionAndInventoryTicker.TickFixedUpdate();
         }
 
+        /// <summary>
+        /// Registers a trigger binding that awards tallies to a custom skill when <paramref name="eventKey"/> fires.
+        /// </summary>
+        /// <param name="skillId">The target custom skill identifier.</param>
+        /// <param name="eventKey">The event key or compound expression to listen for.</param>
+        /// <param name="flatAmount">Base flat tally amount awarded per trigger.</param>
+        /// <param name="multiplier">Optional multiplier scaled by the event's raw numeric value.</param>
+        /// <returns><c>true</c> if the binding was valid and registered; otherwise <c>false</c>.</returns>
         public static bool RegisterTrigger(string skillId, string eventKey, short flatAmount = 1, float multiplier = 0.0f)
         {
             return RegisterTrigger(new SkillTriggerBinding
@@ -91,6 +92,45 @@ namespace CustomSkillFramework
             });
         }
 
+        /// <summary>
+        /// Registers or updates a declarative <see cref="SkillTriggerBinding"/> (direct or composite).
+        /// </summary>
+        /// <param name="binding">The trigger binding definition to register.</param>
+        /// <returns><c>true</c> if the binding was valid and registered; otherwise <c>false</c>.</returns>
+        public static bool RegisterTrigger(SkillTriggerBinding binding)
+        {
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTrigger: enter (EventKey='{binding?.EventKey ?? "null"}', SkillId='{binding?.SkillId ?? "null"}', VanillaSkill={binding?.VanillaSkill ?? DFCareer.Skills.None}).");
+
+            if (!SkillTriggerBindingIndex.ValidateBinding(binding))
+                return false;
+
+            if (CompositeEventEvaluator.IsCompositeExpression(binding.EventKey))
+            {
+                bool compOk = CompositeEventEvaluator.RegisterCompositeBinding(binding);
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTrigger: exit (delegated composite, result={compOk}).");
+                return compOk;
+            }
+
+            SkillTriggerBindingIndex.RegisterDirectBinding(binding, out bool alreadyExisted);
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+            {
+                string targetLabel = binding.IsVanillaBinding ? $"VanillaSkill={binding.VanillaSkill}" : $"SkillId='{binding.SkillId}'";
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTrigger: exit ({(alreadyExisted ? "updated" : "registered")} EventKey='{binding.EventKey}' -> {targetLabel}, Flat={binding.FlatAmount}, Mult={binding.Multiplier}, result=true).");
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Registers a trigger binding that awards tallies to a vanilla Daggerfall skill when <paramref name="eventKey"/> fires.
+        /// </summary>
+        /// <param name="vanillaSkill">The target vanilla <see cref="DFCareer.Skills"/> entry.</param>
+        /// <param name="eventKey">The event key or compound expression to listen for.</param>
+        /// <param name="flatAmount">Base flat tally amount awarded per trigger.</param>
+        /// <param name="multiplier">Optional multiplier scaled by the event's raw numeric value.</param>
+        /// <returns><c>true</c> if the binding was valid and registered; otherwise <c>false</c>.</returns>
         public static bool RegisterVanillaTrigger(DFCareer.Skills vanillaSkill, string eventKey, short flatAmount = 1, float multiplier = 0.0f)
         {
             return RegisterTrigger(new SkillTriggerBinding
@@ -102,145 +142,54 @@ namespace CustomSkillFramework
             });
         }
 
-        public static bool RegisterTrigger(SkillTriggerBinding binding)
-        {
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTrigger: enter (EventKey='{binding?.EventKey ?? "null"}', SkillId='{binding?.SkillId ?? "null"}', VanillaSkill={binding?.VanillaSkill ?? DFCareer.Skills.None}).");
-
-            if (binding == null || string.IsNullOrWhiteSpace(binding.EventKey))
-            {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTrigger: early exit (null binding or empty EventKey).");
-                return false;
-            }
-
-            bool isVanilla = binding.IsVanillaBinding;
-            if (!isVanilla)
-            {
-                if (string.IsNullOrWhiteSpace(binding.SkillId))
-                {
-                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTrigger: early exit (empty SkillId).");
-                    return false;
-                }
-
-                if (!CustomSkillRegistry.Definitions.ContainsKey(binding.SkillId))
-                {
-                    Debug.LogWarning($"[CustomSkillFramework] Attempted to bind event '{binding.EventKey}' to unregistered skill '{binding.SkillId}'.");
-                    CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTrigger: early exit (unregistered SkillId '{binding.SkillId}').");
-                    return false;
-                }
-            }
-
-            if (CompositeEventEvaluator.IsCompositeExpression(binding.EventKey))
-            {
-                bool compOk = CompositeEventEvaluator.RegisterCompositeBinding(binding);
-                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTrigger: exit (delegated composite, result={compOk}).");
-                return compOk;
-            }
-
-            if (!bindingsByEvent.TryGetValue(binding.EventKey, out List<SkillTriggerBinding> list))
-            {
-                list = new List<SkillTriggerBinding>();
-                bindingsByEvent[binding.EventKey] = list;
-            }
-
-            bool alreadyExisted = false;
-            if (isVanilla)
-            {
-                alreadyExisted = list.RemoveAll(b => b.IsVanillaBinding && b.VanillaSkill == binding.VanillaSkill) > 0;
-            }
-            else
-            {
-                alreadyExisted = list.RemoveAll(b => !b.IsVanillaBinding && string.Equals(b.SkillId, binding.SkillId, StringComparison.OrdinalIgnoreCase)) > 0;
-            }
-
-            list.Add(binding);
-
-            if (isVanilla)
-            {
-                if (!eventKeysByVanillaSkill.TryGetValue(binding.VanillaSkill, out HashSet<string> vanillaEvents))
-                {
-                    vanillaEvents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    eventKeysByVanillaSkill[binding.VanillaSkill] = vanillaEvents;
-                }
-                vanillaEvents.Add(binding.EventKey);
-            }
-            else
-            {
-                if (!eventKeysBySkill.TryGetValue(binding.SkillId, out HashSet<string> skillEvents))
-                {
-                    skillEvents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    eventKeysBySkill[binding.SkillId] = skillEvents;
-                }
-                skillEvents.Add(binding.EventKey);
-            }
-
-            if (!alreadyExisted && IsPacifyEventKey(binding.EventKey))
-                activePacifyTriggerCount++;
-
-            string targetLabel = isVanilla ? $"VanillaSkill={binding.VanillaSkill}" : $"SkillId='{binding.SkillId}'";
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTrigger: exit ({(alreadyExisted ? "updated" : "registered")} EventKey='{binding.EventKey}' -> {targetLabel}, Flat={binding.FlatAmount}, Mult={binding.Multiplier}, result=true).");
-
-            return true;
-        }
-
-
+        /// <summary>
+        /// Unregisters a direct or composite trigger binding for a custom skill on <paramref name="eventKey"/>.
+        /// </summary>
         public static bool UnregisterTrigger(string skillId, string eventKey)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterTrigger: enter (SkillId='{skillId ?? "null"}', EventKey='{eventKey ?? "null"}').");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterTrigger: enter (SkillId='{skillId ?? "null"}', EventKey='{eventKey ?? "null"}').");
 
             if (string.IsNullOrWhiteSpace(skillId) || string.IsNullOrWhiteSpace(eventKey))
             {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterTrigger: early exit (empty SkillId or EventKey).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterTrigger: early exit (empty SkillId or EventKey).");
                 return false;
             }
 
             if (CompositeEventEvaluator.IsCompositeExpression(eventKey))
             {
                 bool compRemoved = CompositeEventEvaluator.UnregisterCompositeBinding(skillId, eventKey);
-                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterTrigger: exit (delegated composite, removed={compRemoved}).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterTrigger: exit (delegated composite, removed={compRemoved}).");
                 return compRemoved;
             }
 
-            bool removed = false;
-            if (bindingsByEvent.TryGetValue(eventKey, out List<SkillTriggerBinding> list))
-            {
-                int count = list.RemoveAll(b => !b.IsVanillaBinding && string.Equals(b.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
-                if (count > 0)
-                {
-                    removed = true;
-                    if (IsPacifyEventKey(eventKey))
-                        activePacifyTriggerCount = Mathf.Max(0, activePacifyTriggerCount - count);
-                }
-
-                if (list.Count == 0)
-                    bindingsByEvent.Remove(eventKey);
-            }
-
-            if (eventKeysBySkill.TryGetValue(skillId, out HashSet<string> skillEvents))
-            {
-                skillEvents.Remove(eventKey);
-                if (skillEvents.Count == 0)
-                    eventKeysBySkill.Remove(skillId);
-            }
-
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterTrigger: exit (EventKey='{eventKey}', SkillId='{skillId}', removed={removed}).");
+            bool removed = SkillTriggerBindingIndex.UnregisterCustomBinding(skillId, eventKey);
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterTrigger: exit (EventKey='{eventKey}', SkillId='{skillId}', removed={removed}).");
             return removed;
         }
 
+        /// <summary>
+        /// Removes all direct and composite trigger bindings associated with <paramref name="skillId"/>.
+        /// </summary>
         public static int UnregisterAllTriggersForSkill(string skillId)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForSkill: enter (SkillId='{skillId ?? "null"}').");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForSkill: enter (SkillId='{skillId ?? "null"}').");
 
             if (string.IsNullOrWhiteSpace(skillId))
             {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterAllTriggersForSkill: early exit (empty SkillId).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterAllTriggersForSkill: early exit (empty SkillId).");
                 return 0;
             }
 
             int totalRemoved = 0;
-
-            if (eventKeysBySkill.TryGetValue(skillId, out HashSet<string> skillEvents))
+            List<string> keysCopy = SkillTriggerBindingIndex.GetCustomSkillEventKeysSnapshot(skillId);
+            if (keysCopy != null)
             {
-                var keysCopy = new List<string>(skillEvents);
                 for (int i = 0; i < keysCopy.Count; i++)
                 {
                     if (UnregisterTrigger(skillId, keysCopy[i]))
@@ -249,149 +198,125 @@ namespace CustomSkillFramework
             }
 
             totalRemoved += CompositeEventEvaluator.UnregisterAllCompositesForSkill(skillId);
-
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForSkill: exit (SkillId='{skillId}', totalRemoved={totalRemoved}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForSkill: exit (SkillId='{skillId}', totalRemoved={totalRemoved}).");
             return totalRemoved;
         }
 
-
+        /// <summary>
+        /// Unregisters a direct or composite trigger binding for a vanilla skill on <paramref name="eventKey"/>.
+        /// </summary>
         public static bool UnregisterVanillaTrigger(DFCareer.Skills vanillaSkill, string eventKey)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterVanillaTrigger: enter (VanillaSkill={vanillaSkill}, EventKey='{eventKey ?? "null"}').");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterVanillaTrigger: enter (VanillaSkill={vanillaSkill}, EventKey='{eventKey ?? "null"}').");
 
             if (vanillaSkill == DFCareer.Skills.None || vanillaSkill == DFCareer.Skills.Count || string.IsNullOrWhiteSpace(eventKey))
             {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterVanillaTrigger: early exit (invalid VanillaSkill or empty EventKey).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterVanillaTrigger: early exit (invalid VanillaSkill or empty EventKey).");
                 return false;
             }
 
             if (CompositeEventEvaluator.IsCompositeExpression(eventKey))
             {
                 bool compRemoved = CompositeEventEvaluator.UnregisterVanillaCompositeBinding(vanillaSkill, eventKey);
-                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterVanillaTrigger: exit (delegated composite, removed={compRemoved}).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterVanillaTrigger: exit (delegated composite, removed={compRemoved}).");
                 return compRemoved;
             }
 
-            bool removed = false;
-            if (bindingsByEvent.TryGetValue(eventKey, out List<SkillTriggerBinding> list))
-            {
-                int count = list.RemoveAll(b => b.IsVanillaBinding && b.VanillaSkill == vanillaSkill);
-                if (count > 0)
-                {
-                    removed = true;
-                    if (IsPacifyEventKey(eventKey))
-                        activePacifyTriggerCount = Mathf.Max(0, activePacifyTriggerCount - count);
-                }
-                if (list.Count == 0)
-                    bindingsByEvent.Remove(eventKey);
-            }
-            if (eventKeysByVanillaSkill.TryGetValue(vanillaSkill, out HashSet<string> vanillaEvents))
-            {
-                vanillaEvents.Remove(eventKey);
-                if (vanillaEvents.Count == 0)
-                    eventKeysByVanillaSkill.Remove(vanillaSkill);
-            }
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterVanillaTrigger: exit (EventKey='{eventKey}', VanillaSkill={vanillaSkill}, removed={removed}).");
+            bool removed = SkillTriggerBindingIndex.UnregisterVanillaBinding(vanillaSkill, eventKey);
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterVanillaTrigger: exit (EventKey='{eventKey}', VanillaSkill={vanillaSkill}, removed={removed}).");
             return removed;
         }
+
+        /// <summary>
+        /// Removes all direct and composite trigger bindings associated with <paramref name="vanillaSkill"/>.
+        /// </summary>
         public static int UnregisterAllTriggersForVanillaSkill(DFCareer.Skills vanillaSkill)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill: enter (VanillaSkill={vanillaSkill}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill: enter (VanillaSkill={vanillaSkill}).");
 
             if (vanillaSkill == DFCareer.Skills.None || vanillaSkill == DFCareer.Skills.Count)
             {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill: early exit (invalid VanillaSkill).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill: early exit (invalid VanillaSkill).");
                 return 0;
             }
 
             int totalRemoved = 0;
-            if (eventKeysByVanillaSkill.TryGetValue(vanillaSkill, out HashSet<string> vanillaEvents))
+            List<string> keysCopy = SkillTriggerBindingIndex.GetVanillaSkillEventKeysSnapshot(vanillaSkill);
+            if (keysCopy != null)
             {
-                var keysCopy = new List<string>(vanillaEvents);
                 for (int i = 0; i < keysCopy.Count; i++)
                 {
                     if (UnregisterVanillaTrigger(vanillaSkill, keysCopy[i]))
                         totalRemoved++;
                 }
             }
+
             totalRemoved += CompositeEventEvaluator.UnregisterAllCompositesForVanillaSkill(vanillaSkill);
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill: exit (VanillaSkill={vanillaSkill}, totalRemoved={totalRemoved}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.UnregisterAllTriggersForVanillaSkill: exit (VanillaSkill={vanillaSkill}, totalRemoved={totalRemoved}).");
             return totalRemoved;
         }
 
-        private static bool IsPacifyEventKey(string eventKey)
-        {
-            return !string.IsNullOrEmpty(eventKey) &&
-            eventKey.IndexOf("Pacif", StringComparison.OrdinalIgnoreCase) >= 0;
-        }
+        /// <summary>
+        /// Parses a ModMessage payload dictionary into a <see cref="SkillTriggerBinding"/> and registers it.
+        /// </summary>
         public static bool RegisterTriggerFromDictionary(Dictionary<string, object> dict)
         {
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: enter (keys={dict?.Count ?? 0}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: enter (keys={dict?.Count ?? 0}).");
+
             if (dict == null)
             {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (null dictionary).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (null dictionary).");
                 return false;
             }
-            string eventKey = ModPayloadMapper.GetString(dict, "EventKey", null);
+
+            string eventKey = ModPayloadMapper.GetString(dict, ModPayloadKeys.EVENT_KEY, null);
             if (string.IsNullOrWhiteSpace(eventKey))
             {
-                CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (missing or empty 'EventKey').");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (missing or empty 'EventKey').");
                 return false;
             }
-            DFCareer.Skills vanillaSkill = dict.TryGetValue("VanillaSkill", out object vanillaSkillObj)
-            ? ParseVanillaSkillObject(vanillaSkillObj)
-            : DFCareer.Skills.None;
-            string skillId = ModPayloadMapper.GetString(dict, "SkillId", null);
+
+            DFCareer.Skills vanillaSkill = dict.TryGetValue(ModPayloadKeys.VANILLA_SKILL, out object vanillaSkillObj)
+                ? ParseVanillaSkillObject(vanillaSkillObj)
+                : DFCareer.Skills.None;
+            string skillId = ModPayloadMapper.GetString(dict, ModPayloadKeys.SKILL_ID, null);
             if (vanillaSkill == DFCareer.Skills.None && string.IsNullOrWhiteSpace(skillId))
             {
-                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (missing valid SkillId or VanillaSkill for EventKey='{eventKey}').");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: early exit (missing valid SkillId or VanillaSkill for EventKey='{eventKey}').");
                 return false;
             }
-            var binding = new SkillTriggerBinding
-            {
-                SkillId = skillId,
-                VanillaSkill = vanillaSkill,
-                EventKey = eventKey,
-                FlatAmount = ModPayloadMapper.GetShort(dict, "FlatAmount", 1),
-                Multiplier = ModPayloadMapper.GetFloat(dict, "Multiplier", 0.0f)
-            };
+
+            var binding = new SkillTriggerBinding();
+            DefinitionFieldMapper<SkillTriggerBinding>.ApplyFromDictionary(binding, dict, isPartialUpdate: false);
+            binding.SkillId = skillId;
+            binding.VanillaSkill = vanillaSkill;
+            binding.EventKey = eventKey;
+
             bool result = RegisterTrigger(binding);
-            CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: exit (EventKey='{eventKey}', result={result}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.RegisterTriggerFromDictionary: exit (EventKey='{eventKey}', result={result}).");
             return result;
         }
-
         internal static DFCareer.Skills ParseVanillaSkillObject(object vanillaSkillObj)
         {
-            if (vanillaSkillObj == null)
-                return DFCareer.Skills.None;
-            if (vanillaSkillObj is DFCareer.Skills enumSkill)
-                return enumSkill;
-            if (vanillaSkillObj is string skillStr && !string.IsNullOrWhiteSpace(skillStr))
-            {
-                string trimmed = skillStr.Trim();
-                if (Enum.TryParse(trimmed, true, out DFCareer.Skills parsed))
-                    return parsed;
-                string compact = trimmed.Replace(" ", string.Empty);
-                if (Enum.TryParse(compact, true, out DFCareer.Skills parsedCompact))
-                    return parsedCompact;
-                return DFCareer.Skills.None;
-            }
-            try
-            {
-                int intVal = Convert.ToInt32(vanillaSkillObj);
-                if (Enum.IsDefined(typeof(DFCareer.Skills), intVal))
-                    return (DFCareer.Skills)intVal;
-            }
-            catch
-            {
-            }
-            return DFCareer.Skills.None;
+            return SkillTriggerBindingIndex.ParseVanillaSkillObject(vanillaSkillObj);
         }
         internal static void TallyVanillaSkill(DFCareer.Skills skill, short amount)
         {
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.TallyVanillaSkill: enter (skill={skill}, amount={amount}).");
-
             if (skill == DFCareer.Skills.None || skill == DFCareer.Skills.Count || amount <= 0)
             {
                 if (CustomSkillFrameworkMod.VerboseLogging)
@@ -409,8 +334,6 @@ namespace CustomSkillFramework
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.TallyVanillaSkill: exit (skill={skill}, +{amount} uses, totalUses={player.SkillUses[(int)skill]}).");
         }
-
-
         internal static void ApplyTriggerBinding(SkillTriggerBinding binding, short rawEventValue)
         {
             if (binding == null)
@@ -426,6 +349,12 @@ namespace CustomSkillFramework
             else
                 CustomSkillRegistry.TallySkill(binding.SkillId, totalAward);
         }
+        /// <summary>
+        /// Fires a gameplay event key, evaluating hidden-skill unlock progress and awarding tallies
+        /// to all matching direct and composite trigger listeners.
+        /// </summary>
+        /// <param name="eventKey">The event key to dispatch.</param>
+        /// <param name="rawEventValue">Optional numeric magnitude passed to multiplier-based bindings.</param>
         public static void FireEvent(string eventKey, short rawEventValue = 1)
         {
             if (string.IsNullOrWhiteSpace(eventKey))
@@ -437,28 +366,19 @@ namespace CustomSkillFramework
 
             SkillUnlockManager.HandleUnlockEventFired(eventKey);
 
-            bool hasDirect = bindingsByEvent.TryGetValue(eventKey, out List<SkillTriggerBinding> list) && list.Count > 0;
+            bool hasDirect = SkillTriggerBindingIndex.TryGetDirectBindings(eventKey, out List<SkillTriggerBinding> list);
             bool hasComposite = CompositeEventEvaluator.HasCompositeListenersForEvent(eventKey);
-
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"SkillEventTriggerSystem.FireEvent: '{eventKey}' (rawValue={rawEventValue}, direct={hasDirect}, composite={hasComposite}).");
-
             if (!hasDirect && !hasComposite)
                 return;
-
             if (hasDirect)
             {
                 for (int i = 0; i < list.Count; i++)
-                {
                     ApplyTriggerBinding(list[i], rawEventValue);
-                }
             }
-
             if (hasComposite)
-            {
                 CompositeEventEvaluator.EvaluateCompositesForEvent(eventKey, rawEventValue);
-            }
         }
-
     }
 }

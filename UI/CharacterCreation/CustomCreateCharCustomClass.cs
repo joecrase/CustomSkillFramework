@@ -9,6 +9,13 @@ using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Hooks <see cref="CreateCharCustomClass"/> to present a merged vanilla and custom skill
+    /// picker for all 12 primary/major/minor class slots, allocates temporary vanilla placeholder
+    /// skills under the hood, and stages selected custom skills into <see cref="CharacterCreationStaging"/>.
+    /// </summary>
+    /// <seealso cref="CustomClassCreationHook"/>
+    /// <seealso cref="CharacterCreationStaging"/>
     public static class CustomCreateCharCustomClassHook
     {
         // Verified against DFU CreateCharCustomClass.cs private fields
@@ -22,10 +29,9 @@ namespace CustomSkillFramework
             typeof(CreateCharCustomClass).GetField("skillsList", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo lastSkillButtonIdField =
             typeof(CreateCharCustomClass).GetField("lastSkillButtonId", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo skillPickerField =
-            typeof(CreateCharCustomClass).GetField("skillPicker", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo exitButtonField =
             typeof(CreateCharCustomClass).GetField("exitButton", BindingFlags.Instance | BindingFlags.NonPublic);
+
         private static readonly FieldInfo onMouseClickField =
             typeof(BaseScreenComponent).GetField("OnMouseClick", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -68,12 +74,14 @@ namespace CustomSkillFramework
                 return;
             }
 
-            WireCustomSkillPickers(window, buttons);
+            WireCustomSkillPickers(buttons);
             WireExitButtonStaging(window);
             CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.AttachToWindow: exit (customChoices={customSkillChoices.Count}).");
         }
 
-
+        /// <summary>
+        /// Populates and alphabetically sorts <see cref="customSkillChoices"/> from non-hidden registered skills.
+        /// </summary>
         private static void BuildCustomSkillChoices()
         {
             customSkillChoices.Clear();
@@ -97,9 +105,14 @@ namespace CustomSkillFramework
             customSkillChoices.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static void WireCustomSkillPickers(CreateCharCustomClass window, Button[] buttons)
+        /// <summary>
+        /// Attaches click listeners to the 12 skill slot buttons so <see cref="activeSelectingSlotIndex"/>
+        /// tracks whichever slot the player clicked.
+        /// </summary>
+        private static void WireCustomSkillPickers(Button[] buttons)
         {
             for (int i = 0; i < buttons.Length; i++)
+
             {
                 int slotIdx = i;
                 Button btn = buttons[slotIdx];
@@ -148,6 +161,10 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Replaces DFU's vanilla <see cref="DaggerfallListPickerWindow"/> with an alphabetically sorted
+        /// picker containing both available vanilla skills and unassigned custom skills.
+        /// </summary>
         private static void PopulateMergedSkillPicker(CreateCharCustomClass window, DaggerfallListPickerWindow basePicker)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.PopulateMergedSkillPicker: enter (slot={activeSelectingSlotIndex}).");
@@ -159,7 +176,40 @@ namespace CustomSkillFramework
                 return;
             }
 
+            List<SkillChoiceEntry> mergedEntries = BuildMergedSkillEntries(skillsList, skillsDict);
+            DaggerfallListPickerWindow customPicker = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, window);
+            customPicker.OnItemPicked += (index, itemName) =>
+            {
+                if (index < 0 || index >= mergedEntries.Count)
+                    return;
 
+                HandleMergedSkillPicked(window, mergedEntries[index]);
+                customPicker.CloseWindow();
+            };
+
+            for (int i = 0; i < mergedEntries.Count; i++)
+                customPicker.ListBox.AddItem(mergedEntries[i].DisplayName);
+
+            isOpeningCustomPicker = true;
+            try
+            {
+                basePicker.CloseWindow();
+                DaggerfallUI.UIManager.PushWindow(customPicker);
+            }
+            finally
+            {
+                isOpeningCustomPicker = false;
+            }
+            CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.PopulateMergedSkillPicker: exit (slot={activeSelectingSlotIndex}, mergedEntries={mergedEntries.Count}).");
+        }
+
+        /// <summary>
+        /// Combines available vanilla skills and unassigned custom skills into a sorted <see cref="SkillChoiceEntry"/> list.
+        /// </summary>
+        private static List<SkillChoiceEntry> BuildMergedSkillEntries(
+            List<string> skillsList,
+            Dictionary<string, DFCareer.Skills> skillsDict)
+        {
             var assignedCustomIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var kvp in assignedCustomSlots)
             {
@@ -167,8 +217,7 @@ namespace CustomSkillFramework
                     assignedCustomIds.Add(kvp.Value.CustomDef.SkillId);
             }
 
-            var mergedEntries = new List<SkillChoiceEntry>();
-
+            var mergedEntries = new List<SkillChoiceEntry>(skillsList.Count + customSkillChoices.Count);
             for (int i = 0; i < skillsList.Count; i++)
             {
                 string vanillaName = skillsList[i];
@@ -188,43 +237,17 @@ namespace CustomSkillFramework
             {
                 SkillChoiceEntry custom = customSkillChoices[i];
                 if (!assignedCustomIds.Contains(custom.CustomDef.SkillId))
-                {
                     mergedEntries.Add(custom);
-                }
             }
 
             mergedEntries.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
-
-            DaggerfallListPickerWindow customPicker = new DaggerfallListPickerWindow(DaggerfallUI.UIManager, window);
-            customPicker.OnItemPicked += (index, itemName) =>
-            {
-                if (index < 0 || index >= mergedEntries.Count)
-                    return;
-
-                SkillChoiceEntry chosen = mergedEntries[index];
-                HandleMergedSkillPicked(window, chosen);
-                customPicker.CloseWindow();
-            };
-
-            for (int i = 0; i < mergedEntries.Count; i++)
-            {
-                customPicker.ListBox.AddItem(mergedEntries[i].DisplayName);
-            }
-
-            isOpeningCustomPicker = true;
-            try
-            {
-                basePicker.CloseWindow();
-                DaggerfallUI.UIManager.PushWindow(customPicker);
-            }
-            finally
-            {
-                isOpeningCustomPicker = false;
-            }
-            CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.PopulateMergedSkillPicker: exit (slot={activeSelectingSlotIndex}, mergedEntries={mergedEntries.Count}).");
+            return mergedEntries;
         }
 
-
+        /// <summary>
+        /// Assigns the picked vanilla or custom <see cref="SkillChoiceEntry"/> to <see cref="activeSelectingSlotIndex"/>
+        /// and updates the class career slots and UI button label.
+        /// </summary>
         private static void HandleMergedSkillPicked(CreateCharCustomClass window, SkillChoiceEntry chosen)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.HandleMergedSkillPicked: enter (slot={activeSelectingSlotIndex}, chosen='{chosen?.DisplayName ?? "null"}', isCustom={chosen?.IsCustom ?? false}).");
@@ -232,58 +255,29 @@ namespace CustomSkillFramework
             TextLabel[] labels = skillLabelsField?.GetValue(window) as TextLabel[];
             var skillsList = skillsListField?.GetValue(window) as List<string>;
             DFCareer createdClass = window.CreatedClass;
-            if (labels == null || skillsList == null || createdClass == null)
+            if (labels == null || skillsList == null || createdClass == null ||
+                activeSelectingSlotIndex < 0 || activeSelectingSlotIndex >= labels.Length)
             {
-                CustomSkillFrameworkMod.LogTrace("CustomCreateCharCustomClassHook.HandleMergedSkillPicked: early exit (labels, skillsList, or createdClass is null).");
-                return;
-            }
-
-            if (activeSelectingSlotIndex < 0 || activeSelectingSlotIndex >= labels.Length)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.HandleMergedSkillPicked: early exit (slot {activeSelectingSlotIndex} out of range).");
+                CustomSkillFrameworkMod.LogTrace("CustomCreateCharCustomClassHook.HandleMergedSkillPicked: early exit (invalid window state or slot index).");
                 return;
             }
 
             int slot = activeSelectingSlotIndex;
             lastSkillButtonIdField?.SetValue(window, slot);
 
-            if (!assignedCustomSlots.ContainsKey(slot) && !string.IsNullOrEmpty(labels[slot].Text))
+            if (!assignedCustomSlots.ContainsKey(slot) &&
+                !string.IsNullOrEmpty(labels[slot].Text) &&
+                !skillsList.Contains(labels[slot].Text))
             {
-                if (!skillsList.Contains(labels[slot].Text))
-                    skillsList.Add(labels[slot].Text);
+                skillsList.Add(labels[slot].Text);
             }
+
             if (!chosen.IsCustom)
             {
-                // If another custom slot was borrowing chosen.VanillaSkill as its placeholder,
-                // move that custom slot to a different unused vanilla skill so the player can freely pick chosen.VanillaSkill
-                foreach (var kvp in assignedCustomSlots)
-                {
-                    int otherSlot = kvp.Key;
-                    if (otherSlot == slot)
-                        continue;
-
-                    if (GetCareerSlotSkill(createdClass, otherSlot) == chosen.VanillaSkill)
-                    {
-                        SetCareerSlotSkill(createdClass, slot, chosen.VanillaSkill);
-                        DFCareer.Skills replacementPlaceholder = FindUnusedVanillaPlaceholder(createdClass);
-                        if (replacementPlaceholder != DFCareer.Skills.None)
-                        {
-                            SetCareerSlotSkill(createdClass, otherSlot, replacementPlaceholder);
-                            CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.HandleMergedSkillPicked: reassigned custom slot {otherSlot} placeholder from {chosen.VanillaSkill} to {replacementPlaceholder}.");
-                        }
-                        break;
-                    }
-                }
-
-                assignedCustomSlots.Remove(slot);
-                SetCareerSlotSkill(createdClass, slot, chosen.VanillaSkill);
-                skillsList.Remove(chosen.DisplayName);
-                skillsList.Sort();
-                labels[slot].Text = chosen.DisplayName;
-                labels[slot].TextColor = DaggerfallUI.DaggerfallDefaultTextColor;
-                CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.HandleMergedSkillPicked: exit (slot={slot} assigned vanilla '{chosen.DisplayName}').");
+                AssignVanillaSkillToSlot(createdClass, labels, skillsList, slot, chosen);
                 return;
             }
+
             DFCareer.Skills placeholder = FindUnusedVanillaPlaceholder(createdClass);
             if (placeholder == DFCareer.Skills.None)
             {
@@ -291,11 +285,56 @@ namespace CustomSkillFramework
                 DaggerfallUI.MessageBox("Unable to allocate placeholder slot for custom skill.");
                 return;
             }
+
             SetCareerSlotSkill(createdClass, slot, placeholder);
             assignedCustomSlots[slot] = chosen;
             labels[slot].Text = chosen.DisplayName;
             labels[slot].TextColor = DaggerfallUI.DaggerfallDefaultTextColor;
             CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.HandleMergedSkillPicked: exit (slot={slot} assigned custom '{chosen.DisplayName}' ({chosen.CustomDef.SkillId}) via placeholder {placeholder}).");
+        }
+
+        /// <summary>
+        /// Assigns a vanilla skill to <paramref name="slot"/>, migrating any custom slot that was
+        /// borrowing <paramref name="chosen"/>'s vanilla skill as its placeholder.
+        /// </summary>
+        private static void AssignVanillaSkillToSlot(
+            DFCareer createdClass,
+            TextLabel[] labels,
+            List<string> skillsList,
+            int slot,
+            SkillChoiceEntry chosen)
+        {
+            ReleaseBorrowedPlaceholderSlot(createdClass, slot, chosen.VanillaSkill);
+            assignedCustomSlots.Remove(slot);
+            SetCareerSlotSkill(createdClass, slot, chosen.VanillaSkill);
+            skillsList.Remove(chosen.DisplayName);
+            skillsList.Sort();
+            labels[slot].Text = chosen.DisplayName;
+            labels[slot].TextColor = DaggerfallUI.DaggerfallDefaultTextColor;
+            CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.AssignVanillaSkillToSlot: exit (slot={slot} assigned vanilla '{chosen.DisplayName}').");
+        }
+
+        /// <summary>
+        /// Reassigns any other custom career slot currently using <paramref name="vanillaSkill"/> as its
+        /// placeholder to another unused vanilla skill so the player can pick <paramref name="vanillaSkill"/> directly.
+        /// </summary>
+        private static void ReleaseBorrowedPlaceholderSlot(DFCareer createdClass, int targetSlot, DFCareer.Skills vanillaSkill)
+        {
+            foreach (var kvp in assignedCustomSlots)
+            {
+                int otherSlot = kvp.Key;
+                if (otherSlot == targetSlot || GetCareerSlotSkill(createdClass, otherSlot) != vanillaSkill)
+                    continue;
+
+                SetCareerSlotSkill(createdClass, targetSlot, vanillaSkill);
+                DFCareer.Skills replacementPlaceholder = FindUnusedVanillaPlaceholder(createdClass);
+                if (replacementPlaceholder != DFCareer.Skills.None)
+                {
+                    SetCareerSlotSkill(createdClass, otherSlot, replacementPlaceholder);
+                    CustomSkillFrameworkMod.LogTrace($"CustomCreateCharCustomClassHook.ReleaseBorrowedPlaceholderSlot: reassigned custom slot {otherSlot} placeholder from {vanillaSkill} to {replacementPlaceholder}.");
+                }
+                break;
+            }
         }
 
         private static DFCareer.Skills FindUnusedVanillaPlaceholder(DFCareer career)

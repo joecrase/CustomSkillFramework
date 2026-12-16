@@ -1,4 +1,4 @@
-# CustomSkillFramework (v1.2) — Registering & Integrating Custom Skills Guide
+# CustomSkillFramework (v1.3) — Registering & Integrating Custom Skills Guide
 
 Third-party Daggerfall Unity mods register custom skills via `ModManager.Instance.SendModMessage(...)` with **zero `.dll` dependencies**. A single `"RegisterSkill"` message defines your skill's stats, starting values, hidden/unlockable rules, loot eligibility, Skill Books configuration, event triggers, and guild training/rank bindings in one call—and additional `ModMessage` endpoints allow runtime unlocks, creation bonuses, modifiers, skill checks, custom enchanting, magic loot rolling, standalone Skill Book configuration, vanilla skill triggers, and declarative auto-pacification.
 
@@ -137,9 +137,9 @@ var fullPayload = new Dictionary<string, object>
                 { "GuildName", "Fighters Guild" },
                 { "AvailableForTraining", true },
                 { "CountsForRank", true },
-                { "TrainingMax", 65 },      // Optional cap override (-1 = guild/global default)
-                { "TrainingPrice", -1 },    // -1 = use vanilla/TSO/R&R guild pricing
-                { "HoursPassed", 3.0f }
+                { "TrainingMaxOverride", 65 },     // Optional cap override (-1 = guild/global default)
+                { "TrainingPriceOverride", -1 },   // -1 = use vanilla/TSO/R&R guild pricing
+                { "HoursPassedOverride", 3 }       // -1 = use global TrainingHours default
             },
             // Trainable at Mages Guild, but does NOT count toward Mages Guild rank or joining
             new Dictionary<string, object>
@@ -223,15 +223,15 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "IsSkillUnlocked", "N
 | Key | Type | Required? | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | **`SkillId`** | `string` | **Yes** *(for `RegisterGuildSkill`)* | — | Target custom skill's `SkillId`. |
-| **`GuildName`** | `string` | **Yes** | — | Guild, knightly order, or temple name (e.g. `"Mages Guild"`, `"Fighters Guild"`, `"Thieves Guild"`, `"Dark Brotherhood"`, `"Kynareth"`, `"Julianus"`, `"Archaeologists"`). |
+| **`GuildGroup`** | `FactionFile.GuildGroups` / `string` / `int` | Optional* | `None` | Vanilla guild group enum/name (*either `GuildGroup` or `GuildName` is required). |
+| **`GuildName`** | `string` | Optional* | `null` | Guild, knightly order, or temple name (e.g. `"Mages Guild"`, `"Fighters Guild"`, `"Thieves Guild"`, `"Dark Brotherhood"`, `"Kynareth"`, `"Julianus"`, `"Archaeologists"`). |
 | **`AvailableForTraining`** | `bool` | Optional | `true` | If `true`, appears in that guild's NPC trainer list. Set to `false` for rank-only skills. |
 | **`CountsForRank`** | `bool` | Optional | `true` | If `true`, counts toward joining that guild and qualifying for 28-day rank promotions. Set to `false` for training-only skills. |
-| **`TrainingMax`** | `int` | Optional | `-1` | Max skill level trainable at this guild (`-1` = use global/guild default, typically `50`). |
-| **`TrainingPrice`** | `int` | Optional | `-1` | Flat gold cost override (`-1` = use vanilla/TSO/R&R guild pricing). |
-| **`HoursPassed`** | `float` | Optional | `-1f` | In-game hours elapsed per training session (`-1f` = use global default of `3.0f`). |
-| **`FatigueCost`** | `int` | Optional | `-1` | Fatigue drained per training session (`-1` = use global default). |
-| **`MinTally`** | `int` | Optional | `-1` | Minimum raw XP uses granted per session (`-1` = use global default of `10`). |
-| **`MaxTally`** | `int` | Optional | `-1` | Maximum raw XP uses granted per session (`-1` = use global default of `20`). |
+| **`MaxTrainingSkill`** | `int` | Optional | `-1` | Baseline max skill level trainable at this guild (`-1` = use guild/global default, typically `50`). |
+| **`TrainingMaxOverride`** | `int` | Optional | `-1` | Explicit max skill level override for this binding (`-1` = defer to `MaxTrainingSkill` / guild default). |
+| **`TrainingPriceOverride`** | `int` | Optional | `-1` | Flat gold cost override (`-1` = use vanilla/TSO/R&R guild pricing). |
+| **`HoursPassedOverride`** | `int` | Optional | `-1` | In-game hours elapsed per training session (`-1` = use global `TrainingHours` default of `3`). |
+| **`FatigueCostOverride`** | `int` | Optional | `-1` | Fatigue drained per training session (`-1` = use global default). |
 
 ```csharp
 // Example: Bind an existing custom skill as training-only at the Thieves Guild
@@ -241,18 +241,18 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "RegisterGuildSkill",
     { "GuildName", "Thieves Guild" },
     { "AvailableForTraining", true },
     { "CountsForRank", false },
-    { "TrainingMax", 60 }
+    { "TrainingMaxOverride", 60 }
 });
 
 // Optional: Set global training defaults across all custom guild skills
 ModManager.Instance.SendModMessage("CustomSkillFramework", "SetTrainingConfig", new Dictionary<string, object>
 {
-    { "TrainingMax", null },     // null = defer to guild's GetTrainingMax (default 50)
-    { "PriceMultiplier", 1.0f },
-    { "HoursPassed", 3.0f },
-    { "FatigueCost", 1980 },     // Default: PlayerEntity.DefaultFatigueLoss * 180
-    { "MinTally", 10 },
-    { "MaxTally", 20 }
+    { "GlobalTrainingMax", null },      // null = defer to guild's GetTrainingMax (default 50)
+    { "GlobalPriceMultiplier", 1.0f },
+    { "TrainingHours", 3 },
+    { "BaseGoldCostPerLevel", 10 },
+    { "MinTallyAmount", 10 },
+    { "MaxTallyAmount", 20 }
 });
 ```
 
@@ -281,9 +281,11 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "RegisterVanillaTrigg
     { "Multiplier", 0.0f }
 });
 
-// Remove a single trigger or all triggers for a skill later
+// Remove a single trigger or all triggers for a custom or vanilla skill later
 ModManager.Instance.SendModMessage("CustomSkillFramework", "UnregisterTrigger", new object[] { "SurvivalMod.Bushcraft", "OnWeather:Snow" });
+ModManager.Instance.SendModMessage("CustomSkillFramework", "UnregisterAllTriggersForSkill", "SurvivalMod.Bushcraft");
 ModManager.Instance.SendModMessage("CustomSkillFramework", "UnregisterVanillaTrigger", new object[] { "Medical", "OnWildernessIngredientCollected" });
+ModManager.Instance.SendModMessage("CustomSkillFramework", "UnregisterAllTriggersForVanillaSkill", "Medical");
 
 // Fire a custom mod event key at runtime
 ModManager.Instance.SendModMessage(
@@ -347,6 +349,7 @@ Once your skill is registered, you can interact with it anywhere in your mod via
   * `"GetLiveSkillLevel"` (`string skillId`, callback `short`) — Returns live skill level including active fortify/drain modifiers.
   * `"GetSkillTier"` (`string skillId`, callback `int`) — Returns career tier (`0=Misc`, `1=Minor`, `2=Major`, `3=Primary`).
   * `"ApplyCreationSkillBonus"` (`Dictionary<string, object>` with `SkillId`, `Amount` or `object[] { string skillId, short amount }`) — Applies a starting skill level delta (`+/-`) during or after character creation (for race/background mods).
+  * `"GetPendingCreationSkills"` (callback `List<Dictionary<string, object>>`) — Exports staged custom skill selections and pending creation bonuses during Custom Class Creation.
 * **Timed & Permanent Buffs/Debuffs:**
   * `"ModifySkill"` (`Dictionary<string, object>` with `SkillId`, `SourceId`, `Amount`, `DurationSeconds`) — Applies or updates a named modifier (`DurationSeconds = 0` for persistent).
   * `"RemoveSkillModifier"` (`object[] { string skillId, string sourceId }`) — Removes a named modifier.
@@ -358,7 +361,7 @@ Once your skill is registered, you can interact with it anywhere in your mod via
   * `"CreateCustomSkillMagicItem"` (`string skillId` or `Dictionary<string, object>` with `SkillId`, `Amount`, callback `DaggerfallUnityItem`) — Generates a random magic item enchanted with `Fortify [DisplayName]`.
   * `"RollCustomSkillLoot"` (`ItemCollection` or `Dictionary<string, object>` with `Items`, `ConversionChance`, callback `int`) — Converts regular magic items in a loot container into custom-skill magic items at vanilla probability parity.
 * **Declarative Passive Auto-Pacify:**
-  * `"RegisterAutoPacify"` (`Dictionary<string, object>` with `RuleId`, `SkillId` or `VanillaSkill`, `EnemyGroups`, `MobileTypes`, `CareerIndices`, `EntityTypes`, `ExcludeMobileIds`, `TallyOnSuccess`, `TallyOnFail`, `ShowHudMessage`, `EnabledPredicate`, `CanPacifyPredicate`, `CustomRollFormula`, `OnPacifiedCallback`) — Evaluates passive pacification when enemies first encounter the player.
+  * `"RegisterAutoPacify"` (`Dictionary<string, object>` with `RuleId`, `SkillId` or `VanillaSkill`, `TargetKind` [`Any`, `EnemyId`, `MonsterGroup`, `HumanEnemy`], `MonsterGroupName`, `EnemyId`, `CareerIndices`, `EntityTypes`, `MinSkillLevel`, `BaseChance`, `ChancePerSkillPoint`, `Difficulty`, `UseSkillCheckRoll`, `TallyOnSuccess`, `TallyOnFail`, `RequirePlayerNotAttacked`, `SuccessMessage`, `EnabledPredicate`, `CanPacifyPredicate`, `CustomRollFormula`) — Evaluates passive pacification once per alert cycle when enemies first become hostile.
   * `"UnregisterAutoPacify"` (`string ruleId`) — Removes a registered auto-pacify rule.
 
 ---

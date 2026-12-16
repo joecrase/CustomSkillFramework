@@ -26,6 +26,19 @@ namespace CustomSkillFramework
         private static readonly List<VanillaMagicBookSnapshot> lastMagicBookSnapshots =
             new List<VanillaMagicBookSnapshot>();
 
+        /// <summary>
+        /// Subscribes to loot-spawn, enemy-death, and inventory window events so custom skill books
+        /// spawn proportionally in bookseller shelves/corpses and magic-book study grants cross-school bonuses.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Guarded by <see cref="eventsHooked"/> so repeated initialization calls are idempotent.
+        /// </para>
+        /// </remarks>
+        /// <seealso cref="HandleBooksellerLootSpawned"/>
+        /// <seealso cref="HandleEnemyDeathLoot"/>
+        /// <seealso cref="CaptureMagicBookSnapshots"/>
+        /// <seealso cref="CheckForConsumedMagicBookStudy"/>
         public static void Initialize()
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillBookLootHook.Initialize: enter (alreadyHooked={eventsHooked}).");
@@ -47,7 +60,13 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace("CustomSkillBookLootHook.Initialize: exit (initialized=true).");
         }
 
-
+        /// <summary>
+        /// Handles <see cref="PlayerActivate.OnLootSpawned"/> to proportionally replace spawned vanilla
+        /// skill books on <see cref="DFLocation.BuildingTypes.Bookseller"/> shop shelves with custom skill books.
+        /// </summary>
+        /// <param name="sender">The event source.</param>
+        /// <param name="e">The container loot spawn arguments containing the spawned <see cref="ItemCollection"/>.</param>
+        /// <seealso cref="ReplaceProportionalSkillBooksInCollection"/>
         private static void HandleBooksellerLootSpawned(object sender, ContainerLootSpawnedEventArgs e)
         {
             if (!CustomSkillBookService.IsSkillBooksActive || e?.Loot == null)
@@ -64,6 +83,13 @@ namespace CustomSkillFramework
             ReplaceProportionalSkillBooksInCollection(e.Loot, "Bookseller shelves");
         }
 
+        /// <summary>
+        /// Handles <see cref="EnemyDeath.OnEnemyDeath"/> to proportionally replace vanilla skill books
+        /// inside newly generated enemy corpse loot containers with custom skill books.
+        /// </summary>
+        /// <param name="sender">The <see cref="EnemyDeath"/> component of the defeated enemy.</param>
+        /// <param name="e">Event arguments.</param>
+        /// <seealso cref="ReplaceProportionalSkillBooksInCollection"/>
         private static void HandleEnemyDeathLoot(object sender, EventArgs e)
         {
             if (!CustomSkillBookService.IsSkillBooksActive || !(sender is EnemyDeath enemyDeath))
@@ -76,10 +102,21 @@ namespace CustomSkillFramework
             ReplaceProportionalSkillBooksInCollection(behaviour.CorpseLootContainer.Items, "Enemy corpse");
         }
 
+        /// <summary>
+        /// Proportionally swaps vanilla Skill Books (<c>TemplateIndex</c> <c>551</c> and <c>552</c>) in
+        /// <paramref name="items"/> with custom skill books weighted by <c>eligible.Count / (13 + eligible.Count)</c>.
+        /// </summary>
+        /// <param name="items">The loot <see cref="ItemCollection"/> to inspect and mutate.</param>
+        /// <param name="contextLabel">Human-readable source label used in diagnostic trace logs.</param>
+        /// <seealso cref="CollectBooksToReplace"/>
+        /// <seealso cref="SwapBooksInCollection"/>
         private static void ReplaceProportionalSkillBooksInCollection(ItemCollection items, string contextLabel)
         {
             if (items == null || items.Count == 0)
+            {
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookLootHook.ReplaceProportionalSkillBooksInCollection: early exit ({contextLabel}, collection null or empty).");
                 return;
+            }
 
             List<CustomSkillDefinition> eligible = CustomSkillBookService.GetBookEligibleSkills();
             if (eligible.Count == 0)
@@ -88,22 +125,59 @@ namespace CustomSkillFramework
                 return;
             }
 
+            // Proportional probability keeps vanilla vs. custom book distribution balanced as more custom skills are added
             float swapChance = (float)eligible.Count / (VanillaSkillBookCategoryCount + eligible.Count);
-            var toReplace = new List<DaggerfallUnityItem>();
+            List<DaggerfallUnityItem> toReplace = CollectBooksToReplace(items, swapChance);
+            if (toReplace.Count == 0)
+                return;
 
+            int replacedCount = SwapBooksInCollection(items, toReplace, eligible, contextLabel);
+            if (replacedCount > 0)
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookLootHook.ReplaceProportionalSkillBooksInCollection: exit ({contextLabel}, replacedCount={replacedCount}, swapChance={swapChance:F2}).");
+        }
+
+        /// <summary>
+        /// Scans <paramref name="items"/> for Skill Books (<c>UselessItems2</c> template indices
+        /// <c>551</c> and <c>552</c>) and selects candidates that pass the <paramref name="swapChance"/> roll.
+        /// </summary>
+        /// <param name="items">The source loot collection.</param>
+        /// <param name="swapChance">Probability threshold in <c>[0, 1]</c> for replacing each vanilla skill book.</param>
+        /// <returns>A list of vanilla skill book items selected for replacement.</returns>
+        /// <seealso cref="ReplaceProportionalSkillBooksInCollection"/>
+        private static List<DaggerfallUnityItem> CollectBooksToReplace(ItemCollection items, float swapChance)
+        {
+            var toReplace = new List<DaggerfallUnityItem>();
             for (int i = 0; i < items.Count; i++)
             {
                 DaggerfallUnityItem item = items.GetItem(i);
-                if (item == null || item.ItemGroup != ItemGroups.UselessItems2)
-                    continue;
-
-                if (item.TemplateIndex == 551 || item.TemplateIndex == 552)
+                if (item != null &&
+                    item.ItemGroup == ItemGroups.UselessItems2 &&
+                    (item.TemplateIndex == 551 || item.TemplateIndex == 552) &&
+                    UnityEngine.Random.value < swapChance)
                 {
-                    if (UnityEngine.Random.value < swapChance)
-                        toReplace.Add(item);
+                    toReplace.Add(item);
                 }
             }
+            return toReplace;
+        }
 
+        /// <summary>
+        /// Replaces each selected vanilla skill book in <paramref name="items"/> with a randomly chosen
+        /// custom skill book of matching tier (<c>551</c> standard vs. <c>552</c> advanced), preserving
+        /// clamped condition durability.
+        /// </summary>
+        /// <param name="items">The target loot <see cref="ItemCollection"/>.</param>
+        /// <param name="toReplace">The list of vanilla skill books selected by <see cref="CollectBooksToReplace"/>.</param>
+        /// <param name="eligible">Non-empty list of book-eligible <see cref="CustomSkillDefinition"/> entries.</param>
+        /// <param name="contextLabel">Human-readable source label used in diagnostic logs.</param>
+        /// <returns>The count of vanilla books successfully replaced.</returns>
+        /// <seealso cref="CustomSkillBookService.CreateCustomSkillBook"/>
+        private static int SwapBooksInCollection(
+            ItemCollection items,
+            List<DaggerfallUnityItem> toReplace,
+            List<CustomSkillDefinition> eligible,
+            string contextLabel)
+        {
             int replacedCount = 0;
             for (int i = 0; i < toReplace.Count; i++)
             {
@@ -111,23 +185,28 @@ namespace CustomSkillFramework
                 bool isAdvanced = vanillaBook.TemplateIndex == 552;
                 CustomSkillDefinition chosenDef = eligible[UnityEngine.Random.Range(0, eligible.Count)];
                 DaggerfallUnityItem customBook = CustomSkillBookService.CreateCustomSkillBook(chosenDef.SkillId, isAdvanced);
-                if (customBook != null)
+                if (customBook == null)
                 {
-                    customBook.currentCondition = Mathf.Clamp(vanillaBook.currentCondition, 1, customBook.maxCondition);
-                    items.RemoveItem(vanillaBook);
-                    items.AddItem(customBook);
-                    replacedCount++;
-                    CustomSkillFrameworkMod.LogTrace($"CustomSkillBookLootHook.ReplaceProportionalSkillBooksInCollection: [{contextLabel}] replaced vanilla {(isAdvanced ? "552" : "551")} book with '{customBook.shortName}'.");
+                    Debug.LogWarning($"[CustomSkillFramework] CustomSkillBookService.CreateCustomSkillBook returned null for SkillId='{chosenDef.SkillId}' (isAdvanced={isAdvanced}).");
+                    continue;
                 }
-            }
 
-            if (replacedCount > 0)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookLootHook.ReplaceProportionalSkillBooksInCollection: exit ({contextLabel}, replacedCount={replacedCount}, swapChance={swapChance:F2}).");
+                customBook.currentCondition = Mathf.Clamp(vanillaBook.currentCondition, 1, customBook.maxCondition);
+                items.RemoveItem(vanillaBook);
+                items.AddItem(customBook);
+                replacedCount++;
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookLootHook.ReplaceProportionalSkillBooksInCollection: [{contextLabel}] replaced vanilla {(isAdvanced ? "552" : "551")} book with '{customBook.shortName}'.");
             }
+            return replacedCount;
         }
 
 
+        /// <summary>
+        /// Records UIDs and current durability conditions of all vanilla Magic Books (<c>553</c> and <c>554</c>)
+        /// in the player's inventory and wagon so subsequent study consumption can be detected.
+        /// </summary>
+        /// <seealso cref="ScanCollectionForMagicBooks"/>
+        /// <seealso cref="CheckForConsumedMagicBookStudy"/>
         internal static void CaptureMagicBookSnapshots()
         {
             lastMagicBookSnapshots.Clear();
@@ -139,6 +218,13 @@ namespace CustomSkillFramework
             ScanCollectionForMagicBooks(player.WagonItems, lastMagicBookSnapshots);
         }
 
+        /// <summary>
+        /// Appends <see cref="VanillaMagicBookSnapshot"/> entries for every vanilla Magic Book
+        /// (<c>UselessItems2</c> template indices <c>553</c> and <c>554</c>) found in <paramref name="items"/>.
+        /// </summary>
+        /// <param name="items">The <see cref="ItemCollection"/> to scan.</param>
+        /// <param name="output">The snapshot list populated with matching magic books.</param>
+        /// <seealso cref="CaptureMagicBookSnapshots"/>
         private static void ScanCollectionForMagicBooks(ItemCollection items, List<VanillaMagicBookSnapshot> output)
         {
             if (items == null)
@@ -161,6 +247,13 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Compares current player/wagon magic books against <see cref="lastMagicBookSnapshots"/> to detect
+        /// whether a magic book lost condition or was consumed on its final charge, awarding a proportional
+        /// bonus tally to an eligible unlocked custom magic skill.
+        /// </summary>
+        /// <seealso cref="CaptureMagicBookSnapshots"/>
+        /// <seealso cref="TryAwardCustomMagicBookBonus"/>
         internal static void CheckForConsumedMagicBookStudy()
         {
             if (lastMagicBookSnapshots.Count == 0)
@@ -181,16 +274,9 @@ namespace CustomSkillFramework
             for (int i = 0; i < lastMagicBookSnapshots.Count; i++)
             {
                 VanillaMagicBookSnapshot prev = lastMagicBookSnapshots[i];
-                bool wasRead = false;
-                if (currentByUid.TryGetValue(prev.Uid, out int curCond))
-                {
-                    if (curCond < prev.ConditionBefore)
-                        wasRead = true;
-                }
-                else if (prev.ConditionBefore == 1)
-                {
-                    wasRead = true;
-                }
+                // Detect either partial durability loss or final-charge consumption (ConditionBefore == 1 -> removed)
+                bool wasRead = (currentByUid.TryGetValue(prev.Uid, out int curCond) && curCond < prev.ConditionBefore) ||
+                               (!currentByUid.ContainsKey(prev.Uid) && prev.ConditionBefore == 1);
 
                 if (wasRead)
                 {
@@ -200,6 +286,13 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Rolls a proportional bonus chance across unlocked book-eligible custom magic skills and applies
+        /// a skill-book tally and HUD notification to one eligible skill within tier/level bounds.
+        /// </summary>
+        /// <param name="player">The active <see cref="PlayerEntity"/> receiving the study insight.</param>
+        /// <param name="isAdvanced"><see langword="true"/> when the studied magic book was advanced (<c>554</c>).</param>
+        /// <seealso cref="CheckForConsumedMagicBookStudy"/>
         private static void TryAwardCustomMagicBookBonus(PlayerEntity player, bool isAdvanced)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillBookLootHook.TryAwardCustomMagicBookBonus: enter (isAdvanced={isAdvanced}).");

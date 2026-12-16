@@ -136,3 +136,11 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+
+staged_commit.txt
+staged_commit.txt.meta
+last_commit.txt
+last_commit.txt.meta
+
+.problems/**/**
