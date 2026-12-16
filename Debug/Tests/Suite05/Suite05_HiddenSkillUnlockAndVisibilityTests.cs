@@ -92,37 +92,26 @@ namespace CustomSkillFramework
                 "5A.2: StartHidden=false skill should start unlocked and reject duplicate UnlockSkill",
                 ref passed, ref total, failures);
 
-            // 5A.3: Malformed UnlockMessage format braces must not throw FormatException
-            CustomSkillRegistry.Register(new CustomSkillDefinition
+            // 5A.3–5A.4: UnlockMessage formatting safety across malformed braces and {0} placeholders (table-driven)
+            UnlockMessageCase[] msgCases = Suite05_PacifyAndUnlockTables.BuildUnlockMessageCases();
+            for (int i = 0; i != msgCases.Length; i++)
             {
-                SkillId = CustomSkillTestHarness.TestSkillB,
-                DisplayName = "CSF SelfTest MalformedMsg",
-                StartHidden = true,
-                UnlockMessage = "Unlocked {MalformedBrace} skill!"
-            });
-            bool malformedUnlocked = SkillUnlockManager.UnlockSkill(CustomSkillTestHarness.TestSkillB, showNotification: true);
-            bool malformedOpen = malformedUnlocked && SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestSkillB);
-            if (!malformedOpen)
-                Debug.LogWarning("[5A.3-Diag] UnlockSkill with malformed braces failed to unlock cleanly.");
-            CustomSkillTestHarness.Assert(malformedOpen,
-                "5A.3: UnlockSkill with malformed brace UnlockMessage should succeed gracefully without exception",
-                ref passed, ref total, failures);
-
-            // 5A.4: {0} placeholder UnlockMessage formatting
-            CustomSkillRegistry.Register(new CustomSkillDefinition
-            {
-                SkillId = CustomSkillTestConstants.TEST_EXTRA_HIDDEN_SKILL,
-                DisplayName = "CSF SelfTest PositionalMsg",
-                StartHidden = true,
-                UnlockMessage = "Discovered {0}!"
-            });
-            bool positionalUnlocked = SkillUnlockManager.UnlockSkill(CustomSkillTestConstants.TEST_EXTRA_HIDDEN_SKILL, showNotification: true);
-            bool positionalOpen = positionalUnlocked && SkillUnlockManager.IsSkillUnlocked(CustomSkillTestConstants.TEST_EXTRA_HIDDEN_SKILL);
-            if (!positionalOpen)
-                Debug.LogWarning("[5A.4-Diag] UnlockSkill with {0} positional placeholder failed.");
-            CustomSkillTestHarness.Assert(positionalOpen,
-                "5A.4: UnlockSkill with {0} UnlockMessage should succeed",
-                ref passed, ref total, failures);
+                UnlockMessageCase mc = msgCases[i];
+                CustomSkillRegistry.Register(new CustomSkillDefinition
+                {
+                    SkillId = mc.SkillId,
+                    DisplayName = mc.DisplayName,
+                    StartHidden = true,
+                    UnlockMessage = mc.UnlockMessage
+                });
+                bool unlocked = SkillUnlockManager.UnlockSkill(mc.SkillId, showNotification: true)
+                    && SkillUnlockManager.IsSkillUnlocked(mc.SkillId);
+                if (!unlocked)
+                    Debug.LogWarning($"[{mc.TestId}-Diag] UnlockSkill with {mc.Label} failed to unlock cleanly.");
+                CustomSkillTestHarness.Assert(unlocked,
+                    $"{mc.TestId}: UnlockSkill with {mc.Label} should succeed gracefully",
+                    ref passed, ref total, failures);
+            }
 
             Suite05_HiddenSkillsAndAutoPacifyTests.CleanupAllSuite05Artifacts();
         }
@@ -208,6 +197,16 @@ namespace CustomSkillFramework
                 SkillUnlockManager.RecomputeLockedSkillCount();
             }
 
+            VerifyHiddenLootBookAndGuildPools(ref passed, ref total, failures);
+            Suite05_HiddenSkillsAndAutoPacifyTests.CleanupAllSuite05Artifacts();
+        }
+
+        /// <summary>
+        /// Sections 5B.4–5B.5 helper: Verifies strict vs. permissive hidden skills across loot,
+        /// skill-book, guild training, and guild rank promotion pools.
+        /// </summary>
+        private static void VerifyHiddenLootBookAndGuildPools(ref int passed, ref int total, List<string> failures)
+        {
             // 5B.4: Loot & Book pool filtering based on AllowLootWhileHidden / AllowBookWhileHidden
             List<CustomSkillDefinition> lootPool = CustomSkillLootHook.GetLootEligibleSkills();
             List<CustomSkillDefinition> bookPool = CustomSkillBookService.GetBookEligibleSkills();
@@ -237,22 +236,17 @@ namespace CustomSkillFramework
                 CountsForRank = true
             });
             IGuild magesGuild = new MagesGuild();
-            if (magesGuild != null)
-            {
-                List<GuildCustomSkillBinding> trainSkills = CustomGuildRegistry.GetTrainingSkillsForGuild(magesGuild);
-                List<GuildCustomSkillBinding> rankSkills = CustomGuildRegistry.GetRankSkillsForGuild(magesGuild);
-                bool strictInTrain = trainSkills.Exists(b => b.SkillId == CustomSkillTestHarness.TestHiddenSkill);
-                bool permInTrain = trainSkills.Exists(b => b.SkillId == CustomSkillTestConstants.TEST_EXTRA_HIDDEN_SKILL);
-                bool anyLockedInRank = rankSkills.Exists(b =>
-                    b.SkillId == CustomSkillTestHarness.TestHiddenSkill || b.SkillId == CustomSkillTestConstants.TEST_EXTRA_HIDDEN_SKILL);
-                if (strictInTrain || !permInTrain || anyLockedInRank)
-                    Debug.LogWarning($"[5B.5-Diag] Guild hidden filter mismatch: strictTrain={strictInTrain}, permTrain={permInTrain}, anyLockedRank={anyLockedInRank}.");
-                CustomSkillTestHarness.Assert(!strictInTrain && permInTrain && !anyLockedInRank,
-                    $"5B.5: Guild training/rank visibility mismatch (strictTrain={strictInTrain}, permTrain={permInTrain}, anyLockedRank={anyLockedInRank})",
-                    ref passed, ref total, failures);
-            }
-
-            Suite05_HiddenSkillsAndAutoPacifyTests.CleanupAllSuite05Artifacts();
+            List<GuildCustomSkillBinding> trainSkills = CustomGuildRegistry.GetTrainingSkillsForGuild(magesGuild);
+            List<GuildCustomSkillBinding> rankSkills = CustomGuildRegistry.GetRankSkillsForGuild(magesGuild);
+            bool strictInTrain = trainSkills.Exists(b => b.SkillId == CustomSkillTestHarness.TestHiddenSkill);
+            bool permInTrain = trainSkills.Exists(b => b.SkillId == CustomSkillTestConstants.TEST_EXTRA_HIDDEN_SKILL);
+            bool anyLockedInRank = rankSkills.Exists(b =>
+                b.SkillId == CustomSkillTestHarness.TestHiddenSkill || b.SkillId == CustomSkillTestConstants.TEST_EXTRA_HIDDEN_SKILL);
+            if (strictInTrain || !permInTrain || anyLockedInRank)
+                Debug.LogWarning($"[5B.5-Diag] Guild hidden filter mismatch: strictTrain={strictInTrain}, permTrain={permInTrain}, anyLockedRank={anyLockedInRank}.");
+            CustomSkillTestHarness.Assert(!strictInTrain && permInTrain && !anyLockedInRank,
+                $"5B.5: Guild training/rank visibility mismatch (strictTrain={strictInTrain}, permTrain={permInTrain}, anyLockedRank={anyLockedInRank})",
+                ref passed, ref total, failures);
         }
     }
 }

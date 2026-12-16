@@ -143,8 +143,8 @@ namespace CustomSkillFramework
                     player.Skills.SetPermanentSkillValue(sIdx, origAllSkills[sIdx]);
             }
 
-            FieldInfo curSumField = typeof(PlayerEntity).GetField("currentLevelUpSkillSum", BindingFlags.Instance | BindingFlags.NonPublic);
-            FieldInfo startSumField = typeof(PlayerEntity).GetField("startingLevelUpSkillSum", BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo curSumField = typeof(PlayerEntity).GetField(DfuReflectionKeys.FIELD_CURRENT_LEVEL_UP_SKILL_SUM, BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo startSumField = typeof(PlayerEntity).GetField(DfuReflectionKeys.FIELD_STARTING_LEVEL_UP_SKILL_SUM, BindingFlags.Instance | BindingFlags.NonPublic);
             curSumField?.SetValue(player, origCurSum);
             startSumField?.SetValue(player, origStartSum);
 

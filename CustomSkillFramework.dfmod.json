@@ -188,6 +188,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite04/Suite04_CompositeAndVanillaTriggersTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite04/Suite04_EventHooksAndPollersTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite05/Suite05_HiddenSkillsAndAutoPacifyTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite05/Suite05_PacifyAndUnlockTables.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite05/Suite05_HiddenSkillUnlockAndVisibilityTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite05/Suite05_UnlockChainsAndMigrationTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite05/Suite05_AutoPacifyAndAttributionTests.cs",

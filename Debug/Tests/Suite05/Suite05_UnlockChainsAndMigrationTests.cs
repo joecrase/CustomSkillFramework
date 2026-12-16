@@ -109,6 +109,16 @@ namespace CustomSkillFramework
                 "5C.3: Second RepeatStep fire should unlock main skill, trigger both chained skills, and allow TallySkill",
                 ref passed, ref total, failures);
 
+            VerifyOutOfOrderOrAndLegacyMigration(ref passed, ref total, failures);
+            Suite05_HiddenSkillsAndAutoPacifyTests.CleanupAllSuite05Artifacts();
+        }
+
+        /// <summary>
+        /// Sections 5C.4–5C.6 helper: Verifies out-of-order AND group deduplication, OR shortcut unlocks,
+        /// and legacy save migration (<c>UnlockStateInitialized = false</c>).
+        /// </summary>
+        private static void VerifyOutOfOrderOrAndLegacyMigration(ref int passed, ref int total, List<string> failures)
+        {
             // 5C.4: Out-of-order AND group (StepA twice must not unlock StepB + StepA; StepB completes it)
             CustomSkillRegistry.Unregister(CustomSkillTestHarness.TestHiddenSkill);
             CustomSkillTestHarness.SendModMessageSync<bool>(ModMessageNames.REGISTER_SKILL, new Dictionary<string, object>
@@ -118,7 +128,7 @@ namespace CustomSkillFramework
                 { SkillDefinitionKeys.START_HIDDEN, true },
                 { SkillDefinitionKeys.UNLOCK_EVENT_KEYS, new List<string> { EVENT_STEP_B_AND_A } },
                 { SkillDefinitionKeys.UNLOCK_MESSAGE, string.Empty }
-            }, out _);
+            }, out bool _);
             SkillEventTriggerSystem.FireEvent(EVENT_STEP_A, 1);
             SkillEventTriggerSystem.FireEvent(EVENT_STEP_A, 1);
             bool notDoubleCounted = !SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill);
@@ -140,7 +150,7 @@ namespace CustomSkillFramework
                 { SkillDefinitionKeys.UNLOCK_EVENT_KEY, EVENT_ALT_SINGLE_UNLOCK },
                 { SkillDefinitionKeys.UNLOCK_EVENT_KEYS, new List<string> { $"{EVENT_STEP_A} + {EVENT_STEP_B}" } },
                 { SkillDefinitionKeys.UNLOCK_MESSAGE, string.Empty }
-            }, out _);
+            }, out bool _);
             SkillEventTriggerSystem.FireEvent(EVENT_ALT_SINGLE_UNLOCK, 1);
             bool orUnlocked = SkillUnlockManager.IsSkillUnlocked(CustomSkillTestHarness.TestHiddenSkill);
             if (!orUnlocked)
@@ -166,9 +176,8 @@ namespace CustomSkillFramework
             if (!legacyLocked || !manualUnlocked)
                 Debug.LogWarning($"[5C.6-Diag] Legacy migration / manual unlock mismatch: legacyLocked={legacyLocked}, manualUnlocked={manualUnlocked}.");
             CustomSkillTestHarness.Assert(legacyLocked && manualUnlocked,
-            "5C.6: Legacy save migration must lock StartHidden=true skill and manual UnlockSkill ModMessage must unlock it",
-            ref passed, ref total, failures);
-            Suite05_HiddenSkillsAndAutoPacifyTests.CleanupAllSuite05Artifacts();
+                "5C.6: Legacy save migration must lock StartHidden=true skill and manual UnlockSkill ModMessage must unlock it",
+                ref passed, ref total, failures);
         }
     }
 }

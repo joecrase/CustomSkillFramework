@@ -63,26 +63,22 @@ namespace CustomSkillFramework
         /// </summary>
         private static void RunRuleValidationAndMonsterMatrix(ref int passed, ref int total, List<string> failures)
         {
-            // 5D.1: Invalid AutoPacify registration / unregistration inputs
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_AUTO_PACIFY, null, out bool apNullReg);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_AUTO_PACIFY, new Dictionary<string, object>
+            // 5D.1: Invalid AutoPacify registration / unregistration inputs (table-driven)
+            InvalidPacifyPayloadCase[] invalidCases = Suite05_PacifyAndUnlockTables.BuildInvalidPacifyCases();
+            var failedInvalid = new List<string>();
+            for (int i = 0; i != invalidCases.Length; i++)
             {
-                { SkillDefinitionKeys.RULE_ID, "" },
-                { SkillDefinitionKeys.SKILL_ID, CustomSkillTestHarness.TestSkillA }
-            }, out bool apEmptyRuleId);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_AUTO_PACIFY, new Dictionary<string, object>
-            {
-                { SkillDefinitionKeys.RULE_ID, CustomSkillTestHarness.TestPacifyRuleId },
-                { SkillDefinitionKeys.SKILL_ID, "" }
-            }, out bool apEmptySkillId);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_AUTO_PACIFY, 12345, out bool apBadUnreg);
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_AUTO_PACIFY, "CSF.SelfTest.NonExistentRule", out bool apMissingUnreg);
-
-            bool invalidInputsOk = !apNullReg && !apEmptyRuleId && !apEmptySkillId && !apBadUnreg && !apMissingUnreg;
-            if (!invalidInputsOk)
-                Debug.LogWarning($"[5D.1-Diag] Invalid AutoPacify input check failed: null={apNullReg}, emptyRule={apEmptyRuleId}, emptySkill={apEmptySkillId}, badUnreg={apBadUnreg}, missingUnreg={apMissingUnreg}.");
-            CustomSkillTestHarness.Assert(invalidInputsOk,
-                "5D.1: Invalid RegisterAutoPacify/UnregisterAutoPacify payloads must return false", ref passed, ref total, failures);
+                InvalidPacifyPayloadCase ic = invalidCases[i];
+                string msgName = ic.IsUnregister ? ModMessageNames.UNREGISTER_AUTO_PACIFY : ModMessageNames.REGISTER_AUTO_PACIFY;
+                CustomSkillTestHarness.SendModMessageSync(msgName, ic.Payload, out bool accepted);
+                if (accepted)
+                    failedInvalid.Add(ic.Label);
+            }
+            if (failedInvalid.Count != 0)
+                Debug.LogWarning($"[5D.1-Diag] Invalid AutoPacify payloads unexpectedly succeeded: [{string.Join(", ", failedInvalid)}]");
+            CustomSkillTestHarness.Assert(failedInvalid.Count == 0,
+                $"5D.1: Invalid RegisterAutoPacify/UnregisterAutoPacify payloads must return false: [{string.Join(", ", failedInvalid)}]",
+                ref passed, ref total, failures);
 
             // 5D.2: Locked skill must NOT trigger AutoPacify until unlocked; MarkAutoPacified suppresses duplicate OnEnemyPacified
             CustomSkillRegistry.Register(new CustomSkillDefinition
@@ -128,69 +124,40 @@ namespace CustomSkillFramework
                 ref passed, ref total, failures);
 
             // 5D.3: All 38/38 monsters across 6 MonsterGroups + group mismatch + EnemyId + HumanEnemy filters
-            bool all38GroupMembersMatched = true;
-            string failedGroupMember = string.Empty;
-            for (int i = 0; i < CustomSkillTestConstants.AllMonsterGroupSamples.Length; i++)
+            bool all38GroupMembersMatched = Verify38MonsterGroupMatrix(out string failedGroupMember);
+
+            CustomSkillAutoPacifySystem.ClearCycleCache();
+            bool groupMismatchPacified = SimulateEnemyEncounter(
+                (int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
+
+            PacifyTargetFilterCase[] filterCases = Suite05_PacifyAndUnlockTables.TargetFilterCases;
+            var failedFilters = new List<string>();
+            for (int i = 0; i != filterCases.Length; i++)
             {
-                var sample = CustomSkillTestConstants.AllMonsterGroupSamples[i];
+                PacifyTargetFilterCase fc = filterCases[i];
                 CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
                 {
                     RuleId = CustomSkillTestHarness.TestPacifyRuleId,
                     SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                    TargetKind = AutoPacifyTargetKind.MonsterGroup,
-                    MonsterGroupName = sample.groupName,
+                    TargetKind = fc.TargetKind,
+                    EnemyId = fc.EnemyId,
                     MinSkillLevel = 10,
                     BaseChance = 100f,
                     UseSkillCheckRoll = false,
                     TallyOnSuccess = 0
                 });
                 CustomSkillAutoPacifySystem.ClearCycleCache();
-                if (!SimulateEnemyEncounter((int)sample.career, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _))
-                {
-                    all38GroupMembersMatched = false;
-                    failedGroupMember = $"{sample.groupName}:{sample.career}";
-                    break;
-                }
+                bool actualPacified = SimulateEnemyEncounter(fc.TestCareerId, fc.TestEntityType, fc.TestTeam, out _, out _);
+                if (actualPacified != fc.ExpectPacified)
+                    failedFilters.Add($"{fc.Label}({actualPacified}/{fc.ExpectPacified})");
             }
 
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool groupMismatchPacified = SimulateEnemyEncounter(
-            (int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
-            CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
-            {
-                RuleId = CustomSkillTestHarness.TestPacifyRuleId,
-                SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                TargetKind = AutoPacifyTargetKind.EnemyId,
-                EnemyId = (int)MonsterCareers.Imp,
-                MinSkillLevel = 10,
-                BaseChance = 100f,
-                UseSkillCheckRoll = false,
-                TallyOnSuccess = 0
-            });
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool idMatch = SimulateEnemyEncounter((int)MonsterCareers.Imp, EntityTypes.EnemyMonster, MobileTeams.Orcs, out _, out _);
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool idMismatch = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
-            CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
-            {
-                RuleId = CustomSkillTestHarness.TestPacifyRuleId,
-                SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                TargetKind = AutoPacifyTargetKind.HumanEnemy,
-                MinSkillLevel = 10,
-                BaseChance = 100f,
-                UseSkillCheckRoll = false,
-                TallyOnSuccess = 0
-            });
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool humanMatch = SimulateEnemyEncounter(128 + (int)ClassCareers.Rogue, EntityTypes.EnemyClass, MobileTeams.Criminals, out _, out _);
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool humanRejectMonster = SimulateEnemyEncounter((int)MonsterCareers.Orc, EntityTypes.EnemyMonster, MobileTeams.Orcs, out _, out _);
-            bool targetFilterOk = all38GroupMembersMatched && !groupMismatchPacified && idMatch && !idMismatch && humanMatch && !humanRejectMonster;
+            bool targetFilterOk = all38GroupMembersMatched && !groupMismatchPacified && failedFilters.Count == 0;
             if (!targetFilterOk)
-                Debug.LogWarning($"[5D.3-Diag] Target filter mismatch: all38={all38GroupMembersMatched} ({failedGroupMember}), groupMis={groupMismatchPacified}, id={idMatch}/{!idMismatch}, human={humanMatch}/{!humanRejectMonster}.");
+                Debug.LogWarning($"[5D.3-Diag] Target filter mismatch: all38={all38GroupMembersMatched} ({failedGroupMember}), groupMis={groupMismatchPacified}, filters=[{string.Join(", ", failedFilters)}].");
             CustomSkillTestHarness.Assert(targetFilterOk,
-            "5D.3: AutoPacify 38-monster group matrix, EnemyId, and HumanEnemy filters failed",
-            ref passed, ref total, failures);
+                $"5D.3: AutoPacify 38-monster group matrix, EnemyId, and HumanEnemy filters failed: [{string.Join(", ", failedFilters)}]",
+                ref passed, ref total, failures);
         }
         /// <summary>
         /// Sections 5D.4 through 5D.6 (Part A): Verifies protected ally/guard teams, skill threshold
@@ -203,7 +170,7 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
-            // 5D.4: Protected Teams (CityWatch & PlayerAlly) are never pacified
+            // 5D.4: Protected Teams (CityWatch & PlayerAlly) are never pacified (table-driven)
             CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
             {
                 RuleId = CustomSkillTestHarness.TestPacifyRuleId,
@@ -214,100 +181,60 @@ namespace CustomSkillFramework
                 UseSkillCheckRoll = false,
                 TallyOnSuccess = 0
             });
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool cityWatchUntouched = !SimulateEnemyEncounter(
-                128 + (int)ClassCareers.Knight, EntityTypes.EnemyClass, MobileTeams.CityWatch, out MobileTeams cwTeam, out _);
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool playerAllyUntouched = !SimulateEnemyEncounter(
-                (int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.PlayerAlly, out MobileTeams allyTeam, out _);
-            if (!cityWatchUntouched || cwTeam != MobileTeams.CityWatch || !playerAllyUntouched || allyTeam != MobileTeams.PlayerAlly)
-                Debug.LogWarning($"[5D.4-Diag] Protected team check failed: cwUntouched={cityWatchUntouched} ({cwTeam}), allyUntouched={playerAllyUntouched} ({allyTeam}).");
-            CustomSkillTestHarness.Assert(cityWatchUntouched && cwTeam == MobileTeams.CityWatch && playerAllyUntouched && allyTeam == MobileTeams.PlayerAlly,
-                "5D.4: CityWatch and PlayerAlly teams must never be auto-pacified", ref passed, ref total, failures);
+            ProtectedTeamCase[] protectedCases = Suite05_PacifyAndUnlockTables.ProtectedTeamCases;
+            var failedProtected = new List<string>();
+            for (int i = 0; i != protectedCases.Length; i++)
+            {
+                ProtectedTeamCase pc = protectedCases[i];
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool pacified = SimulateEnemyEncounter(pc.CareerId, pc.EntityType, pc.Team, out MobileTeams finalTeam, out _);
+                if (pacified || finalTeam != pc.Team)
+                    failedProtected.Add($"{pc.Label}(pac={pacified},team={finalTeam}/{pc.Team})");
+            }
+            if (failedProtected.Count != 0)
+                Debug.LogWarning($"[5D.4-Diag] Protected team check failed: [{string.Join(", ", failedProtected)}]");
+            CustomSkillTestHarness.Assert(failedProtected.Count == 0,
+                $"5D.4: CityWatch and PlayerAlly teams must never be auto-pacified: [{string.Join(", ", failedProtected)}]",
+                ref passed, ref total, failures);
 
-            // 5D.5: MinSkillLevel + buff boundary, BaseChance/ChancePerSkillPoint scaling, UseSkillCheckRoll, & RequirePlayerNotAttacked
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 49;
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool belowMinFailed = !SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
-            CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestHiddenSkill, CustomSkillTestConstants.MODIFIER_SOURCE_1, 1, 0);
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool exactMinViaModSucceeded = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+            // 5D.5: MinSkillLevel + buff boundary, BaseChance/ChancePerSkillPoint scaling, & RequirePlayerNotAttacked (table-driven)
+            PacifyThresholdScaleCase[] scaleCases = Suite05_PacifyAndUnlockTables.ThresholdScaleCases;
+            var failedScales = new List<string>();
+            for (int i = 0; i != scaleCases.Length; i++)
+            {
+                PacifyThresholdScaleCase sc = scaleCases[i];
+                CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = sc.BaseLevel;
+                if (sc.ModifierDelta != 0)
+                    CustomSkillModifierSystem.AddOrUpdateModifier(CustomSkillTestHarness.TestHiddenSkill, CustomSkillTestConstants.MODIFIER_SOURCE_1, sc.ModifierDelta, 0);
+                else
+                    CustomSkillModifierSystem.RemoveModifier(CustomSkillTestHarness.TestHiddenSkill, CustomSkillTestConstants.MODIFIER_SOURCE_1);
+
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+                {
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.Any,
+                    MinSkillLevel = sc.MinSkillLevel,
+                    BaseChance = sc.BaseChance,
+                    ChancePerSkillPoint = sc.ChancePerPoint,
+                    UseSkillCheckRoll = false,
+                    RequirePlayerNotAttacked = sc.RequireNotAttacked,
+                    TallyOnSuccess = 0
+                });
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool pacified = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _, markAttackedByPlayer: sc.MarkAttacked);
+                if (pacified != sc.ExpectPacified)
+                    failedScales.Add($"{sc.Label}({pacified}/{sc.ExpectPacified})");
+            }
             CustomSkillModifierSystem.RemoveModifier(CustomSkillTestHarness.TestHiddenSkill, CustomSkillTestConstants.MODIFIER_SOURCE_1);
 
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 50;
-            CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
-            {
-                RuleId = CustomSkillTestHarness.TestPacifyRuleId,
-                SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                TargetKind = AutoPacifyTargetKind.Any,
-                MinSkillLevel = 50,
-                BaseChance = 0f,
-                ChancePerSkillPoint = 2.0f,
-                UseSkillCheckRoll = false,
-                TallyOnSuccess = 0
-            });
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool zeroChanceFailed = !SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
-            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 100;
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool scaledFullChanceSucceeded = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+            if (!VerifyRollBranchTriggers())
+                failedScales.Add("UseSkillCheckRoll(-50) failed 15/15 attempts");
 
-            CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
-            {
-                RuleId = CustomSkillTestHarness.TestPacifyRuleId,
-                SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                TargetKind = AutoPacifyTargetKind.Any,
-                MinSkillLevel = 10,
-                Difficulty = -50,
-                UseSkillCheckRoll = true,
-                TallyOnSuccess = 3,
-                SuccessMessage = string.Empty
-            });
-            bool rollBranchTriggeredAtLeastOnce = false;
-            for (int attempt = 0; attempt < 15; attempt++)
-            {
-                CustomSkillAutoPacifySystem.ClearCycleCache();
-                if (SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _))
-                {
-                    rollBranchTriggeredAtLeastOnce = true;
-                    break;
-                }
-            }
-
-            CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
-            {
-                RuleId = CustomSkillTestHarness.TestPacifyRuleId,
-                SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                TargetKind = AutoPacifyTargetKind.Any,
-                MinSkillLevel = 10,
-                BaseChance = 100f,
-                UseSkillCheckRoll = false,
-                RequirePlayerNotAttacked = true,
-                TallyOnSuccess = 0
-            });
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool attackedEnemyBlocked = !SimulateEnemyEncounter(
-                (int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _, markAttackedByPlayer: true);
-            CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
-            {
-                RuleId = CustomSkillTestHarness.TestPacifyRuleId,
-                SkillId = CustomSkillTestHarness.TestHiddenSkill,
-                TargetKind = AutoPacifyTargetKind.Any,
-                MinSkillLevel = 10,
-                BaseChance = 100f,
-                UseSkillCheckRoll = false,
-                RequirePlayerNotAttacked = false,
-                TallyOnSuccess = 0
-            });
-            bool overrideAttackedAllowed = SimulateEnemyEncounter(
-                (int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _, markAttackedByPlayer: true);
-
-            bool thresholdsOk = belowMinFailed && exactMinViaModSucceeded && zeroChanceFailed &&
-                scaledFullChanceSucceeded && rollBranchTriggeredAtLeastOnce && attackedEnemyBlocked && overrideAttackedAllowed;
-            if (!thresholdsOk)
-                Debug.LogWarning($"[5D.5-Diag] Threshold/chance/roll mismatch: min={belowMinFailed}/{exactMinViaModSucceeded}, scale={zeroChanceFailed}/{scaledFullChanceSucceeded}, roll={rollBranchTriggeredAtLeastOnce}, attacked={attackedEnemyBlocked}/{overrideAttackedAllowed}.");
-            CustomSkillTestHarness.Assert(thresholdsOk,
-                "5D.5: AutoPacify MinSkillLevel, scaling chance, UseSkillCheckRoll, and RequirePlayerNotAttacked checks failed",
+            if (failedScales.Count != 0)
+                Debug.LogWarning($"[5D.5-Diag] Threshold/chance/roll mismatch: [{string.Join(", ", failedScales)}]");
+            CustomSkillTestHarness.Assert(failedScales.Count == 0,
+                $"5D.5: AutoPacify MinSkillLevel, scaling chance, UseSkillCheckRoll, and RequirePlayerNotAttacked failed: [{string.Join(", ", failedScales)}]",
                 ref passed, ref total, failures);
 
             RunPredicatesLanguagesAndUnregister(savedRules, ref passed, ref total, failures);
@@ -323,7 +250,27 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
-            // CanPacifyPredicate + CareerIndices/EntityTypes schema arrays
+            var failedChecks = new List<string>();
+            VerifyPredicatedPacifySteps(failedChecks);
+            VerifyVanillaLanguagesAndRuleIntegrity(savedRules, failedChecks);
+
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_AUTO_PACIFY, CustomSkillTestHarness.TestPacifyRuleId, out bool apUnregOk);
+            if (!apUnregOk || CustomSkillAutoPacifySystem.HasRules)
+                failedChecks.Add($"unregister(ok={apUnregOk},hasRules={CustomSkillAutoPacifySystem.HasRules})");
+
+            if (failedChecks.Count != 0)
+                Debug.LogWarning($"[5D.6-Diag] Predicates/Languages/Unregister mismatch: [{string.Join(", ", failedChecks)}]");
+            CustomSkillTestHarness.Assert(failedChecks.Count == 0,
+                $"5D.6: AutoPacify predicates, 10 vanilla languages, or UnregisterAutoPacify failed: [{string.Join(", ", failedChecks)}]",
+                ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Evaluates <c>CanPacifyPredicate</c>, <c>CareerIndices</c>/<c>EntityTypes</c> array filters,
+        /// and the sequential <see cref="Suite05_PacifyAndUnlockTables.PredicatedStepCases"/> timeline.
+        /// </summary>
+        private static void VerifyPredicatedPacifySteps(List<string> failedChecks)
+        {
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 1;
             bool customPredicateInvoked = false;
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_AUTO_PACIFY, new Dictionary<string, object>
@@ -337,12 +284,13 @@ namespace CustomSkillFramework
             }, out bool schemaApOk);
 
             CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool bearMatchedSchemaRule = SimulateEnemyEncounter((int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
+            bool bearMatched = SimulateEnemyEncounter((int)MonsterCareers.GrizzlyBear, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _);
             CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool ratRejectedByCareerArray = !SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
+            bool ratRejected = !SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_AUTO_PACIFY, CustomSkillTestConstants.TEST_PACIFY_RULE_ID_2, out bool _);
+            if (!schemaApOk || !customPredicateInvoked || !bearMatched || !ratRejected)
+                failedChecks.Add($"schemaPredicate(ok={schemaApOk},invoked={customPredicateInvoked},bear={bearMatched},ratRej={ratRejected})");
 
-            // EnabledPredicate, CustomRollFormula, TallyOnFail & EntityTypes mismatch
             bool gateEnabled = false;
             bool rollResult = false;
             CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 60;
@@ -361,31 +309,29 @@ namespace CustomSkillFramework
                 CustomRollFormula = (p, e, lvl) => rollResult
             });
 
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool disabledPacified = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
-            int usesWhileDisabled = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
+            PredicatedPacifyStepCase[] steps = Suite05_PacifyAndUnlockTables.PredicatedStepCases;
+            for (int i = 0; i != steps.Length; i++)
+            {
+                PredicatedPacifyStepCase step = steps[i];
+                gateEnabled = step.GateEnabled;
+                rollResult = step.RollResult;
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                bool actualPacified = SimulateEnemyEncounter(step.CareerId, step.EntityType, step.Team, out _, out _);
+                short actualUses = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
+                if (actualPacified != step.ExpectPacified || actualUses != step.ExpectedCumulativeUses)
+                    failedChecks.Add($"{step.Label}(pac={actualPacified}/{step.ExpectPacified},uses={actualUses}/{step.ExpectedCumulativeUses})");
+            }
+        }
 
-            gateEnabled = true;
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool entityTypeMismatchPacified = SimulateEnemyEncounter(128 + (int)ClassCareers.Rogue, EntityTypes.EnemyClass, MobileTeams.Criminals, out _, out _);
-            int usesAfterEntityMismatch = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
-
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool customFormulaFailPacified = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
-            int usesAfterFormulaFail = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
-
-            rollResult = true;
-            CustomSkillAutoPacifySystem.ClearCycleCache();
-            bool customFormulaPassPacified = SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _);
-            int usesAfterFormulaPass = CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Uses;
-
-            // All 10 Vanilla Language Skills + external rule integrity check
-            bool allVanillaLanguagesOk = true;
-            string failedVanillaLang = string.Empty;
+        /// <summary>
+        /// Verifies all 10 vanilla Daggerfall language skills and ensures external third-party rules remain intact.
+        /// </summary>
+        private static void VerifyVanillaLanguagesAndRuleIntegrity(Dictionary<string, AutoPacifyRule> savedRules, List<string> failedChecks)
+        {
             PlayerEntity livePlayer = GameManager.Instance?.PlayerEntity;
             if (livePlayer?.Skills != null && livePlayer.SkillUses != null)
             {
-                for (int i = 0; i < CustomSkillTestConstants.VanillaLanguagePacifySamples.Length; i++)
+                for (int i = 0; i != CustomSkillTestConstants.VanillaLanguagePacifySamples.Length; i++)
                 {
                     var entry = CustomSkillTestConstants.VanillaLanguagePacifySamples[i];
                     int skillIdx = (int)entry.langSkill;
@@ -408,11 +354,7 @@ namespace CustomSkillFramework
                         bool vPacified = SimulateEnemyEncounter((int)entry.monsterCareer, entry.entType, entry.team, out _, out _);
                         short newUses = livePlayer.SkillUses[skillIdx];
                         if (!vRegOk || !vPacified || newUses < prevUses + 2)
-                        {
-                            allVanillaLanguagesOk = false;
-                            failedVanillaLang = $"{entry.langSkill}->{entry.monsterCareer}";
-                            break;
-                        }
+                            failedChecks.Add($"vanillaLang({entry.langSkill}->{entry.monsterCareer})");
                     }
                     finally
                     {
@@ -422,35 +364,74 @@ namespace CustomSkillFramework
                 }
             }
 
-            bool externalRulesIntact = true;
-            if (savedRules != null)
+            VerifyExternalRulesIntact(savedRules, failedChecks);
+        }
+
+        private static bool Verify38MonsterGroupMatrix(out string failedGroupMember)
+        {
+            failedGroupMember = string.Empty;
+            for (int i = 0; i != CustomSkillTestConstants.AllMonsterGroupSamples.Length; i++)
             {
-                foreach (var extKvp in savedRules)
+                var sample = CustomSkillTestConstants.AllMonsterGroupSamples[i];
+                CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
                 {
-                    AutoPacifyRule extRule = extKvp.Value;
-                    if (extRule == null || string.IsNullOrWhiteSpace(extRule.RuleId) ||
-                        (string.IsNullOrWhiteSpace(extRule.SkillId) && extRule.VanillaSkill == DFCareer.Skills.None))
-                    {
-                        externalRulesIntact = false;
-                        break;
-                    }
+                    RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                    SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                    TargetKind = AutoPacifyTargetKind.MonsterGroup,
+                    MonsterGroupName = sample.groupName,
+                    MinSkillLevel = 10,
+                    BaseChance = 100f,
+                    UseSkillCheckRoll = false,
+                    TallyOnSuccess = 0
+                });
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                if (!SimulateEnemyEncounter((int)sample.career, EntityTypes.EnemyMonster, MobileTeams.Bears, out _, out _))
+                {
+                    failedGroupMember = $"{sample.groupName}:{sample.career}";
+                    return false;
                 }
             }
+            return true;
+        }
 
-            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.UNREGISTER_AUTO_PACIFY, CustomSkillTestHarness.TestPacifyRuleId, out bool apUnregOk);
+        private static bool VerifyRollBranchTriggers()
+        {
+            CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestHiddenSkill].Level = 60;
+            CustomSkillAutoPacifySystem.RegisterRule(new AutoPacifyRule
+            {
+                RuleId = CustomSkillTestHarness.TestPacifyRuleId,
+                SkillId = CustomSkillTestHarness.TestHiddenSkill,
+                TargetKind = AutoPacifyTargetKind.Any,
+                MinSkillLevel = 10,
+                Difficulty = -50,
+                UseSkillCheckRoll = true,
+                TallyOnSuccess = 3,
+                SuccessMessage = string.Empty
+            });
+            for (int attempt = 0; attempt != 15; attempt++)
+            {
+                CustomSkillAutoPacifySystem.ClearCycleCache();
+                if (SimulateEnemyEncounter((int)MonsterCareers.Rat, EntityTypes.EnemyMonster, MobileTeams.Vermin, out _, out _))
+                    return true;
+            }
+            return false;
+        }
 
-            bool predicatesAndLangsOk = schemaApOk && customPredicateInvoked && bearMatchedSchemaRule && ratRejectedByCareerArray &&
-                !disabledPacified && usesWhileDisabled == 0 &&
-                !entityTypeMismatchPacified && usesAfterEntityMismatch == 0 &&
-                !customFormulaFailPacified && usesAfterFormulaFail == 3 &&
-                customFormulaPassPacified && usesAfterFormulaPass == 7 &&
-                allVanillaLanguagesOk && externalRulesIntact &&
-                apUnregOk && !CustomSkillAutoPacifySystem.HasRules;
-            if (!predicatesAndLangsOk)
-                Debug.LogWarning($"[5D.6-Diag] Predicates/Languages/Unregister mismatch: schema={schemaApOk}/{customPredicateInvoked}/{bearMatchedSchemaRule}/{ratRejectedByCareerArray}, gateUses={usesWhileDisabled}/{usesAfterEntityMismatch}/{usesAfterFormulaFail}/{usesAfterFormulaPass}, langs={allVanillaLanguagesOk} ({failedVanillaLang}), ext={externalRulesIntact}, unreg={apUnregOk}.");
-            CustomSkillTestHarness.Assert(predicatesAndLangsOk,
-                "5D.6: AutoPacify predicates, 10 vanilla languages, or UnregisterAutoPacify failed",
-                ref passed, ref total, failures);
+        private static void VerifyExternalRulesIntact(Dictionary<string, AutoPacifyRule> savedRules, List<string> failedChecks)
+        {
+            if (savedRules == null)
+                return;
+
+            foreach (var extKvp in savedRules)
+            {
+                AutoPacifyRule extRule = extKvp.Value;
+                if (extRule == null || string.IsNullOrWhiteSpace(extRule.RuleId) ||
+                    (string.IsNullOrWhiteSpace(extRule.SkillId) && extRule.VanillaSkill == DFCareer.Skills.None))
+                {
+                    failedChecks.Add($"corruptExternalRule({extKvp.Key})");
+                    break;
+                }
+            }
         }
 
         /// <summary>
