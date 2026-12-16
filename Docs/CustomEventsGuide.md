@@ -1,4 +1,4 @@
-# CustomSkillFramework — Custom Mod Events & Extensibility Guide
+# CustomSkillFramework (v1.3) — Custom Mod Events & Extensibility Guide
 
 While `CustomSkillFramework` provides **over 180 built-in gameplay event keys** out-of-the-box, its event engine is designed as an **open pub/sub bus**. Any third-party Daggerfall Unity mod can emit its own custom event keys via `ModManager.Instance.SendModMessage(...)` with **zero `.dll` dependencies**—allowing custom skills, **vanilla Daggerfall skills**, and **hidden skill unlock conditions** to react to mechanics that do not exist in vanilla Daggerfall.
 

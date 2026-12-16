@@ -1,4 +1,5 @@
-# CustomSkillFramework (v1.2) — Built-In Event Keys Reference
+# CustomSkillFramework (v1.3) — Built-In Event Keys Reference
+
 
 Custom skills and vanilla Daggerfall skills can subscribe to any of the built-in gameplay event keys below via `RegisterSkill` (`Triggers`), `RegisterTrigger`, or `RegisterVanillaTrigger`, use them as hidden skill unlock triggers (`UnlockEventKey`, `UnlockEventKeys`, `UnlockConditionGroups`), or react to custom mod events fired with `SendModMessage("CustomSkillFramework", "FireEvent", ...)`.
 
@@ -41,6 +42,10 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnCombatEnded`** | Enemy alert state clears | `1` | Survival, Composure |
 | **`OnWeaponAttack`** | Player swings a melee weapon or fires a bow | `1` | Weapon Mastery, Martial Arts |
 | **`OnWeaponHit`** | Player lands a confirmed weapon or unarmed hit (`CriticalStrike` tally) | `1` | Combat Technique, Precision |
+| **`OnMaterialHit`** | Player lands a hit with any registered custom-material weapon | `1` | Metallurgy, Exotic Weapons |
+| **`OnMaterialHit:<MaterialId>`** | Player lands a hit with a specific custom material `MaterialId` | `1` | Material Mastery, Rune Lore |
+| **`OnMaterialKill`** | Player scores an attributed kill with any registered custom-material weapon | `1` | Relic Hunter, Slayer |
+| **`OnMaterialKill:<MaterialId>`** | Player scores an attributed kill with a specific custom material `MaterialId` | `1` | Specialized Bane Mastery |
 | **`OnMissileImpact`** | Player-cast spell missile or arrow impacts a target/surface | Player impacts (`1+`) | Marksmanship, Ballistics |
 | **`OnPlayerDamaged`** | Player loses health | Damage taken | Toughness, Pain Tolerance, Armor |
 | **`OnPlayerHealed`** | Player regains health | Health healed | First Aid, Regeneration |
@@ -217,5 +222,6 @@ When any base event above fires, `CompositeEventEvaluator` automatically checks 
 
 | Event Key | When It Fires | `incomingAmount` | Ideal Custom Skills |
 | :--- | :--- | :--- | :--- |
+| **`OnVanillaSkill`** | Any vanilla skill gains uses | Delta uses | Polymath, Discipline |
 | **`OnVanillaSkill:<Skill>`** | Specific vanilla skill gains uses (`ShortBlade`, `LongBlade`, `Destruction`, `Medical`, etc.) | Delta uses | Hybrid / Synergy skills |
 | **`<AnyCustomEventKey>`** | Fired by third-party mods via `SendModMessage("CustomSkillFramework", "FireEvent", ...)` | Custom `short` | Mod-specific mechanics |

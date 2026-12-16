@@ -1,4 +1,4 @@
-# CustomSkillFramework (v1.2) — Console Commands Reference
+# CustomSkillFramework (v1.3) — Console Commands Reference
 
 Open the Daggerfall Unity console (`~` / backtick key by default) to run any of the commands below.
 
@@ -279,17 +279,19 @@ Sets your guild reputation (plus minimum social faction reputations for Scholars
 ## 6. Automated Regression Testing
 
 ### `csf_run_all_tests [optionalFilter]`
-Executes the built-in automated regression test runner (`CustomSkillTestRunner`) against live framework APIs, math formulas, triggers, hidden skill unlocks, guild hooks, enchantments, custom materials, DFU reflection bindings, third-party mod compatibilities, and optional end-to-end UI flows—cleaning up all temporary `CSF.SelfTest.*` artifacts automatically afterward.
+Executes the built-in automated regression test runner (`CustomSkillTestRunner`) against live framework APIs, math formulas, triggers, hidden skill unlocks, guild hooks, enchantments, custom materials, live 3D combat, magic schools, poisons/diseases, DFU reflection bindings, third-party mod compatibilities, and optional coroutine flows—cleaning up all temporary `CSF.SelfTest.*` artifacts automatically afterward.
 * **Arguments:**
-  * *(Omitted)* — Runs all **10 synchronous suites** (`1`–`9` and `11`) in `< 15ms` without opening any UI windows.
-  * `ui` or `all` — Runs all **10 synchronous suites** plus **Suite 10** (a multi-frame coroutine that opens, tests, and closes Character Sheet, Guild Training, Item Maker, Inventory Tooltip, Custom Class Creation, and Add Bonus Skills windows).
-  * `1`..`11` or `<keyword>` — Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`).
+  * *(Omitted)* — Runs all **12 synchronous suites** (`1`–`9` and `11`–`13`) without opening UI windows or running multi-frame physics coroutines.
+  * `all` — Runs all **12 synchronous suites** plus **Suite 10** (UI coroutine) and **Suite 14** (live 3D physics, projectile & `EnemyAttack` coroutine).
+  * `ui` — Runs all **12 synchronous suites** plus **Suite 10** (opens, tests, and closes Character Sheet, Guild Training, Item Maker, Inventory Tooltip, Custom Class Creation, and Add Bonus Skills windows).
+  * `1`..`14` or `<keyword>` — Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`).
 * **Examples:**
   ```text
   csf_run_all_tests
+  csf_run_all_tests all
   csf_run_all_tests ui
-  csf_run_all_tests 11
-  csf_run_all_tests material
+  csf_run_all_tests 12
+  csf_run_all_tests magic
   ```
 
 ## 7. Custom Material Testing & Inspection
@@ -360,10 +362,22 @@ Opens the interactive **Debug Inspector** (`CustomSkillDebugOverlay`) directly o
   csf_equipped_ui
   ```
 
-### `csf_hit_hud`
-Toggles the bottom-center live **Combat To-Hit & Attack Roll HUD** (`CombatToHitHudOverlay`), showing real-time attacker/defender hit chance calculations, custom material to-hit bonuses, and attack roll outcomes during combat.
-* **Example:**
+### `csf_combat_hud [all|outgoing|incoming|formulas|off]`
+**Alias:** `csf_hit_hud [all|outgoing|incoming|formulas|off]`  
+Controls the live **Combat HUD Overlays** (`CombatToHitHudOverlay` and `CombatIncomingHudOverlay`), showing real-time outgoing player attack rolls, incoming enemy attack/damage breakdowns, and active formula override providers.
+* **Arguments:**
+  * *(Omitted)* — Toggles all three panels (`Outgoing + Incoming + Formulas`) on or off.
+  * `all` / `on` — Shows Outgoing, Incoming, and Formulas panels.
+  * `outgoing` / `out` / `player` — Shows Outgoing (`Player -> Enemy`) panel only.
+  * `incoming` / `in` / `enemy` — Shows Incoming (`Enemy -> Player`) panel only.
+  * `formulas` / `formula` — Shows active formula provider overrides only.
+  * `off` / `close` / `hide` — Hides all Combat HUD panels.
+* **Examples:**
   ```text
+  csf_combat_hud
+  csf_combat_hud all
+  csf_combat_hud incoming
+  csf_combat_hud off
   csf_hit_hud
   ```
 

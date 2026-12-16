@@ -1,35 +1,34 @@
-# CustomSkillFramework for Daggerfall Unity
+# CustomSkillFramework (v1.3) for Daggerfall Unity
 
-An extensible, zero-dependency skill framework for **Daggerfall Unity** allowing modders to register custom skills with full vanilla integration:
+An extensible, zero-dependency skill and material framework for **Daggerfall Unity** allowing modders to register custom skills and custom weapon/armor materials with full vanilla integration—without Harmony or core file edits:
 
-* **Custom Class Creation:** Unlocked custom skills are selectable as `Primary`, `Major`, or `Minor` skills during character creation (with automatic Miscellaneous restoration for placeholder slots and support for starting skill bonuses via `ApplyCreationSkillBonus`).
-* **Hidden / Locked Skills & Event Unlocks:** Register secret or unlockable skills (`StartHidden = true`) that remain hidden until unlocked by single events (`UnlockEventKey`), OR lists (`UnlockEventKeys`), multi-step AND condition groups (`UnlockConditionGroups` / `"EventA + EventB"`), or direct `UnlockSkill` messages—with optional `ShowInGuildTrainingWhileHidden`, `LockedGuildTrainingMessage`, `AllowLootWhileHidden`, `AllowBookWhileHidden`, and `UnlockMessage` customization.
-* **Character Sheet UI:** Renders unlocked custom skills in exact Daggerfall Unity column formatting (`Name`, `Level%`, `Governing Stat`) with green/red fortified and drained highlighting.
-* **Vanilla-Parity Advancement & Character Leveling:** Evaluates skill uses every 6 in-game hours (and upon resting), displays localized HUD improvement alerts, and contributes `Primary`/`Major`/`Minor` skill-ups toward player character level-ups (respecting Penwick Papers' `SkillPerLevel` when active).
-* **Declarative Event Triggers (180+ Built-In Keys + Composite Events):** Automatically award skill uses to custom skills **or vanilla Daggerfall skills** on non-vanilla gameplay events (wilderness exploration, riding, sailing, swimming, climbing, levitating, crouching, potion brewing, spellcrafting, item enchanting, enemy types & pacification, granular quest tasks, reading, banking, crimes, weather, seasons, plus 29 auto-evaluated contextual composite events) and custom mod event keys.
-* **Guild Training, Joining & Rank Advancement:** Bind custom skills to guilds, knightly orders, or temples for alphabetized NPC training, guild admission, and rank promotions (including optional locked guild training messages).
-* **Magic Item Enchantments, Item Maker & Random Loot:** Unlocked custom skills appear alphabetically in the Item Maker's **Enhance Skill** picker, sync live modifiers when equipped/unequipped, display under **Item powers:** in Info mode, and roll into tabled magic loot and enemy corpses at exact vanilla probability parity (`"[Item] of [Custom Skill]"`).
-* **Skill Books Compatibility:** Automatically generates save-safe Basic and Advanced skill books for eligible custom skills when Ralzar's **Skill Books** mod is active, spawns them proportionally on Bookseller shelves and enemy corpses, and allows `IsMagicSkill` custom skills to gain bonus XP from vanilla *Tomes/Tablets of Arcane Knowledge*.
-* **Declarative Auto-Pacify Engine:** Register rule-based passive pacification checks (by mobile type, career index, enemy group, entity type, excluded IDs, or custom predicate) driven by custom or vanilla skills.
-* **Built-In Third-Party Mod Compatibility:** Seamless integration with **Viewable Skill Progress (VSP)**, **The Penwick Papers** (`GoverningAttributes` & `SkillPerLevel`), **Training Service Overhaul (TSO)**, **RoleplayRealism (R&R) Refined Training**, and **Skill Books**.
+* **Custom Class Creation:** Unlocked custom skills appear alphabetically in Custom Class Creation as `Primary`, `Major`, or `Minor` skills, preserve biography/bonus adjustments through `CreateCharAddBonusSkills` and `CreateCharSummary`, support starting deltas via `ApplyCreationSkillBonus`, and cleanly neutralize/restore placeholder vanilla slots at game start.
+* **Hidden / Locked Skills & Event Unlocks:** Register secret or unlockable skills (`StartHidden = true`) that stay hidden from character creation, the Character Sheet, Item Maker, loot, and Skill Books until unlocked via single events (`UnlockEventKey`), OR lists (`UnlockEventKeys`), multi-step AND condition groups (`UnlockConditionGroups` / `"EventA + EventB"`), or direct `UnlockSkill` messages—with optional `ShowInGuildTrainingWhileHidden`, `LockedGuildTrainingMessage`, `AllowLootWhileHidden`, `AllowBookWhileHidden`, and `UnlockMessage` customization.
+* **Character Sheet UI:** Renders unlocked custom skills in their assigned tier dialogs (`Primary`, `Major`, `Minor`, `Miscellaneous`) with exact Daggerfall Unity column formatting (`Name`, `Level%`, `Governing Stat`) and green/red fortified/drained highlighting.
+* **Vanilla-Parity Advancement & Character Leveling:** Evaluates skill uses every 6 in-game hours and upon waking from rest using DFU's Reflexes scaling (`0.75x`–`1.25x`), enforces the 95% skill cap until a Primary skill reaches 100% (triggering the classic Master popup/fanfare), and pools all 3 Primary + top 2 Major + top 1 Minor custom/vanilla skills toward true Level-Up mode on the Character Sheet (respecting Penwick Papers' `SkillPerLevel` when active).
+* **Declarative Event Triggers (180+ Built-In Keys + Composite Events):** Automatically award skill uses (`FlatAmount + Round(incomingAmount * Multiplier)`) to custom skills **or vanilla Daggerfall skills** (`DFCareer.Skills`) on gameplay events across combat, custom materials (`OnMaterialHit`, `OnMaterialKill`), movement/exploration minute buckets, weather/seasons/time, economy, granular quest tasks, crimes, afflictions, 29 auto-evaluated contextual composite events, and custom mod event keys.
+* **Custom Material API & Combat Modifiers:** Register standalone weapon/armor materials (`RegisterMaterial`) with deterministic FNV-1a IDs (`>= 1000`) or explicit `MaterialValue >= 10`, offensive/defensive target-group, weapon-type, and material-vs-material modifiers, elemental/poison saving throws and flat DR, multi-piece stacking (`VanillaParity`, `PerPiece`, `HighestOnly`), innate on-hit poison/spell effects, condition wear/repair multipliers, blade-only first-person & metal-only inventory/paperdoll tinting, armor silhouettes/variants, enemy armor syncing, and weighted loot/merchant conversion.
+* **Guild Training, Joining & Rank Advancement:** Bind custom skills to guilds, knightly orders, or temples for alphabetized NPC training (`AvailableForTraining`), guild admission, and 28-day rank promotions (`CountsForRank`)—preventing false demotions when vanilla rank checks don't recognize custom skills, with per-binding/global overrides and optional locked guild training messages.
+* **Magic Item Enchantments, Item Maker & Random Loot:** Unlocked custom skills appear alphabetically in the Item Maker's **Enhance Skill** picker, sync live modifiers when equipped/unequipped (including timed/permanent `ModifySkill` buffs), display under **Item powers:** in Info mode, and roll into tabled magic loot and enemy corpses at exact vanilla probability parity (`K / (N + K)`, `"[Item] of [Custom Skill]"`).
+* **Skill Books Compatibility:** Automatically generates save-safe Basic and Advanced skill books for eligible custom skills when Ralzar's **Skill Books** mod is active, spawns them proportionally (`N_custom / (13 + N_custom)`) on Bookseller shelves and enemy corpses, enforces tier caps (`70/60/50/40`, `+20` and `min 40` for Advanced), and allows `IsMagicSkill` custom skills to gain bonus XP from vanilla *Tomes/Tablets of Arcane Knowledge*.
+* **Declarative Auto-Pacify Engine:** Register rule-based passive pacification checks (by mobile type, career index, enemy group, entity type, excluded IDs, or custom predicate) evaluated on first enemy alert using custom or vanilla skills.
+* **Built-In Third-Party Mod Compatibility:** Seamless integration with **Viewable Skill Progress (VSP)** (progress bars, `READY`/`MASTERED`/`MAXED` labels, and HUD/sound alerts), **The Penwick Papers** (`GoverningAttributes` curve & `SkillPerLevel`), **Training Service Overhaul (TSO)** (hall quality caps, pricing, vitals, Mercantile tallies), **RoleplayRealism (R&R) Refined Training** (caps, variable pricing, `"Train for a week"`), **Skill Books**, and **UsefulConsoleCommands (`openshop`)**.
 * **Save/Load Persistence:** Automatically serializes custom skill tiers, levels, accumulated uses, unlock states and partial condition progress, custom class placeholder mappings, custom item enchantments, and custom skill books per save slot.
 
 ---
 
 ## Documentation & SDK Guides
 
-* **[`FEATURES.md`](FEATURES.md)** — Complete architecture and feature breakdown across all subsystems and compatibility bridges.
-* **[`RegisteringSkillsGuide.md`](RegisteringSkillsGuide.md)** — Full `RegisterSkill` payload schema, hidden/unlockable skill configuration, starting tier values, advancement multipliers, loot eligibility, Skill Books configuration, and guild setup.
-* **[`EventKeysReference.md`](EventKeysReference.md)** — Complete catalog of all **180+ built-in gameplay event keys** (including all 29 composite contextual events) and the XP calculation formula.
-* **[`CustomEventsGuide.md`](CustomEventsGuide.md)** — How to emit your own custom event keys via `FireEvent`, hook vanilla skills with `RegisterVanillaTrigger`, unlock hidden skills, and dynamically unbind triggers at runtime.
-* **[`CONSOLE_COMMANDS.md`](CONSOLE_COMMANDS.md)** — Full reference for all `csf_*` developer, testing, and regression runner console commands.
-* **[`REGRESSION_TESTS.md`](REGRESSION_TESTS.md)** — Pre-release manual smoke and regression verification checklist.
-* **[`TEST_GUIDE.md`](TEST_GUIDE.md)** — Technical and player-focused verification guide for all 10 automated test suites (`csf_run_all_tests`).
-* **[`ExampleCustomSkillMod.cs`](ExampleCustomSkillMod.cs)** — Complete zero-dependency C# integration template.
+* **[`Registering & Integrating Custom Skills Guide.md`](Docs/Registering%20&%20Integrating%20Custom%20Skills%20Guide.md)** — Full `RegisterSkill` payload schema, hidden/unlockable skill configuration, starting tier values, advancement multipliers, loot eligibility, Skill Books configuration, and guild setup.
+* **[`Custom Material API.md`](Docs/Custom%20Material%20API.md)** — Complete `RegisterMaterial` payload schema, offensive/defensive target, weapon-type, and material modifiers, elemental/poison resistances, visual tinting/silhouettes, and loot/shop integration.
+* **[`EventKeysReference.md`](Docs/EventKeysReference.md)** — Complete catalog of all **180+ built-in gameplay event keys** (including all 29 composite contextual events) and the XP calculation formula.
+* **[`CustomEventsGuide.md`](Docs/CustomEventsGuide.md)** — How to emit your own custom event keys via `FireEvent`, hook vanilla skills with `RegisterVanillaTrigger`, unlock hidden skills, and dynamically unbind triggers at runtime.
+* **[`ConsoleCommand.md`](Docs/ConsoleCommand.md)** — Full reference for all `csf_*` developer, material, HUD, and regression runner console commands.
+* **[`Automated & Player Regression Test Guide.md`](Docs/Automated%20&%20Player%20Regression%20Test%20Guide.md)** — Technical and player-focused verification guide for all **14 automated test suites** (`csf_run_all_tests`).
+* **[`ExampleCustomSkillMod.cs`](Docs/ExampleCustomSkillMod.cs)** — Complete zero-dependency C# custom skill integration template.
+* **[`ExampleCustomMaterialMod.cs`](Docs/ExampleCustomMaterialMod.cs)** — Complete zero-dependency C# custom weapon & armor material integration template.
 
 ---
-
-## Quick Start (Zero `.dll` Dependencies)
 
 ## Quick Start (Zero `.dll` Dependencies)
 
@@ -80,7 +79,7 @@ Target mod title: **`"CustomSkillFramework"`**
 | **`UnlockSkill`** | `string` (`skillId`) or `Dictionary<string, object>` (`SkillId`, `ShowNotification`) | `bool` (newly unlocked) | Unlocks a hidden/locked custom skill immediately and optionally displays its unlock HUD message. |
 | **`IsSkillUnlocked`** | `string` (`skillId`) | `bool` (unlocked) | Queries whether a custom skill is currently unlocked (`true` if not `StartHidden` or already unlocked). |
 | **`ApplyCreationSkillBonus`** | `Dictionary<string, object>` (`SkillId`, `Amount`) or `object[] { string skillId, short amount }` | `bool` (success) | Applies a starting skill level delta (`+/-`) during or after character creation (for race/background mods). |
-| **`GetPendingCreationSkills`** | *(null / ignored)* | `Dictionary<string, int>` | Exports currently staged custom skill starting levels during Custom Class Creation. |
+| **`GetPendingCreationSkills`** | *(null / ignored)* | `List<Dictionary<string, object>>` | Exports staged custom skill selections and pending creation bonuses during Custom Class Creation. |
 | **`RegisterSkillBook`** | `Dictionary<string, object>` (`SkillId`, `AllowSkillBook`, `BasicBookTitle`, `AdvancedBookTitle`, `IsMagicSkill`, `AllowBookWhileHidden`) | `bool` (success) | Configures or overrides Skill Books settings on an already-registered custom skill. |
 | **`CreateCustomSkillBook`** | `string` (`skillId`) or `Dictionary<string, object>` (`SkillId`, `IsAdvanced`) | `DaggerfallUnityItem` | Creates a Basic or Advanced custom skill book item (`null` with warning if Skill Books is inactive). |
 | **`RegisterTrigger`** | `Dictionary<string, object>` or `SkillTriggerBinding` | `bool` (success) | Binds or updates an `EventKey` on a custom skill to award `FlatAmount + Round(incomingAmount * Multiplier)` uses. |
@@ -105,6 +104,19 @@ Target mod title: **`"CustomSkillFramework"`**
 | **`RollCustomSkillLoot`** | `ItemCollection` or `Dictionary<string, object>` (`Items`, `ConversionChance`) | `int` (items converted) | Converts regular magic items in a loot collection into custom-skill magic items at vanilla parity odds. |
 | **`RegisterAutoPacify`** | `Dictionary<string, object>` or `AutoPacifyRule` | `bool` (success) | Registers a passive enemy pacification rule (by mobile type, career index, enemy group, entity type, excluded IDs, or custom check). |
 | **`UnregisterAutoPacify`** | `string` (`ruleId`) | `bool` (removed) | Removes a previously registered auto-pacify rule. |
+| **`RegisterMaterial`** | `Dictionary<string, object>` or `CustomMaterialDefinition` | `bool` (success) | Registers or updates a custom weapon/armor material definition (`MaterialValue >= 10` or deterministic FNV-1a hash `>= 1000`). |
+| **`UpdateMaterial`** | `Dictionary<string, object>` (`MaterialId` or `MaterialValue` + fields to patch) | `bool` (success) | Partially updates properties on an existing custom material in place. |
+| **`UnregisterMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), or `Dictionary<string, object>` | `bool` (removed) | Removes a registered custom material definition. |
+| **`ApplyMaterial`** | `Dictionary<string, object>` (`Item`, `MaterialId` or `MaterialValue`) or `object[]` (`{ item, materialIdOrValue }`) | `bool` (success) | Applies `nativeMaterialValue`, formatted `"{DisplayName} {ItemName}"` name, `DyeColor`, and value/weight/condition multipliers to a `DaggerfallUnityItem`. |
+| **`GetMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), or `Dictionary<string, object>` | `Dictionary<string, object>` or `null` | Queries a registered material's properties, `Tags`, and `CustomProperties`. |
+| **`GetRegisteredMaterials`** | *(null / ignored)* | `List<Dictionary<string, object>>` | Exports all currently registered custom materials. |
+| **`GetEquippedCustomMaterials`** | *(null / ignored)* | `Dictionary<string, int>` | Returns active `MaterialId`s and equipped piece counts currently worn by the player. |
+| **`RollCustomMaterialLoot`** | `ItemCollection` or `Dictionary<string, object>` (`Items`, optional `ForShop`, `ConversionChance`, `PlayerLevel`) | `int` (items converted) | Runs weighted loot/shop custom material conversion on an `ItemCollection`. |
+| **`GetItemMaterial`** | `DaggerfallUnityItem` or `Dictionary<string, object>` (`Item`) | `Dictionary<string, object>` or `null` | Exports the registered custom material definition applied to `Item`, or `null` if vanilla/unregistered. |
+| **`GetMaterialsByTag`** | `string` (`Tag`) or `Dictionary<string, object>` (`Tag`) | `List<Dictionary<string, object>>` | Returns all registered materials whose `Tags` list contains the specified tag (case-insensitive). |
+| **`HasMaterial`** | `string` (`MaterialId`), `int` (`MaterialValue`), `DaggerfallUnityItem`, or `Dictionary<string, object>` | `bool` (exists) | Checks whether a material ID/value is registered or whether an item has a registered custom material. |
+| **`CanMaterialHitTarget`** | `Dictionary<string, object>` (`Target`, plus `Item`, `MaterialId`, or `MaterialValue`) | `bool` (can hit) | Evaluates `MinMetalToHit`, `IgnoreMaterialCheck`, `CanHitTiers`, `CanHitTargets`, and `EquivalentTier` against `Target`. |
+| **`CreateCustomMaterialItem`** | `Dictionary<string, object>` (`ItemGroup`, `TemplateIndex`, `MaterialId` or `MaterialValue`, optional `Count`, `Gender`, `Race`) | `DaggerfallUnityItem` or `null` | Creates a new `DaggerfallUnityItem` and applies the custom material in one call. |
 
 ---
 
@@ -113,16 +125,16 @@ Target mod title: **`"CustomSkillFramework"`**
 * **Zero Harmony Dependencies:** Built entirely on Daggerfall Unity's public `UIWindowFactory`, `OnWindowChange`, `IHasModSaveData`, and native gameplay event hooks for maximum cross-platform and mod-list stability.
 * **Built-In Compatibility Bridges:** Automatically detects and integrates with **Viewable Skill Progress**, **The Penwick Papers**, **Training Service Overhaul**, **RoleplayRealism (Refined Training)**, and **Skill Books**.
 * **Recommended Load Order:**
-  1. Optional compatibility mods (such as **Skill Books**, **The Penwick Papers**, **Viewable Skill Progress**, **Training Service Overhaul**)
+  1. Optional compatibility & global formula/combat mods (such as **Skill Books**, **The Penwick Papers**, **Viewable Skill Progress**, **Training Service Overhaul**, **RoleplayRealism**, **Physical Combat & Armor Overhaul**)
   2. **CustomSkillFramework**
-  3. Individual custom skill mods (e.g., *Mounted Combat & Horsemanship*, *Animal Taming*, *Necromancy*)
+  3. Individual custom skill and custom material mods (e.g., *Mounted Combat & Horsemanship*, *Animal Taming*, *Necromancy*, *Exotic Materials*)
 * **Other UI Overhaul Mods:** If you use another mod that replaces the Character Sheet (`UIWindowType.CharacterSheet`) or Custom Class Creation (`CreateCharCustomClass`) windows, place **CustomSkillFramework** below it in the load order so custom skills render properly.
 
 ---
 
 ## Debug Console Commands (`~`)
 
-See **[`CONSOLE_COMMANDS.md`](CONSOLE_COMMANDS.md)** for complete syntax and examples:
+See **[`ConsoleCommand.md`](Docs/ConsoleCommand.md)** for complete syntax and examples:
 
 * `csf_help [optionalFilter]` — Lists all `CustomSkillFramework` console commands and usage descriptions.
 * `csf_debug [on|off]` — Toggles verbose `[TRACE]` diagnostic logging (including entry/exit traces, fired event keys, and skill XP awards) in `Player.log` and the Unity Console.
@@ -145,4 +157,11 @@ See **[`CONSOLE_COMMANDS.md`](CONSOLE_COMMANDS.md)** for complete syntax and exa
 * `csf_enchant [displayName] [amount]` — Enchants an equipped item (or creates an enchanted Amulet) with `Enhances skill [Skill]`.
 * `csf_test_loot [optionalSkillName | sim] [optionalCount]` — Spawns a physical loot pile of custom-skill magic items at your feet or simulates vanilla drop rate odds.
 * `csf_test_book [optionalSkillName] [optional basic|adv]` — Adds custom skill books to your inventory when **Skill Books** is active (no arguments = 1 Basic + 1 Advanced book for every eligible custom skill).
-* `csf_run_all_tests [optionalFilter]` — Runs the automated regression test runner (`1`–`9` synchronously, `ui`/`all` to include Suite 10 UI coroutine tests, or a suite number/keyword).
+* `csf_test_material [optionalMaterialId] [optionalDisplayName...] [optional hybrid|weapon|armor|poison]` — Registers a pre-configured test custom material (`hybrid`, `weapon`, `armor`, or `poison`).
+* `csf_apply_material [materialIdOrName...] [optionalItemType]` — Applies a registered custom material to your equipped weapon/armor or spawns a new item with that material applied.
+* `csf_materials` — Lists all registered custom materials, stats, multipliers, and active equipped piece counts.
+* `csf_remove_material [materialIdOrName...]` — Unregisters a custom material by `MaterialId`, `MaterialValue`, or `DisplayName`.
+* `csf_material_ui` — Opens the interactive Debug Inspector directly onto the **Materials** tab.
+* `csf_equipped_ui` — Opens the interactive Debug Inspector directly onto the **Equipped Gear & Combat Modifiers** tab.
+* `csf_combat_hud [all|outgoing|incoming|formulas|off]` (alias: `csf_hit_hud`) — Toggles the live **Combat HUD Overlays** showing real-time outgoing/incoming hit & damage breakdowns and active formula overrides.
+* `csf_run_all_tests [optionalFilter]` — Runs the automated regression test runner (`1`–`9` & `11`–`13` synchronously, `ui` to include Suite 10 UI coroutine tests, `all` to include both Suite 10 and Suite 14 3D physics coroutine tests, or `1`..`14` / suite keyword).
