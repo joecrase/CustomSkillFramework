@@ -169,7 +169,7 @@ namespace CustomSkillFramework
             return synced;
         }
 
-        private static int SyncItemCollectionTints(ItemCollection collection, string filterMaterialId)
+        internal static int SyncItemCollectionTints(ItemCollection collection, string filterMaterialId = null)
         {
             if (collection == null || collection.Count == 0)
                 return 0;
@@ -343,8 +343,15 @@ namespace CustomSkillFramework
         /// </summary>
         private static void ResolveInventoryArchiveAndRecord(DaggerfallUnityItem item, out int invArchive, out int invRecord)
         {
-            invArchive = item.InventoryTextureArchive != 0 ? item.InventoryTextureArchive : item.ItemTemplate.worldTextureArchive;
-            invRecord = item.InventoryTextureRecord != 0 ? item.InventoryTextureRecord : item.ItemTemplate.worldTextureRecord;
+            invArchive = item.InventoryTextureArchive;
+            invRecord = item.InventoryTextureRecord;
+
+            // Match ItemHelper.GetItemImage: only fall back to worldTextureArchive/Record when BOTH are 0.
+            if (invArchive == 0 && invRecord == 0)
+            {
+                invArchive = item.ItemTemplate.worldTextureArchive;
+                invRecord = item.ItemTemplate.worldTextureRecord;
+            }
         }
 
         /// <summary>

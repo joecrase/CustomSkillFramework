@@ -18,7 +18,10 @@ namespace CustomSkillFramework
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player != null)
+            {
                 CustomMaterialInventoryUiHook.TickEquipChangeSync(player);
+                CustomMaterialInventoryUiHook.TickInfoPanelSync();
+            }
         }
 
         private void LateUpdate()
@@ -37,6 +40,7 @@ namespace CustomSkillFramework
         private static bool isInitialized = false;
         private static int lastEquipTableSignature = 0;
         private static bool hasEquipTableSignature = false;
+        private static DaggerfallUnityItem lastHoveredItem = null;
 
         public static void Initialize(GameObject hostObject = null)
         {
@@ -50,6 +54,8 @@ namespace CustomSkillFramework
             DaggerfallUnity.OnSetTextProvider += CustomMaterialTextProviderWrapper.EnsureInstalled;
             WindowRouter.OnWindowPushed<DaggerfallInventoryWindow>(OnInventoryWindowPushed);
             WindowRouter.OnWindowPushed<DaggerfallTradeWindow>(OnTradeWindowPushed);
+            WindowRouter.OnMessageBoxOver<DaggerfallInventoryWindow>(OnItemInfoMessageBoxOpened);
+            WindowRouter.OnMessageBoxOver<DaggerfallTradeWindow>(OnItemInfoMessageBoxOpened);
             isInitialized = true;
         }
 
@@ -91,7 +97,7 @@ namespace CustomSkillFramework
                     if (item != null)
                     {
                         hash = hash * 31 + item.UID.GetHashCode();
-                        hash = hash * 31 + item.NativeMaterialValue;
+                        hash = hash * 31 + item.nativeMaterialValue;
                     }
                     else
                     {
@@ -123,6 +129,8 @@ namespace CustomSkillFramework
             {
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(player);
                 CustomMaterialItemTintHelper.SyncAllPlayerItemTints(player);
+                if (invWin.LootTarget?.Items != null)
+                    CustomMaterialItemTintHelper.SyncItemCollectionTints(invWin.LootTarget.Items);
                 if (player.ItemEquipTable?.EquipTable != null)
                 {
                     lastEquipTableSignature = ComputeEquipTableSignature(player.ItemEquipTable.EquipTable);
@@ -137,6 +145,8 @@ namespace CustomSkillFramework
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player != null)
                 TickEquipChangeSync(player);
+
+            TickInfoPanelSync();
         }
         private static void OnTradeWindowPushed(DaggerfallTradeWindow tradeWin)
         {
@@ -149,6 +159,7 @@ namespace CustomSkillFramework
 
         private static void OnInventoryItemHover(DaggerfallUnityItem item, DaggerfallInventoryWindow.ItemHoverLocation loc)
         {
+            lastHoveredItem = item;
             if (item == null || !CustomMaterialRegistry.HasAnyMaterials)
                 return;
 
@@ -156,7 +167,9 @@ namespace CustomSkillFramework
             if (mat == null)
                 return;
 
-            DaggerfallInventoryWindow activeInv = DaggerfallUI.UIManager?.TopWindow as DaggerfallInventoryWindow;
+            IUserInterfaceWindow top = DaggerfallUI.UIManager?.TopWindow;
+            DaggerfallInventoryWindow activeInv = top as DaggerfallInventoryWindow
+                ?? (top as DaggerfallMessageBox)?.PreviousWindow as DaggerfallInventoryWindow;
             if (activeInv == null || itemInfoPanelLabelField == null)
                 return;
 
@@ -165,6 +178,79 @@ namespace CustomSkillFramework
                 return;
 
             ApplyCustomMaterialInfoPanelTokens(label, item, mat);
+        }
+
+        /// <summary>
+        /// Patches Info-mode <see cref="DaggerfallMessageBox"/> popups opened over inventory or trade windows
+        /// so custom-material armors display their scaled armor rating instead of <c>0 to armor rating</c>.
+        /// </summary>
+        private static void OnItemInfoMessageBoxOpened(DaggerfallMessageBox msgBox)
+        {
+            if (msgBox == null || lastHoveredItem == null || !CustomMaterialRegistry.HasAnyMaterials || DaggerfallUnity.Instance == null)
+                return;
+
+            if (lastHoveredItem.ItemGroup != ItemGroups.Armor && !lastHoveredItem.IsShield)
+                return;
+
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(lastHoveredItem);
+            if (mat == null)
+                return;
+
+            int effectiveAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(lastHoveredItem, mat.ArmorRating);
+            if (effectiveAr == 0)
+                return;
+
+            TextFile.Token[] tokens = ItemHelper.GetItemInfo(lastHoveredItem, DaggerfallUnity.Instance.TextProvider);
+            MacroHelper.ExpandMacros(ref tokens, lastHoveredItem);
+            string formattedAr = effectiveAr.ToString("+0;-0;0");
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (tokens[i].text != null)
+                    tokens[i].text = tokens[i].text.Replace("0 to armor", $"{formattedAr} to armor");
+            }
+            msgBox.SetTextTokens(tokens, null, false);
+
+            TickInfoPanelSync();
+        }
+
+        /// <summary>
+        /// Keeps <c>DaggerfallInventoryWindow.itemInfoPanelLabel</c> synced for <see cref="lastHoveredItem"/>
+        /// both when <see cref="DaggerfallInventoryWindow"/> is active and when an Info-mode
+        /// <see cref="DaggerfallMessageBox"/> is open over it.
+        /// </summary>
+        internal static void TickInfoPanelSync()
+        {
+            if (lastHoveredItem == null || !CustomMaterialRegistry.HasAnyMaterials || itemInfoPanelLabelField == null)
+                return;
+
+            IUserInterfaceWindow top = DaggerfallUI.UIManager?.TopWindow;
+            DaggerfallInventoryWindow invWin = top as DaggerfallInventoryWindow
+                ?? (top as DaggerfallMessageBox)?.PreviousWindow as DaggerfallInventoryWindow;
+            if (invWin == null)
+                return;
+
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(lastHoveredItem);
+            if (mat == null)
+                return;
+
+            MultiFormatTextLabel panelLabel = itemInfoPanelLabelField.GetValue(invWin) as MultiFormatTextLabel;
+            if (panelLabel != null && HasUnpatchedZeroArmorLine(panelLabel))
+                ApplyCustomMaterialInfoPanelTokens(panelLabel, lastHoveredItem, mat);
+        }
+
+        private static bool HasUnpatchedZeroArmorLine(MultiFormatTextLabel panelLabel)
+        {
+            var labels = panelLabel.TextLabels;
+            if (labels == null)
+                return false;
+
+            for (int i = 0; i < labels.Count; i++)
+            {
+                string lineText = labels[i]?.Text;
+                if (lineText != null && lineText.IndexOf("0 to armor", StringComparison.Ordinal) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         internal static void ApplyCustomMaterialInfoPanelTokens(
@@ -178,7 +264,8 @@ namespace CustomSkillFramework
             TextFile.Token[] tokens = ItemHelper.GetItemInfo(item, DaggerfallUnity.Instance.TextProvider);
             MacroHelper.ExpandMacros(ref tokens, item);
 
-            string formattedAr = mat.ArmorRating.ToString("+0;-0;0");
+            int effectiveAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(item, mat.ArmorRating);
+            string formattedAr = effectiveAr.ToString("+0;-0;0");
             for (int i = 0; i < tokens.Length; i++)
             {
                 if (tokens[i].formatting == TextFile.Formatting.JustifyCenter)
@@ -187,7 +274,7 @@ namespace CustomSkillFramework
                 if (tokens[i].text != null)
                 {
                     tokens[i].text = tokens[i].text.TrimStart();
-                    if ((item.ItemGroup == ItemGroups.Armor || item.IsShield) && mat.ArmorRating != 0)
+                    if ((item.ItemGroup == ItemGroups.Armor || item.IsShield) && effectiveAr != 0)
                     {
                         tokens[i].text = tokens[i].text.Replace("0 to armor", $"{formattedAr} to armor");
                     }

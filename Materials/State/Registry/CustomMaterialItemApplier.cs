@@ -31,9 +31,12 @@ namespace CustomSkillFramework
 
             // Strip any previously applied custom material prefix and restore baseline template stats
             // so re-applying a new custom material never compounds names or multipliers.
-            CustomMaterialDefinition prevDef = CustomMaterialRegistry.GetByValue(item.NativeMaterialValue);
+            CustomMaterialDefinition prevDef = CustomMaterialRegistry.GetByValue(item.nativeMaterialValue);
             ItemTemplate template = item.ItemTemplate;
-            string baseItemName = StripKnownMaterialPrefix(item.shortName, prevDef, template);
+            bool isRriItem = CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec rriSpec);
+            string baseItemName = isRriItem
+                ? rriSpec.CanonicalName
+                : StripKnownMaterialPrefix(item.shortName, prevDef, template);
 
             ResolveBaselineItemStats(
                 item, prevDef, template,
@@ -43,16 +46,23 @@ namespace CustomSkillFramework
                 ? Mathf.Clamp01((float)item.currentCondition / item.maxCondition)
                 : 1.0f;
 
-            if (item.ItemGroup == ItemGroups.Armor)
+            // For R&R-Items armors, ensure PlayerTextureArchive (245..252) is initialized so R&R's
+            // InventoryTextureRecord math resolves valid sprites without touching CurrentVariant or dye.
+            if (isRriItem && item.ItemGroup == ItemGroups.Armor)
+                CustomMaterialArmorVisualHelper.EnsureValidPlayerGenderRaceArchive(item);
+            else if (!isRriItem && item.ItemGroup == ItemGroups.Armor)
                 CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(item, def);
 
             item.nativeMaterialValue = def.MaterialValue;
             item.shortName = baseItemName;
 
-            if (def.DyeColor != DyeColors.Unchanged)
-                item.dyeColor = def.DyeColor;
+            if (!isRriItem)
+            {
+                if (def.DyeColor != DyeColors.Unchanged)
+                    item.dyeColor = def.DyeColor;
 
-            CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
+                CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
+            }
 
             item.value = Mathf.Max(0, Mathf.RoundToInt(baseValue * def.ValueMultiplier));
             item.weightInKg = Mathf.Max(0.01f, baseWeight * def.WeightMultiplier);

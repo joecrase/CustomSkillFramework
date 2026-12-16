@@ -46,6 +46,8 @@ namespace CustomSkillFramework
     /// | 11AC-11AF   | Save/load item tint restoration, Enemy vs.     | Suite11_MaterialPersistenceAndMatrix   |
     /// |             | Enemy combat matrix, and tooltip formatters    | Tests.cs                               |
     /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11AG        | RoleplayRealism-Items templates, AC, UI & loot | Suite11_MaterialRriCompatTests.cs      |
+    /// +-------------+------------------------------------------------+----------------------------------------+
     /// </code>
     /// </remarks>
     internal static class Suite11_MaterialApiTests
@@ -77,6 +79,7 @@ namespace CustomSkillFramework
                 Suite11_MaterialVisualsAndShopTests.Run(player, ref passed, ref total, failures);
                 Suite11_MaterialCombatHudAndOnHitTests.Run(player, origChest, origLegs, ref passed, ref total, failures);
                 Suite11_MaterialPersistenceAndMatrixTests.Run(player, origChest, ref passed, ref total, failures);
+                Suite11_MaterialRriCompatTests.Run(ref passed, ref total, failures);
             }
             catch (Exception ex)
             {

@@ -134,16 +134,51 @@ namespace CustomSkillFramework
             bool shieldCached = shieldImg1.texture != null && shieldImg1.texture.isReadable && ReferenceEquals(shieldImg1.texture, shieldImg2.texture);
 
             bool uccCatalogAndTargetedOk = VerifyUccShopCompatibility(player);
+            bool battleAxeAndLootOk = VerifyBattleAxeAndLootPileTintSync(player, out string tintSyncDetail);
             bool section11VOk = visPlateRegOk && scalePlateCuirass != null &&
                 scalePlateCuirass.CurrentVariant == 2 && scalePlateCuirass.PlayerTextureArchive == expectedArchive &&
-                armorVariantsListOk && itemTintApplied && shieldCached && uccCatalogAndTargetedOk &&
+                armorVariantsListOk && itemTintApplied && shieldCached && uccCatalogAndTargetedOk && battleAxeAndLootOk &&
                 autoChainCuirass != null && autoChainCuirass.CurrentVariant == 4 &&
                 autoLeatherCuirass != null && autoLeatherCuirass.CurrentVariant == 0 && fpsSyncOk;
             if (!section11VOk)
-                Debug.LogWarning($"[11V.1-Diag] Visual silhouette / UCCShop / FPSWeapon check failed (plateVar={scalePlateCuirass?.CurrentVariant ?? -1}, ucc={uccCatalogAndTargetedOk}, fps={fpsSyncOk}).");
+                Debug.LogWarning($"[11V.1-Diag] Visual silhouette / UCCShop / FPSWeapon / LootTint check failed (plateVar={scalePlateCuirass?.CurrentVariant ?? -1}, ucc={uccCatalogAndTargetedOk}, fps={fpsSyncOk}, lootTint='{tintSyncDetail}').");
             CustomSkillTestHarness.Assert(section11VOk,
                 "11V.1: Visual silhouette, ArmorVariants, ItemTintColor, UCCShopCompat, or FPSWeapon sync failed",
                 ref passed, ref total, failures);
+        }
+
+        private static bool VerifyBattleAxeAndLootPileTintSync(PlayerEntity player, out string detail)
+        {
+            detail = string.Empty;
+            DaggerfallUnityItem tintedAxe = ItemBuilder.CreateWeapon(Weapons.Battle_Axe, WeaponMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(tintedAxe, CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE);
+            if (!CustomMaterialItemTintHelper.HasSeededTextureInItemHelperForTest(tintedAxe))
+            {
+                detail = $"BattleAxeNotSeeded(arch={tintedAxe.InventoryTextureArchive}, rec={tintedAxe.InventoryTextureRecord}, dye={(int)tintedAxe.dyeColor})";
+                return false;
+            }
+
+            DaggerfallUnityItem tintedGreaves = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Greaves, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(tintedGreaves, CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE);
+
+            // Simulate closing/re-opening a loot pile after ItemHelper cache eviction.
+            CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(tintedAxe);
+            CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(tintedGreaves);
+
+            var simulatedLootPile = new ItemCollection();
+            simulatedLootPile.AddItem(tintedAxe);
+            simulatedLootPile.AddItem(tintedGreaves);
+            int synced = CustomMaterialItemTintHelper.SyncItemCollectionTints(simulatedLootPile);
+
+            if (synced != 2 ||
+                !CustomMaterialItemTintHelper.HasSeededTextureInItemHelperForTest(tintedAxe) ||
+                !CustomMaterialItemTintHelper.HasSeededTextureInItemHelperForTest(tintedGreaves))
+            {
+                detail = $"LootPileResyncFailed(synced={synced}, axeSeeded={CustomMaterialItemTintHelper.HasSeededTextureInItemHelperForTest(tintedAxe)}, greavesSeeded={CustomMaterialItemTintHelper.HasSeededTextureInItemHelperForTest(tintedGreaves)})";
+                return false;
+            }
+
+            return true;
         }
         private static bool VerifyUccShopCompatibility(PlayerEntity player)
         {

@@ -51,6 +51,13 @@ namespace CustomSkillFramework
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
+                ConsoleCommandNames.CSF_TEST_RRI_ARMOR,
+                "Spawns RoleplayRealism-Items armors: no args spawns 12 custom-material + 7 Leather + 7 Fur pieces; or specify 'leather', 'fur', or a custom material name.",
+                "csf_test_rri_armor [leather|fur|materialIdOrName...] [all]",
+                SpawnRriTestArmorSetCommand
+            );
+
+            ConsoleCommandsDatabase.RegisterCommand(
                 "csf_material_ui",
                 "Opens the live Debug Inspector directly on the Materials tab.",
                 "csf_material_ui",
@@ -479,9 +486,149 @@ namespace CustomSkillFramework
                 case "pauldrons":
                     return ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Left_Pauldron, ArmorMaterialTypes.Iron);
                 default:
-                    return null;
+                    return TryCreateRriItemByAlias(key);
             }
         }
+
+        /// <summary>Spawns a RoleplayRealism-Items custom weapon or armor when <paramref name="aliasKey"/> matches an entry in <see cref="CustomMaterialRriClassifier.RriTemplateTable"/>.</summary>
+        private static DaggerfallUnityItem TryCreateRriItemByAlias(string aliasKey)
+        {
+            if (!CustomMaterialRriClassifier.IsRoleplayRealismItemsActive())
+                return null;
+
+            foreach (var kvp in CustomMaterialRriClassifier.RriTemplateTable)
+            {
+                RriTemplateSpec spec = kvp.Value;
+                for (int i = 0; i < spec.ConsoleAliases.Length; i++)
+                {
+                    if (string.Equals(spec.ConsoleAliases[i], aliasKey, StringComparison.OrdinalIgnoreCase))
+                        return ItemBuilder.CreateItem(spec.ItemGroup, spec.TemplateIndex);
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Spawns RoleplayRealism-Items armor sets:
+        /// no args spawns all 12 custom-material pieces (<c>515..526</c>) plus 7 Leather and 7 Fur pieces (<c>520..526</c>);
+        /// <c>leather</c> or <c>fur</c> spawns only that variant set; or pass a custom material name (optionally followed by <c>all</c>).
+        /// </summary>
+        private static string SpawnRriTestArmorSetCommand(params string[] rawArgs)
+        {
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (player == null)
+                return "No active PlayerEntity found.";
+
+            if (!CustomMaterialRriClassifier.IsRoleplayRealismItemsActive())
+                return "RoleplayRealism-Items mod is not active.";
+
+            string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
+            if (args.Length == 1 && string.Equals(args[0], "leather", StringComparison.OrdinalIgnoreCase))
+            {
+                int count = SpawnRriFurOrLeatherSet(player, isFur: false);
+                return $"Spawned {count} RoleplayRealism-Items Leather armor pieces.";
+            }
+
+            if (args.Length == 1 && string.Equals(args[0], "fur", StringComparison.OrdinalIgnoreCase))
+            {
+                int count = SpawnRriFurOrLeatherSet(player, isFur: true);
+                return $"Spawned {count} RoleplayRealism-Items Fur armor pieces.";
+            }
+
+            bool includeLeatherAndFur = args.Length == 0;
+            int matArgEnd = args.Length;
+            if (matArgEnd > 0 && string.Equals(args[matArgEnd - 1], "all", StringComparison.OrdinalIgnoreCase))
+            {
+                includeLeatherAndFur = true;
+                matArgEnd--;
+            }
+
+            CustomMaterialDefinition mat = matArgEnd > 0
+                ? FindMaterialByIdOrName(CustomSkillConsoleCommands.JoinSlice(args, 0, matArgEnd))
+                : GetOrRegisterRriPlainTestMaterial();
+
+            if (mat == null)
+                return "No matching custom material found.";
+
+            int customCount = 0;
+            foreach (var kvp in CustomMaterialRriClassifier.RriTemplateTable)
+            {
+                RriTemplateSpec spec = kvp.Value;
+                if (spec.ItemGroup != ItemGroups.Armor)
+                    continue;
+
+                DaggerfallUnityItem armor = ItemBuilder.CreateItem(ItemGroups.Armor, spec.TemplateIndex);
+                if (armor != null && SendApplyMaterialMessage(armor, mat.MaterialId))
+                {
+                    player.Items.AddItem(armor);
+                    customCount++;
+                }
+            }
+
+            if (!includeLeatherAndFur)
+                return $"Spawned {customCount} RoleplayRealism-Items armor pieces with '{mat.DisplayName}' ({mat.MaterialId}).";
+
+            int leatherCount = SpawnRriFurOrLeatherSet(player, isFur: false);
+            int furCount = SpawnRriFurOrLeatherSet(player, isFur: true);
+            return $"Spawned {customCount} '{mat.DisplayName}' ({mat.MaterialId}) + {leatherCount} Leather + {furCount} Fur RoleplayRealism-Items armor pieces.";
+        }
+
+        /// <summary>Spawns the 7 R&amp;R-Items Leather (<c>CurrentVariant = 0</c>) or Fur (<c>CurrentVariant = 1</c>) armors (<c>520..526</c>).</summary>
+        private static int SpawnRriFurOrLeatherSet(PlayerEntity player, bool isFur)
+        {
+            int spawned = 0;
+            foreach (var kvp in CustomMaterialRriClassifier.RriTemplateTable)
+            {
+                RriTemplateSpec spec = kvp.Value;
+                if (spec.ItemGroup != ItemGroups.Armor || !spec.SupportsFurAndLeatherVariants)
+                    continue;
+
+                DaggerfallUnityItem armor = ItemBuilder.CreateItem(ItemGroups.Armor, spec.TemplateIndex);
+                if (armor == null)
+                    continue;
+
+                CustomMaterialArmorVisualHelper.EnsureValidPlayerGenderRaceArchive(armor);
+                armor.nativeMaterialValue = (int)ArmorMaterialTypes.Leather;
+                armor.CurrentVariant = isFur ? 1 : 0;
+                player.Items.AddItem(armor);
+                spawned++;
+            }
+            return spawned;
+        }
+
+        /// <summary>Gets or registers a dedicated zero-dye, zero-tint custom material for testing R&amp;R-Items armor stats and spawning.</summary>
+        private static CustomMaterialDefinition GetOrRegisterRriPlainTestMaterial()
+        {
+            const string rriPlainTestId = "CSF.RriTestAlloy";
+            CustomMaterialDefinition existing = CustomMaterialRegistry.GetById(rriPlainTestId);
+            if (existing != null)
+                return existing;
+
+            var payload = new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.MATERIAL_ID, rriPlainTestId },
+                { MaterialDefinitionKeys.DISPLAY_NAME, "R&R Test Alloy" },
+                { MaterialDefinitionKeys.TOOLTIP_DESCRIPTION, "Un-dyed test alloy for verifying RoleplayRealism-Items armor spawning and AC scaling." },
+                { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Ebony },
+                { MaterialDefinitionKeys.DYE_COLOR, DyeColors.Unchanged },
+                { MaterialDefinitionKeys.ARMOR_RATING, 20 },
+                { MaterialDefinitionKeys.ARMOR_ENCHANTMENT_MULTIPLIER, 0.85f },
+                { MaterialDefinitionKeys.VALUE_MULTIPLIER, 2.0f },
+                { MaterialDefinitionKeys.WEIGHT_MULTIPLIER, 0.90f },
+                { MaterialDefinitionKeys.CONDITION_MULTIPLIER, 1.25f },
+                { MaterialDefinitionKeys.ALLOW_LOOT, false },
+                { MaterialDefinitionKeys.ALLOW_SHOPS, false }
+            };
+
+            ModManager.Instance.SendModMessage(
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_MATERIAL,
+                payload
+            );
+
+            return CustomMaterialRegistry.GetById(rriPlainTestId);
+        }
+
         private static DaggerfallUnityItem FindFirstEquippedArmor(PlayerEntity player)
         {
             DaggerfallUnityItem[] equipTable = player?.ItemEquipTable?.EquipTable;

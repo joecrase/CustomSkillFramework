@@ -180,7 +180,7 @@ namespace CustomSkillFramework
         {
             if (item == null || item.IsArtifact)
                 return false;
-            if (CustomMaterialRegistry.GetByValue(item.NativeMaterialValue) != null)
+            if (CustomMaterialRegistry.GetByValue(item.nativeMaterialValue) != null)
                 return false;
             if (item.ItemGroup == ItemGroups.Weapons)
                 return item.TemplateIndex != (int)Weapons.Arrow;
@@ -219,6 +219,9 @@ namespace CustomSkillFramework
         /// </summary>
         private static string ResolveItemEnumName(DaggerfallUnityItem item)
         {
+            if (CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec rriSpec))
+                return string.Join(" ", rriSpec.ItemTagKeywords);
+
             if (item.ItemGroup == ItemGroups.Weapons && Enum.IsDefined(typeof(Weapons), item.TemplateIndex))
                 return ((Weapons)item.TemplateIndex).ToString();
 

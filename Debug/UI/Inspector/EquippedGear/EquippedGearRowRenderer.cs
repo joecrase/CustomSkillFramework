@@ -67,7 +67,8 @@ namespace CustomSkillFramework
             }
             else
             {
-                int ar = item.IsArtifact ? customMat.ArmorRating / 2 : customMat.ArmorRating;
+                int scaledAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(item, customMat.ArmorRating);
+                int ar = item.IsArtifact ? scaledAr / 2 : scaledAr;
                 primaryStat = $"AR +{ar}, DR +{customMat.FlatDamageReduction}";
                 details = BuildCustomArmorDetails(customMat);
             }

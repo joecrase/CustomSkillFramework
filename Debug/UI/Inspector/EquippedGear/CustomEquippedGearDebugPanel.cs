@@ -100,7 +100,8 @@ namespace CustomSkillFramework
 
                 if (customMat != null && (item.ItemGroup == ItemGroups.Armor || item.IsShield))
                 {
-                    totalArmorRating += item.IsArtifact ? customMat.ArmorRating / 2 : customMat.ArmorRating;
+                    int scaledAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(item, customMat.ArmorRating);
+                    totalArmorRating += item.IsArtifact ? scaledAr / 2 : scaledAr;
                     totalFlatDr += customMat.FlatDamageReduction;
                 }
                 else if (customMat == null && item.ItemGroup == ItemGroups.Armor)

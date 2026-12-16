@@ -101,8 +101,9 @@ namespace CustomSkillFramework
         /// Defaults gender and body morphology archive to the active player only when <paramref name="item"/>
         /// does not already carry a valid vanilla gender/race archive (<c>245..252</c>).
         /// </summary>
-        private static void EnsureValidPlayerGenderRaceArchive(DaggerfallUnityItem item)
+        internal static void EnsureValidPlayerGenderRaceArchive(DaggerfallUnityItem item)
         {
+
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             const int lastVanillaArmorArchive = ItemBuilder.firstMaleArchive + 3; // 252
             bool hasValidGenderRaceArchive = item.PlayerTextureArchive >= ItemBuilder.firstFemaleArchive &&
