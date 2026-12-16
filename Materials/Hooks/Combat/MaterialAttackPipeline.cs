@@ -17,6 +17,31 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialCombatHooks"/>
     /// <seealso cref="MaterialHandToHandCombatResolver"/>
     /// <seealso cref="MaterialWeaponCombatResolver"/>
+    /// <summary>
+    /// Shared parameter object grouping resolved attacker, target, weapon, material, body-part,
+    /// and modifier context passed from <see cref="MaterialAttackPipeline"/> to
+    /// <see cref="MaterialHandToHandCombatResolver"/> and <see cref="MaterialWeaponCombatResolver"/>.
+    /// </summary>
+    internal struct PhysicalAttackContext
+    {
+        public DaggerfallEntity Attacker;
+        public DaggerfallEntity Target;
+        public PlayerEntity Player;
+        public EnemyEntity AiAttacker;
+        public DaggerfallUnityItem Weapon;
+        public CustomMaterialDefinition WeaponMat;
+        public bool TierBypassedByMaterial;
+        public short SkillID;
+        public int ChanceToHitMod;
+        public int DamageModifiers;
+        public int WeaponAnimTime;
+        public int BackstabChance;
+        public int StruckBodyPart;
+        public string SwingDirLabel;
+        public int SwingToHitMod;
+        public bool DefenderHasCustomArmor;
+    }
+
     internal static class MaterialAttackPipeline
     {
         private struct PlayerAttackModifierResult
@@ -75,14 +100,29 @@ namespace CustomSkillFramework
                 : new PlayerAttackModifierResult { ChanceToHitMod = baseChanceToHit, SwingDirLabel = "None" };
 
             int struckBodyPart = FormulaHelper.CalculateStruckBodyPart();
+            var attackCtx = new PhysicalAttackContext
+            {
+                Attacker = attacker,
+                Target = target,
+                Player = player,
+                AiAttacker = aiAttacker,
+                Weapon = weapon,
+                WeaponMat = weaponMat,
+                TierBypassedByMaterial = tierBypassedByMaterial,
+                SkillID = skillID,
+                ChanceToHitMod = playerMods.ChanceToHitMod,
+                DamageModifiers = playerMods.DamageModifiers,
+                WeaponAnimTime = weaponAnimTime,
+                BackstabChance = playerMods.BackstabChance,
+                StruckBodyPart = struckBodyPart,
+                SwingDirLabel = playerMods.SwingDirLabel,
+                SwingToHitMod = playerMods.SwingToHitMod,
+                DefenderHasCustomArmor = defenderHasCustomArmor
+            };
+
             int damage = (skillID == (short)DFCareer.Skills.HandToHand || weapon == null)
-                ? MaterialHandToHandCombatResolver.ResolveHandToHandOrMonsterAttack(
-                    attacker, target, player, aiAttacker, skillID, playerMods.ChanceToHitMod, playerMods.DamageModifiers,
-                    playerMods.BackstabChance, struckBodyPart, playerMods.SwingDirLabel, playerMods.SwingToHitMod, defenderHasCustomArmor)
-                : MaterialWeaponCombatResolver.ResolveWeaponAttack(
-                    attacker, target, player, weapon, weaponMat, tierBypassedByMaterial, skillID,
-                    playerMods.ChanceToHitMod, playerMods.DamageModifiers, weaponAnimTime, playerMods.BackstabChance, struckBodyPart,
-                    playerMods.SwingDirLabel, playerMods.SwingToHitMod, defenderHasCustomArmor);
+                ? MaterialHandToHandCombatResolver.ResolveHandToHandOrMonsterAttack(in attackCtx)
+                : MaterialWeaponCombatResolver.ResolveWeaponAttack(in attackCtx);
 
             FormulaHelper.DamageEquipment(attacker, target, damage, weapon, struckBodyPart);
             return damage;

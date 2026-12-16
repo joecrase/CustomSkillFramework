@@ -36,14 +36,27 @@ namespace CustomSkillFramework
                 }
             }
 
-            // Vanilla DFU ArmorRating parity fallback (Leather = 3, Chain = 6, Iron..Daedric Plate = 7..21)
-            ArmorMaterialTypes fallbackMat = def.ArmorRating >= 7
-                ? ArmorMaterialTypes.Iron
-                : (def.ArmorRating >= 4 ? ArmorMaterialTypes.Chain : ArmorMaterialTypes.Leather);
+            ArmorMaterialTypes fallbackMat = ResolveFallbackArmorMaterialByRating(def.ArmorRating);
 
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType: '{def.MaterialId}' -> {fallbackMat} (ArmorRating={def.ArmorRating} fallback).");
             return fallbackMat;
+        }
+
+        /// <summary>
+        /// Maps a custom material's <see cref="CustomMaterialDefinition.ArmorRating"/> to its vanilla DFU
+        /// armor silhouette parity (<c>Leather</c> = 1–3, <c>Chain</c> = 4–6, <c>Iron</c> plate = 7+).
+        /// </summary>
+        private static ArmorMaterialTypes ResolveFallbackArmorMaterialByRating(int armorRating)
+        {
+            // Vanilla DFU ArmorRating parity fallback (Leather = 3, Chain = 6, Iron..Daedric Plate = 7..21)
+            if (armorRating >= 7)
+                return ArmorMaterialTypes.Iron;
+
+            if (armorRating >= 4)
+                return ArmorMaterialTypes.Chain;
+
+            return ArmorMaterialTypes.Leather;
         }
 
         /// <summary>

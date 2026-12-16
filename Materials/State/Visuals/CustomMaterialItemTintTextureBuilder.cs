@@ -35,24 +35,7 @@ namespace CustomSkillFramework
             out ImageData result)
         {
             result = default;
-            string filename = TextureFile.IndexToFileName(archive);
-            if (string.IsNullOrEmpty(filename))
-                return false;
-
-            ImageData data = ImageReader.GetImageData(filename, record, 0, true, false, false);
-            if (data.type == ImageTypes.None || data.dfBitmap == null || data.dfBitmap.Data == null)
-                return false;
-
-            // Preserve DFU's hardcoded offset adjustment for archive 237 records 52/54
-            if (archive == 237 && (record == 52 || record == 54))
-                data.offset = new DFPosition(237, 43);
-
-            ImageReader.UpdateMaskTexture(ref data);
-
-            if (removeMask)
-                data.dfBitmap = ImageProcessing.ChangeMask(data.dfBitmap);
-
-            if (data.dfBitmap == null || data.dfBitmap.Data == null)
+            if (!TryLoadPreparedBitmap(archive, record, removeMask, out ImageData data))
                 return false;
 
             // Capture raw 8-bit palette indices BEFORE ChangeDye so we only tint metal pixels (0x70..0x7F),
@@ -90,6 +73,33 @@ namespace CustomSkillFramework
             data.texture = tinted;
             result = data;
             return true;
+        }
+
+        /// <summary>
+        /// Loads raw DFU <see cref="ImageData"/> for <paramref name="archive"/> and <paramref name="record"/>,
+        /// applies DFU's hardcoded archive 237 offset adjustment and mask updates, and strips mask pixels when requested.
+        /// </summary>
+        private static bool TryLoadPreparedBitmap(int archive, int record, bool removeMask, out ImageData data)
+        {
+            data = default;
+            string filename = TextureFile.IndexToFileName(archive);
+            if (string.IsNullOrEmpty(filename))
+                return false;
+
+            data = ImageReader.GetImageData(filename, record, 0, true, false, false);
+            if (data.type == ImageTypes.None || data.dfBitmap == null || data.dfBitmap.Data == null)
+                return false;
+
+            // Preserve DFU's hardcoded offset adjustment for archive 237 records 52/54
+            if (archive == 237 && (record == 52 || record == 54))
+                data.offset = new DFPosition(237, 43);
+
+            ImageReader.UpdateMaskTexture(ref data);
+
+            if (removeMask)
+                data.dfBitmap = ImageProcessing.ChangeMask(data.dfBitmap);
+
+            return data.dfBitmap != null && data.dfBitmap.Data != null;
         }
     }
 }

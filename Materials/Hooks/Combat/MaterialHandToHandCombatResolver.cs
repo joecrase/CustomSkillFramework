@@ -15,87 +15,73 @@ namespace CustomSkillFramework
     /// <seealso cref="CombatHudTelemetryRecorder"/>
     internal static class MaterialHandToHandCombatResolver
     {
-        /// <summary>
-        /// Dispatches unarmed combat to either humanoid hand-to-hand resolution or monster
-        /// 3-slot natural multi-attack resolution, returning clamped non-negative damage.
-        /// </summary>
-        internal static int ResolveHandToHandOrMonsterAttack(
-            DaggerfallEntity attacker,
-            DaggerfallEntity target,
-            PlayerEntity player,
-            EnemyEntity aiAttacker,
-            short skillID,
-            int chanceToHitMod,
-            int damageModifiers,
-            int backstabChance,
-            int struckBodyPart,
-            string swingDirLabel,
-            int swingToHitMod,
-            bool defenderHasCustomArmor)
+        private struct MonsterMultiAttackState
         {
-            if (attacker == player || (aiAttacker != null && aiAttacker.EntityType == EntityTypes.EnemyClass))
-            {
-                return ResolveHumanoidHandToHand(
-                    attacker, target, player, skillID, chanceToHitMod, damageModifiers,
-                    backstabChance, struckBodyPart, swingDirLabel, swingToHitMod, defenderHasCustomArmor);
-            }
+            public int ReflexesChance;
+            public bool RecordSlots;
+            public List<string> SlotRollEntries;
+            public List<string> SlotDmgEntries;
+            public int Damage;
+            public int ActiveAttackCount;
+            public int HitsLanded;
+            public bool AllEvadedByReflexes;
+        }
 
-            if (aiAttacker != null)
+        /// <summary>
+        /// Dispatches unarmed combat described by <paramref name="ctx"/> to either humanoid hand-to-hand
+        /// resolution or monster 3-slot natural multi-attack resolution, returning clamped non-negative damage.
+        /// </summary>
+        internal static int ResolveHandToHandOrMonsterAttack(in PhysicalAttackContext ctx)
+        {
+            if (ctx.Attacker == ctx.Player || (ctx.AiAttacker != null && ctx.AiAttacker.EntityType == EntityTypes.EnemyClass))
+                return ResolveHumanoidHandToHand(in ctx);
+
+            if (ctx.AiAttacker != null)
             {
                 return ResolveMonsterNaturalMultiAttack(
-                    aiAttacker, target, player, skillID, chanceToHitMod, struckBodyPart, defenderHasCustomArmor);
+                    ctx.AiAttacker, ctx.Target, ctx.Player, ctx.SkillID,
+                    ctx.ChanceToHitMod, ctx.StruckBodyPart, ctx.DefenderHasCustomArmor);
             }
 
             return 0;
         }
 
         /// <summary>
-        /// Evaluates a single player or <see cref="EntityTypes.EnemyClass"/> hand-to-hand strike.
+        /// Evaluates a single player or <see cref="EntityTypes.EnemyClass"/> hand-to-hand strike from <paramref name="ctx"/>.
         /// </summary>
-        private static int ResolveHumanoidHandToHand(
-            DaggerfallEntity attacker,
-            DaggerfallEntity target,
-            PlayerEntity player,
-            short skillID,
-            int chanceToHitMod,
-            int damageModifiers,
-            int backstabChance,
-            int struckBodyPart,
-            string swingDirLabel,
-            int swingToHitMod,
-            bool defenderHasCustomArmor)
+        private static int ResolveHumanoidHandToHand(in PhysicalAttackContext ctx)
         {
-            var defBreakdown = defenderHasCustomArmor
-                ? CustomMaterialDefenseResolver.ComputeDefenderPhysicalDefenseBreakdown(target, attacker, struckBodyPart, null)
+            var defBreakdown = ctx.DefenderHasCustomArmor
+                ? CustomMaterialDefenseResolver.ComputeDefenderPhysicalDefenseBreakdown(ctx.Target, ctx.Attacker, ctx.StruckBodyPart, null)
                 : default(CustomMaterialDefenseResolver.PhysicalDefenseBreakdown);
 
             var hitCtx = new HitEvaluationContext
             {
-                Attacker = attacker,
-                Target = target,
-                ChanceToHitMod = chanceToHitMod + defBreakdown.TotalToHitMod,
-                StruckBodyPart = struckBodyPart,
-                SwingDirection = swingDirLabel,
-                SwingToHitMod = swingToHitMod,
+                Attacker = ctx.Attacker,
+                Target = ctx.Target,
+                ChanceToHitMod = ctx.ChanceToHitMod + defBreakdown.TotalToHitMod,
+                StruckBodyPart = ctx.StruckBodyPart,
+                SwingDirection = ctx.SwingDirLabel,
+                SwingToHitMod = ctx.SwingToHitMod,
                 DefBreakdown = defBreakdown,
-                BackstabMod = backstabChance
+                BackstabMod = ctx.BackstabChance
             };
 
             bool hitSuccess = MaterialHitChanceEvaluator.EvaluateAndRecordHit(in hitCtx, out LastPlayerAttackSnapshot snap);
-            if (attacker == player)
+            if (ctx.Attacker == ctx.Player)
                 snap.WeaponName = CombatHudTelemetryRecorder.LABEL_UNARMED_HAND_TO_HAND;
 
             int damage = 0;
             if (hitSuccess)
             {
-                damage = FormulaHelper.CalculateHandToHandAttackDamage(attacker, target, damageModifiers, attacker == player);
+                damage = FormulaHelper.CalculateHandToHandAttackDamage(ctx.Attacker, ctx.Target, ctx.DamageModifiers, ctx.Attacker == ctx.Player);
                 int preBackstabDmg = damage;
-                damage = FormulaHelper.CalculateBackstabDamage(damage, backstabChance);
-                bool backstabTriggered = CombatHudTelemetryRecorder.WasBackstabTriggered(backstabChance, preBackstabDmg, damage);
-                if (damage > 0 && defenderHasCustomArmor)
+                damage = FormulaHelper.CalculateBackstabDamage(damage, ctx.BackstabChance);
+                bool backstabTriggered = CombatHudTelemetryRecorder.WasBackstabTriggered(ctx.BackstabChance, preBackstabDmg, damage);
+                if (damage > 0 && ctx.DefenderHasCustomArmor)
                     damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
 
-                if (attacker == player)
+                if (ctx.Attacker == ctx.Player)
                 {
                     snap.BackstabTriggered = backstabTriggered;
                     snap.ApplyDamageDefenseBreakdown(defBreakdown);
@@ -103,17 +89,25 @@ namespace CustomSkillFramework
             }
 
             damage = Mathf.Max(0, damage);
-            if (attacker == player)
+            if (ctx.Attacker == ctx.Player)
             {
                 snap.DamageDealt = damage;
                 CombatToHitHudOverlay.RecordLastPlayerAttack(snap);
             }
-            else if (target == player)
+            else if (ctx.Target == ctx.Player)
             {
-                CombatHudTelemetryRecorder.RecordNpcDirectAttackIncomingSnapshot(
-                    attacker, player, skillID, struckBodyPart,
-                    CombatHudTelemetryRecorder.LABEL_UNARMED_HAND_TO_HAND,
-                    null, null, defBreakdown, hitSuccess, damage);
+                var incomingReq = new CombatHudTelemetryRecorder.NpcDirectAttackSnapshotRequest
+                {
+                    Attacker = ctx.Attacker,
+                    Player = ctx.Player,
+                    SkillID = ctx.SkillID,
+                    StruckBodyPart = ctx.StruckBodyPart,
+                    AttackSourceName = CombatHudTelemetryRecorder.LABEL_UNARMED_HAND_TO_HAND,
+                    DefBreakdown = defBreakdown,
+                    IsHit = hitSuccess,
+                    Damage = damage
+                };
+                CombatHudTelemetryRecorder.RecordNpcDirectAttackIncomingSnapshot(in incomingReq);
             }
 
             return damage;
@@ -136,73 +130,98 @@ namespace CustomSkillFramework
                 ? CustomMaterialDefenseResolver.ComputeDefenderPhysicalDefenseBreakdown(target, monster, struckBodyPart, null)
                 : default(CustomMaterialDefenseResolver.PhysicalDefenseBreakdown);
 
-            int reflexesChance = player != null ? 50 - (10 * ((int)player.Reflexes - 2)) : 50;
             bool recordSlots = target == player && CombatIncomingHudOverlay.IsVisible;
-            var slotRollEntries = recordSlots ? new List<string>(3) : null;
-            var slotDmgEntries = recordSlots ? new List<string>(3) : null;
-
-            int damage = 0;
-            int activeAttackCount = 0;
-            int hitsLanded = 0;
-            bool allEvadedByReflexes = true;
+            var state = new MonsterMultiAttackState
+            {
+                ReflexesChance = player != null ? 50 - (10 * ((int)player.Reflexes - 2)) : 50,
+                RecordSlots = recordSlots,
+                SlotRollEntries = recordSlots ? new List<string>(3) : null,
+                SlotDmgEntries = recordSlots ? new List<string>(3) : null,
+                AllEvadedByReflexes = true
+            };
 
             for (int attackNumber = 0; attackNumber < 3; attackNumber++)
             {
                 GetMonsterAttackSlotRange(monster.MobileEnemy, attackNumber, out int minBase, out int maxBase);
-                if (minBase <= 0)
-                    continue;
-
-                activeAttackCount++;
-                bool passedReflexes = (DFRandom.rand() % 100) < reflexesChance;
-                if (!passedReflexes)
-                {
-                    if (recordSlots)
-                    {
-                        slotRollEntries.Add($"#{activeAttackCount}: Reflexes (EVADED)");
-                        slotDmgEntries.Add($"#{activeAttackCount}: Evaded");
-                    }
-                    continue;
-                }
-
-                allEvadedByReflexes = false;
-                bool slotHit = FormulaHelper.CalculateSuccessfulHit(monster, target, chanceToHitMod + defBreakdown.TotalToHitMod, struckBodyPart);
-                int slotRollVal = recordSlots ? CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest().RolledValue : 0;
-
-                if (slotHit)
-                {
-                    hitsLanded++;
-                    int hitDamage = UnityEngine.Random.Range(minBase, maxBase + 1);
-                    if (hitDamage > 0)
-                    {
-                        FormulaHelper.OnMonsterHit(monster, target, hitDamage);
-                        damage += hitDamage + FormulaHelper.GetBonusOrPenaltyByEnemyType(monster, target);
-                    }
-                    if (recordSlots)
-                    {
-                        slotRollEntries.Add($"#{activeAttackCount}: {slotRollVal} (HIT)");
-                        slotDmgEntries.Add($"#{activeAttackCount}: {hitDamage}");
-                    }
-                }
-                else if (recordSlots)
-                {
-                    slotRollEntries.Add($"#{activeAttackCount}: {slotRollVal} (MISS)");
-                    slotDmgEntries.Add($"#{activeAttackCount}: Missed");
-                }
+                if (minBase > 0)
+                    EvaluateSingleMonsterAttackSlot(monster, target, chanceToHitMod + defBreakdown.TotalToHitMod, struckBodyPart, minBase, maxBase, ref state);
             }
 
+            int damage = state.Damage;
             if (damage > 0 && defenderHasCustomArmor)
                 damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
 
             damage = Mathf.Max(0, damage);
             if (recordSlots)
             {
-                CombatHudTelemetryRecorder.RecordMonsterMultiAttackIncomingSnapshot(
-                    monster, player, skillID, chanceToHitMod, struckBodyPart,
-                    activeAttackCount, hitsLanded, allEvadedByReflexes,
-                    slotRollEntries, slotDmgEntries, defBreakdown, damage);
+                var multiReq = new CombatHudTelemetryRecorder.MonsterMultiAttackSnapshotRequest
+                {
+                    Monster = monster,
+                    Player = player,
+                    SkillID = skillID,
+                    ChanceToHitMod = chanceToHitMod,
+                    StruckBodyPart = struckBodyPart,
+                    ActiveAttackCount = state.ActiveAttackCount,
+                    HitsLanded = state.HitsLanded,
+                    AllEvadedByReflexes = state.AllEvadedByReflexes,
+                    SlotRollEntries = state.SlotRollEntries,
+                    SlotDmgEntries = state.SlotDmgEntries,
+                    DefBreakdown = defBreakdown,
+                    Damage = damage
+                };
+                CombatHudTelemetryRecorder.RecordMonsterMultiAttackIncomingSnapshot(in multiReq);
             }
 
             return damage;
+        }
+
+        /// <summary>
+        /// Evaluates a single active natural attack slot (Reflexes evasion gate, hit roll, damage roll, and HUD telemetry).
+        /// </summary>
+        private static void EvaluateSingleMonsterAttackSlot(
+            EnemyEntity monster,
+            DaggerfallEntity target,
+            int adjustedToHitMod,
+            int struckBodyPart,
+            int minBase,
+            int maxBase,
+            ref MonsterMultiAttackState state)
+        {
+            state.ActiveAttackCount++;
+            if ((DFRandom.rand() % 100) >= state.ReflexesChance)
+            {
+                if (state.RecordSlots)
+                {
+                    state.SlotRollEntries.Add($"#{state.ActiveAttackCount}: Reflexes (EVADED)");
+                    state.SlotDmgEntries.Add($"#{state.ActiveAttackCount}: Evaded");
+                }
+                return;
+            }
+
+            state.AllEvadedByReflexes = false;
+            bool slotHit = FormulaHelper.CalculateSuccessfulHit(monster, target, adjustedToHitMod, struckBodyPart);
+            int slotRollVal = state.RecordSlots ? CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest().RolledValue : 0;
+
+            if (slotHit)
+            {
+                state.HitsLanded++;
+                int hitDamage = UnityEngine.Random.Range(minBase, maxBase + 1);
+                if (hitDamage > 0)
+                {
+                    FormulaHelper.OnMonsterHit(monster, target, hitDamage);
+                    state.Damage += hitDamage + FormulaHelper.GetBonusOrPenaltyByEnemyType(monster, target);
+                }
+                if (state.RecordSlots)
+                {
+                    state.SlotRollEntries.Add($"#{state.ActiveAttackCount}: {slotRollVal} (HIT)");
+                    state.SlotDmgEntries.Add($"#{state.ActiveAttackCount}: {hitDamage}");
+                }
+            }
+            else if (state.RecordSlots)
+            {
+                state.SlotRollEntries.Add($"#{state.ActiveAttackCount}: {slotRollVal} (MISS)");
+                state.SlotDmgEntries.Add($"#{state.ActiveAttackCount}: Missed");
+            }
         }
 
         /// <summary>

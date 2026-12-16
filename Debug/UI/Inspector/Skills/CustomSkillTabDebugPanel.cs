@@ -22,11 +22,7 @@ namespace CustomSkillFramework
         /// Gets or sets whether vanilla <see cref="DaggerfallConnect.DFCareer.Skills"/> are shown
         /// alongside registered custom skills in the Skills tab.
         /// </summary>
-        internal static bool ShowVanillaSkills
-        {
-            get => showVanillaSkills;
-            set => showVanillaSkills = value;
-        }
+        internal static bool ShowVanillaSkills { get; set; }
 
         /// <summary>
         /// Renders the complete "Skills" tab content for <paramref name="player"/>.

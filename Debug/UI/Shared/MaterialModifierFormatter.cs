@@ -77,6 +77,14 @@ namespace CustomSkillFramework
         /// Appends on-hit poison/spell triggers, poison-immunity flags, and optional armor poison-duration
         /// or condition/wear multipliers to <paramref name="parts"/>.
         /// </summary>
+        /// <param name="mat">The material definition to summarize.</param>
+        /// <param name="parts">The destination list of formatted summary fragments.</param>
+        /// <param name="expandedStyle">
+        /// <see langword="true"/> for verbose drawer labels; <see langword="false"/> for compact row summaries.
+        /// </param>
+        /// <param name="includeArmorMultipliers">
+        /// <see langword="true"/> to include armor poison-duration, condition, and wear multipliers.
+        /// </param>
         internal static void AppendOnHitAndRestrictionParts(
             CustomMaterialDefinition mat,
             List<string> parts,
@@ -88,21 +96,44 @@ namespace CustomSkillFramework
 
             if (includeArmorMultipliers && !Mathf.Approximately(mat.PoisonDurationMultiplier, 1.0f))
                 parts.Add($"PoisonDur {mat.PoisonDurationMultiplier:F2}x");
+
+            AppendOnHitTriggerParts(mat, parts, expandedStyle);
+            if (!expandedStyle)
+                AppendCompactRestrictionParts(mat, parts, includeArmorMultipliers);
+        }
+
+        /// <summary>
+        /// Appends active on-hit poison and on-hit spell trigger descriptions for <paramref name="mat"/>.
+        /// </summary>
+        private static void AppendOnHitTriggerParts(CustomMaterialDefinition mat, List<string> parts, bool expandedStyle)
+        {
             if (mat.ApplyPoisonOnHit != Poisons.None && mat.PoisonChance > 0)
                 parts.Add(expandedStyle
                     ? $"OnHit Poison: {mat.PoisonChance}% {mat.ApplyPoisonOnHit}"
                     : $"{mat.PoisonChance}% {mat.ApplyPoisonOnHit}");
+
             if (!string.IsNullOrWhiteSpace(mat.ApplyEffectOnHit) && mat.EffectChance > 0)
                 parts.Add(expandedStyle
                     ? $"OnHit Effect: {mat.EffectChance}% {mat.ApplyEffectOnHit}"
                     : $"{mat.EffectChance}% {mat.ApplyEffectOnHit}");
-            if (!expandedStyle && !mat.CanBeEnchanted)
+        }
+
+        /// <summary>
+        /// Appends compact-mode restriction badges (<c>No enchant</c>, <c>No poison</c>) and armor durability
+        /// multipliers (<c>Cond</c>, <c>Wear</c>) to <paramref name="parts"/>.
+        /// </summary>
+        private static void AppendCompactRestrictionParts(
+            CustomMaterialDefinition mat,
+            List<string> parts,
+            bool includeArmorMultipliers)
+        {
+            if (!mat.CanBeEnchanted)
                 parts.Add("No enchant");
-            if (!expandedStyle && !mat.AllowPoison)
+            if (!mat.AllowPoison)
                 parts.Add("No poison");
-            if (!expandedStyle && includeArmorMultipliers && !Mathf.Approximately(mat.ConditionMultiplier, 1.0f))
+            if (includeArmorMultipliers && !Mathf.Approximately(mat.ConditionMultiplier, 1.0f))
                 parts.Add($"Cond {mat.ConditionMultiplier:F2}x");
-            if (!expandedStyle && includeArmorMultipliers && !Mathf.Approximately(mat.ConditionLossMultiplier, 1.0f))
+            if (includeArmorMultipliers && !Mathf.Approximately(mat.ConditionLossMultiplier, 1.0f))
                 parts.Add($"Wear {mat.ConditionLossMultiplier:F2}x");
         }
 

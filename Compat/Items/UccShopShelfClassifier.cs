@@ -136,6 +136,7 @@ namespace CustomSkillFramework
         /// <see langword="true"/> for armor single-template catalogs; <see langword="false"/> for weapon catalogs.
         /// </param>
         /// <returns>The count of custom-material items appended.</returns>
+        /// <seealso cref="TryBuildSingleTemplateItem"/>
         private static int PopulateSingleTemplateCatalog(ItemCollection merchantItems, bool isArmor)
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
@@ -147,16 +148,8 @@ namespace CustomSkillFramework
             foreach (var kvp in CustomMaterialRegistry.DefinitionsById)
             {
                 CustomMaterialDefinition mat = kvp.Value;
-                if (mat == null || mat.IsFallback || !mat.AllowShops || mat.DropWeight <= 0f)
-                    continue;
-
-                DaggerfallUnityItem item = isArmor && mat.ArmorRating > 0
-                    ? ItemBuilder.CreateArmor(gender, race, (Armor)singleTemplateIndex, ArmorMaterialTypes.Iron)
-                    : (!isArmor && UccShopTargetedShelfBuilder.CanMaterialCraftWeapons(mat)
-                        ? ItemBuilder.CreateWeapon((Weapons)singleTemplateIndex, WeaponMaterialTypes.Iron)
-                        : null);
-
-                if (item == null || !CustomMaterialLootHook.ItemMatchesTargetTags(item, mat.TargetWeaponTags))
+                DaggerfallUnityItem item = TryBuildSingleTemplateItem(mat, singleTemplateIndex, isArmor, gender, race);
+                if (item == null)
                     continue;
 
                 if (CustomMaterialItemApplier.ApplyDefinitionToItem(item, mat))
@@ -167,6 +160,41 @@ namespace CustomSkillFramework
                 }
             }
             return addedSingle;
+        }
+
+        /// <summary>
+        /// Creates a base armor or weapon item for <paramref name="templateIndex"/> when <paramref name="mat"/>
+        /// is shop-eligible, supports the requested item category, and satisfies <see cref="CustomMaterialDefinition.TargetWeaponTags"/>.
+        /// </summary>
+        /// <param name="mat">The candidate custom material definition.</param>
+        /// <param name="templateIndex">The vanilla <see cref="Armor"/> or <see cref="Weapons"/> template index.</param>
+        /// <param name="isArmor">
+        /// <see langword="true"/> to create an armor piece; <see langword="false"/> to create a weapon.
+        /// </param>
+        /// <param name="gender">Player gender used for body-part armor visual generation.</param>
+        /// <param name="race">Player race used for body-part armor visual generation.</param>
+        /// <returns>The un-applied base item if eligible; otherwise <see langword="null"/>.</returns>
+        private static DaggerfallUnityItem TryBuildSingleTemplateItem(
+            CustomMaterialDefinition mat,
+            int templateIndex,
+            bool isArmor,
+            Genders gender,
+            Races race)
+        {
+            if (mat == null || mat.IsFallback || !mat.AllowShops || mat.DropWeight <= 0f)
+                return null;
+
+            DaggerfallUnityItem item = null;
+            if (isArmor && mat.ArmorRating > 0)
+                item = ItemBuilder.CreateArmor(gender, race, (Armor)templateIndex, ArmorMaterialTypes.Iron);
+            else if (!isArmor && UccShopTargetedShelfBuilder.CanMaterialCraftWeapons(mat))
+                item = ItemBuilder.CreateWeapon((Weapons)templateIndex, WeaponMaterialTypes.Iron);
+
+            // Enforce TargetWeaponTags filtering (e.g., blade-only or blunt-only materials) before applying overrides.
+            if (item == null || !CustomMaterialLootHook.ItemMatchesTargetTags(item, mat.TargetWeaponTags))
+                return null;
+
+            return item;
         }
 
         /// <summary>

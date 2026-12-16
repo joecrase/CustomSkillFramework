@@ -13,24 +13,24 @@ using DaggerfallWorkshop.Game.Utility.ModSupport;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Registers and implements developer console commands for inspecting, testing, applying,
+    /// and removing custom materials as well as toggling live Combat HUD overlays.
+    /// </summary>
     public static class CustomMaterialConsoleCommands
     {
-        private const string PRESET_HYBRID = "hybrid";
-        private const string PRESET_ARMOR = "armor";
-        private const string PRESET_WEAPON = "weapon";
-        private const string PRESET_POISON = "poison";
-
+        /// <summary>Registers all custom-material and Combat HUD commands with Daggerfall Unity's console database.</summary>
         public static void RegisterCommands()
         {
             ConsoleCommandsDatabase.RegisterCommand(
-                "csf_test_material",
+                ConsoleCommandNames.CSF_TEST_MATERIAL,
                 "Registers a test custom material via ModMessage (presets: hybrid, weapon, armor, poison; defaults to Astral Steel hybrid material).",
                 "csf_test_material [optionalMaterialId] [optionalDisplayName...] [optional hybrid|weapon|armor|poison]",
                 TestRegisterMaterialCommand
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
-                "csf_apply_material",
+                ConsoleCommandNames.CSF_APPLY_MATERIAL,
                 "Applies a registered custom material to your equipped weapon/armor or spawns a new item with it.",
                 "csf_apply_material [materialIdOrName...] [optionalItemType]",
                 ApplyMaterialCommand
@@ -44,7 +44,7 @@ namespace CustomSkillFramework
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
-                "csf_remove_material",
+                ConsoleCommandNames.CSF_REMOVE_MATERIAL,
                 "Unregisters a custom material by MaterialId or Display Name via ModMessage.",
                 "csf_remove_material [materialIdOrName...]",
                 RemoveMaterialCommand
@@ -172,26 +172,28 @@ namespace CustomSkillFramework
             return null;
         }
 
+        /// <summary>Registers a sample custom material preset (<c>hybrid</c>, <c>weapon</c>, <c>armor</c>, or <c>poison</c>) via <c>ModMessage</c>.</summary>
         private static string TestRegisterMaterialCommand(params string[] rawArgs)
         {
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
-            string preset = PRESET_HYBRID;
+            string preset = ConsoleCommandNames.PRESET_HYBRID;
             int effectiveLen = args.Length;
 
             if (effectiveLen > 0)
             {
                 string last = args[effectiveLen - 1];
-                if (string.Equals(last, PRESET_HYBRID, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(last, "both", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(last, PRESET_WEAPON, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(last, PRESET_ARMOR, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(last, PRESET_POISON, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(last, ConsoleCommandNames.PRESET_HYBRID, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(last, ConsoleCommandNames.PRESET_BOTH, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(last, ConsoleCommandNames.PRESET_WEAPON, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(last, ConsoleCommandNames.PRESET_ARMOR, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(last, ConsoleCommandNames.PRESET_POISON, StringComparison.OrdinalIgnoreCase))
                 {
-                    preset = string.Equals(last, "both", StringComparison.OrdinalIgnoreCase) ? PRESET_HYBRID : last.ToLowerInvariant();
+                    preset = string.Equals(last, ConsoleCommandNames.PRESET_BOTH, StringComparison.OrdinalIgnoreCase)
+                        ? ConsoleCommandNames.PRESET_HYBRID
+                        : last.ToLowerInvariant();
                     effectiveLen--;
                 }
             }
-
 
             Dictionary<string, object> payload = BuildPresetPayload(preset);
 
@@ -221,9 +223,10 @@ namespace CustomSkillFramework
                 : $"Failed to register material '{id}'.";
         }
 
+        /// <summary>Builds the <c>RegisterMaterial</c> dictionary payload for a named test material preset.</summary>
         private static Dictionary<string, object> BuildPresetPayload(string preset)
         {
-            if (preset == PRESET_ARMOR)
+            if (preset == ConsoleCommandNames.PRESET_ARMOR)
             {
                 return new Dictionary<string, object>
                 {
@@ -249,7 +252,7 @@ namespace CustomSkillFramework
                 };
             }
 
-            if (preset == PRESET_POISON)
+            if (preset == ConsoleCommandNames.PRESET_POISON)
             {
                 return new Dictionary<string, object>
                 {
@@ -268,7 +271,7 @@ namespace CustomSkillFramework
                 };
             }
 
-            if (preset == PRESET_WEAPON)
+            if (preset == ConsoleCommandNames.PRESET_WEAPON)
             {
                 return new Dictionary<string, object>
                 {
@@ -321,6 +324,10 @@ namespace CustomSkillFramework
         }
 
 
+        /// <summary>
+        /// Applies a registered custom material to an equipped piece of gear or spawns a matching
+        /// base item in the player's inventory when an item type is specified or nothing is equipped.
+        /// </summary>
         private static string ApplyMaterialCommand(params string[] rawArgs)
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
@@ -331,74 +338,108 @@ namespace CustomSkillFramework
                 return "No custom materials registered. Run csf_test_material first.";
 
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
-            CustomMaterialDefinition matchedMat = null;
-            string requestedItemType = null;
-
-            if (args.Length == 0)
-            {
-                matchedMat = CustomMaterialRegistry.DefinitionsById.Values.FirstOrDefault();
-            }
-            else
-            {
-                // Try matching full argument string as material first, then split trailing item token
-                string fullQuery = CustomSkillConsoleCommands.JoinSlice(args, 0, args.Length);
-                matchedMat = FindMaterialByIdOrName(fullQuery);
-
-                if (matchedMat == null && args.Length >= 2)
-                {
-                    string matPrefix = CustomSkillConsoleCommands.JoinSlice(args, 0, args.Length - 1);
-                    matchedMat = FindMaterialByIdOrName(matPrefix);
-                    if (matchedMat != null)
-                        requestedItemType = args[args.Length - 1];
-                }
-            }
+            CustomMaterialDefinition matchedMat = ResolveMaterialAndItemType(args, out string requestedItemType);
             if (matchedMat == null)
             {
-                string query = args.Length > 0 ? CustomSkillConsoleCommands.JoinSlice(args, 0, args.Length) : "";
+                string query = args.Length > 0 ? CustomSkillConsoleCommands.JoinSlice(args, 0, args.Length) : string.Empty;
                 return $"No custom material found matching '{query}'.";
             }
-            DaggerfallUnityItem targetItem = null;
-            bool spawnedNew = false;
+
+            DaggerfallUnityItem targetItem = ResolveOrSpawnTargetItem(player, matchedMat, requestedItemType, out bool spawnedNew, out string itemError);
+            if (targetItem == null)
+                return itemError;
+
+            if (!SendApplyMaterialMessage(targetItem, matchedMat.MaterialId))
+                return $"Failed to apply '{matchedMat.DisplayName}' to '{targetItem.shortName}'.";
+
+            return spawnedNew
+                ? $"Spawned '{targetItem.shortName}' in inventory with material '{matchedMat.DisplayName}' ({matchedMat.MaterialId})."
+                : $"Applied material '{matchedMat.DisplayName}' ({matchedMat.MaterialId}) to equipped '{targetItem.shortName}'.";
+        }
+
+        /// <summary>
+        /// Parses normalized console arguments into a target <see cref="CustomMaterialDefinition"/>
+        /// and an optional trailing item-type token.
+        /// </summary>
+        private static CustomMaterialDefinition ResolveMaterialAndItemType(string[] args, out string requestedItemType)
+        {
+            requestedItemType = null;
+            if (args.Length == 0)
+                return CustomMaterialRegistry.DefinitionsById.Values.FirstOrDefault();
+
+            // Match the full argument string as a material name first before splitting a trailing item token.
+            string fullQuery = CustomSkillConsoleCommands.JoinSlice(args, 0, args.Length);
+            CustomMaterialDefinition matchedMat = FindMaterialByIdOrName(fullQuery);
+            if (matchedMat != null || args.Length < 2)
+                return matchedMat;
+
+            string matPrefix = CustomSkillConsoleCommands.JoinSlice(args, 0, args.Length - 1);
+            matchedMat = FindMaterialByIdOrName(matPrefix);
+            if (matchedMat != null)
+                requestedItemType = args[args.Length - 1];
+
+            return matchedMat;
+        }
+
+        /// <summary>
+        /// Finds an equipped item suited for <paramref name="matchedMat"/> or spawns a new item into
+        /// <paramref name="player"/>'s inventory when <paramref name="requestedItemType"/> is provided or no item is equipped.
+        /// </summary>
+        private static DaggerfallUnityItem ResolveOrSpawnTargetItem(
+            PlayerEntity player,
+            CustomMaterialDefinition matchedMat,
+            string requestedItemType,
+            out bool spawnedNew,
+            out string errorMessage)
+        {
+            spawnedNew = false;
+            errorMessage = null;
+
             if (!string.IsNullOrWhiteSpace(requestedItemType))
             {
-                targetItem = CreateSpawnedItemForType(player, requestedItemType);
-                if (targetItem == null)
-                    return $"Unknown item type '{requestedItemType}'. Try: sword, dagger, axe, mace, bow, cuirass, helm, shield, boots, gauntlets, greaves, pauldrons.";
-                player.Items.AddItem(targetItem);
-                spawnedNew = true;
-            }
-            else
-            {
-                bool prefersArmor = matchedMat.ArmorRating > 0 && matchedMat.DamageModifier == 0;
-                if (prefersArmor)
-                    targetItem = FindFirstEquippedArmor(player);
-                else
-                    targetItem = player.ItemEquipTable?.GetItem(EquipSlots.RightHand);
-                if (targetItem == null)
+                DaggerfallUnityItem explicitItem = CreateSpawnedItemForType(player, requestedItemType);
+                if (explicitItem == null)
                 {
-                    targetItem = prefersArmor
-                    ? ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron)
-                    : ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-                    player.Items.AddItem(targetItem);
-                    spawnedNew = true;
+                    errorMessage = $"Unknown item type '{requestedItemType}'. Try: sword, dagger, axe, mace, bow, cuirass, helm, shield, boots, gauntlets, greaves, pauldrons.";
+                    return null;
                 }
+
+                player.Items.AddItem(explicitItem);
+                spawnedNew = true;
+                return explicitItem;
             }
+
+            bool prefersArmor = matchedMat.ArmorRating > 0 && matchedMat.DamageModifier == 0;
+            DaggerfallUnityItem equippedItem = prefersArmor
+                ? FindFirstEquippedArmor(player)
+                : player.ItemEquipTable?.GetItem(EquipSlots.RightHand);
+
+            if (equippedItem != null)
+                return equippedItem;
+
+            DaggerfallUnityItem fallbackItem = prefersArmor
+                ? ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron)
+                : ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+            player.Items.AddItem(fallbackItem);
+            spawnedNew = true;
+            return fallbackItem;
+        }
+
+        /// <summary>Dispatches <see cref="ModMessageNames.APPLY_MATERIAL"/> for <paramref name="targetItem"/> and returns whether it succeeded.</summary>
+        private static bool SendApplyMaterialMessage(DaggerfallUnityItem targetItem, string materialId)
+        {
             bool applied = false;
             ModManager.Instance.SendModMessage(
-            CustomSkillFrameworkMod.ModTitle,
-            ModMessageNames.APPLY_MATERIAL,
-            new Dictionary<string, object>
-            {
-                { ModPayloadKeys.ITEM, targetItem },
-                { MaterialDefinitionKeys.MATERIAL_ID, matchedMat.MaterialId }
-            },
-            (_, data) => { if (data is bool ok) applied = ok; }
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.APPLY_MATERIAL,
+                new Dictionary<string, object>
+                {
+                    { ModPayloadKeys.ITEM, targetItem },
+                    { MaterialDefinitionKeys.MATERIAL_ID, materialId }
+                },
+                (_, data) => { if (data is bool ok) applied = ok; }
             );
-            if (!applied)
-                return $"Failed to apply '{matchedMat.DisplayName}' to '{targetItem.shortName}'.";
-            return spawnedNew
-            ? $"Spawned '{targetItem.shortName}' in inventory with material '{matchedMat.DisplayName}' ({matchedMat.MaterialId})."
-            : $"Applied material '{matchedMat.DisplayName}' ({matchedMat.MaterialId}) to equipped '{targetItem.shortName}'.";
+            return applied;
         }
         internal static DaggerfallUnityItem CreateSpawnedItemForType(PlayerEntity player, string itemType)
         {

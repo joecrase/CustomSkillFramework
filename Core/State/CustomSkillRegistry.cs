@@ -1,11 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using DaggerfallConnect;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Central runtime registry storing all registered <see cref="CustomSkillDefinition"/> blueprints
+    /// and their live per-character <see cref="CustomSkillState"/> progression records.
+    /// </summary>
     public static class CustomSkillRegistry
     {
         private static readonly Dictionary<string, CustomSkillDefinition> definitions =
@@ -14,9 +17,18 @@ namespace CustomSkillFramework
         private static readonly Dictionary<string, CustomSkillState> activeStates =
             new Dictionary<string, CustomSkillState>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Read-only lookup of all registered skill definitions keyed by case-insensitive <c>SkillId</c>.</summary>
         public static IReadOnlyDictionary<string, CustomSkillDefinition> Definitions => definitions;
+
+        /// <summary>Read-only lookup of live per-character skill states keyed by case-insensitive <c>SkillId</c>.</summary>
         public static IReadOnlyDictionary<string, CustomSkillState> ActiveStates => activeStates;
 
+        /// <summary>
+        /// Validates and registers a new custom skill definition, initializes its default runtime state,
+        /// and registers any configured unlock triggers with <see cref="SkillUnlockManager"/>.
+        /// </summary>
+        /// <param name="definition">The skill definition to register.</param>
+        /// <returns><c>true</c> if registered successfully; otherwise <c>false</c>.</returns>
         public static bool Register(CustomSkillDefinition definition)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.Register: enter (SkillId='{definition?.SkillId ?? "null"}', DisplayName='{definition?.DisplayName ?? "null"}').");
@@ -75,6 +87,9 @@ namespace CustomSkillFramework
             return true;
         }
 
+        /// <summary>Creates a fresh default <see cref="CustomSkillState"/> from a skill's definition.</summary>
+        /// <param name="def">The source skill definition.</param>
+        /// <returns>A newly initialized miscellaneous-tier skill state.</returns>
         internal static CustomSkillState CreateDefaultState(CustomSkillDefinition def)
         {
             return new CustomSkillState
@@ -88,6 +103,12 @@ namespace CustomSkillFramework
             };
         }
 
+        /// <summary>
+        /// Looks up a registered <see cref="CustomSkillDefinition"/> by exact <c>SkillId</c> first,
+        /// falling back to a case-insensitive <c>DisplayName</c> match.
+        /// </summary>
+        /// <param name="skillIdOrDisplayName">The skill identifier or player-facing display name.</param>
+        /// <returns>The matching definition, or <c>null</c> if not found.</returns>
         public static CustomSkillDefinition FindDefinition(string skillIdOrDisplayName)
         {
             if (string.IsNullOrWhiteSpace(skillIdOrDisplayName))
@@ -105,6 +126,11 @@ namespace CustomSkillFramework
             return null;
         }
 
+        /// <summary>
+        /// Accumulates practice uses toward an unlocked registered custom skill, clamping at <see cref="short.MaxValue"/>.
+        /// </summary>
+        /// <param name="skillId">The identifier of the custom skill to advance.</param>
+        /// <param name="amount">The positive number of practice uses to add.</param>
         public static void TallySkill(string skillId, short amount)
         {
             if (CustomSkillFrameworkMod.VerboseLogging)
@@ -138,6 +164,9 @@ namespace CustomSkillFramework
         }
 
 
+        /// <summary>Returns the current <see cref="CustomSkillTier"/> for a skill, or <see cref="CustomSkillTier.Miscellaneous"/> if unregistered.</summary>
+        /// <param name="skillId">The skill identifier to query.</param>
+        /// <returns>The active skill tier.</returns>
         public static CustomSkillTier GetSkillTier(string skillId)
         {
             if (!string.IsNullOrWhiteSpace(skillId) && activeStates.TryGetValue(skillId, out CustomSkillState state))
@@ -145,6 +174,9 @@ namespace CustomSkillFramework
             return CustomSkillTier.Miscellaneous;
         }
 
+        /// <summary>Returns the current skill level percentage (0–100) for a skill, or <c>0</c> if unregistered.</summary>
+        /// <param name="skillId">The skill identifier to query.</param>
+        /// <returns>The active skill level percentage.</returns>
         public static short GetSkillLevel(string skillId)
         {
             if (!string.IsNullOrWhiteSpace(skillId) && activeStates.TryGetValue(skillId, out CustomSkillState state))
@@ -152,6 +184,12 @@ namespace CustomSkillFramework
             return 0;
         }
 
+        /// <summary>
+        /// Assigns a character creation or career <see cref="CustomSkillTier"/> to a registered skill,
+        /// resetting its level to that tier's configured starting value and clearing accumulated uses.
+        /// </summary>
+        /// <param name="skillId">The skill identifier to update.</param>
+        /// <param name="tier">The new tier to assign.</param>
         public static void SetSkillTier(string skillId, CustomSkillTier tier)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.SetSkillTier: enter (SkillId='{skillId ?? "null"}', tier={tier}).");
@@ -193,6 +231,10 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.SetSkillTier: exit (SkillId='{skillId}', Tier={tier}, StartingLevel={state.Level}%).");
         }
 
+        /// <summary>
+        /// Exports deep-cloned <see cref="CustomSkillState"/> snapshots of all active skills for save-game persistence.
+        /// </summary>
+        /// <returns>A list of isolated state clones safe from live reference aliasing.</returns>
         public static List<CustomSkillState> ExportActiveStates()
         {
             var exported = new List<CustomSkillState>(activeStates.Count);
@@ -217,6 +259,11 @@ namespace CustomSkillFramework
         }
 
 
+        /// <summary>
+        /// Restores active custom skill states from save-game data, migrating legacy saves whose unlock state
+        /// was uninitialized and recomputing locked skill counts.
+        /// </summary>
+        /// <param name="savedStates">Saved skill states loaded from disk, or <c>null</c> to reset to defaults.</param>
         public static void ImportActiveStates(List<CustomSkillState> savedStates)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.ImportActiveStates: enter (savedCount={savedStates?.Count ?? 0}, registeredDefs={definitions.Count}).");
@@ -242,9 +289,8 @@ namespace CustomSkillFramework
 
                 if (!saved.UnlockStateInitialized)
                 {
-                    saved.IsUnlocked = definitions.TryGetValue(saved.SkillId, out CustomSkillDefinition def)
-                        ? !def.StartHidden
-                        : true;
+                    // Legacy save migration: default to unlocked unless a registered definition marks StartHidden.
+                    saved.IsUnlocked = !definitions.TryGetValue(saved.SkillId, out CustomSkillDefinition def) || !def.StartHidden;
                     saved.UnlockStateInitialized = true;
                 }
 
@@ -258,6 +304,12 @@ namespace CustomSkillFramework
             SkillUnlockManager.RecomputeLockedSkillCount();
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.ImportActiveStates: exit (restoredCount={restoredCount}, totalActiveStates={activeStates.Count}).");
         }
+
+        /// <summary>
+        /// Applies partial skill-book configuration fields from a ModMessage payload onto an existing registered skill.
+        /// </summary>
+        /// <param name="dict">Dictionary payload containing <c>SkillId</c> and skill-book properties.</param>
+        /// <returns><c>true</c> if the skill exists and was updated; otherwise <c>false</c>.</returns>
         public static bool ConfigureSkillBookFromDictionary(Dictionary<string, object> dict)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.ConfigureSkillBookFromDictionary: enter (keys={dict?.Count ?? 0}).");
@@ -282,6 +334,11 @@ namespace CustomSkillFramework
             return true;
         }
 
+        /// <summary>
+        /// Removes a registered skill definition, its active state, and its unlock triggers (used by automated test cleanup).
+        /// </summary>
+        /// <param name="skillId">The skill identifier to remove.</param>
+        /// <returns><c>true</c> if a definition or active state was removed; otherwise <c>false</c>.</returns>
         internal static bool Unregister(string skillId)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillRegistry.Unregister: enter (SkillId='{skillId ?? "null"}').");

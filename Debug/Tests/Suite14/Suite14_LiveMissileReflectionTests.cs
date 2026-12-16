@@ -27,13 +27,31 @@ namespace CustomSkillFramework
     {
         private const string MAT_PHYS_SHOCK_VULN = "csf_s14_phys_shock_vuln";
 
-        internal static IEnumerator VerifyLiveMissileSpellReflectionBounce(
-            DaggerfallEntityBehaviour playerBeh,
-            EntityEffectManager playerEffMgr,
-            GameObject enemyAGo, DaggerfallEntityBehaviour enemyABeh, EnemyEntity enemyA,
-            GameObject enemyBGo, DaggerfallEntityBehaviour enemyBBeh, EnemyEntity enemyB,
-            Vector3 forward,
-            Action<int, int, List<string>> recordResult)
+        /// <summary>
+        /// Parameter object grouping arena entities, orientation, and result callback for
+        /// <see cref="VerifyLiveMissileSpellReflectionBounce"/>.
+        /// </summary>
+        internal struct LiveMissileReflectionContext
+        {
+            public DaggerfallEntityBehaviour PlayerBeh;
+            public EntityEffectManager PlayerEffMgr;
+            public GameObject EnemyAGo;
+            public DaggerfallEntityBehaviour EnemyABeh;
+            public EnemyEntity EnemyA;
+            public GameObject EnemyBGo;
+            public DaggerfallEntityBehaviour EnemyBBeh;
+            public EnemyEntity EnemyB;
+            public Vector3 Forward;
+            public Action<int, int, List<string>> RecordResult;
+        }
+
+        /// <summary>
+        /// Coroutine test (<c>14A.6</c>) launching a live 3D Shock missile from <c>EnemyA</c> at
+        /// <c>SpellReflection</c>-buffed <c>EnemyB</c> and asserting the bounced missile damages <c>EnemyA</c>.
+        /// </summary>
+        /// <param name="context">Arena participants, forward vector, and test result callback.</param>
+        /// <returns>Coroutine enumerator stepping through missile flight frames.</returns>
+        internal static IEnumerator VerifyLiveMissileSpellReflectionBounce(LiveMissileReflectionContext context)
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
@@ -55,24 +73,24 @@ namespace CustomSkillFramework
             DaggerfallMissile missile = null;
             try
             {
-                enemyAGo.transform.position = playerBeh.transform.position + forward * 5.0f;
-                enemyBGo.transform.position = playerBeh.transform.position + forward * 2.0f;
+                context.EnemyAGo.transform.position = context.PlayerBeh.transform.position + context.Forward * 5.0f;
+                context.EnemyBGo.transform.position = context.PlayerBeh.transform.position + context.Forward * 2.0f;
                 Physics.SyncTransforms();
 
                 DaggerfallUnityItem vulnCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, MAT_PHYS_SHOCK_VULN);
-                enemyA.ItemEquipTable.Clear();
-                enemyA.ItemEquipTable.EquipItem(vulnCuirass, alwaysEquip: true, playEquipSounds: false);
-                CustomMaterialEntityArmorSync.SyncEnemyArmorValues(enemyA);
+                context.EnemyA.ItemEquipTable.Clear();
+                context.EnemyA.ItemEquipTable.EquipItem(vulnCuirass, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEntityArmorSync.SyncEnemyArmorValues(context.EnemyA);
 
-                enemyB.ItemEquipTable.Clear();
-                CustomMaterialEntityArmorSync.SyncEnemyArmorValues(enemyB);
+                context.EnemyB.ItemEquipTable.Clear();
+                CustomMaterialEntityArmorSync.SyncEnemyArmorValues(context.EnemyB);
 
-                enemyA.MaxHealth = 500;
-                enemyA.CurrentHealth = 500;
-                enemyB.MaxHealth = 500;
-                enemyB.CurrentHealth = 500;
+                context.EnemyA.MaxHealth = 500;
+                context.EnemyA.CurrentHealth = 500;
+                context.EnemyB.MaxHealth = 500;
+                context.EnemyB.CurrentHealth = 500;
 
-                Suite13_SpellDefenseOrderTests.GrantDefenseBuff(enemyBBeh, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 100, durationRounds: 5);
+                Suite13_SpellDefenseOrderTests.GrantDefenseBuff(context.EnemyBBeh, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 100, durationRounds: 5);
                 yield return null;
 
                 var settings = new EffectSettings { MagnitudeBaseMin = 40, MagnitudeBaseMax = 40, MagnitudePerLevel = 1, ChanceBase = 100, ChancePerLevel = 1 };
@@ -86,27 +104,27 @@ namespace CustomSkillFramework
                     Effects = new EffectEntry[] { new EffectEntry(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, settings) }
                 };
 
-                Vector3 launchOrigin = enemyABeh.transform.position + Vector3.up * 0.9f;
-                Vector3 targetChest = enemyBBeh.transform.position + Vector3.up * 0.9f;
+                Vector3 launchOrigin = context.EnemyABeh.transform.position + Vector3.up * 0.9f;
+                Vector3 targetChest = context.EnemyBBeh.transform.position + Vector3.up * 0.9f;
                 Vector3 aimDir = (targetChest - launchOrigin).normalized;
 
-                if (playerEffMgr != null)
+                if (context.PlayerEffMgr != null)
                 {
-                    for (int shot = 0; shot != 3 && enemyA.CurrentHealth == 500; shot++)
+                    for (int shot = 0; shot != 3 && context.EnemyA.CurrentHealth == 500; shot++)
                     {
-                        var payload = new EntityEffectBundle(bundleSettings, enemyABeh);
-                        missile = playerEffMgr.InstantiateSpellMissile(ElementTypes.Shock);
+                        var payload = new EntityEffectBundle(bundleSettings, context.EnemyABeh);
+                        missile = context.PlayerEffMgr.InstantiateSpellMissile(ElementTypes.Shock);
                         if (missile == null)
                             break;
 
-                        missile.Caster = enemyABeh;
+                        missile.Caster = context.EnemyABeh;
                         missile.Payload = payload;
                         missile.TargetType = TargetTypes.SingleTargetAtRange;
                         missile.ElementType = ElementTypes.Shock;
                         missile.CustomAimPosition = launchOrigin;
                         missile.CustomAimDirection = aimDir;
 
-                        for (int frame = 0; frame != 90 && enemyA.CurrentHealth == 500; frame++)
+                        for (int frame = 0; frame != 90 && context.EnemyA.CurrentHealth == 500; frame++)
                             yield return null;
 
                         UnityEngine.Object.Destroy(missile.gameObject);
@@ -114,22 +132,22 @@ namespace CustomSkillFramework
                     }
                 }
 
-                int lossA = 500 - enemyA.CurrentHealth;
-                int lossB = 500 - enemyB.CurrentHealth;
+                int lossA = 500 - context.EnemyA.CurrentHealth;
+                int lossB = 500 - context.EnemyB.CurrentHealth;
                 bool ok = lossB == 0 && lossA >= 45 && lossA <= 60;
                 if (!ok)
-                    UnityEngine.Debug.LogWarning($"[14A.6-Diag] Live 3D SpellReflection bounce failed: enemyAHp={enemyA.CurrentHealth}/500 (lossA={lossA}/45..60), enemyBHp={enemyB.CurrentHealth}/500 (lossB={lossB}/0)");
+                    UnityEngine.Debug.LogWarning($"[14A.6-Diag] Live 3D SpellReflection bounce failed: enemyAHp={context.EnemyA.CurrentHealth}/500 (lossA={lossA}/45..60), enemyBHp={context.EnemyB.CurrentHealth}/500 (lossB={lossB}/0)");
 
                 int p = 0, t = 0;
                 var f = new List<string>();
                 CustomSkillTestHarness.Assert(ok, $"14A.6: Live 3D SingleTargetAtRange SpellReflection bounce failed (lossA={lossA}/45..60, lossB={lossB}/0)", ref p, ref t, f);
-                recordResult?.Invoke(p, t, f);
+                context.RecordResult?.Invoke(p, t, f);
             }
             finally
             {
                 if (missile != null) UnityEngine.Object.Destroy(missile.gameObject);
-                enemyA.ItemEquipTable.Clear();
-                enemyB.ItemEquipTable.Clear();
+                context.EnemyA.ItemEquipTable.Clear();
+                context.EnemyB.ItemEquipTable.Clear();
             }
         }
     }

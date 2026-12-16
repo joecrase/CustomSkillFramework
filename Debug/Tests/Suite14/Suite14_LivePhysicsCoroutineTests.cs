@@ -131,11 +131,19 @@ namespace CustomSkillFramework
                 VerifyEnemyAttackMeleeStrike(state, enemyAttack);
                 yield return VerifyByTouchAndAreaAroundCasterMissiles(state);
                 yield return Suite14_LiveMissileReflectionTests.VerifyLiveMissileSpellReflectionBounce(
-                    state.PlayerBeh, state.PlayerEffMgr,
-                    state.EnemyAGo, state.EnemyABeh, state.EnemyA,
-                    state.EnemyBGo, state.EnemyBBeh, state.EnemyB,
-                    state.Forward,
-                    (p, t, f) => { state.Passed += p; state.Total += t; state.Failures.AddRange(f); });
+                    new Suite14_LiveMissileReflectionTests.LiveMissileReflectionContext
+                    {
+                        PlayerBeh = state.PlayerBeh,
+                        PlayerEffMgr = state.PlayerEffMgr,
+                        EnemyAGo = state.EnemyAGo,
+                        EnemyABeh = state.EnemyABeh,
+                        EnemyA = state.EnemyA,
+                        EnemyBGo = state.EnemyBGo,
+                        EnemyBBeh = state.EnemyBBeh,
+                        EnemyB = state.EnemyB,
+                        Forward = state.Forward,
+                        RecordResult = (p, t, f) => { state.Passed += p; state.Total += t; state.Failures.AddRange(f); }
+                    });
             }
             finally
             {

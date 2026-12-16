@@ -213,8 +213,12 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Groups equipped armor/shield defense values by <see cref="CustomMaterialDefinition.MaterialId"/>
-        /// into <see cref="reusableDefenseAccumulators"/>.
+        /// into <see cref="reusableDefenseAccumulators"/> without per-hit heap allocations.
         /// </summary>
+        /// <param name="isPhysicalSlotScoped">
+        /// <see langword="true"/> when <see cref="DefenseStackMode.VanillaParity"/> pieces must protect the struck body part.
+        /// </param>
+        /// <param name="selector">Delegate selecting the integer defense metric from each material definition.</param>
         private static void AccumulateMaterialDefenseBonuses(
             bool isPhysicalSlotScoped,
             Func<CustomMaterialDefinition, int> selector)
@@ -223,38 +227,63 @@ namespace CustomSkillFramework
 
             for (int i = 0; i < reusableEquippedItems.Count; i++)
             {
-                DaggerfallUnityItem item = reusableEquippedItems[i];
-                if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
-                    continue;
-
-                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+                CustomMaterialDefinition mat = TryResolveEligibleDefenseMaterial(reusableEquippedItems[i], isPhysicalSlotScoped);
                 if (mat == null)
                     continue;
 
-                if (isPhysicalSlotScoped &&
-mat.DefenseStackMode == DefenseStackMode.VanillaParity &&
-!reusableBodyPartItems.Contains(item))
-                {
-                    continue;
-                }
                 int val = selector(mat);
-                if (val == 0)
-                    continue;
-                if (!reusableDefenseAccumulators.TryGetValue(mat.MaterialId, out DefenseMaterialAccumulator acc))
-                {
-                    acc = new DefenseMaterialAccumulator
-                    {
-                        Material = mat,
-                        TotalValue = 0,
-                        MaxPositive = int.MinValue,
-                        MinNegative = int.MaxValue
-                    };
-                }
-                acc.TotalValue += val;
-                if (val > acc.MaxPositive) acc.MaxPositive = val;
-                if (val < acc.MinNegative) acc.MinNegative = val;
-                reusableDefenseAccumulators[mat.MaterialId] = acc;
+                if (val != 0)
+                    RecordDefenseMaterialSample(mat, val);
             }
+        }
+
+        /// <summary>
+        /// Resolves the <see cref="CustomMaterialDefinition"/> for an equipped armor or shield piece when
+        /// eligible for the current defense scope, or returns <see langword="null"/> if excluded.
+        /// </summary>
+        private static CustomMaterialDefinition TryResolveEligibleDefenseMaterial(
+            DaggerfallUnityItem item,
+            bool isPhysicalSlotScoped)
+        {
+            if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
+                return null;
+
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+            if (mat == null)
+                return null;
+
+            // VanillaParity pieces only protect body parts covered by their equipped armor slot or shield.
+            if (isPhysicalSlotScoped &&
+                mat.DefenseStackMode == DefenseStackMode.VanillaParity &&
+                !reusableBodyPartItems.Contains(item))
+            {
+                return null;
+            }
+
+            return mat;
+        }
+
+        /// <summary>
+        /// Updates <see cref="reusableDefenseAccumulators"/> for <paramref name="mat"/> with a non-zero
+        /// defense sample <paramref name="val"/>, tracking cumulative total, maximum positive, and minimum negative values.
+        /// </summary>
+        private static void RecordDefenseMaterialSample(CustomMaterialDefinition mat, int val)
+        {
+            if (!reusableDefenseAccumulators.TryGetValue(mat.MaterialId, out DefenseMaterialAccumulator acc))
+            {
+                acc = new DefenseMaterialAccumulator
+                {
+                    Material = mat,
+                    TotalValue = 0,
+                    MaxPositive = int.MinValue,
+                    MinNegative = int.MaxValue
+                };
+            }
+
+            acc.TotalValue += val;
+            if (val > acc.MaxPositive) acc.MaxPositive = val;
+            if (val < acc.MinNegative) acc.MinNegative = val;
+            reusableDefenseAccumulators[mat.MaterialId] = acc;
         }
         /// <summary>
         /// Resolves each material's stacked contribution (applying <see cref="DefenseStackMode"/>

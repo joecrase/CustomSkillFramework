@@ -17,47 +17,33 @@ namespace CustomSkillFramework
     internal static class MaterialWeaponCombatResolver
     {
         /// <summary>
-        /// Resolves a weapon strike against <paramref name="target"/> and records outgoing or incoming
+        /// Resolves a weapon strike described by <paramref name="ctx"/> and records outgoing or incoming
         /// Combat HUD snapshots, returning clamped non-negative damage.
         /// </summary>
-        internal static int ResolveWeaponAttack(
-            DaggerfallEntity attacker,
-            DaggerfallEntity target,
-            PlayerEntity player,
-            DaggerfallUnityItem weapon,
-            CustomMaterialDefinition weaponMat,
-            bool tierBypassedByMaterial,
-            short skillID,
-            int chanceToHitMod,
-            int damageModifiers,
-            int weaponAnimTime,
-            int backstabChance,
-            int struckBodyPart,
-            string swingDirLabel,
-            int swingToHitMod,
-            bool defenderHasCustomArmor)
+        internal static int ResolveWeaponAttack(in PhysicalAttackContext ctx)
         {
+            int chanceToHitMod = ctx.ChanceToHitMod;
             int weaponVsTargetHit = 0;
-            string weaponMatSource = weaponMat?.DisplayName;
-            if (weaponMat != null)
+            string weaponMatSource = ctx.WeaponMat?.DisplayName;
+            if (ctx.WeaponMat != null)
             {
-                chanceToHitMod += weaponMat.EffectiveToHitModifier;
-                weaponVsTargetHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(weaponMat.ToHitVsTarget, target);
+                chanceToHitMod += ctx.WeaponMat.EffectiveToHitModifier;
+                weaponVsTargetHit = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(ctx.WeaponMat.ToHitVsTarget, ctx.Target);
                 chanceToHitMod += weaponVsTargetHit;
             }
             else
             {
-                chanceToHitMod += FormulaHelper.CalculateWeaponToHit(weapon);
+                chanceToHitMod += FormulaHelper.CalculateWeaponToHit(ctx.Weapon);
             }
 
-            var defBreakdown = defenderHasCustomArmor
-                ? CustomMaterialDefenseResolver.ComputeDefenderPhysicalDefenseBreakdown(target, attacker, struckBodyPart, weapon)
+            var defBreakdown = ctx.DefenderHasCustomArmor
+                ? CustomMaterialDefenseResolver.ComputeDefenderPhysicalDefenseBreakdown(ctx.Target, ctx.Attacker, ctx.StruckBodyPart, ctx.Weapon)
                 : default(CustomMaterialDefenseResolver.PhysicalDefenseBreakdown);
-            if (defenderHasCustomArmor)
+            if (ctx.DefenderHasCustomArmor)
                 chanceToHitMod += defBreakdown.TotalToHitMod;
 
             int preAdjHitMod = chanceToHitMod;
-            chanceToHitMod = FormulaHelper.AdjustWeaponHitChanceMod(attacker, target, chanceToHitMod, weaponAnimTime, weapon);
+            chanceToHitMod = FormulaHelper.AdjustWeaponHitChanceMod(ctx.Attacker, ctx.Target, chanceToHitMod, ctx.WeaponAnimTime, ctx.Weapon);
             int weaponAdjHitDelta = chanceToHitMod - preAdjHitMod;
             string weaponAdjHitProvider = weaponAdjHitDelta != 0
                 ? CombatToHitHudOverlay.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD)
@@ -65,48 +51,52 @@ namespace CustomSkillFramework
 
             var hitCtx = new HitEvaluationContext
             {
-                Attacker = attacker,
-                Target = target,
+                Attacker = ctx.Attacker,
+                Target = ctx.Target,
                 ChanceToHitMod = chanceToHitMod,
-                StruckBodyPart = struckBodyPart,
-                SwingDirection = swingDirLabel,
-                SwingToHitMod = swingToHitMod,
+                StruckBodyPart = ctx.StruckBodyPart,
+                SwingDirection = ctx.SwingDirLabel,
+                SwingToHitMod = ctx.SwingToHitMod,
                 WeaponVsTargetHitMod = weaponVsTargetHit,
                 WeaponMatSource = weaponMatSource,
                 DefBreakdown = defBreakdown,
                 WeaponAdjHitDelta = weaponAdjHitDelta,
                 WeaponAdjHitProvider = weaponAdjHitProvider,
-                BackstabMod = backstabChance
+                BackstabMod = ctx.BackstabChance
             };
 
             bool hitSuccess = MaterialHitChanceEvaluator.EvaluateAndRecordHit(in hitCtx, out LastPlayerAttackSnapshot snap);
-            if (attacker == player)
-                snap.WeaponName = weapon.shortName;
+            if (ctx.Attacker == ctx.Player)
+                snap.WeaponName = ctx.Weapon.shortName;
 
             int damage = 0;
             if (hitSuccess)
-            {
-                damage = ComputeConfirmedWeaponHitDamage(
-                    attacker, target, player, weapon, weaponMat,
-                    tierBypassedByMaterial, weaponMatSource, defBreakdown,
-                    damageModifiers, weaponAnimTime, backstabChance, struckBodyPart,
-                    ref snap);
-            }
+                damage = ComputeConfirmedWeaponHitDamage(in ctx, weaponMatSource, defBreakdown, ref snap);
 
-            ApplyWeaponPoisonAndSuppression(attacker, target, player, weapon, weaponMat, damage, ref snap);
+            ApplyWeaponPoisonAndSuppression(ctx.Attacker, ctx.Target, ctx.Player, ctx.Weapon, ctx.WeaponMat, damage, ref snap);
 
             damage = Mathf.Max(0, damage);
-            if (attacker == player)
+            if (ctx.Attacker == ctx.Player)
             {
                 snap.DamageDealt = damage;
                 CombatToHitHudOverlay.RecordLastPlayerAttack(snap);
             }
-            else if (target == player)
+            else if (ctx.Target == ctx.Player)
             {
-                CombatHudTelemetryRecorder.RecordNpcDirectAttackIncomingSnapshot(
-                    attacker, player, skillID, struckBodyPart,
-                    weapon.shortName, weapon, weaponMat, defBreakdown,
-                    damage > 0 || hitSuccess, damage);
+                var incomingReq = new CombatHudTelemetryRecorder.NpcDirectAttackSnapshotRequest
+                {
+                    Attacker = ctx.Attacker,
+                    Player = ctx.Player,
+                    SkillID = ctx.SkillID,
+                    StruckBodyPart = ctx.StruckBodyPart,
+                    AttackSourceName = ctx.Weapon.shortName,
+                    Weapon = ctx.Weapon,
+                    WeaponMat = ctx.WeaponMat,
+                    DefBreakdown = defBreakdown,
+                    IsHit = damage > 0 || hitSuccess,
+                    Damage = damage
+                };
+                CombatHudTelemetryRecorder.RecordNpcDirectAttackIncomingSnapshot(in incomingReq);
             }
 
             return damage;
@@ -117,55 +107,46 @@ namespace CustomSkillFramework
         /// effects, and populates player outgoing HUD damage fields.
         /// </summary>
         private static int ComputeConfirmedWeaponHitDamage(
-            DaggerfallEntity attacker,
-            DaggerfallEntity target,
-            PlayerEntity player,
-            DaggerfallUnityItem weapon,
-            CustomMaterialDefinition weaponMat,
-            bool tierBypassedByMaterial,
+            in PhysicalAttackContext ctx,
             string weaponMatSource,
             CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown,
-            int damageModifiers,
-            int weaponAnimTime,
-            int backstabChance,
-            int struckBodyPart,
             ref LastPlayerAttackSnapshot snap)
         {
-            int damage = FormulaHelper.CalculateWeaponAttackDamage(attacker, target, damageModifiers, weaponAnimTime, weapon);
+            int damage = FormulaHelper.CalculateWeaponAttackDamage(ctx.Attacker, ctx.Target, ctx.DamageModifiers, ctx.WeaponAnimTime, ctx.Weapon);
             int customMatVsDmg = 0;
-            if (weaponMat != null)
+            if (ctx.WeaponMat != null)
             {
                 // Vanilla CalculateWeaponAttackDamage added weapon.GetWeaponMaterialModifier() which is 0 for >= 10
-                damage += weaponMat.DamageModifier;
-                customMatVsDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(weaponMat.DamageVsTarget, target);
+                damage += ctx.WeaponMat.DamageModifier;
+                customMatVsDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(ctx.WeaponMat.DamageVsTarget, ctx.Target);
                 damage = Mathf.Max(1, damage + customMatVsDmg);
             }
 
             int preBackstabDmg = damage;
-            damage = FormulaHelper.CalculateBackstabDamage(damage, backstabChance);
-            bool backstabTriggered = CombatHudTelemetryRecorder.WasBackstabTriggered(backstabChance, preBackstabDmg, damage);
+            damage = FormulaHelper.CalculateBackstabDamage(damage, ctx.BackstabChance);
+            bool backstabTriggered = CombatHudTelemetryRecorder.WasBackstabTriggered(ctx.BackstabChance, preBackstabDmg, damage);
 
-            if (damage > 0 && defenderHasCustomArmor(defBreakdown))
+            if (damage > 0 && DefenderHasCustomArmor(defBreakdown))
                 damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
 
-            if (damage > 0 && weaponMat != null)
-                CustomMaterialHitEffects.HandleCustomMaterialWeaponHitEffects(attacker, target, weaponMat);
+            if (damage > 0 && ctx.WeaponMat != null)
+                CustomMaterialHitEffects.HandleCustomMaterialWeaponHitEffects(ctx.Attacker, ctx.Target, ctx.WeaponMat);
 
-            if (attacker == player)
+            if (ctx.Attacker == ctx.Player)
             {
-                bool isSkeleton = target is EnemyEntity enemyTarget && enemyTarget.CareerIndex == (int)MonsterCareers.SkeletalWarrior;
-                snap.TierBypassedByMaterial = tierBypassedByMaterial;
+                bool isSkeleton = ctx.Target is EnemyEntity enemyTarget && enemyTarget.CareerIndex == (int)MonsterCareers.SkeletalWarrior;
+                snap.TierBypassedByMaterial = ctx.TierBypassedByMaterial;
                 snap.CustomMaterialVsDamage = customMatVsDmg;
                 snap.CustomMaterialName = weaponMatSource;
                 snap.BackstabTriggered = backstabTriggered;
                 snap.ApplyDamageDefenseBreakdown(defBreakdown);
-                snap.IsSkeletonEdgedHalf = isSkeleton && (weapon.flags & 0x10) == 0;
-                snap.IsSkeletonSilverDouble = isSkeleton && weapon.NativeMaterialValue == (int)WeaponMaterialTypes.Silver;
+                snap.IsSkeletonEdgedHalf = isSkeleton && (ctx.Weapon.flags & 0x10) == 0;
+                snap.IsSkeletonSilverDouble = isSkeleton && ctx.Weapon.NativeMaterialValue == (int)WeaponMaterialTypes.Silver;
                 snap.OnHitPoisonName = CustomMaterialHitEffects.lastRolledPoisonName;
                 snap.OnHitPoisonSucceeded = CustomMaterialHitEffects.lastRolledPoisonSucceeded;
                 snap.OnHitEffectName = CustomMaterialHitEffects.lastRolledEffectName;
                 snap.OnHitEffectSucceeded = CustomMaterialHitEffects.lastRolledEffectSucceeded;
-                snap.CustomPropsAwareness = CombatHudFormatter.FormatCustomPropertiesAwareness(weaponMat, target, struckBodyPart);
+                snap.CustomPropsAwareness = CombatHudFormatter.FormatCustomPropertiesAwareness(ctx.WeaponMat, ctx.Target, ctx.StruckBodyPart);
                 snap.ExternalDamageDelta = CustomMaterialCombatHooks.LastExternalWeaponDamageDelta;
                 snap.ExternalDamageProvider = CombatHudTelemetryRecorder.ResolveExternalDamageProviderTitle();
             }
@@ -173,10 +154,12 @@ namespace CustomSkillFramework
             return damage;
         }
 
-        private static bool defenderHasCustomArmor(CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown)
+        /// <summary>Returns whether <paramref name="defBreakdown"/> reflects active custom armor protection.</summary>
+        private static bool DefenderHasCustomArmor(CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown)
         {
             return defBreakdown.TotalDamageReduction != 0 || !string.IsNullOrEmpty(defBreakdown.ContributingMaterials);
         }
+
 
         /// <summary>
         /// Suppresses applied blade poison when <see cref="CustomMaterialDefinition.AllowPoison"/> is

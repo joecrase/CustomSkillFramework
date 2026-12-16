@@ -49,37 +49,51 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Checks whether any custom <c>damage_tags</c> property or <see cref="CustomMaterialDefinition.Tags"/>
+        /// Checks whether any custom <c>DamageTags</c> property or <see cref="CustomMaterialDefinition.Tags"/>
         /// entry on <paramref name="weaponMat"/> matches a key in <paramref name="dict"/>.
         /// </summary>
+        /// <param name="dict">The defense-by-weapon-type lookup dictionary.</param>
+        /// <param name="weaponMat">The attacker's custom weapon material definition.</param>
+        /// <param name="value">Receives the matched modifier value when <see langword="true"/> is returned.</param>
+        /// <returns><see langword="true"/> if any tag on <paramref name="weaponMat"/> matched <paramref name="dict"/>; otherwise <see langword="false"/>.</returns>
         internal static bool TryResolveMaterialWeaponTags(
             Dictionary<string, int> dict,
             CustomMaterialDefinition weaponMat,
             out int value)
         {
             value = 0;
-            if (weaponMat == null)
+            if (weaponMat == null || dict == null)
                 return false;
 
+            // Check explicit custom DamageTags first, then fall back to general material Tags.
             if (weaponMat.CustomProperties != null &&
                 weaponMat.CustomProperties.TryGetValue(CombatDomainKeys.CUSTOM_PROP_DAMAGE_TAGS, out object rawDamageTags) &&
-                rawDamageTags is IEnumerable<string> damageTags)
+                rawDamageTags is IEnumerable<string> damageTags &&
+                TryMatchAnyTagInDictionary(damageTags, dict, out value))
             {
-                foreach (string tag in damageTags)
-                {
-                    if (!string.IsNullOrWhiteSpace(tag) && dict.TryGetValue(tag.Trim(), out value))
-                        return true;
-                }
+                return true;
             }
 
-            if (weaponMat.Tags != null)
+            return TryMatchAnyTagInDictionary(weaponMat.Tags, dict, out value);
+        }
+
+        /// <summary>
+        /// Scans <paramref name="tags"/> in order and returns the first non-whitespace entry
+        /// present in <paramref name="dict"/>.
+        /// </summary>
+        private static bool TryMatchAnyTagInDictionary(
+            IEnumerable<string> tags,
+            Dictionary<string, int> dict,
+            out int value)
+        {
+            value = 0;
+            if (tags == null)
+                return false;
+
+            foreach (string tag in tags)
             {
-                for (int i = 0; i < weaponMat.Tags.Count; i++)
-                {
-                    string tag = weaponMat.Tags[i];
-                    if (!string.IsNullOrWhiteSpace(tag) && dict.TryGetValue(tag.Trim(), out value))
-                        return true;
-                }
+                if (!string.IsNullOrWhiteSpace(tag) && dict.TryGetValue(tag.Trim(), out value))
+                    return true;
             }
 
             return false;

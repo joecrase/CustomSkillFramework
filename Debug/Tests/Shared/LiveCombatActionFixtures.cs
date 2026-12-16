@@ -18,21 +18,29 @@ namespace CustomSkillFramework
     internal static partial class LiveCombatTestFixtures
     {
         /// <summary>
-        /// Instantiates a live DFU enemy prefab via <see cref="GameObjectHelper.CreateEnemy"/>,
-        /// disables AI motor/senses for deterministic positioning, and sets metal tier and HP.
+        /// Parameter object grouping spawn configuration for <see cref="CreateLiveEnemy(LiveEnemySpawnRequest, out DaggerfallEntityBehaviour, out EnemyEntity)"/>.
+        /// </summary>
+        internal struct LiveEnemySpawnRequest
+        {
+            public string Name;
+            public MobileTypes MobileType;
+            public EntityTypes EntityType;
+            public WeaponMaterialTypes MinMetal;
+            public int MaxHealth;
+            public Vector3 Position;
+        }
+
+        /// <summary>
+        /// Instantiates a live DFU enemy prefab from <paramref name="request"/>, disables AI motor/senses
+        /// for deterministic positioning, and sets metal tier and HP.
         /// </summary>
         internal static GameObject CreateLiveEnemy(
-            string name,
-            MobileTypes mobileType,
-            EntityTypes entityType,
-            WeaponMaterialTypes minMetal,
-            int maxHealth,
-            Vector3 position,
+            LiveEnemySpawnRequest request,
             out DaggerfallEntityBehaviour behaviour,
             out EnemyEntity enemy)
         {
-            MobileGender gender = entityType == EntityTypes.EnemyClass ? MobileGender.Male : MobileGender.Unspecified;
-            GameObject go = GameObjectHelper.CreateEnemy(name, mobileType, position, gender, GameObjectHelper.GetBestParent(), MobileReactions.Hostile);
+            MobileGender gender = request.EntityType == EntityTypes.EnemyClass ? MobileGender.Male : MobileGender.Unspecified;
+            GameObject go = GameObjectHelper.CreateEnemy(request.Name, request.MobileType, request.Position, gender, GameObjectHelper.GetBestParent(), MobileReactions.Hostile);
 
             EnemyMotor motor = go.GetComponent<EnemyMotor>();
             if (motor != null)
@@ -45,10 +53,37 @@ namespace CustomSkillFramework
             if (behaviour != null)
                 behaviour.enabled = true;
             enemy = behaviour.Entity as EnemyEntity;
-            enemy.MinMetalToHit = minMetal;
-            enemy.MaxHealth = maxHealth;
-            enemy.CurrentHealth = maxHealth;
+            enemy.MinMetalToHit = request.MinMetal;
+            enemy.MaxHealth = request.MaxHealth;
+            enemy.CurrentHealth = request.MaxHealth;
             return go;
+        }
+
+        /// <summary>
+        /// Legacy 8-parameter overload forwarding to <see cref="CreateLiveEnemy(LiveEnemySpawnRequest, out DaggerfallEntityBehaviour, out EnemyEntity)"/>.
+        /// </summary>
+        internal static GameObject CreateLiveEnemy(
+            string name,
+            MobileTypes mobileType,
+            EntityTypes entityType,
+            WeaponMaterialTypes minMetal,
+            int maxHealth,
+            Vector3 position,
+            out DaggerfallEntityBehaviour behaviour,
+            out EnemyEntity enemy)
+        {
+            return CreateLiveEnemy(
+                new LiveEnemySpawnRequest
+                {
+                    Name = name,
+                    MobileType = mobileType,
+                    EntityType = entityType,
+                    MinMetal = minMetal,
+                    MaxHealth = maxHealth,
+                    Position = position
+                },
+                out behaviour,
+                out enemy);
         }
 
         /// <summary>
@@ -136,25 +171,35 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Builds a deterministic, level-invariant <see cref="EffectBundleSettings"/> spell bundle and assigns it
-        /// across all entities matching <paramref name="targetType"/> and <paramref name="explosionRadius"/>.
+        /// Parameter object grouping spell configuration for <see cref="CastLiveSpellByTargetType(LiveSpellCastRequest)"/>.
         /// </summary>
-        internal static int CastLiveSpellByTargetType(
-            DaggerfallEntityBehaviour casterBehaviour,
-            DaggerfallEntityBehaviour primaryTarget,
-            TargetTypes targetType,
-            ElementTypes element,
-            string effectKey,
-            int fixedMagnitude,
-            int durationRounds = 1,
-            float explosionRadius = 4.0f)
+        internal struct LiveSpellCastRequest
         {
+            public DaggerfallEntityBehaviour CasterBehaviour;
+            public DaggerfallEntityBehaviour PrimaryTarget;
+            public TargetTypes TargetType;
+            public ElementTypes Element;
+            public string EffectKey;
+            public int FixedMagnitude;
+            public int DurationRounds;
+            public float ExplosionRadius;
+        }
+
+        /// <summary>
+        /// Builds a deterministic, level-invariant <see cref="EffectBundleSettings"/> spell bundle from
+        /// <paramref name="request"/> and assigns it across all entities matching its target type and radius.
+        /// </summary>
+        internal static int CastLiveSpellByTargetType(LiveSpellCastRequest request)
+        {
+            int durationRounds = request.DurationRounds > 0 ? request.DurationRounds : 1;
+            float explosionRadius = request.ExplosionRadius > 0f ? request.ExplosionRadius : 4.0f;
+
             // Use 1 (not 0) so DFU's GetEffectComponentCosts/SetDuration never divide by zero,
             // while integer division (casterLevel / 1 == 0) keeps magnitude & duration level-invariant
             var settings = new EffectSettings
             {
-                MagnitudeBaseMin = fixedMagnitude,
-                MagnitudeBaseMax = fixedMagnitude,
+                MagnitudeBaseMin = request.FixedMagnitude,
+                MagnitudeBaseMax = request.FixedMagnitude,
                 MagnitudePerLevel = 1,
                 DurationBase = durationRounds,
                 DurationPerLevel = 1,
@@ -167,24 +212,58 @@ namespace CustomSkillFramework
                 Version = EntityEffectBroker.CurrentSpellVersion,
                 Name = CustomSkillTestConstants.LIVE_TEST_SPELL_NAME,
                 BundleType = BundleTypes.Spell,
-                TargetType = targetType,
-                ElementType = element,
-                Effects = new EffectEntry[] { new EffectEntry(effectKey, settings) }
+                TargetType = request.TargetType,
+                ElementType = request.Element,
+                Effects = new EffectEntry[] { new EffectEntry(request.EffectKey, settings) }
             };
 
-            List<DaggerfallEntityBehaviour> targets = ResolveSpellTargets(casterBehaviour, primaryTarget, targetType, explosionRadius);
-            AssignBundleFlags flags = element == ElementTypes.Magic
+            List<DaggerfallEntityBehaviour> targets = ResolveSpellTargets(
+                request.CasterBehaviour,
+                request.PrimaryTarget,
+                request.TargetType,
+                explosionRadius);
+            AssignBundleFlags flags = request.Element == ElementTypes.Magic
                 ? (AssignBundleFlags.BypassChance | AssignBundleFlags.BypassSavingThrows)
                 : AssignBundleFlags.BypassChance;
             foreach (DaggerfallEntityBehaviour tgt in targets)
             {
-                var perTargetBundle = new EntityEffectBundle(bundleSettings, casterBehaviour);
+                var perTargetBundle = new EntityEffectBundle(bundleSettings, request.CasterBehaviour);
                 EntityEffectManager effMgr = (EntityEffectManager)tgt.GetComponent(typeof(EntityEffectManager));
                 effMgr?.AssignBundle(perTargetBundle, flags);
             }
             return targets.Count;
         }
 
+        /// <summary>
+        /// Legacy 8-parameter overload forwarding to <see cref="CastLiveSpellByTargetType(LiveSpellCastRequest)"/>.
+        /// </summary>
+        internal static int CastLiveSpellByTargetType(
+            DaggerfallEntityBehaviour casterBehaviour,
+            DaggerfallEntityBehaviour primaryTarget,
+            TargetTypes targetType,
+            ElementTypes element,
+            string effectKey,
+            int fixedMagnitude,
+            int durationRounds = 1,
+            float explosionRadius = 4.0f)
+        {
+            return CastLiveSpellByTargetType(new LiveSpellCastRequest
+            {
+                CasterBehaviour = casterBehaviour,
+                PrimaryTarget = primaryTarget,
+                TargetType = targetType,
+                Element = element,
+                EffectKey = effectKey,
+                FixedMagnitude = fixedMagnitude,
+                DurationRounds = durationRounds,
+                ExplosionRadius = explosionRadius
+            });
+        }
+
+        /// <summary>
+        /// Resolves all <see cref="DaggerfallEntityBehaviour"/> recipients affected by <paramref name="targetType"/>
+        /// and <paramref name="explosionRadius"/>.
+        /// </summary>
         private static List<DaggerfallEntityBehaviour> ResolveSpellTargets(
             DaggerfallEntityBehaviour casterBehaviour,
             DaggerfallEntityBehaviour primaryTarget,
@@ -198,40 +277,76 @@ namespace CustomSkillFramework
                     targets.Add(casterBehaviour);
                 return targets;
             }
+
             if (targetType == TargetTypes.ByTouch || targetType == TargetTypes.SingleTargetAtRange)
             {
                 if (primaryTarget != null)
                     targets.Add(primaryTarget);
                 return targets;
             }
+
             if (targetType != TargetTypes.AreaAtRange && targetType != TargetTypes.AreaAroundCaster)
                 return targets;
 
             Physics.SyncTransforms();
-            Vector3 center = (targetType == TargetTypes.AreaAroundCaster && casterBehaviour != null)
-                ? casterBehaviour.transform.position
-                : (primaryTarget != null ? primaryTarget.transform.position : Vector3.zero);
+            Vector3 center = ResolveAreaCenter(casterBehaviour, primaryTarget, targetType);
+            DaggerfallEntityBehaviour excludedCaster = targetType == TargetTypes.AreaAroundCaster ? casterBehaviour : null;
+            CollectAreaBehavioursInRange(center, explosionRadius, excludedCaster, targets);
+            return targets;
+        }
 
+        /// <summary>Determines the world-space detonation origin for an area-effect spell.</summary>
+        private static Vector3 ResolveAreaCenter(
+            DaggerfallEntityBehaviour casterBehaviour,
+            DaggerfallEntityBehaviour primaryTarget,
+            TargetTypes targetType)
+        {
+            if (targetType == TargetTypes.AreaAroundCaster && casterBehaviour != null)
+                return casterBehaviour.transform.position;
+
+            return primaryTarget != null ? primaryTarget.transform.position : Vector3.zero;
+        }
+
+        /// <summary>
+        /// Collects all unique <see cref="DaggerfallEntityBehaviour"/> instances within <paramref name="explosionRadius"/>
+        /// of <paramref name="center"/> via both physics colliders and active scene entity behaviours.
+        /// </summary>
+        private static void CollectAreaBehavioursInRange(
+            Vector3 center,
+            float explosionRadius,
+            DaggerfallEntityBehaviour excludedCaster,
+            List<DaggerfallEntityBehaviour> targets)
+        {
             Collider[] overlaps = Physics.OverlapSphere(center, explosionRadius);
-            foreach (Collider col in overlaps)
+            for (int i = 0; i != overlaps.Length; i++)
             {
-                DaggerfallEntityBehaviour beh = (DaggerfallEntityBehaviour)col.GetComponent(typeof(DaggerfallEntityBehaviour));
-                if (beh == null || (targetType == TargetTypes.AreaAroundCaster && beh == casterBehaviour))
-                    continue;
-                if (Vector3.Distance(center, beh.transform.position) <= explosionRadius && !targets.Contains(beh))
-                    targets.Add(beh);
+                DaggerfallEntityBehaviour beh = (DaggerfallEntityBehaviour)overlaps[i].GetComponent(typeof(DaggerfallEntityBehaviour));
+                TryAddAreaCandidate(beh, center, explosionRadius, excludedCaster, targets);
             }
 
             DaggerfallEntityBehaviour[] allBehaviours = Object.FindObjectsOfType<DaggerfallEntityBehaviour>();
             for (int b = 0; b != allBehaviours.Length; b++)
             {
-                DaggerfallEntityBehaviour beh = allBehaviours[b];
-                if (beh == null || (targetType == TargetTypes.AreaAroundCaster && beh == casterBehaviour))
-                    continue;
-                if (Vector3.Distance(center, beh.transform.position) <= explosionRadius && !targets.Contains(beh))
-                    targets.Add(beh);
+                TryAddAreaCandidate(allBehaviours[b], center, explosionRadius, excludedCaster, targets);
             }
-            return targets;
+        }
+
+        /// <summary>
+        /// Appends <paramref name="candidate"/> to <paramref name="targets"/> when non-null, not the excluded caster,
+        /// within <paramref name="explosionRadius"/> of <paramref name="center"/>, and not already listed.
+        /// </summary>
+        private static void TryAddAreaCandidate(
+            DaggerfallEntityBehaviour candidate,
+            Vector3 center,
+            float explosionRadius,
+            DaggerfallEntityBehaviour excludedCaster,
+            List<DaggerfallEntityBehaviour> targets)
+        {
+            if (candidate == null || candidate == excludedCaster)
+                return;
+
+            if (Vector3.Distance(center, candidate.transform.position) <= explosionRadius && !targets.Contains(candidate))
+                targets.Add(candidate);
         }
     }
 }
