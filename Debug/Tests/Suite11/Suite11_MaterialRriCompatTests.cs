@@ -72,6 +72,7 @@ namespace CustomSkillFramework
         private const string MAT_RRI_TEST_ID = Suite11_MaterialCatalog.MAT_RRI_TEST_ID;
         private const string MAT_RRI_NO_ENCH_ID = Suite11_MaterialCatalog.MAT_RRI_NO_ENCH_ID;
         private const string MAT_RRI_IRON_DAEDRIC_ID = Suite11_MaterialCatalog.MAT_RRI_IRON_DAEDRIC_ID;
+        private const string ZERO_TO_ARMOR_TEXT = "0 to armor";
 
         /// <summary>Executes all <c>11AG</c> RoleplayRealism-Items compatibility checks.</summary>
         internal static void Run(ref int passed, ref int total, List<string> failures)
@@ -289,7 +290,7 @@ namespace CustomSkillFramework
                     invPanelLabelField.SetValue(invWin, panelLabel);
 
                     // Simulate DFU resetting the side info panel to "0 to armor" on click.
-                    panelLabel.SetText(new[] { new TextFile.Token { formatting = TextFile.Formatting.Text, text = "0 to armor" } });
+                    panelLabel.SetText(new[] { new TextFile.Token { formatting = TextFile.Formatting.Text, text = ZERO_TO_ARMOR_TEXT } });
 
                     var msgBox = new DaggerfallMessageBox(DaggerfallUI.UIManager, invWin);
                     lastHoveredField.SetValue(null, brigItem);
@@ -297,14 +298,14 @@ namespace CustomSkillFramework
 
                     var popupLabel = msgBoxLabelField.GetValue(msgBox) as MultiFormatTextLabel;
                     string popupJoined = JoinMultiFormatText(popupLabel);
-                    if (popupJoined.IndexOf("+14 to armor", StringComparison.Ordinal) < 0 || popupJoined.IndexOf("0 to armor", StringComparison.Ordinal) >= 0)
+                    if (popupJoined.IndexOf("+14 to armor", StringComparison.Ordinal) < 0 || popupJoined.IndexOf(ZERO_TO_ARMOR_TEXT, StringComparison.Ordinal) >= 0)
                         issues.Add($"PopupTextMismatch('{popupJoined}')");
 
                     // Push window first (OnPush resets panelLabel), then simulate DFU's post-click "0 to armor" reset.
                     DaggerfallUI.UIManager.PushWindow(invWin);
                     try
                     {
-                        panelLabel.SetText(new[] { new TextFile.Token { formatting = TextFile.Formatting.Text, text = "0 to armor" } });
+                        panelLabel.SetText(new[] { new TextFile.Token { formatting = TextFile.Formatting.Text, text = ZERO_TO_ARMOR_TEXT } });
                         CustomMaterialInventoryUiHook.TickInfoPanelSync();
                     }
                     finally
@@ -314,7 +315,7 @@ namespace CustomSkillFramework
                     }
 
                     string panelJoined = JoinMultiFormatText(panelLabel);
-                    if (panelJoined.IndexOf("+14 to armor", StringComparison.Ordinal) < 0 || panelJoined.IndexOf("0 to armor", StringComparison.Ordinal) >= 0)
+                    if (panelJoined.IndexOf("+14 to armor", StringComparison.Ordinal) < 0 || panelJoined.IndexOf(ZERO_TO_ARMOR_TEXT, StringComparison.Ordinal) >= 0)
                         issues.Add($"SidePanelTextMismatch('{panelJoined}')");
                 }
                 finally
@@ -475,126 +476,143 @@ namespace CustomSkillFramework
         {
             var issues = new List<string>();
             Mod rriMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_ROLEPLAY_REALISM_ITEMS, ModCompatKeys.MOD_ROLEPLAY_REALISM_ITEMS);
-            bool rriActive = rriMod != null;
 
-            RriSubVariant[] subVariants = new[] { RriSubVariant.Brigandine, RriSubVariant.Leather, RriSubVariant.Fur };
-            MetalTypes[] allMetalTiers = new[]
-            {
-                MetalTypes.Iron, MetalTypes.Steel, MetalTypes.Silver, MetalTypes.Elven, MetalTypes.Dwarven,
-                MetalTypes.Mithril, MetalTypes.Adamantium, MetalTypes.Ebony, MetalTypes.Orcish, MetalTypes.Daedric
-            };
+            VerifyArchiveVariantAndMetalTierAssets(rriMod, issues);
+            VerifyRealRriTextureStudTinting(rriMod, issues);
+            VerifyAllRriSlotsLiveArmorValues(issues);
 
-            // 1. Matrix across all 8 gender/race archives (245..252) x 7 templates (520..526) x 3 sub-variants x 10 metal tiers.
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[11AG.10-Diag] R&R exhaustive gender/race/variant/tier/AC matrix failures ({issues.Count}): [{string.Join(", ", issues.GetRange(0, Math.Min(12, issues.Count)))}]");
+
+            CustomSkillTestHarness.Assert(ok, "11AG.10: Exhaustive 8 Gender/Race x 7 Slots x 3 Sub-Variants x 10 Metal Tiers matrix, real-texture stud/leather tinting, paperdoll rects, and live equipped ArmorValues pass", ref passed, ref total, failures);
+        }
+
+        private static void VerifyArchiveVariantAndMetalTierAssets(Mod rriMod, List<string> issues)
+        {
+            RriSubVariant[] subVariants = CustomMaterialRriClassifier.ALL_RRI_SUB_VARIANTS;
             for (int archive = 245; archive <= 252; archive++)
             {
                 for (int templateId = 520; templateId <= 526; templateId++)
                 {
                     RriTemplateSpec spec = CustomMaterialRriClassifier.RriTemplateTable[templateId];
                     var probe = new SimulatedRriBrigandineItem(templateId) { PlayerTextureArchive = archive };
-
                     for (int sv = 0; sv < subVariants.Length; sv++)
-                    {
-                        RriSubVariant subVar = subVariants[sv];
-                        int rec = CustomMaterialRriVisualBridge.ResolveSourceRecordForSubVariant(probe, spec, subVar, 10);
-                        string baseAsset = $"{templateId}_{rec}-0";
-
-                        if (rriActive)
-                        {
-                            if (!rriMod.HasAsset(baseAsset))
-                            {
-                                issues.Add($"MissingRriAsset({baseAsset}, arch={archive}, subVar={subVar})");
-                                continue;
-                            }
-
-                            if (!DaggerfallWorkshop.Utility.AssetInjection.XMLManager.TryReadXml(
-                                    DaggerfallWorkshop.Utility.AssetInjection.TextureReplacement.TexturesPath,
-                                    baseAsset,
-                                    out DaggerfallWorkshop.Utility.AssetInjection.XMLManager xml))
-                            {
-                                issues.Add($"MissingPaperdollXml({baseAsset})");
-                            }
-                            else
-                            {
-                                Rect rect = xml.GetRect("rect", Rect.zero, 1f);
-                                if (rect.width <= 0f || rect.height <= 0f)
-                                    issues.Add($"InvalidPaperdollRect({baseAsset}, rect={rect})");
-                            }
-
-                            if (subVar == RriSubVariant.Brigandine)
-                            {
-                                for (int m = 0; m < allMetalTiers.Length; m++)
-                                {
-                                    // Silver is R&R-Items' un-suffixed base texture (e.g. 520_10-0).
-                                    string metalAsset = allMetalTiers[m] == MetalTypes.Silver
-                                        ? baseAsset
-                                        : $"{baseAsset}_{allMetalTiers[m]}";
-                                    if (!rriMod.HasAsset(metalAsset))
-                                        issues.Add($"MissingMetalVariant({metalAsset})");
-                                }
-                            }
-                        }
-                    }
+                        VerifySingleArchiveSubVariantEntry(rriMod, spec, probe, subVariants[sv], issues);
                 }
             }
+        }
 
-            // 2. Real R&R texture pixel check: verify warm leather/wood pixels stay unchanged while metal studs/blades tint.
-            if (rriActive)
+        private static void VerifySingleArchiveSubVariantEntry(
+            Mod rriMod,
+            RriTemplateSpec spec,
+            SimulatedRriBrigandineItem probe,
+            RriSubVariant subVar,
+            List<string> issues)
+        {
+            int rec = CustomMaterialRriVisualBridge.ResolveSourceRecordForSubVariant(probe, spec, subVar, 10);
+            if (rriMod == null)
+                return;
+
+            int templateId = probe.TemplateIndex;
+            int archive = probe.PlayerTextureArchive;
+            string baseAsset = $"{templateId}_{rec}-0";
+            if (!rriMod.HasAsset(baseAsset))
             {
-                string[] sampleAssets = new[] { "520_14-0", "520_10-0", "513_0-0", "514_0-0" };
-                for (int s = 0; s < sampleAssets.Length; s++)
-                {
-                    string asset = sampleAssets[s];
-                    if (!rriMod.HasAsset(asset))
-                        continue;
-
-                    Texture2D raw = rriMod.GetAsset<Texture2D>(asset);
-                    if (raw == null)
-                        continue;
-
-                    RenderTexture tmp = RenderTexture.GetTemporary(raw.width, raw.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                    RenderTexture prev = RenderTexture.active;
-                    Graphics.Blit(raw, tmp);
-                    RenderTexture.active = tmp;
-                    var readable = new Texture2D(raw.width, raw.height, TextureFormat.ARGB32, false);
-                    readable.ReadPixels(new Rect(0, 0, raw.width, raw.height), 0, 0);
-                    readable.Apply(false, false);
-                    RenderTexture.active = prev;
-                    RenderTexture.ReleaseTemporary(tmp);
-
-                    Color32[] beforePixels = readable.GetPixels32();
-                    Color32[] afterPixels = (Color32[])beforePixels.Clone();
-                    UnityEngine.Object.Destroy(readable);
-
-                    CustomMaterialRriVisualBridge.ApplyMetalOnlyTint(afterPixels, null, new Color(0.2f, 0.8f, 1.0f, 1.0f));
-                    int tintedMetalCount = 0;
-                    for (int p = 0; p < beforePixels.Length; p++)
-                    {
-                        Color32 b = beforePixels[p];
-                        Color32 a = afterPixels[p];
-                        if (b.a == 0)
-                            continue;
-
-                        int spread = Mathf.Max(b.r, Mathf.Max(b.g, b.b)) - Mathf.Min(b.r, Mathf.Min(b.g, b.b));
-                        if (spread > 28)
-                        {
-                            if (b.r != a.r || b.g != a.g || b.b != a.b)
-                            {
-                                issues.Add($"LeatherOrWoodModified({asset}, px={p}, before={b}, after={a})");
-                                break;
-                            }
-                        }
-                        else if (b.r != a.r || b.g != a.g || b.b != a.b)
-                        {
-                            tintedMetalCount++;
-                        }
-                    }
-
-                    if (tintedMetalCount == 0)
-                        issues.Add($"NoMetalPixelsTinted({asset})");
-                }
+                issues.Add($"MissingRriAsset({baseAsset}, arch={archive}, subVar={subVar})");
+                return;
             }
 
-            // 3. Live equipped ArmorValues check across all 12 R&R armor slots (515..526) using Iron-tier Daedric-Look (AR=10).
+            if (!DaggerfallWorkshop.Utility.AssetInjection.XMLManager.TryReadXml(
+                    DaggerfallWorkshop.Utility.AssetInjection.TextureReplacement.TexturesPath,
+                    baseAsset,
+                    out DaggerfallWorkshop.Utility.AssetInjection.XMLManager xml))
+            {
+                issues.Add($"MissingPaperdollXml({baseAsset})");
+            }
+            else
+            {
+                Rect rect = xml.GetRect("rect", Rect.zero, 1f);
+                if (rect.width <= 0f || rect.height <= 0f)
+                    issues.Add($"InvalidPaperdollRect({baseAsset}, rect={rect})");
+            }
+
+            if (subVar != RriSubVariant.Brigandine)
+                return;
+
+            MetalTypes[] allMetalTiers = CombatDomainKeys.ALL_VANILLA_METAL_TYPES;
+            for (int m = 0; m < allMetalTiers.Length; m++)
+            {
+                string metalAsset = allMetalTiers[m] == MetalTypes.Silver ? baseAsset : $"{baseAsset}_{allMetalTiers[m]}";
+                if (!rriMod.HasAsset(metalAsset))
+                    issues.Add($"MissingMetalVariant({metalAsset})");
+            }
+        }
+
+        private static void VerifyRealRriTextureStudTinting(Mod rriMod, List<string> issues)
+        {
+            if (rriMod == null)
+                return;
+
+            string[] sampleAssets = new[] { "520_14-0", "520_10-0", "513_0-0", "514_0-0" };
+            for (int s = 0; s < sampleAssets.Length; s++)
+            {
+                string asset = sampleAssets[s];
+                Texture2D raw = rriMod.HasAsset(asset) ? rriMod.GetAsset<Texture2D>(asset) : null;
+                if (raw == null)
+                    continue;
+
+                Color32[] beforePixels = ReadTexturePixels32(raw);
+                Color32[] afterPixels = (Color32[])beforePixels.Clone();
+                CustomMaterialRriVisualBridge.ApplyMetalOnlyTint(afterPixels, null, new Color(0.2f, 0.8f, 1.0f, 1.0f));
+                AuditTintedPixelArrays(asset, beforePixels, afterPixels, issues);
+            }
+        }
+
+        private static Color32[] ReadTexturePixels32(Texture2D raw)
+        {
+            RenderTexture tmp = RenderTexture.GetTemporary(raw.width, raw.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            RenderTexture prev = RenderTexture.active;
+            Graphics.Blit(raw, tmp);
+            RenderTexture.active = tmp;
+            var readable = new Texture2D(raw.width, raw.height, TextureFormat.ARGB32, false);
+            readable.ReadPixels(new Rect(0, 0, raw.width, raw.height), 0, 0);
+            readable.Apply(false, false);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(tmp);
+
+            Color32[] pixels = readable.GetPixels32();
+            UnityEngine.Object.Destroy(readable);
+            return pixels;
+        }
+
+        private static void AuditTintedPixelArrays(string asset, Color32[] beforePixels, Color32[] afterPixels, List<string> issues)
+        {
+            int tintedMetalCount = 0;
+            for (int p = 0; p < beforePixels.Length; p++)
+            {
+                Color32 b = beforePixels[p];
+                Color32 a = afterPixels[p];
+                if (b.a == 0)
+                    continue;
+
+                int spread = Mathf.Max(b.r, Mathf.Max(b.g, b.b)) - Mathf.Min(b.r, Mathf.Min(b.g, b.b));
+                bool changed = b.r != a.r || b.g != a.g || b.b != a.b;
+                if (spread > 28 && changed)
+                {
+                    issues.Add($"LeatherOrWoodModified({asset}, px={p}, before={b}, after={a})");
+                    break;
+                }
+                if (spread <= 28 && changed)
+                    tintedMetalCount++;
+            }
+
+            if (tintedMetalCount == 0)
+                issues.Add($"NoMetalPixelsTinted({asset})");
+        }
+
+        private static void VerifyAllRriSlotsLiveArmorValues(List<string> issues)
+        {
             var dummyPlayer = new PlayerEntity(null);
             sbyte[] baselineAc = (sbyte[])dummyPlayer.ArmorValues.Clone();
             for (int templateId = 515; templateId <= 526; templateId++)
@@ -609,7 +627,7 @@ namespace CustomSkillFramework
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: dummyPlayer);
 
                 int slotIdx = (int)MapEquipSlotToBodyPart(spec.EquipSlot);
-                int expectedScaledAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(piece, 10); // Mail: Round(10*0.85)=8, Brig: Round(10*0.70)=7
+                int expectedScaledAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(piece, 10);
                 int actualAcDelta = baselineAc[slotIdx] - dummyPlayer.ArmorValues[slotIdx];
                 if (actualAcDelta != expectedScaledAr * 5)
                     issues.Add($"SlotAcDeltaMismatch(id={templateId}, slot={spec.EquipSlot}, delta={actualAcDelta}, expected={expectedScaledAr * 5})");
@@ -617,12 +635,6 @@ namespace CustomSkillFramework
                 dummyPlayer.ItemEquipTable.UnequipItem(piece);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: dummyPlayer);
             }
-
-            bool ok = issues.Count == 0;
-            if (!ok)
-                Debug.LogWarning($"[11AG.10-Diag] R&R exhaustive gender/race/variant/tier/AC matrix failures ({issues.Count}): [{string.Join(", ", issues.GetRange(0, Math.Min(12, issues.Count)))}]");
-
-            CustomSkillTestHarness.Assert(ok, "11AG.10: Exhaustive 8 Gender/Race x 7 Slots x 3 Sub-Variants x 10 Metal Tiers matrix, real-texture stud/leather tinting, paperdoll rects, and live equipped ArmorValues pass", ref passed, ref total, failures);
         }
 
         /// <summary>
@@ -649,87 +661,9 @@ namespace CustomSkillFramework
             try
             {
                 CustomMaterialDefinition tintMat = CustomMaterialRegistry.GetById(itemTintOnlyMatId);
-                bool rriActive = CustomMaterialRriClassifier.IsRoleplayRealismItemsActive();
-
-                // 1. Off-hand (record 1) dual-record seeding on R&R weapons (513 Archer's Axe & 514 Light Flail).
-                int[] weaponTemplates = new[] { 513, 514 };
-                for (int i = 0; i < weaponTemplates.Length; i++)
-                {
-                    int tplId = weaponTemplates[i];
-                    var wep = new SimulatedRriWeaponItem(tplId);
-                    CustomMaterialRegistry.ApplyMaterial(wep, itemTintOnlyMatId);
-
-                    if (rriActive && DaggerfallUnity.Instance?.ItemHelper != null)
-                    {
-                        try
-                        {
-                            wep.SimulatedInventoryRecord = 0;
-                            ImageData rightImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(wep, true, true);
-                            wep.SimulatedInventoryRecord = 1;
-                            ImageData leftImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(wep, true, true);
-                            if (rightImg.texture == null || leftImg.texture == null)
-                                issues.Add($"NullWeaponTexture(id={tplId})");
-                        }
-                        catch (Exception ex)
-                        {
-                            issues.Add($"OffhandGetItemImageThrew(id={tplId}, err={ex.GetType().Name})");
-                        }
-                        finally
-                        {
-                            wep.SimulatedInventoryRecord = 0;
-                            CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(wep);
-                            wep.SimulatedInventoryRecord = 1;
-                            CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(wep);
-                        }
-                    }
-                }
-
-                // 2. First-person FPSWeapon ItemTintColor fallback when WeaponTintColor is omitted.
-                var axeForFps = new SimulatedRriWeaponItem(513);
-                CustomMaterialRegistry.ApplyMaterial(axeForFps, itemTintOnlyMatId);
-                var go = new GameObject("Suite11_RriFpsWeaponProbe");
-                try
-                {
-                    var fpsWeapon = go.AddComponent<FPSWeapon>();
-                    MethodInfo applyFpsMethod = typeof(CustomMaterialWeaponVisualHook).GetMethod(
-                        "ApplyCustomWeaponVisuals",
-                        BindingFlags.Static | BindingFlags.NonPublic);
-                    if (applyFpsMethod != null && tintMat != null)
-                    {
-                        applyFpsMethod.Invoke(null, new object[] { fpsWeapon, tintMat });
-                        if (fpsWeapon.Tint.b <= fpsWeapon.Tint.r || fpsWeapon.Tint.b < 0.8f)
-                            issues.Add($"FpsItemTintFallbackFailed(tint={fpsWeapon.Tint})");
-                    }
-                }
-                finally
-                {
-                    UnityEngine.Object.DestroyImmediate(go);
-                }
-
-                // 3. Full 7-piece Brigandine set (520..526) equipped simultaneously -> +14 AR per slot = +98 total AR (-70 AC per slot).
-                var dummyPlayer = new PlayerEntity(null);
-                sbyte[] baselineAc = (sbyte[])dummyPlayer.ArmorValues.Clone();
-                int totalScaledAr = 0;
-                for (int tplId = 520; tplId <= 526; tplId++)
-                {
-                    var piece = new SimulatedRriBrigandineItem(tplId);
-                    CustomMaterialRegistry.ApplyMaterial(piece, MAT_RRI_TEST_ID);
-                    totalScaledAr += CustomMaterialRriArmorScaler.ResolveScaledArmorRating(piece, 20);
-                    dummyPlayer.ItemEquipTable.EquipItem(piece, alwaysEquip: true);
-                }
-                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: dummyPlayer);
-
-                if (totalScaledAr != 98)
-                    issues.Add($"Combined7PieceAr={totalScaledAr} (expected 98)");
-
-                for (int tplId = 520; tplId <= 526; tplId++)
-                {
-                    RriTemplateSpec spec = CustomMaterialRriClassifier.RriTemplateTable[tplId];
-                    int slotIdx = (int)MapEquipSlotToBodyPart(spec.EquipSlot);
-                    int acDelta = baselineAc[slotIdx] - dummyPlayer.ArmorValues[slotIdx];
-                    if (acDelta != 70)
-                        issues.Add($"FullSetSlotAcDelta(id={tplId}, slot={spec.EquipSlot}, delta={acDelta}, expected=70)");
-                }
+                VerifyOffhandWeaponImageSeeding(itemTintOnlyMatId, issues);
+                VerifyFpsWeaponItemTintFallback(itemTintOnlyMatId, tintMat, issues);
+                VerifyFullBrigandineSetAc(issues);
             }
             finally
             {
@@ -741,6 +675,92 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[11AG.11-Diag] R&R off-hand / FPS fallback / full-set AC failures: [{string.Join(", ", issues)}]");
 
             CustomSkillTestHarness.Assert(ok, "11AG.11: R&R off-hand (513_1-0/514_1-0) dual-record seeding, FPSWeapon ItemTintColor fallback, and 7-piece Brigandine combined AC (+98) pass", ref passed, ref total, failures);
+        }
+
+        private static void VerifyOffhandWeaponImageSeeding(string itemTintOnlyMatId, List<string> issues)
+        {
+            bool rriActive = CustomMaterialRriClassifier.IsRoleplayRealismItemsActive();
+            int[] weaponTemplates = new[] { 513, 514 };
+            for (int i = 0; i < weaponTemplates.Length; i++)
+            {
+                int tplId = weaponTemplates[i];
+                var wep = new SimulatedRriWeaponItem(tplId);
+                CustomMaterialRegistry.ApplyMaterial(wep, itemTintOnlyMatId);
+                if (!rriActive || DaggerfallUnity.Instance?.ItemHelper == null)
+                    continue;
+
+                try
+                {
+                    wep.SimulatedInventoryRecord = 0;
+                    ImageData rightImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(wep, true, true);
+                    wep.SimulatedInventoryRecord = 1;
+                    ImageData leftImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(wep, true, true);
+                    if (rightImg.texture == null || leftImg.texture == null)
+                        issues.Add($"NullWeaponTexture(id={tplId})");
+                }
+                catch (Exception ex)
+                {
+                    issues.Add($"OffhandGetItemImageThrew(id={tplId}, err={ex.GetType().Name})");
+                }
+                finally
+                {
+                    wep.SimulatedInventoryRecord = 0;
+                    CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(wep);
+                    wep.SimulatedInventoryRecord = 1;
+                    CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(wep);
+                }
+            }
+        }
+
+        private static void VerifyFpsWeaponItemTintFallback(string itemTintOnlyMatId, CustomMaterialDefinition tintMat, List<string> issues)
+        {
+            var axeForFps = new SimulatedRriWeaponItem(513);
+            CustomMaterialRegistry.ApplyMaterial(axeForFps, itemTintOnlyMatId);
+            var go = new GameObject("Suite11_RriFpsWeaponProbe");
+            try
+            {
+                var fpsWeapon = go.AddComponent<FPSWeapon>();
+                MethodInfo applyFpsMethod = typeof(CustomMaterialWeaponVisualHook).GetMethod(
+                    "ApplyCustomWeaponVisuals",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                if (applyFpsMethod != null && tintMat != null)
+                {
+                    applyFpsMethod.Invoke(null, new object[] { fpsWeapon, tintMat });
+                    if (fpsWeapon.Tint.b <= fpsWeapon.Tint.r || fpsWeapon.Tint.b < 0.8f)
+                        issues.Add($"FpsItemTintFallbackFailed(tint={fpsWeapon.Tint})");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private static void VerifyFullBrigandineSetAc(List<string> issues)
+        {
+            var dummyPlayer = new PlayerEntity(null);
+            sbyte[] baselineAc = (sbyte[])dummyPlayer.ArmorValues.Clone();
+            int totalScaledAr = 0;
+            for (int tplId = 520; tplId <= 526; tplId++)
+            {
+                var piece = new SimulatedRriBrigandineItem(tplId);
+                CustomMaterialRegistry.ApplyMaterial(piece, MAT_RRI_TEST_ID);
+                totalScaledAr += CustomMaterialRriArmorScaler.ResolveScaledArmorRating(piece, 20);
+                dummyPlayer.ItemEquipTable.EquipItem(piece, alwaysEquip: true);
+            }
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: dummyPlayer);
+
+            if (totalScaledAr != 98)
+                issues.Add($"Combined7PieceAr={totalScaledAr} (expected 98)");
+
+            for (int tplId = 520; tplId <= 526; tplId++)
+            {
+                RriTemplateSpec spec = CustomMaterialRriClassifier.RriTemplateTable[tplId];
+                int slotIdx = (int)MapEquipSlotToBodyPart(spec.EquipSlot);
+                int acDelta = baselineAc[slotIdx] - dummyPlayer.ArmorValues[slotIdx];
+                if (acDelta != 70)
+                    issues.Add($"FullSetSlotAcDelta(id={tplId}, slot={spec.EquipSlot}, delta={acDelta}, expected=70)");
+            }
         }
 
         private static string JoinMultiFormatText(MultiFormatTextLabel label)

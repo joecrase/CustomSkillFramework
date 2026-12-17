@@ -80,26 +80,12 @@ namespace CustomSkillFramework
                 return false;
 
             // Tier 1: Inline variant qualifier on the selected VisualArmorTypes token (e.g., "Leather:0", "Plate:2,3").
-            if (inlineVariants != null && inlineVariants.Count > 0)
-            {
-                List<int> inlinePool = CollectConfiguredVariantCandidates(item, inlineVariants, targetVisualMat, maxVariants);
-                if (inlinePool.Count > 0)
-                {
-                    resolvedVariant = inlinePool.Count == 1 ? inlinePool[0] : inlinePool[UnityEngine.Random.Range(0, inlinePool.Count)];
-                    return true;
-                }
-            }
+            if (TryPickFromVariantList(item, inlineVariants, targetVisualMat, maxVariants, out resolvedVariant))
+                return true;
 
             // Tier 2: Top-level ArmorVariants / ArmorVariant fallback.
-            if (def.ArmorVariants != null && def.ArmorVariants.Count > 0)
-            {
-                List<int> pool = CollectConfiguredVariantCandidates(item, def.ArmorVariants, targetVisualMat, maxVariants);
-                if (pool.Count > 0)
-                {
-                    resolvedVariant = pool.Count == 1 ? pool[0] : pool[UnityEngine.Random.Range(0, pool.Count)];
-                    return true;
-                }
-            }
+            if (TryPickFromVariantList(item, def.ArmorVariants, targetVisualMat, maxVariants, out resolvedVariant))
+                return true;
 
             if (def.ArmorVariant >= 0)
             {
@@ -108,6 +94,28 @@ namespace CustomSkillFramework
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Selects a random valid variant from <paramref name="variants"/> for <paramref name="targetVisualMat"/>.
+        /// </summary>
+        private static bool TryPickFromVariantList(
+            DaggerfallUnityItem item,
+            IReadOnlyList<int> variants,
+            ArmorMaterialTypes targetVisualMat,
+            int maxVariants,
+            out int resolvedVariant)
+        {
+            resolvedVariant = -1;
+            if (variants == null || variants.Count == 0)
+                return false;
+
+            List<int> pool = CollectConfiguredVariantCandidates(item, variants, targetVisualMat, maxVariants);
+            if (pool.Count == 0)
+                return false;
+
+            resolvedVariant = pool.Count == 1 ? pool[0] : pool[UnityEngine.Random.Range(0, pool.Count)];
+            return true;
         }
 
         /// <summary>

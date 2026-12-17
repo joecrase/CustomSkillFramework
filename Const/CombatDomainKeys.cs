@@ -1,4 +1,5 @@
-﻿using DaggerfallWorkshop.Game.Items;
+﻿using DaggerfallWorkshop;
+using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
 
 namespace CustomSkillFramework
@@ -73,6 +74,10 @@ namespace CustomSkillFramework
         internal const string ARMOR_VISUAL_CHAIN = "Chain";
         internal const string ARMOR_VISUAL_CHAIN2 = "Chain2";
         internal const string ARMOR_VISUAL_PLATE = "Plate";
+        internal const string ARMOR_VISUAL_MAIL = "Mail";
+        internal const string ARMOR_VISUAL_BRIGANDINE = "Brigandine";
+        internal const string ARMOR_VISUAL_FUR = "Fur";
+        internal const string ARMOR_VISUAL_HIDE = "Hide";
 
         // DefenseStackMode Values
         internal const string STACK_MODE_VANILLA_PARITY = "VanillaParity";
@@ -261,6 +266,20 @@ namespace CustomSkillFramework
             SPELL_EFFECT_TRANSFER_PERSONALITY,
             SPELL_EFFECT_TRANSFER_SPEED,
             SPELL_EFFECT_TRANSFER_LUCK
+        };
+
+        internal static readonly MetalTypes[] ALL_VANILLA_METAL_TYPES =
+        {
+            MetalTypes.Iron,
+            MetalTypes.Steel,
+            MetalTypes.Silver,
+            MetalTypes.Elven,
+            MetalTypes.Dwarven,
+            MetalTypes.Mithril,
+            MetalTypes.Adamantium,
+            MetalTypes.Ebony,
+            MetalTypes.Orcish,
+            MetalTypes.Daedric
         };
 
         internal static readonly Poisons[] ALL_VANILLA_POISONS =

@@ -40,9 +40,7 @@ namespace CustomSkillFramework
             // Mail armors (515..519) use vanilla paperdoll archives (245..252), which CSF's standard tint helper handles directly.
             if (spec.TextureSource == RriTextureSource.VanillaPaperdoll)
             {
-                if (def.DyeColor != DyeColors.Unchanged)
-                    item.dyeColor = def.DyeColor;
-                CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
+                ApplyVanillaPaperdollRriVisuals(item, def);
                 return;
             }
 
@@ -62,12 +60,32 @@ namespace CustomSkillFramework
                 return;
             }
 
-            int archive = item.InventoryTextureArchive;
-            int returnedRecord = item.InventoryTextureRecord;
-            int sourceRecord = ResolveSourceRecordForSubVariant(item, spec, subVariant, returnedRecord);
             string metalSuffix = (hasMetalVariant && def.VisualMetalType != MetalTypes.Silver)
                 ? $"_{def.VisualMetalType}"
                 : string.Empty;
+
+            SeedCustomRriArchiveRecords(item, spec, def, subVariant, metalSuffix, hasCustomTint, tintColor);
+        }
+
+        private static void ApplyVanillaPaperdollRriVisuals(DaggerfallUnityItem item, CustomMaterialDefinition def)
+        {
+            if (def.DyeColor != DyeColors.Unchanged)
+                item.dyeColor = def.DyeColor;
+            CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
+        }
+
+        private static void SeedCustomRriArchiveRecords(
+            DaggerfallUnityItem item,
+            RriTemplateSpec spec,
+            CustomMaterialDefinition def,
+            RriSubVariant subVariant,
+            string metalSuffix,
+            bool hasCustomTint,
+            Color tintColor)
+        {
+            int archive = item.InventoryTextureArchive;
+            int returnedRecord = item.InventoryTextureRecord;
+            int sourceRecord = ResolveSourceRecordForSubVariant(item, spec, subVariant, returnedRecord);
 
             if (!TryBuildRriImageData(archive, sourceRecord, metalSuffix, hasCustomTint, tintColor, out ImageData builtData))
                 return;
@@ -116,12 +134,6 @@ namespace CustomSkillFramework
                 // ItemHelmet maps race/gender archives across 1, 2, 5, 6 and leather records 16..19.
                 switch (rawOffset)
                 {
-                    case 1:
-                    case 2:
-                    case 3:
-                        offset = 2;
-                        leatherRecord = 16;
-                        break;
                     case 4:
                     case 6:
                         offset = 6;

@@ -41,48 +41,94 @@ namespace CustomSkillFramework
     /// </summary>
     internal sealed class RriTemplateSpec
     {
-        public int TemplateIndex { get; }
-        public ItemGroups ItemGroup { get; }
-        public EquipSlots EquipSlot { get; }
-        public DFCareer.Skills WeaponSkill { get; }
-        public RriArmorTier ArmorTier { get; }
-        public string CanonicalName { get; }
-        public string[] ConsoleAliases { get; }
-        public string[] ItemTagKeywords { get; }
-        public RriTextureSource TextureSource { get; }
-        public string TextureSubfolder { get; }
-        public bool HasMaterialVariantTextures { get; }
-        public bool SupportsFurAndLeatherVariants { get; }
-        public bool HasMaskTextures { get; }
+        public int TemplateIndex { get; private set; }
+        public ItemGroups ItemGroup { get; private set; }
+        public EquipSlots EquipSlot { get; private set; }
+        public DFCareer.Skills WeaponSkill { get; private set; }
+        public RriArmorTier ArmorTier { get; private set; }
+        public string CanonicalName { get; private set; }
+        public string[] ConsoleAliases { get; private set; }
+        public string[] ItemTagKeywords { get; private set; }
+        public RriTextureSource TextureSource { get; private set; }
+        public string TextureSubfolder { get; private set; }
+        public bool HasMaterialVariantTextures { get; private set; }
+        public bool SupportsFurAndLeatherVariants { get; private set; }
+        public bool HasMaskTextures { get; private set; }
 
-        public RriTemplateSpec(
+        private RriTemplateSpec() { }
+
+        /// <summary>Creates a specification descriptor for an R&amp;R-Items weapon template (<c>513..514</c>).</summary>
+        public static RriTemplateSpec CreateWeapon(
             int templateIndex,
-            ItemGroups itemGroup,
-            EquipSlots equipSlot,
             DFCareer.Skills weaponSkill,
-            RriArmorTier armorTier,
+            string canonicalName,
+            string[] consoleAliases,
+            string[] itemTagKeywords)
+        {
+            return new RriTemplateSpec
+            {
+                TemplateIndex = templateIndex,
+                ItemGroup = ItemGroups.Weapons,
+                EquipSlot = EquipSlots.RightHand,
+                WeaponSkill = weaponSkill,
+                ArmorTier = RriArmorTier.None,
+                CanonicalName = canonicalName,
+                ConsoleAliases = consoleAliases ?? Array.Empty<string>(),
+                ItemTagKeywords = itemTagKeywords ?? Array.Empty<string>(),
+                TextureSource = RriTextureSource.CustomModArchive,
+                TextureSubfolder = ModCompatKeys.RRI_TEX_FOLDER_WEAPONS,
+                HasMaterialVariantTextures = true
+            };
+        }
+
+        /// <summary>Creates a specification descriptor for an R&amp;R-Items Mail armor template (<c>515..519</c>).</summary>
+        public static RriTemplateSpec CreateMailArmor(
+            int templateIndex,
+            EquipSlots equipSlot,
+            string canonicalName,
+            string[] consoleAliases,
+            string[] itemTagKeywords)
+        {
+            return new RriTemplateSpec
+            {
+                TemplateIndex = templateIndex,
+                ItemGroup = ItemGroups.Armor,
+                EquipSlot = equipSlot,
+                WeaponSkill = DFCareer.Skills.None,
+                ArmorTier = RriArmorTier.Mail,
+                CanonicalName = canonicalName,
+                ConsoleAliases = consoleAliases ?? Array.Empty<string>(),
+                ItemTagKeywords = itemTagKeywords ?? Array.Empty<string>(),
+                TextureSource = RriTextureSource.VanillaPaperdoll
+            };
+        }
+
+        /// <summary>Creates a specification descriptor for an R&amp;R-Items Brigandine/Leather/Fur armor template (<c>520..526</c>).</summary>
+        public static RriTemplateSpec CreateBrigandineArmor(
+            int templateIndex,
+            EquipSlots equipSlot,
             string canonicalName,
             string[] consoleAliases,
             string[] itemTagKeywords,
-            RriTextureSource textureSource,
             string textureSubfolder,
-            bool hasMaterialVariantTextures,
-            bool supportsFurAndLeatherVariants,
-            bool hasMaskTextures)
+            bool hasMaskTextures = false)
         {
-            TemplateIndex = templateIndex;
-            ItemGroup = itemGroup;
-            EquipSlot = equipSlot;
-            WeaponSkill = weaponSkill;
-            ArmorTier = armorTier;
-            CanonicalName = canonicalName;
-            ConsoleAliases = consoleAliases ?? Array.Empty<string>();
-            ItemTagKeywords = itemTagKeywords ?? Array.Empty<string>();
-            TextureSource = textureSource;
-            TextureSubfolder = textureSubfolder;
-            HasMaterialVariantTextures = hasMaterialVariantTextures;
-            SupportsFurAndLeatherVariants = supportsFurAndLeatherVariants;
-            HasMaskTextures = hasMaskTextures;
+            return new RriTemplateSpec
+            {
+                TemplateIndex = templateIndex,
+                ItemGroup = ItemGroups.Armor,
+                EquipSlot = equipSlot,
+                WeaponSkill = DFCareer.Skills.None,
+                ArmorTier = RriArmorTier.Brigandine,
+                CanonicalName = canonicalName,
+                ConsoleAliases = consoleAliases ?? Array.Empty<string>(),
+                ItemTagKeywords = itemTagKeywords ?? Array.Empty<string>(),
+                TextureSource = RriTextureSource.CustomModArchive,
+                TextureSubfolder = ModCompatKeys.RRI_TEX_FOLDER_ARMOR_PREFIX + textureSubfolder,
+                HasMaterialVariantTextures = true,
+                SupportsFurAndLeatherVariants = true,
+                HasMaskTextures = hasMaskTextures
+            };
         }
     }
     /// <summary>
@@ -114,28 +160,47 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialRriArmorScaler"/>
     internal static class CustomMaterialRriClassifier
     {
+        internal static readonly RriSubVariant[] ALL_RRI_SUB_VARIANTS =
+            { RriSubVariant.Brigandine, RriSubVariant.Leather, RriSubVariant.Fur };
+
+        private const string NAME_ARCHERS_AXE = "Archer's Axe";
+        private const string NAME_LIGHT_FLAIL = "Light Flail";
+        private const string NAME_HAUBERK = "Hauberk";
+        private const string NAME_CHAUSSES = "Chausses";
+        private const string NAME_LEFT_SPAULDER = "Left Spaulder";
+        private const string NAME_RIGHT_SPAULDER = "Right Spaulder";
+        private const string NAME_SOLLERETS = "Sollerets";
+        private const string NAME_JERKIN = "Jerkin";
+        private const string NAME_CUISSE = "Cuisse";
+        private const string NAME_HELMET = "Helmet";
+        private const string NAME_BOOTS = "Boots";
+        private const string NAME_GLOVES = "Gloves";
+        private const string NAME_LEFT_VAMBRACE = "Left Vambrace";
+        private const string NAME_RIGHT_VAMBRACE = "Right Vambrace";
+
         private static readonly Dictionary<int, RriTemplateSpec> templateTable = new Dictionary<int, RriTemplateSpec>
         {
             // Custom Weapons (513..514)
-            { 513, new RriTemplateSpec(513, ItemGroups.Weapons, EquipSlots.RightHand, DFCareer.Skills.Axe, RriArmorTier.None, "Archer's Axe", new[] { "archersaxe", "archeraxe" }, new[] { "Axe", "Archer's Axe" }, RriTextureSource.CustomModArchive, "Textures", true, false, false) },
-            { 514, new RriTemplateSpec(514, ItemGroups.Weapons, EquipSlots.RightHand, DFCareer.Skills.BluntWeapon, RriArmorTier.None, "Light Flail", new[] { "lightflail" }, new[] { CombatDomainKeys.WEAPON_FLAIL, CombatDomainKeys.WEAPON_BLUNT, "Light Flail" }, RriTextureSource.CustomModArchive, "Textures", true, false, false) },
+            { 513, RriTemplateSpec.CreateWeapon(513, DFCareer.Skills.Axe, NAME_ARCHERS_AXE, new[] { "archersaxe", "archeraxe" }, new[] { ModCompatKeys.RRI_TAG_AXE, NAME_ARCHERS_AXE }) },
+            { 514, RriTemplateSpec.CreateWeapon(514, DFCareer.Skills.BluntWeapon, NAME_LIGHT_FLAIL, new[] { "lightflail" }, new[] { CombatDomainKeys.WEAPON_FLAIL, CombatDomainKeys.WEAPON_BLUNT, NAME_LIGHT_FLAIL }) },
 
             // Medium / Mail Armors (515..519)
-            { 515, new RriTemplateSpec(515, ItemGroups.Armor, EquipSlots.ChestArmor, DFCareer.Skills.None, RriArmorTier.Mail, "Hauberk", new[] { "hauberk", "mailcuirass" }, new[] { "Mail", CombatDomainKeys.ARMOR_VISUAL_CHAIN, "Hauberk" }, RriTextureSource.VanillaPaperdoll, null, false, false, false) },
-            { 516, new RriTemplateSpec(516, ItemGroups.Armor, EquipSlots.LegsArmor, DFCareer.Skills.None, RriArmorTier.Mail, "Chausses", new[] { "chausses", "mailgreaves" }, new[] { "Mail", CombatDomainKeys.ARMOR_VISUAL_CHAIN, "Chausses" }, RriTextureSource.VanillaPaperdoll, null, false, false, false) },
-            { 517, new RriTemplateSpec(517, ItemGroups.Armor, EquipSlots.LeftArm, DFCareer.Skills.None, RriArmorTier.Mail, "Left Spaulder", new[] { "leftspaulder", "spaulder" }, new[] { "Mail", CombatDomainKeys.ARMOR_VISUAL_CHAIN, "Left Spaulder", "Spaulder" }, RriTextureSource.VanillaPaperdoll, null, false, false, false) },
-            { 518, new RriTemplateSpec(518, ItemGroups.Armor, EquipSlots.RightArm, DFCareer.Skills.None, RriArmorTier.Mail, "Right Spaulder", new[] { "rightspaulder" }, new[] { "Mail", CombatDomainKeys.ARMOR_VISUAL_CHAIN, "Right Spaulder", "Spaulder" }, RriTextureSource.VanillaPaperdoll, null, false, false, false) },
-            { 519, new RriTemplateSpec(519, ItemGroups.Armor, EquipSlots.Feet, DFCareer.Skills.None, RriArmorTier.Mail, "Sollerets", new[] { "sollerets", "mailboots" }, new[] { "Mail", CombatDomainKeys.ARMOR_VISUAL_CHAIN, "Sollerets" }, RriTextureSource.VanillaPaperdoll, null, false, false, false) },
+            { 515, RriTemplateSpec.CreateMailArmor(515, EquipSlots.ChestArmor, NAME_HAUBERK, new[] { "hauberk", "mailcuirass" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_HAUBERK }) },
+            { 516, RriTemplateSpec.CreateMailArmor(516, EquipSlots.LegsArmor, NAME_CHAUSSES, new[] { "chausses", "mailgreaves" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_CHAUSSES }) },
+            { 517, RriTemplateSpec.CreateMailArmor(517, EquipSlots.LeftArm, NAME_LEFT_SPAULDER, new[] { "leftspaulder", "spaulder" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_LEFT_SPAULDER, ModCompatKeys.RRI_TAG_SPAULDER }) },
+            { 518, RriTemplateSpec.CreateMailArmor(518, EquipSlots.RightArm, NAME_RIGHT_SPAULDER, new[] { "rightspaulder" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_RIGHT_SPAULDER, ModCompatKeys.RRI_TAG_SPAULDER }) },
+            { 519, RriTemplateSpec.CreateMailArmor(519, EquipSlots.Feet, NAME_SOLLERETS, new[] { "sollerets", "mailboots" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_SOLLERETS }) },
 
             // Light / Brigandine Armors (520..526)
-            { 520, new RriTemplateSpec(520, ItemGroups.Armor, EquipSlots.ChestArmor, DFCareer.Skills.None, RriArmorTier.Brigandine, "Jerkin", new[] { "jerkin", "brigandine" }, new[] { "Brigandine", CombatDomainKeys.ARMOR_VISUAL_LEATHER, "Jerkin" }, RriTextureSource.CustomModArchive, "Textures/ArmorLeather/torso", true, true, false) },
-            { 521, new RriTemplateSpec(521, ItemGroups.Armor, EquipSlots.LegsArmor, DFCareer.Skills.None, RriArmorTier.Brigandine, "Cuisse", new[] { "cuisse", "cuisses" }, new[] { "Brigandine", CombatDomainKeys.ARMOR_VISUAL_LEATHER, "Cuisse" }, RriTextureSource.CustomModArchive, "Textures/ArmorLeather/legs", true, true, false) },
-            { 522, new RriTemplateSpec(522, ItemGroups.Armor, EquipSlots.Head, DFCareer.Skills.None, RriArmorTier.Brigandine, "Helmet", new[] { "brighelmet", "rrihelmet" }, new[] { "Brigandine", CombatDomainKeys.ARMOR_VISUAL_LEATHER, "Helmet" }, RriTextureSource.CustomModArchive, "Textures/ArmorLeather/head", true, true, true) },
-            { 523, new RriTemplateSpec(523, ItemGroups.Armor, EquipSlots.Feet, DFCareer.Skills.None, RriArmorTier.Brigandine, "Boots", new[] { "brigboots", "rriboots" }, new[] { "Brigandine", CombatDomainKeys.ARMOR_VISUAL_LEATHER, "Boots" }, RriTextureSource.CustomModArchive, "Textures/ArmorLeather/feet", true, true, false) },
-            { 524, new RriTemplateSpec(524, ItemGroups.Armor, EquipSlots.Gloves, DFCareer.Skills.None, RriArmorTier.Brigandine, "Gloves", new[] { "briggloves", "rrigloves" }, new[] { "Brigandine", CombatDomainKeys.ARMOR_VISUAL_LEATHER, "Gloves" }, RriTextureSource.CustomModArchive, "Textures/ArmorLeather/hands", true, true, false) },
-            { 525, new RriTemplateSpec(525, ItemGroups.Armor, EquipSlots.LeftArm, DFCareer.Skills.None, RriArmorTier.Brigandine, "Left Vambrace", new[] { "leftvambrace", "vambrace" }, new[] { "Brigandine", CombatDomainKeys.ARMOR_VISUAL_LEATHER, "Left Vambrace", "Vambrace" }, RriTextureSource.CustomModArchive, "Textures/ArmorLeather/armLeft", true, true, false) },
-            { 526, new RriTemplateSpec(526, ItemGroups.Armor, EquipSlots.RightArm, DFCareer.Skills.None, RriArmorTier.Brigandine, "Right Vambrace", new[] { "rightvambrace" }, new[] { "Brigandine", CombatDomainKeys.ARMOR_VISUAL_LEATHER, "Right Vambrace", "Vambrace" }, RriTextureSource.CustomModArchive, "Textures/ArmorLeather/armRight", true, true, false) }
+            { 520, RriTemplateSpec.CreateBrigandineArmor(520, EquipSlots.ChestArmor, NAME_JERKIN, new[] { "jerkin", "brigandine" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_JERKIN }, "torso") },
+            { 521, RriTemplateSpec.CreateBrigandineArmor(521, EquipSlots.LegsArmor, NAME_CUISSE, new[] { "cuisse", "cuisses" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_CUISSE }, "legs") },
+            { 522, RriTemplateSpec.CreateBrigandineArmor(522, EquipSlots.Head, NAME_HELMET, new[] { "brighelmet", "rrihelmet" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_HELMET }, "head", hasMaskTextures: true) },
+            { 523, RriTemplateSpec.CreateBrigandineArmor(523, EquipSlots.Feet, NAME_BOOTS, new[] { "brigboots", "rriboots" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_BOOTS }, "feet") },
+            { 524, RriTemplateSpec.CreateBrigandineArmor(524, EquipSlots.Gloves, NAME_GLOVES, new[] { "briggloves", "rrigloves" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_GLOVES }, "hands") },
+            { 525, RriTemplateSpec.CreateBrigandineArmor(525, EquipSlots.LeftArm, NAME_LEFT_VAMBRACE, new[] { "leftvambrace", "vambrace" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_LEFT_VAMBRACE, ModCompatKeys.RRI_TAG_VAMBRACE }, "armLeft") },
+            { 526, RriTemplateSpec.CreateBrigandineArmor(526, EquipSlots.RightArm, NAME_RIGHT_VAMBRACE, new[] { "rightvambrace" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_RIGHT_VAMBRACE, ModCompatKeys.RRI_TAG_VAMBRACE }, "armRight") }
         };
+
 
         /// <summary>Gets the read-only lookup table mapping R&amp;R-Items template indices (<c>513..526</c>) to their specifications.</summary>
         public static IReadOnlyDictionary<int, RriTemplateSpec> RriTemplateTable => templateTable;

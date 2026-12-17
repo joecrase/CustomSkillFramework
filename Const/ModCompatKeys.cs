@@ -10,6 +10,11 @@
         internal const string MOD_ROLEPLAY_REALISM_ITEMS = "RoleplayRealism-Items";
         internal const string GUID_ROLEPLAY_REALISM_ITEMS = "68589945-3fbb-4d58-81a3-3066f3f08539";
         internal const string RRI_NAMESPACE = "RoleplayRealism";
+        internal const string RRI_TAG_AXE = "Axe";
+        internal const string RRI_TAG_SPAULDER = "Spaulder";
+        internal const string RRI_TAG_VAMBRACE = "Vambrace";
+        internal const string RRI_TEX_FOLDER_WEAPONS = "Textures";
+        internal const string RRI_TEX_FOLDER_ARMOR_PREFIX = "Textures/ArmorLeather/";
         internal const string MOD_VIEWABLE_SKILL_PROGRESS = "Viewable Skill Progress";
         internal const string GUID_VIEWABLE_SKILL_PROGRESS = "b3c70fb9-8d3d-4361-a6e7-f21c3332db2a";
         internal const string MOD_TRAINING_SERVICE_OVERHAUL = "TrainingServiceOverhaul";

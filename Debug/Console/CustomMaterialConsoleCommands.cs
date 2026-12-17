@@ -550,6 +550,18 @@ namespace CustomSkillFramework
             if (mat == null)
                 return "No matching custom material found.";
 
+            int customCount = SpawnRriCustomArmorSet(player, mat);
+            if (!includeLeatherAndFur)
+                return $"Spawned {customCount} RoleplayRealism-Items armor pieces with '{mat.DisplayName}' ({mat.MaterialId}).";
+
+            int leatherCount = SpawnRriFurOrLeatherSet(player, isFur: false);
+            int furCount = SpawnRriFurOrLeatherSet(player, isFur: true);
+            return $"Spawned {customCount} '{mat.DisplayName}' ({mat.MaterialId}) + {leatherCount} Leather + {furCount} Fur RoleplayRealism-Items armor pieces.";
+        }
+
+        /// <summary>Spawns all 12 R&amp;R-Items armor pieces (<c>515..526</c>) formatted with <paramref name="mat"/>.</summary>
+        private static int SpawnRriCustomArmorSet(PlayerEntity player, CustomMaterialDefinition mat)
+        {
             int customCount = 0;
             foreach (var kvp in CustomMaterialRriClassifier.RriTemplateTable)
             {
@@ -564,13 +576,7 @@ namespace CustomSkillFramework
                     customCount++;
                 }
             }
-
-            if (!includeLeatherAndFur)
-                return $"Spawned {customCount} RoleplayRealism-Items armor pieces with '{mat.DisplayName}' ({mat.MaterialId}).";
-
-            int leatherCount = SpawnRriFurOrLeatherSet(player, isFur: false);
-            int furCount = SpawnRriFurOrLeatherSet(player, isFur: true);
-            return $"Spawned {customCount} '{mat.DisplayName}' ({mat.MaterialId}) + {leatherCount} Leather + {furCount} Fur RoleplayRealism-Items armor pieces.";
+            return customCount;
         }
 
         /// <summary>Spawns the 7 R&amp;R-Items Leather (<c>CurrentVariant = 0</c>) or Fur (<c>CurrentVariant = 1</c>) armors (<c>520..526</c>).</summary>
