@@ -72,35 +72,43 @@ namespace CustomSkillFramework
 
             for (int i = 0; i < equipTable.Length; i++)
             {
-                DaggerfallUnityItem item = equipTable[i];
-                if (item == null || item.currentCondition <= 0 || (item.UID != 0 && !seenUids.Add(item.UID)))
-                    continue;
-
-                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
-                if (item != null && item.IsShield)
-                {
-                    if (TryComputeShieldArmorDelta(item, mat, out BodyParts[] protectedParts, out int shieldDelta))
-                    {
-                        for (int p = 0; p < protectedParts.Length; p++)
-                        {
-                            int partIdx = (int)protectedParts[p];
-                            if (partIdx >= 0 && partIdx < enemy.ArmorValues.Length && ApplyPartArmorDelta(enemy.ArmorValues, partIdx, shieldDelta) != 0)
-                                anyApplied = true;
-                        }
-                    }
-                    continue;
-                }
-
-                if (!TryComputeSlotArmorDelta(item, mat, enemy.ArmorValues.Length, out int partIndex, out int armorValueDelta))
-                    continue;
-
-                if (ApplyPartArmorDelta(enemy.ArmorValues, partIndex, armorValueDelta) != 0)
+                if (TryApplyItemArmorValues(enemy.ArmorValues, equipTable[i]))
                     anyApplied = true;
             }
 
             if (anyApplied && CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialEntityArmorSync.SyncEnemyArmorValues: updated armor values on '{enemy.Name}'.");
 
+            return anyApplied;
+        }
+
+        private static bool TryApplyItemArmorValues(sbyte[] armorValues, DaggerfallUnityItem item)
+        {
+            if (item == null || item.currentCondition <= 0 || (item.UID != 0 && !seenUids.Add(item.UID)))
+                return false;
+
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+            if (item.IsShield)
+                return ApplyShieldArmorValues(armorValues, item, mat);
+
+            if (!TryComputeSlotArmorDelta(item, mat, armorValues.Length, out int partIndex, out int armorValueDelta))
+                return false;
+
+            return ApplyPartArmorDelta(armorValues, partIndex, armorValueDelta) != 0;
+        }
+
+        private static bool ApplyShieldArmorValues(sbyte[] armorValues, DaggerfallUnityItem shield, CustomMaterialDefinition mat)
+        {
+            if (!TryComputeShieldArmorDelta(shield, mat, out BodyParts[] protectedParts, out int shieldDelta))
+                return false;
+
+            bool anyApplied = false;
+            for (int p = 0; p < protectedParts.Length; p++)
+            {
+                int partIdx = (int)protectedParts[p];
+                if (partIdx >= 0 && partIdx < armorValues.Length && ApplyPartArmorDelta(armorValues, partIdx, shieldDelta) != 0)
+                    anyApplied = true;
+            }
             return anyApplied;
         }
 

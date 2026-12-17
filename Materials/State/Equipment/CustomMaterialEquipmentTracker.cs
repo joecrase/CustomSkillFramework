@@ -270,31 +270,11 @@ namespace CustomSkillFramework
         /// </summary>
         private static int[] ApplyCustomArmorRating(PlayerEntity player, DaggerfallUnityItem item, CustomMaterialDefinition mat)
         {
-            if (player?.ArmorValues == null)
+            if (player?.ArmorValues == null || item == null)
                 return null;
 
-            if (item != null && item.IsShield)
-            {
-                if (!CustomMaterialEntityArmorSync.TryComputeShieldArmorDelta(item, mat, out BodyParts[] protectedParts, out int shieldDelta))
-                    return null;
-
-                var shieldDeltas = new int[player.ArmorValues.Length];
-                bool anyChanged = false;
-                for (int i = 0; i < protectedParts.Length; i++)
-                {
-                    int partIdx = (int)protectedParts[i];
-                    if (partIdx < 0 || partIdx >= player.ArmorValues.Length)
-                        continue;
-
-                    int applied = CustomMaterialEntityArmorSync.ApplyPartArmorDelta(player.ArmorValues, partIdx, shieldDelta);
-                    if (applied != 0)
-                    {
-                        shieldDeltas[partIdx] = applied;
-                        anyChanged = true;
-                    }
-                }
-                return anyChanged ? shieldDeltas : null;
-            }
+            if (item.IsShield)
+                return ApplyCustomShieldArmorRating(player.ArmorValues, item, mat);
 
             if (!CustomMaterialEntityArmorSync.TryComputeSlotArmorDelta(item, mat, player.ArmorValues.Length, out int partIndex, out int armorValueDelta))
                 return null;
@@ -307,6 +287,29 @@ namespace CustomSkillFramework
             var deltas = new int[player.ArmorValues.Length];
             deltas[partIndex] = appliedDelta;
             return deltas;
+        }
+
+        private static int[] ApplyCustomShieldArmorRating(sbyte[] armorValues, DaggerfallUnityItem shield, CustomMaterialDefinition mat)
+        {
+            if (!CustomMaterialEntityArmorSync.TryComputeShieldArmorDelta(shield, mat, out BodyParts[] protectedParts, out int shieldDelta))
+                return null;
+
+            var shieldDeltas = new int[armorValues.Length];
+            bool anyChanged = false;
+            for (int i = 0; i < protectedParts.Length; i++)
+            {
+                int partIdx = (int)protectedParts[i];
+                if (partIdx < 0 || partIdx >= armorValues.Length)
+                    continue;
+
+                int applied = CustomMaterialEntityArmorSync.ApplyPartArmorDelta(armorValues, partIdx, shieldDelta);
+                if (applied != 0)
+                {
+                    shieldDeltas[partIdx] = applied;
+                    anyChanged = true;
+                }
+            }
+            return anyChanged ? shieldDeltas : null;
         }
 
         /// <summary>

@@ -334,74 +334,84 @@ namespace CustomSkillFramework
             ResolveInventoryArchiveAndRecord(item, out int invArchive, out int invRecord);
             bool isFootwear = item.EquipSlot == EquipSlots.Feet;
 
+            var request = new TintSeedRequest
+            {
+                MaterialId = def.MaterialId,
+                CustomDyeSlot = customDyeSlot,
+                MetalTint = metalTint,
+                LeatherTint = leatherTint,
+                IsFootwear = isFootwear
+            };
+
             if (invArchive != 0 || invRecord != 0)
             {
-                SeedArchiveRecordPair(cache, def.MaterialId, customDyeSlot, invArchive, invRecord, metalTint, leatherTint, isFootwear);
+                SeedArchiveRecordPair(cache, request, invArchive, invRecord);
 
                 // 1H weapons in RightHand and Katanas use baseRecord + 1
                 if (item.ItemGroup == ItemGroups.Weapons)
-                    SeedArchiveRecordPair(cache, def.MaterialId, customDyeSlot, invArchive, invRecord + 1, metalTint, leatherTint, isFootwear);
+                    SeedArchiveRecordPair(cache, request, invArchive, invRecord + 1);
             }
 
             // Also seed paperdoll archive when distinct from inventory icon (e.g., shields, helms, and gender/race archives 245..252)
             int dollArchive = item.PlayerTextureArchive;
             if (dollArchive != 0 && dollArchive != invArchive && invRecord != 0)
-                SeedArchiveRecordPair(cache, def.MaterialId, customDyeSlot, dollArchive, invRecord, metalTint, leatherTint, isFootwear);
+                SeedArchiveRecordPair(cache, request, dollArchive, invRecord);
+        }
+
+        private struct TintSeedRequest
+        {
+            public string MaterialId;
+            public int CustomDyeSlot;
+            public Color? MetalTint;
+            public Color? LeatherTint;
+            public bool IsFootwear;
         }
 
         private static void SeedArchiveRecordPair(
             Dictionary<int, ImageData> cache,
-            string materialId,
-            int customDyeSlot,
+            TintSeedRequest request,
             int archive,
-            int record,
-            Color? metalTint,
-            Color? leatherTint,
-            bool isFootwear)
+            int record)
         {
-            SeedTintedVariant(cache, materialId, customDyeSlot, archive, record, removeMask: true, metalTint, leatherTint, isFootwear);
-            SeedTintedVariant(cache, materialId, customDyeSlot, archive, record, removeMask: false, metalTint, leatherTint, isFootwear);
+            SeedTintedVariant(cache, request, archive, record, removeMask: true);
+            SeedTintedVariant(cache, request, archive, record, removeMask: false);
         }
 
         /// <summary>
         /// Ensures <paramref name="cache"/> contains a tinted <see cref="ImageData"/> entry for
-        /// <paramref name="archive"/>/<paramref name="record"/> under <paramref name="customDyeSlot"/>,
+        /// <paramref name="archive"/>/<paramref name="record"/> under <paramref name="request"/>,
         /// reusing <see cref="tintedImageDataCache"/> or building via <see cref="CustomMaterialItemTintTextureBuilder"/>.
         /// </summary>
         private static void SeedTintedVariant(
             Dictionary<int, ImageData> cache,
-            string materialId,
-            int customDyeSlot,
+            TintSeedRequest request,
             int archive,
             int record,
-            bool removeMask,
-            Color? metalTint,
-            Color? leatherTint,
-            bool isFootwear)
+            bool removeMask)
         {
-            int key = MakeImageKey(customDyeSlot, archive, record, removeMask);
+            int key = MakeImageKey(request.CustomDyeSlot, archive, record, removeMask);
             if (cache.ContainsKey(key) &&
                 cacheKeyOwnerMaterial.TryGetValue(key, out string ownerId) &&
-                string.Equals(ownerId, materialId, StringComparison.OrdinalIgnoreCase))
+                string.Equals(ownerId, request.MaterialId, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            string metalHex = FormatNullableTintHex(metalTint);
-            string leatherHex = FormatNullableTintHex(leatherTint);
-            string persistentKey = $"{materialId ?? string.Empty}|{archive}|{record}|{(removeMask ? 1 : 0)}|{(isFootwear ? 1 : 0)}|M:{metalHex}|L:{leatherHex}";
+            string metalHex = FormatNullableTintHex(request.MetalTint);
+            string leatherHex = FormatNullableTintHex(request.LeatherTint);
+            string persistentKey = $"{request.MaterialId ?? string.Empty}|{archive}|{record}|{(removeMask ? 1 : 0)}|{(request.IsFootwear ? 1 : 0)}|M:{metalHex}|L:{leatherHex}";
 
             if (!tintedImageDataCache.TryGetValue(persistentKey, out ImageData data) || data.texture == null)
             {
-                if (!CustomMaterialItemTintTextureBuilder.TryBuildTintedItemImageData(archive, record, removeMask, metalTint, leatherTint, out data, isFootwear))
+                if (!CustomMaterialItemTintTextureBuilder.TryBuildTintedItemImageData(archive, record, removeMask, request.MetalTint, request.LeatherTint, out data, request.IsFootwear))
                     return;
 
                 tintedImageDataCache[persistentKey] = data;
             }
 
             cache[key] = data;
-            if (!string.IsNullOrWhiteSpace(materialId))
-                cacheKeyOwnerMaterial[key] = materialId;
+            if (!string.IsNullOrWhiteSpace(request.MaterialId))
+                cacheKeyOwnerMaterial[key] = request.MaterialId;
         }
 
         private static string FormatNullableTintHex(Color? tint)
