@@ -65,6 +65,9 @@ namespace CustomSkillFramework
     /// | 11AG.12 | Split TargetWeaponTags/TargetArmorTags &      | Honors "None"/"Vanilla"/"RRI" loot tags and   |
     /// |         | scoped VisualArmorTypes (:0, :Vanilla, :RRI)  | resolves inline/scoped variants cleanly       |
     /// +---------+-----------------------------------------------+-----------------------------------------------+
+    /// | 11AG.13 | LeatherTintColor & LeatherDyeColor +          | Tints vanilla 0x40..0x5F & R&R brown leather/ |
+    /// |         | two-tone metal/leather isolation              | fur without mutating metal or skin pixels     |
+    /// +---------+-----------------------------------------------+-----------------------------------------------+
     /// </code>
     /// </remarks>
     internal static class Suite11_MaterialRriCompatTests
@@ -93,6 +96,7 @@ namespace CustomSkillFramework
                 TestExhaustiveGenderRaceVariantTierAndArmorValueMatrix(ref passed, ref total, failures);
                 TestRriOffhandSeedingFpsFallbackAndFullSetAc(ref passed, ref total, failures);
                 TestSplitTargetTagsAndScopedVisualVariants(ref passed, ref total, failures);
+                TestLeatherTintAndTwoToneDyeing(ref passed, ref total, failures);
             }
             finally
 
@@ -915,6 +919,148 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(ok, "11AG.12: Split TargetWeaponTags/TargetArmorTags ('None', 'Vanilla', 'RRI') and VisualArmorTypes inline qualifiers ('Leather:0', 'Leather:RRI', 'Leather:Vanilla') pass", ref passed, ref total, failures);
         }
 
+        /// <summary>
+        /// 11AG.13: Verifies LeatherTintColor and LeatherDyeColor schema mapping, preset dye composition,
+        /// vanilla leather/skin/metal ramp isolation (including footwear 0x40..0x4F calf protection),
+        /// real vanilla Leather textures, and real two-tone R&amp;R-Items textures.
+        /// </summary>
+        private static void TestLeatherTintAndTwoToneDyeing(ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+
+            VerifyLeatherSchemaAndPresetComposition(issues);
+            VerifyVanillaRampAndFootwearIsolation(issues);
+            VerifyRealVanillaAndRriDyedTextures(issues);
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[11AG.13-Diag] LeatherTintColor / two-tone dyeing failures: [{string.Join(", ", issues)}]");
+
+            CustomSkillTestHarness.Assert(ok, "11AG.13: LeatherTintColor & LeatherDyeColor schema mapping, preset composition, footwear calf isolation, and real vanilla/R&R dyed textures pass", ref passed, ref total, failures);
+        }
+
+        private static void VerifyLeatherSchemaAndPresetComposition(List<string> issues)
+        {
+            var leatherMapped = new CustomMaterialDefinition();
+            DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFromDictionary(leatherMapped, new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.LEATHER_TINT_COLOR, "#2E8B57" },
+                { MaterialDefinitionKeys.LEATHER_DYE_COLOR, DyeColors.Green }
+            }, isPartialUpdate: false);
+            if (leatherMapped.LeatherTintColor != "#2E8B57" || leatherMapped.LeatherDyeColor != DyeColors.Green)
+                issues.Add($"LeatherSchemaMappingFailed(tint='{leatherMapped.LeatherTintColor}', dye={leatherMapped.LeatherDyeColor})");
+
+            var twoTonePresetDef = new CustomMaterialDefinition
+            {
+                MetalDyeColor = DyeColors.Blue,
+                LeatherDyeColor = DyeColors.Red
+            };
+            if (!CustomMaterialItemTintHelper.ResolveEffectiveSurfaceTints(twoTonePresetDef, out Color? metalCol, out Color? leatherCol) ||
+                !metalCol.HasValue || !leatherCol.HasValue)
+            {
+                issues.Add("TwoToneDyePresetCompositionFailed");
+            }
+        }
+
+        private static void VerifyVanillaRampAndFootwearIsolation(List<string> issues)
+        {
+            // Non-footwear: 0x00, 0x48, and 0x7A (warm brown) tint green; 0x65 (skin) and 0x75 (neutral grey) stay untouched
+            byte[] rawIndices = new byte[] { 0x00, 0x48, 0x7A, 0x65, 0x75 };
+            Color32[] vanillaPixels = new Color32[]
+            {
+                new Color32(50, 45, 34, 255),
+                new Color32(140, 90, 50, 255),
+                new Color32(123, 92, 60, 255),
+                new Color32(210, 170, 140, 255),
+                new Color32(160, 160, 165, 255)
+            };
+            CustomMaterialItemTintTextureBuilder.ApplyLeatherRampTint(rawIndices, vanillaPixels, Color.green, includeFleshBrownRamp: true);
+            if (vanillaPixels[0].g <= vanillaPixels[0].r || vanillaPixels[1].g <= vanillaPixels[1].r || vanillaPixels[2].g <= vanillaPixels[2].r)
+                issues.Add($"VanillaLeatherPixelsNotTintedGreen({vanillaPixels[0]}, {vanillaPixels[1]}, {vanillaPixels[2]})");
+            if (vanillaPixels[3].r != 210 || vanillaPixels[3].g != 170 || vanillaPixels[3].b != 140)
+                issues.Add($"VanillaSkinPixelMutated(got={vanillaPixels[3]})");
+            if (vanillaPixels[4].r != 160 || vanillaPixels[4].g != 160 || vanillaPixels[4].b != 165)
+                issues.Add($"VanillaMetalPixelMutatedByLeatherTint(got={vanillaPixels[4]})");
+
+            // Footwear (includeFleshBrownRamp: false): 0x48 calf stays untouched while 0x7A leather shoe toe tints green
+            Color32[] footwearPixels = new Color32[]
+            {
+                new Color32(134, 103, 65, 255), // 0x48 exposed calf skin
+                new Color32(123, 92, 60, 255)   // 0x7A leather shoe toe
+            };
+            CustomMaterialItemTintTextureBuilder.ApplyLeatherRampTint(new byte[] { 0x48, 0x7A }, footwearPixels, Color.green, includeFleshBrownRamp: false);
+            if (footwearPixels[0].r != 134 || footwearPixels[0].g != 103 || footwearPixels[0].b != 65)
+                issues.Add($"FootwearCalfSkinMutated(got={footwearPixels[0]})");
+            if (footwearPixels[1].g <= footwearPixels[1].r)
+                issues.Add($"FootwearShoeToeNotTinted(got={footwearPixels[1]})");
+
+            // R&R two-tone pixel test: neutral grey stud -> blue MetalTintColor; warm brown leather -> green LeatherTintColor
+            Color32[] rriPixels = new Color32[]
+            {
+                new Color32(150, 150, 155, 255),
+                new Color32(135, 85, 45, 255)
+            };
+            CustomMaterialRriVisualBridge.ApplyRriSurfaceTints(rriPixels, null, Color.blue, Color.green);
+            if (rriPixels[0].b <= rriPixels[0].r || rriPixels[0].b <= rriPixels[0].g)
+                issues.Add($"RriMetalStudNotBlue(got={rriPixels[0]})");
+            if (rriPixels[1].g <= rriPixels[1].r || rriPixels[1].g <= rriPixels[1].b)
+                issues.Add($"RriLeatherBodyNotGreen(got={rriPixels[1]})");
+        }
+
+        private static void VerifyRealVanillaAndRriDyedTextures(List<string> issues)
+        {
+            // Real DFU paperdoll texture build (Archive 251 Rec 0 = Leather Cuirass)
+            if (CustomMaterialItemTintTextureBuilder.TryBuildTintedItemImageData(
+                    251, 0, removeMask: true, metalTintColor: null, leatherTintColor: new Color(0.18f, 0.55f, 0.34f), out ImageData leatherImg) &&
+                leatherImg.texture != null)
+            {
+                Color32[] texPixels = leatherImg.texture.GetPixels32();
+                int greenDominant = 0;
+                for (int i = 0; i < texPixels.Length; i++)
+                {
+                    if (texPixels[i].a > 0 && texPixels[i].g > texPixels[i].r + 10)
+                        greenDominant++;
+                }
+                if (greenDominant == 0)
+                    issues.Add("RealVanillaLeatherCuirassHadZeroGreenPixels");
+            }
+
+            // Real R&R-Items two-tone Brigandine texture (520_10-0: crimson leather + gold metal studs)
+            if (CustomMaterialRriClassifier.IsRoleplayRealismItemsActive())
+            {
+                const string twoToneMatId = "Suite11.RriTwoToneTestMat";
+                ModManager.Instance.SendModMessage(
+                    CustomSkillFrameworkMod.ModTitle,
+                    ModMessageNames.REGISTER_MATERIAL,
+                    new Dictionary<string, object>
+                    {
+                        { MaterialDefinitionKeys.MATERIAL_ID, twoToneMatId },
+                        { MaterialDefinitionKeys.DISPLAY_NAME, "Crimson-Gilt" },
+                        { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Ebony },
+                        { MaterialDefinitionKeys.METAL_TINT_COLOR, "#FFD700" },
+                        { MaterialDefinitionKeys.LEATHER_TINT_COLOR, "#9B111E" },
+                        { MaterialDefinitionKeys.ALLOW_LOOT, false },
+                        { MaterialDefinitionKeys.ALLOW_SHOPS, false }
+                    });
+
+                try
+                {
+                    var jerkin = new SimulatedRriBrigandineItem(520) { PlayerTextureArchive = 251 };
+                    CustomMaterialRegistry.ApplyMaterial(jerkin, twoToneMatId);
+                    if (DaggerfallUnity.Instance?.ItemHelper != null)
+                    {
+                        ImageData img = DaggerfallUnity.Instance.ItemHelper.GetItemImage(jerkin, true, true);
+                        if (img.texture == null)
+                            issues.Add("RealRriTwoToneJerkinNullTexture");
+                        CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(jerkin);
+                    }
+                }
+                finally
+                {
+                    CustomMaterialRegistry.UnregisterMaterial(twoToneMatId);
+                }
+            }
+        }
 
     }
 }

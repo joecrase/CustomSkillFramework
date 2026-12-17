@@ -29,6 +29,8 @@
         internal const string CSF_REMOVE_MATERIAL = "csf_remove_material";
         internal const string CSF_LIST_MATERIALS = "csf_list_materials";
         internal const string CSF_TEST_RRI_ARMOR = "csf_test_rri_armor";
+        internal const string TEST_LEATHER_DYE = "csf_test_leather_dye";
+
 
         internal const string PRESET_HYBRID = "hybrid";
         internal const string PRESET_BOTH = "both";

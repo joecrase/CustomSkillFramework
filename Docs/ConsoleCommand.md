@@ -348,7 +348,15 @@ Spawns `RoleplayRealism-Items` armor sets into your inventory when the **Rolepla
   csf_test_rri_armor "Astral Steel" all
   ```
 
+### `csf_test_leather_dye`
+Registers 5 distinctly dyed test materials and spawns full armor sets into your inventory for **Vanilla Leather** (6 pieces in Emerald Green) plus all 4 **RoleplayRealism-Items** base armor sets (**Mail** in Cobalt Blue + Hot Pink leather, **Brigandine** in Crimson + Gold studs, **R&R Leather** in Amethyst, and **R&R Fur** in Glacier Cyan) so you can inspect metal-only, leather-only, and two-tone dyeing side by side.
+* **Example:**
+  ```text
+  csf_test_leather_dye
+  ```
+
 ### `csf_materials`
+
 Prints a summary of all currently registered custom materials in the console, including each material's `DisplayName`, `MaterialId`, deterministic or explicit `MaterialValue`, `EquivalentTier`, active equipped piece count (`[EQUIPPED xN]`), weapon damage/to-hit modifiers, armor rating/flat damage reduction, and value/weight/enchantment multipliers.
 * **Example:**
   ```text

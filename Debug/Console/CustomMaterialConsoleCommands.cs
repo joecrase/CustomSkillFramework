@@ -92,6 +92,14 @@ namespace CustomSkillFramework
                 "csf_hit_hud [all|outgoing|incoming|formulas|off]",
                 HandleCombatHudCommand
             );
+
+            ConsoleCommandsDatabase.RegisterCommand(
+                ConsoleCommandNames.TEST_LEATHER_DYE,
+                "Spawns full dyed sets of Vanilla Leather and all 4 RoleplayRealism-Items armor sets (Mail, Brigandine, Leather, Fur) in distinct colors.",
+                "csf_test_leather_dye",
+                SpawnDyedLeatherAndRriSetsCommand
+            );
+
         }
 
         internal static string HandleCombatHudCommand(params string[] rawArgs)
@@ -688,5 +696,101 @@ namespace CustomSkillFramework
             ? $"Unregistered custom material '{targetId}'."
             : $"No custom material found matching '{query}'.";
         }
+
+        private static readonly Armor[] VANILLA_LEATHER_ARMOR_SLOTS =
+        {
+            Armor.Cuirass,
+            Armor.Greaves,
+            Armor.Gauntlets,
+            Armor.Helm,
+            Armor.Left_Pauldron,
+            Armor.Right_Pauldron
+        };
+
+        /// <summary>
+        /// Registers 5 distinctly dyed test materials and spawns full armor sets for
+        /// Vanilla Leather plus all 4 RoleplayRealism-Items base sets (Mail, Brigandine, Leather, Fur).
+        /// </summary>
+        private static string SpawnDyedLeatherAndRriSetsCommand(params string[] args)
+        {
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (player == null)
+                return "No active player found.";
+
+            const string matVanillaLeather = "csf_dye_vanilla_leather";
+            const string matRriMail = "csf_dye_rri_mail";
+            const string matRriBrig = "csf_dye_rri_brig";
+            const string matRriLeather = "csf_dye_rri_leather";
+            const string matRriFur = "csf_dye_rri_fur";
+
+            RegisterDyePreviewMaterial(matVanillaLeather, "Emerald Hide", new List<string> { "Leather:0" }, leatherTint: "#2E8B57");
+            RegisterDyePreviewMaterial(matRriMail, "Cobalt Mail", new List<string> { CombatDomainKeys.ARMOR_VISUAL_MAIL }, metalTint: "#2B65EC", leatherTint: "#FF69B4");
+            RegisterDyePreviewMaterial(matRriBrig, "Crimson-Gilt Brigandine", new List<string> { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE }, metalTint: "#FFD700", leatherTint: "#9B111E");
+            RegisterDyePreviewMaterial(matRriLeather, "Amethyst Leather", new List<string> { "Leather:RRI" }, leatherTint: "#7B3F98");
+            RegisterDyePreviewMaterial(matRriFur, "Glacier Pelt", new List<string> { CombatDomainKeys.ARMOR_VISUAL_FUR }, leatherTint: "#38B6FF");
+
+            // 1. Vanilla Leather set (6 pieces; vanilla DFU has no Leather Boots)
+            int vanillaCount = 0;
+            for (int i = 0; i < VANILLA_LEATHER_ARMOR_SLOTS.Length; i++)
+            {
+                DaggerfallUnityItem piece = ItemBuilder.CreateArmor(player.Gender, player.Race, VANILLA_LEATHER_ARMOR_SLOTS[i], ArmorMaterialTypes.Leather);
+                if (piece != null && SendApplyMaterialMessage(piece, matVanillaLeather))
+                {
+                    player.Items.AddItem(piece);
+                    vanillaCount++;
+                }
+            }
+
+            if (!CustomMaterialRriClassifier.IsRoleplayRealismItemsActive())
+                return $"Spawned {vanillaCount} Vanilla Emerald Hide pieces (RoleplayRealism-Items is not active).";
+
+            // 2..5. All 4 R&R-Items base armor sets
+            int mailCount = SpawnRriArmorTierRange(player, 515, 519, matRriMail);
+            int brigCount = SpawnRriArmorTierRange(player, 520, 526, matRriBrig);
+            int rriLeatherCount = SpawnRriArmorTierRange(player, 520, 526, matRriLeather);
+            int rriFurCount = SpawnRriArmorTierRange(player, 520, 526, matRriFur);
+
+            return $"Spawned dyed sets: Vanilla Leather ({vanillaCount}, Emerald), R&R Mail ({mailCount}, Cobalt), " +
+                   $"R&R Brigandine ({brigCount}, Crimson+Gold), R&R Leather ({rriLeatherCount}, Amethyst), R&R Fur ({rriFurCount}, Glacier).";
+        }
+
+        private static void RegisterDyePreviewMaterial(
+            string id,
+            string displayName,
+            List<string> visualArmorTypes,
+            string metalTint = "",
+            string leatherTint = "")
+        {
+            ModManager.Instance.SendModMessage(
+                CustomSkillFrameworkMod.ModTitle,
+                ModMessageNames.REGISTER_MATERIAL,
+                new Dictionary<string, object>
+                {
+                    { MaterialDefinitionKeys.MATERIAL_ID, id },
+                    { MaterialDefinitionKeys.DISPLAY_NAME, displayName },
+                    { MaterialDefinitionKeys.ARMOR_RATING, 12 },
+                    { MaterialDefinitionKeys.VISUAL_ARMOR_TYPES, visualArmorTypes },
+                    { MaterialDefinitionKeys.METAL_TINT_COLOR, metalTint },
+                    { MaterialDefinitionKeys.LEATHER_TINT_COLOR, leatherTint },
+                    { MaterialDefinitionKeys.ALLOW_LOOT, false },
+                    { MaterialDefinitionKeys.ALLOW_SHOPS, false }
+                });
+        }
+
+        private static int SpawnRriArmorTierRange(PlayerEntity player, int startTemplate, int endTemplate, string materialId)
+        {
+            int count = 0;
+            for (int tpl = startTemplate; tpl <= endTemplate; tpl++)
+            {
+                DaggerfallUnityItem piece = ItemBuilder.CreateItem(ItemGroups.Armor, tpl);
+                if (piece != null && SendApplyMaterialMessage(piece, materialId))
+                {
+                    player.Items.AddItem(piece);
+                    count++;
+                }
+            }
+            return count;
+        }
+
     }
 }

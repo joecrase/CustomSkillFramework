@@ -12,6 +12,8 @@
         internal const string WEAPON_TINT_COLOR = "WeaponTintColor";
         internal const string METAL_TINT_COLOR = "MetalTintColor";
         internal const string METAL_DYE_COLOR = "MetalDyeColor";
+        internal const string LEATHER_TINT_COLOR = "LeatherTintColor";
+        internal const string LEATHER_DYE_COLOR = "LeatherDyeColor";
         internal const string VISUAL_ARMOR_TYPES = "VisualArmorTypes";
         internal const string ARMOR_VARIANT = "ArmorVariant";
         internal const string ARMOR_VARIANTS = "ArmorVariants";

@@ -203,7 +203,7 @@ namespace CustomSkillFramework
             if (CustomMaterialRriCompat.TryApplyItemVisuals(item, mat))
                 return true;
 
-            if (!string.IsNullOrWhiteSpace(mat.MetalTintColor))
+            if (HasCustomSurfaceTint(mat))
             {
                 ApplyCustomItemTintIfConfigured(item, mat);
                 return true;
@@ -258,15 +258,66 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Returns <see langword="true"/> when <paramref name="def"/> configures any custom-slot
+        /// metal tint (<see cref="CustomMaterialDefinition.MetalTintColor"/>) or leather tint/dye
+        /// (<see cref="CustomMaterialDefinition.LeatherTintColor"/> / <see cref="CustomMaterialDefinition.LeatherDyeColor"/>).
+        /// </summary>
+        internal static bool HasCustomSurfaceTint(CustomMaterialDefinition def)
+        {
+            return ResolveEffectiveSurfaceTints(def, out _, out _);
+        }
+
+        /// <summary>
+        /// Resolves effective metallic (<c>0x70..0x7F</c>) and leather (<c>0x40..0x5F</c>) tint colors
+        /// from <paramref name="def"/>, honoring <c>MetalTintColor</c>, <c>MetalDyeColor</c>,
+        /// <c>LeatherTintColor</c>, and <c>LeatherDyeColor</c>.
+        /// </summary>
+        internal static bool ResolveEffectiveSurfaceTints(
+            CustomMaterialDefinition def,
+            out Color? metalTint,
+            out Color? leatherTint)
+        {
+            metalTint = null;
+            leatherTint = null;
+            if (def == null)
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(def.LeatherTintColor) &&
+                CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.LeatherTintColor, out Color parsedLeather))
+            {
+                leatherTint = parsedLeather;
+            }
+            else if (def.LeatherDyeColor != DyeColors.Unchanged &&
+                     CustomMaterialItemTintTextureBuilder.TryResolveDyePresetColor(def.LeatherDyeColor, out Color presetLeather))
+            {
+                leatherTint = presetLeather;
+            }
+
+            if (!string.IsNullOrWhiteSpace(def.MetalTintColor) &&
+                CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.MetalTintColor, out Color parsedMetal))
+            {
+                metalTint = parsedMetal;
+            }
+            else if (leatherTint.HasValue && def.MetalDyeColor != DyeColors.Unchanged &&
+                     CustomMaterialItemTintTextureBuilder.TryResolveDyePresetColor(def.MetalDyeColor, out Color presetMetal))
+            {
+                // When both MetalDyeColor and a leather tint are set, compose both in the custom dye slot.
+                metalTint = presetMetal;
+            }
+
+            return metalTint.HasValue || leatherTint.HasValue;
+        }
+
+        /// <summary>
         /// Assigns a custom dye slot and seeds tinted inventory and paperdoll <see cref="ImageData"/>
-        /// entries into <see cref="ItemHelper"/> when <paramref name="def"/> configures <see cref="CustomMaterialDefinition.ItemTintColor"/>.
+        /// entries into <see cref="ItemHelper"/> when <paramref name="def"/> configures metal and/or leather tints.
         /// </summary>
         public static void ApplyCustomItemTintIfConfigured(DaggerfallUnityItem item, CustomMaterialDefinition def)
         {
-            if (item == null || def == null || string.IsNullOrWhiteSpace(def.MetalTintColor))
+            if (item == null || def == null)
                 return;
 
-            if (!CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.MetalTintColor, out Color tintColor))
+            if (!ResolveEffectiveSurfaceTints(def, out Color? metalTint, out Color? leatherTint))
                 return;
 
             int customDyeSlot = ResolveSafeCustomDyeSlot(def.MaterialId, def.MaterialValue);
@@ -281,27 +332,35 @@ namespace CustomSkillFramework
                 return;
 
             ResolveInventoryArchiveAndRecord(item, out int invArchive, out int invRecord);
+            bool isFootwear = item.EquipSlot == EquipSlots.Feet;
 
             if (invArchive != 0 || invRecord != 0)
             {
-                SeedTintedVariant(cache, def.MaterialId, customDyeSlot, invArchive, invRecord, removeMask: true, tintColor);
-                SeedTintedVariant(cache, def.MaterialId, customDyeSlot, invArchive, invRecord, removeMask: false, tintColor);
+                SeedArchiveRecordPair(cache, def.MaterialId, customDyeSlot, invArchive, invRecord, metalTint, leatherTint, isFootwear);
 
                 // 1H weapons in RightHand and Katanas use baseRecord + 1
                 if (item.ItemGroup == ItemGroups.Weapons)
-                {
-                    SeedTintedVariant(cache, def.MaterialId, customDyeSlot, invArchive, invRecord + 1, removeMask: true, tintColor);
-                    SeedTintedVariant(cache, def.MaterialId, customDyeSlot, invArchive, invRecord + 1, removeMask: false, tintColor);
-                }
+                    SeedArchiveRecordPair(cache, def.MaterialId, customDyeSlot, invArchive, invRecord + 1, metalTint, leatherTint, isFootwear);
             }
 
             // Also seed paperdoll archive when distinct from inventory icon (e.g., shields, helms, and gender/race archives 245..252)
             int dollArchive = item.PlayerTextureArchive;
             if (dollArchive != 0 && dollArchive != invArchive && invRecord != 0)
-            {
-                SeedTintedVariant(cache, def.MaterialId, customDyeSlot, dollArchive, invRecord, removeMask: true, tintColor);
-                SeedTintedVariant(cache, def.MaterialId, customDyeSlot, dollArchive, invRecord, removeMask: false, tintColor);
-            }
+                SeedArchiveRecordPair(cache, def.MaterialId, customDyeSlot, dollArchive, invRecord, metalTint, leatherTint, isFootwear);
+        }
+
+        private static void SeedArchiveRecordPair(
+            Dictionary<int, ImageData> cache,
+            string materialId,
+            int customDyeSlot,
+            int archive,
+            int record,
+            Color? metalTint,
+            Color? leatherTint,
+            bool isFootwear)
+        {
+            SeedTintedVariant(cache, materialId, customDyeSlot, archive, record, removeMask: true, metalTint, leatherTint, isFootwear);
+            SeedTintedVariant(cache, materialId, customDyeSlot, archive, record, removeMask: false, metalTint, leatherTint, isFootwear);
         }
 
         /// <summary>
@@ -316,7 +375,9 @@ namespace CustomSkillFramework
             int archive,
             int record,
             bool removeMask,
-            Color tintColor)
+            Color? metalTint,
+            Color? leatherTint,
+            bool isFootwear)
         {
             int key = MakeImageKey(customDyeSlot, archive, record, removeMask);
             if (cache.ContainsKey(key) &&
@@ -326,12 +387,13 @@ namespace CustomSkillFramework
                 return;
             }
 
-            Color32 tint32 = tintColor;
-            string persistentKey = $"{materialId ?? string.Empty}|{archive}|{record}|{(removeMask ? 1 : 0)}|{tint32.r:X2}{tint32.g:X2}{tint32.b:X2}{tint32.a:X2}";
+            string metalHex = FormatNullableTintHex(metalTint);
+            string leatherHex = FormatNullableTintHex(leatherTint);
+            string persistentKey = $"{materialId ?? string.Empty}|{archive}|{record}|{(removeMask ? 1 : 0)}|{(isFootwear ? 1 : 0)}|M:{metalHex}|L:{leatherHex}";
 
             if (!tintedImageDataCache.TryGetValue(persistentKey, out ImageData data) || data.texture == null)
             {
-                if (!CustomMaterialItemTintTextureBuilder.TryBuildTintedItemImageData(archive, record, removeMask, tintColor, out data))
+                if (!CustomMaterialItemTintTextureBuilder.TryBuildTintedItemImageData(archive, record, removeMask, metalTint, leatherTint, out data, isFootwear))
                     return;
 
                 tintedImageDataCache[persistentKey] = data;
@@ -340,6 +402,14 @@ namespace CustomSkillFramework
             cache[key] = data;
             if (!string.IsNullOrWhiteSpace(materialId))
                 cacheKeyOwnerMaterial[key] = materialId;
+        }
+
+        private static string FormatNullableTintHex(Color? tint)
+        {
+            if (!tint.HasValue)
+                return "NONE";
+            Color32 c = tint.Value;
+            return $"{c.r:X2}{c.g:X2}{c.b:X2}{c.a:X2}";
         }
 
         /// <summary>

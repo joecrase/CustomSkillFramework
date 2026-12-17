@@ -45,15 +45,13 @@ namespace CustomSkillFramework
             }
 
             RriSubVariant subVariant = CustomMaterialRriClassifier.ResolveRriSubVariant(spec, def);
-            Color tintColor = Color.white;
-            bool hasCustomTint = !string.IsNullOrWhiteSpace(def.MetalTintColor) &&
-                                 CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.MetalTintColor, out tintColor);
+            bool hasSurfaceTint = CustomMaterialItemTintHelper.ResolveEffectiveSurfaceTints(def, out Color? metalTint, out Color? leatherTint);
 
             bool hasMetalVariant = def.VisualMetalType != MetalTypes.None && spec.HasMaterialVariantTextures &&
                                    (subVariant == RriSubVariant.Default || subVariant == RriSubVariant.Brigandine);
             bool hasSubVariantOverride = subVariant == RriSubVariant.Fur || subVariant == RriSubVariant.Leather;
 
-            if (!hasCustomTint && !hasMetalVariant && !hasSubVariantOverride)
+            if (!hasSurfaceTint && !hasMetalVariant && !hasSubVariantOverride)
             {
                 if (def.MetalDyeColor != DyeColors.Unchanged)
                     item.dyeColor = def.MetalDyeColor;
@@ -64,7 +62,7 @@ namespace CustomSkillFramework
                 ? $"_{def.VisualMetalType}"
                 : string.Empty;
 
-            SeedCustomRriArchiveRecords(item, spec, def, subVariant, metalSuffix, hasCustomTint, tintColor);
+            SeedCustomRriArchiveRecords(item, spec, def, subVariant, metalSuffix, metalTint, leatherTint);
         }
 
         private static void ApplyVanillaPaperdollRriVisuals(DaggerfallUnityItem item, CustomMaterialDefinition def)
@@ -80,14 +78,14 @@ namespace CustomSkillFramework
             CustomMaterialDefinition def,
             RriSubVariant subVariant,
             string metalSuffix,
-            bool hasCustomTint,
-            Color tintColor)
+            Color? metalTint,
+            Color? leatherTint)
         {
             int archive = item.InventoryTextureArchive;
             int returnedRecord = item.InventoryTextureRecord;
             int sourceRecord = ResolveSourceRecordForSubVariant(item, spec, subVariant, returnedRecord);
 
-            if (!TryBuildRriImageData(archive, sourceRecord, metalSuffix, hasCustomTint, tintColor, out ImageData builtData))
+            if (!TryBuildRriImageData(archive, sourceRecord, metalSuffix, metalTint, leatherTint, out ImageData builtData))
                 return;
 
             CustomMaterialItemTintHelper.SeedCustomImageDataForItem(item, def, archive, returnedRecord, builtData);
@@ -97,7 +95,7 @@ namespace CustomSkillFramework
             if (spec.ItemGroup == ItemGroups.Weapons)
             {
                 int altRecord = sourceRecord == 0 ? 1 : 0;
-                if (TryBuildRriImageData(archive, altRecord, metalSuffix, hasCustomTint, tintColor, out ImageData altData))
+                if (TryBuildRriImageData(archive, altRecord, metalSuffix, metalTint, leatherTint, out ImageData altData))
                     CustomMaterialItemTintHelper.SeedCustomImageDataForItem(item, def, archive, altRecord, altData);
             }
         }
@@ -180,8 +178,8 @@ namespace CustomSkillFramework
             int archive,
             int sourceRecord,
             string metalSuffix,
-            bool applyMetalTint,
-            Color tintColor,
+            Color? metalTint,
+            Color? leatherTint,
             out ImageData result)
         {
             result = default;
@@ -196,14 +194,17 @@ namespace CustomSkillFramework
             int height = sourceTex.height;
             Color32[] pixels = sourceTex.GetPixels32();
 
-            if (applyMetalTint)
+            if (metalTint.HasValue || leatherTint.HasValue)
             {
-                Texture2D silverTex = LoadReadableRriTexture(baseAssetName + "_Silver");
-                Color32[] silverPixels = silverTex != null && silverTex.width == width && silverTex.height == height
-                    ? silverTex.GetPixels32()
-                    : null;
+                Color32[] silverPixels = null;
+                if (metalTint.HasValue)
+                {
+                    Texture2D silverTex = LoadReadableRriTexture(baseAssetName + "_Silver");
+                    if (silverTex != null && silverTex.width == width && silverTex.height == height)
+                        silverPixels = silverTex.GetPixels32();
+                }
 
-                ApplyMetalOnlyTint(pixels, silverPixels, tintColor);
+                ApplyRriSurfaceTints(pixels, silverPixels, metalTint, leatherTint);
             }
 
             var outputTex = new Texture2D(width, height, TextureFormat.ARGB32, false);
@@ -252,6 +253,19 @@ namespace CustomSkillFramework
         /// </summary>
         internal static void ApplyMetalOnlyTint(Color32[] basePixels, Color32[] silverPixels, Color tintColor)
         {
+            ApplyRriSurfaceTints(basePixels, silverPixels, tintColor, null);
+        }
+
+        /// <summary>
+        /// Applies independent metallic (<c>spread &lt;= 28</c>) and leather/fur (<c>spread &gt; 28</c>)
+        /// RGB tints to <paramref name="basePixels"/> while preserving luminance shading.
+        /// </summary>
+        internal static void ApplyRriSurfaceTints(
+            Color32[] basePixels,
+            Color32[] silverPixels,
+            Color? metalTint,
+            Color? leatherTint)
+        {
             for (int i = 0; i < basePixels.Length; i++)
             {
                 Color32 p = basePixels[i];
@@ -261,23 +275,43 @@ namespace CustomSkillFramework
                 int maxC = Mathf.Max(p.r, Mathf.Max(p.g, p.b));
                 int minC = Mathf.Min(p.r, Mathf.Min(p.g, p.b));
                 bool isNeutralMetal = (maxC - minC) <= 28;
-                if (!isNeutralMetal)
-                    continue;
 
-                Color32 highlight = silverPixels != null ? silverPixels[i] : p;
+                if (isNeutralMetal && metalTint.HasValue)
+                    basePixels[i] = TintNeutralMetalPixel(p, silverPixels != null ? silverPixels[i] : p, silverPixels != null, metalTint.Value);
+                else if (!isNeutralMetal && leatherTint.HasValue)
+                    basePixels[i] = TintLeatherOrFurPixel(p, leatherTint.Value);
+            }
+        }
+
+        private static Color32 TintNeutralMetalPixel(Color32 basePixel, Color32 silverPixel, bool hasSilver, Color tintColor)
+        {
+            Color32 highlight = silverPixel;
+            if (hasSilver)
+            {
                 int hMax = Mathf.Max(highlight.r, Mathf.Max(highlight.g, highlight.b));
                 int hMin = Mathf.Min(highlight.r, Mathf.Min(highlight.g, highlight.b));
-                if (silverPixels != null && (hMax - hMin) > 32)
-                    highlight = p;
-
-                float lum = Mathf.Clamp01((highlight.r * 0.299f + highlight.g * 0.587f + highlight.b * 0.114f) / 210f);
-                float boost = Mathf.Lerp(0.45f, 1.15f, lum);
-                basePixels[i] = new Color32(
-                    (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.r * 255f * boost), 0, 255),
-                    (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.g * 255f * boost), 0, 255),
-                    (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.b * 255f * boost), 0, 255),
-                    p.a);
+                if ((hMax - hMin) > 32)
+                    highlight = basePixel;
             }
+
+            float lum = Mathf.Clamp01((highlight.r * 0.299f + highlight.g * 0.587f + highlight.b * 0.114f) / 210f);
+            float boost = Mathf.Lerp(0.45f, 1.15f, lum);
+            return new Color32(
+                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.r * 255f * boost), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.g * 255f * boost), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.b * 255f * boost), 0, 255),
+                basePixel.a);
+        }
+
+        private static Color32 TintLeatherOrFurPixel(Color32 basePixel, Color tintColor)
+        {
+            float lum = Mathf.Clamp01((basePixel.r * 0.299f + basePixel.g * 0.587f + basePixel.b * 0.114f) / 180f);
+            float boost = Mathf.Lerp(0.40f, 1.15f, lum);
+            return new Color32(
+                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.r * 255f * boost), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.g * 255f * boost), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.b * 255f * boost), 0, 255),
+                basePixel.a);
         }
 
         /// <summary>Loads an R&amp;R-Items <see cref="Texture2D"/> asset as a CPU-readable copy via <see cref="RenderTexture"/>.</summary>

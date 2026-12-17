@@ -25,8 +25,11 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`TooltipDescription`** | `string` | Optional | Auto-summary | Summary line(s) injected into inventory **Item Info** popups (`CustomSkillItemTooltipHook`). Set to `""` to suppress. |
 | **`EquivalentTier`** | `WeaponMaterialTypes` / `string` / `int` | Optional | `Iron` | Baseline vanilla metal tier used against `MinMetalToHit` checks (`Iron`, `Steel`, `Silver`, `Elven`, `Dwarven`, `Mithril`, `Adamantium`, `Ebony`, `Orcish`, `Daedric`). |
 | **`VisualMetalType`** | `MetalTypes` / `string` / `int` | Optional | `None` | Fallback first-person `FPSWeapon` vanilla metal palette (`MetalTypes`) when `WeaponTintColor` is omitted. Does not alter weapon or armor silhouette shapes. |
-| **`WeaponTintColor`** | `string` (HTML/hex color) | Optional | `""` | Optional RGB/hex tint applied strictly to the metal blade palette indices (`0x70..0x7F`) of first-person `FPSWeapon` sprites via a cached atlas, leaving hands, gloves, and hilts untinted (e.g., `"#7CF28E"`). Falls back to `ItemTintColor` if omitted; supersedes `VisualMetalType` and `DyeColor` on first-person weapons. |
-| **`ItemTintColor`** | `string` (HTML/hex color) | Optional | `""` | Optional RGB/hex tint applied to inventory icons and paperdoll armor/weapon sprites via `ItemHelper` (`ArmorTintColor` accepted as alias). On `RoleplayRealism-Items` custom sprites (`513`–`514`, `520`–`526`), tints strictly neutral-grey metallic studs, rivets, trim, and blades while keeping brown leather bodies and wooden hafts natural. Supersedes `DyeColor` on inventory/paperdoll sprites. |
+| **`WeaponTintColor`** | `string` (HTML/hex color) | Optional | `""` | Optional RGB/hex tint applied strictly to the metal blade palette indices (`0x70..0x7F`) of first-person `FPSWeapon` sprites via a cached atlas, leaving hands, gloves, and hilts untinted (e.g., `"#7CF28E"`). Falls back to `MetalTintColor` if omitted; supersedes `VisualMetalType` and `MetalDyeColor` on first-person weapons. |
+| **`MetalTintColor`** | `string` (HTML/hex color) | Optional | `""` | Optional RGB/hex tint applied strictly to metallic surfaces (`0x70..0x7F` on vanilla sprites; neutral metallic studs, rivets, trim, and blades on `RoleplayRealism-Items` `513`–`514`, `520`–`526`) via `ItemHelper`, leaving brown leather/fur bodies and wooden hafts natural (`ItemTintColor` and `ArmorTintColor` accepted as aliases). Supersedes `MetalDyeColor`. |
+| **`MetalDyeColor`** | `DyeColors` / `string` / `int` | Optional | `DyeColors.Unchanged` | Fallback vanilla palette dye applied to metallic surfaces when `MetalTintColor` is omitted (`DyeColor` accepted as alias; automatically composed with `LeatherTintColor` / `LeatherDyeColor` when both are set). |
+| **`LeatherTintColor`** | `string` (HTML/hex color) | Optional | `""` | Optional RGB/hex tint applied to non-metal leather, fur, and shoe surfaces (vanilla brown/tan ramps while preserving paperdoll skin and metallic plates; warm brown leather/fur pixels on `RoleplayRealism-Items` `520`–`526`). Can be combined with `MetalTintColor` or `MetalDyeColor` for two-tone armor. |
+| **`LeatherDyeColor`** | `DyeColors` / `string` / `int` | Optional | `DyeColors.Unchanged` | Fallback `DyeColors` preset mapped onto leather/fur surfaces when `LeatherTintColor` is omitted. |
 | **`VisualArmorTypes`** | `List<string>` or comma-separated `string` | Optional | Auto from `ArmorRating` | Armor paperdoll silhouette families (`"Plate"`, `"Chain"`, `"Leather"`, `"Fur"`/`"Hide"`, `"Brigandine"`, `"Mail"`, or vanilla `ArmorMaterialTypes` names) with optional inline variant indices and mod-scope qualifiers (`"Leather:0"`, `"Plate:2,3"`, `"Leather:Vanilla"`, `"Leather:RRI"`). Inline `:variant` qualifiers take precedence over top-level `ArmorVariants`/`ArmorVariant` for that family; `:Vanilla` and `:RRI` scope a silhouette exclusively to vanilla DFU or `RoleplayRealism-Items` (`520..526`). Unrecognized/future types (e.g., `"Scale"`) are ignored rather than falling back to Leather; multiple valid entries roll randomly; falls back to `ArmorRating >= 7` Plate, `>= 4` Chain, `< 4` Leather (`ArmorMaterialTypes`, `VisualArmorType`, `ArmorMaterialType` accepted as aliases). |
 | **`ArmorVariant`** | `int` | Optional | `-1` | Pins a single specific paperdoll variant index within the resolved `VisualArmorTypes` family (clamped safely to each armor slot's valid variant count; `-1` = fall back to `ArmorVariants` or random family variant). |
 | **`ArmorVariants`** | `List<int>` or comma-separated `string` | Optional | Empty (`[]`) | Optional list of allowed paperdoll variant indices to choose from (e.g., `new List<int> { 1, 2 }` or `"1, 2"`), overriding `ArmorVariant` when non-empty and falling back to random family selection when empty (`ArmorVariantList` accepted as alias). |
@@ -55,7 +58,6 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`DropWeight`** | `float` | Optional | `1.0f` | Relative selection weight when rolling among eligible materials (`<= 0` disables automatic loot/shop selection). |
 | **`AllowLoot`** | `bool` | Optional | `true` | Controls whether `CustomMaterialLootHook` can roll this material onto dungeon and enemy loot drops. |
 | **`AllowShops`** | `bool` | Optional | `true` | Controls whether `CustomMaterialLootHook` can roll this material into merchant inventories (`DaggerfallTradeWindow`). |
-| **`DyeColor`** | `DyeColors` / `string` / `int` | Optional | `DyeColors.Unchanged` | Fallback vanilla palette dye applied to inventory/world sprites when `ItemTintColor` is omitted (overridden automatically when `ItemTintColor` is set). |
 | **`OnEquipCallback`** | `Action<Dictionary<string, object>>` | Optional | `null` | Invoked when an item of this material is equipped (`Player`, `Item`, `MaterialId`, `MaterialValue`). |
 | **`OnUnequipCallback`** | `Action<Dictionary<string, object>>` | Optional | `null` | Invoked when an item of this material is unequipped or breaks (`Player`, `Item`, `MaterialId`, `MaterialValue`). |
 | **`Tags`** | `List<string>` | Optional | `null` | Case-insensitive material tags (e.g., `["Metallic", "Conductive", "AntiMagic"]`) exposed to other mods. |
@@ -151,6 +153,8 @@ Target mod title: **`"CustomSkillFramework"`**
   * Applies a registered custom material to your currently equipped weapon/armor or spawns a new item with it in your inventory (vanilla: `sword`, `dagger`, `axe`, `mace`, `bow`, `cuirass`, `helm`, `shield`, `boots`, `gauntlets`, `greaves`, `pauldrons`; `RoleplayRealism-Items`: `archersaxe`, `lightflail`, `hauberk`, `chausses`, `leftspaulder`, `rightspaulder`, `sollerets`, `jerkin`, `cuisse`, `brighelmet`, `brigboots`, `briggloves`, `leftvambrace`, `rightvambrace`).
 * **`csf_test_rri_armor [leather|fur|materialIdOrName...] [all]`**:
   * Spawns `RoleplayRealism-Items` armor sets (`515`–`526` custom-material armors plus `520`–`526` Leather and Fur reference sets) when `RoleplayRealism-Items` is active.
+* **`csf_test_leather_dye`**:
+  * Spawns 5 distinctly dyed test sets (**Vanilla Leather** in Emerald Green plus all 4 `RoleplayRealism-Items` base armor sets: **Mail** in Cobalt Blue + Hot Pink leather, **Brigandine** in Crimson + Gold studs, **R&R Leather** in Amethyst, and **R&R Fur** in Glacier Cyan).
 * **`csf_materials`**:
   * Displays all registered custom materials, stats, multipliers, and equipped piece counts.
 * **`csf_remove_material [materialIdOrName...]`**:
@@ -164,7 +168,7 @@ Target mod title: **`"CustomSkillFramework"`**
 * **Equipment Expansion Mods (`RoleplayRealism-Items`):**
   * Automatically recognizes all 14 `RoleplayRealism-Items` templates (`513` Archer's Axe, `514` Light Flail, `515`–`519` Mail armors, and `520`–`526` Brigandine/Leather/Fur armors) across `ApplyMaterial`, loot/shop generation, inventory tooltips, Info-mode popups, paperdoll rendering, and live AC calculation.
   * Preserves R&R-Items' overridden `NativeMaterialValue` class restrictions by resolving custom materials from raw `nativeMaterialValue`, formats canonical names cleanly without `"mail "` or `"brig "` prefix compounding, and scales armor ratings proportionally (**`0.85x`** for Mail `515`–`519` and **`0.70x`** for Brigandine `520`–`526` relative to `1.0x` Plate).
-  * Supports `VisualMetalType` (`_Iron`..`_Daedric`), sub-variant selection (`"Fur"`, `"Leather"`, `"Brigandine"`, `"Mail"`, scoped `"Leather:RRI"` / `"Leather:Vanilla"`, or `ArmorVariant` `0`/`1`/`2`) across all 8 gender/race archives (`245..252`), `CreateCustomMaterialItem` for `513..526`, and metal-only stud/blade RGB dyeing (`ItemTintColor`) that keeps brown leather bodies and wooden weapon shafts untouched.
+  * Supports `VisualMetalType` (`_Iron`..`_Daedric`), sub-variant selection (`"Fur"`, `"Leather"`, `"Brigandine"`, `"Mail"`, scoped `"Leather:RRI"` / `"Leather:Vanilla"`, or `ArmorVariant` `0`/`1`/`2`) across all 8 gender/race archives (`245..252`), `CreateCustomMaterialItem` for `513..526`, and independent metallic (`MetalTintColor` / `MetalDyeColor`) + leather/fur (`LeatherTintColor` / `LeatherDyeColor`) RGB dyeing.
 * **Alchemy & Weapon Poison Mods (`Weapon Poisoning`, `Potion Overhaul`):**
   * Uses DFU's native `DaggerfallUnityItem.poisonType` and `FormulaHelper.InflictPoison`. Mods that allow applying poison bottles to weapons automatically respect `AllowPoison = false`, while innate `ApplyPoisonOnHit` works standalone without requiring a poison bottle mod.
 * **Enchanting, Loot & Economy Mods (`Skill Books`, `Enchantment Overhaul`, `Repair Tools`):**
@@ -189,11 +193,12 @@ var daedrabanePayload = new Dictionary<string, object>
     { "TooltipDescription", "Forged to pierce Daedric hides and resist hellfire." },
     { "EquivalentTier", "Iron" }, // Baseline MinMetalToHit tier
     { "WeaponTintColor", "#7CF28E" }, // Blade-only first-person FPSWeapon tint (hands/hilts stay untinted)
-    { "ItemTintColor", "#7CF28E" }, // Inventory & paperdoll RGB tint
+    { "MetalTintColor", "#7CF28E" }, // Metallic inventory & paperdoll RGB tint ("ItemTintColor" accepted as alias)
+    { "LeatherTintColor", "#2E8B57" }, // Optional leather/fur/strap RGB tint (supports two-tone metal + leather)
     { "VisualArmorTypes", new List<string> { "Plate" } }, // Armor silhouette family
     { "ArmorVariant", 2 }, // Optional pinned silhouette variant (or use "ArmorVariants" for a list)
     { "VisualMetalType", "Silver" }, // Fallback FPSWeapon metal palette if WeaponTintColor is omitted
-    { "DyeColor", "Silver" }, // Fallback palette dye if ItemTintColor is omitted
+    { "MetalDyeColor", "Silver" }, // Fallback palette dye if MetalTintColor is omitted ("DyeColor" accepted as alias)
 
     // Core Weapon, Armor, Repair & Loot/Shop Scaling
     { "DamageModifier", 2 },

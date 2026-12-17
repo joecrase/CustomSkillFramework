@@ -54,6 +54,9 @@ namespace CustomSkillFramework
         [DefinitionField(SaveFallback = true, AliasKeys = new[] { MaterialDefinitionKeys.ITEM_TINT_COLOR, MaterialDefinitionKeys.ARMOR_TINT_COLOR })]
         public string MetalTintColor = string.Empty;
 
+        [DefinitionField(SaveFallback = true)]
+        public string LeatherTintColor = string.Empty;
+
         [DefinitionField(AliasKeys = new[]
         {
             MaterialDefinitionKeys.ALIAS_ARMOR_MATERIAL_TYPES,
@@ -151,6 +154,9 @@ namespace CustomSkillFramework
 
         [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.DYE_COLOR })]
         public DyeColors MetalDyeColor = DyeColors.Unchanged;
+
+        [DefinitionField]
+        public DyeColors LeatherDyeColor = DyeColors.Unchanged;
 
         [DefinitionField(SaveFallback = true)]
         public bool IgnoreMaterialCheck = false;
