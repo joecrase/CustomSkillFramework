@@ -237,6 +237,8 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite11/Suite11_MaterialCombatHudAndOnHitTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite11/Suite11_MaterialPersistenceAndMatrixTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite11/Suite11_MaterialRriCompatTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite11/Suite11_MaterialTagsAndDyeingTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite11/Suite11_ArmorAndUnarmoredHitEventTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatTestFixtures.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatActionFixtures.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Shared/LiveCombatSpawnAndCastShortcuts.cs",

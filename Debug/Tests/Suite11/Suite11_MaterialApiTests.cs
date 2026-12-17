@@ -48,6 +48,10 @@ namespace CustomSkillFramework
     /// +-------------+------------------------------------------------+----------------------------------------+
     /// | 11AG        | RoleplayRealism-Items templates, AC, UI & loot | Suite11_MaterialRriCompatTests.cs      |
     /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11AH        | Split weapon/armor tags & two-tone leather dye | Suite11_MaterialTagsAndDyeingTests.cs  |
+    /// +-------------+------------------------------------------------+----------------------------------------+
+    /// | 11AI        | Incoming armor, type, material & bare hit evts | Suite11_ArmorAndUnarmoredHitEventTests |
+    /// +-------------+------------------------------------------------+----------------------------------------+
     /// </code>
     /// </remarks>
     internal static class Suite11_MaterialApiTests
@@ -80,6 +84,8 @@ namespace CustomSkillFramework
                 Suite11_MaterialCombatHudAndOnHitTests.Run(player, origChest, origLegs, ref passed, ref total, failures);
                 Suite11_MaterialPersistenceAndMatrixTests.Run(player, origChest, ref passed, ref total, failures);
                 Suite11_MaterialRriCompatTests.Run(ref passed, ref total, failures);
+                Suite11_MaterialTagsAndDyeingTests.Run(ref passed, ref total, failures);
+                Suite11_ArmorAndUnarmoredHitEventTests.Run(ref passed, ref total, failures);
             }
             catch (Exception ex)
             {
