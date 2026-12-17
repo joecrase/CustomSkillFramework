@@ -112,7 +112,7 @@ namespace CustomSkillFramework
             if (item == null || mat == null || item.ItemGroup != ItemGroups.Armor || item.IsShield || mat.ArmorRating == 0)
                 return false;
 
-            int scaledBaseRating = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(item, mat.ArmorRating);
+            int scaledBaseRating = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
             int effectiveRating = item.IsArtifact ? scaledBaseRating / 2 : scaledBaseRating;
             if (effectiveRating == 0)
                 return false;

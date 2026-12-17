@@ -97,7 +97,7 @@ namespace CustomSkillFramework
                     if (item != null)
                     {
                         hash = hash * 31 + item.UID.GetHashCode();
-                        hash = hash * 31 + item.nativeMaterialValue;
+                        hash = hash * 31 + CustomMaterialRriCompat.ResolveRawMaterialValue(item);
                     }
                     else
                     {
@@ -196,7 +196,8 @@ namespace CustomSkillFramework
             if (mat == null)
                 return;
 
-            int effectiveAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(lastHoveredItem, mat.ArmorRating);
+            // R&R-Items custom armors return 0 base AR in DFU's Info popup and require proportional Mail/Brigandine scaling.
+            int effectiveAr = CustomMaterialRriCompat.ResolveEffectiveArmorRating(lastHoveredItem, mat.ArmorRating);
             if (effectiveAr == 0)
                 return;
 
@@ -264,7 +265,7 @@ namespace CustomSkillFramework
             TextFile.Token[] tokens = ItemHelper.GetItemInfo(item, DaggerfallUnity.Instance.TextProvider);
             MacroHelper.ExpandMacros(ref tokens, item);
 
-            int effectiveAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(item, mat.ArmorRating);
+            int effectiveAr = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
             string formattedAr = effectiveAr.ToString("+0;-0;0");
             for (int i = 0; i < tokens.Length; i++)
             {

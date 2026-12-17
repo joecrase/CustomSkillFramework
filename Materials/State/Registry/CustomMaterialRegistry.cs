@@ -250,16 +250,17 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Resolves the registered <see cref="CustomMaterialDefinition"/> attached to <paramref name="item"/>
-        /// using the raw <see cref="DaggerfallUnityItem.nativeMaterialValue"/> field, or <see langword="null"/> if vanilla.
+        /// Resolves the registered <see cref="CustomMaterialDefinition"/> attached to <paramref name="item"/>,
+        /// or <see langword="null"/> if vanilla.
         /// </summary>
         public static CustomMaterialDefinition GetMaterialForItem(DaggerfallUnityItem item)
         {
             if (item == null)
                 return null;
-            // Read raw nativeMaterialValue because R&R-Items overrides NativeMaterialValue (-0x0100 / -0x0200).
-            return GetByValue(item.nativeMaterialValue);
+
+            return GetByValue(CustomMaterialRriCompat.ResolveRawMaterialValue(item));
         }
+
 
         /// <summary>
         /// Applies the custom material identified by <paramref name="materialId"/> onto <paramref name="item"/>.

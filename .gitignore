@@ -142,5 +142,7 @@ staged_commit.txt
 staged_commit.txt.meta
 last_commit.txt
 last_commit.txt.meta
+orign_diff.txt
+orign_diff.txt.meta
 
 .problems/**/**

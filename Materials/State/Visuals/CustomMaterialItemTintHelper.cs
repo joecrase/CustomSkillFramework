@@ -137,8 +137,9 @@ namespace CustomSkillFramework
             tintedImageDataCache.Clear();
             assignedDyeSlots.Clear();
             cacheKeyOwnerMaterial.Clear();
-            CustomMaterialRriVisualBridge.ClearCache();
+            CustomMaterialRriCompat.ClearVisualCache();
         }
+
 
         /// <summary>
         /// Resynchronizes custom material dye slots and tinted textures across equipped items,
@@ -199,11 +200,8 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            if (CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec rriSpec))
-            {
-                CustomMaterialRriVisualBridge.ApplyRriVisuals(item, rriSpec, mat);
+            if (CustomMaterialRriCompat.TryApplyItemVisuals(item, mat))
                 return true;
-            }
 
             if (!string.IsNullOrWhiteSpace(mat.ItemTintColor))
             {

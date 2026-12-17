@@ -428,7 +428,7 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(ok, "11AG.8: R&R metal-only tinting preserves brown leather/wood while tinting neutral metal pixels and seeding ItemHelper cache", ref passed, ref total, failures);
         }
 
-        /// <summary>11AG.9: Verifies EnsureValidPlayerGenderRaceArchive adapts 245 defaults to the active player's gender and race.</summary>
+        /// <summary>11AG.9: Verifies CustomMaterialRriCompat.AlignArmorGenderRaceArchive adapts 245 defaults to the active player's gender and race.</summary>
         private static void TestRriGenderAndRaceArchiveSync(ref int passed, ref int total, List<string> failures)
         {
             var issues = new List<string>();
@@ -441,7 +441,7 @@ namespace CustomSkillFramework
                     shortName = "Jerkin"
                 };
 
-                CustomMaterialArmorVisualHelper.AlignRriArmorGenderRaceArchive(rriJerkin);
+                CustomMaterialRriCompat.AlignArmorGenderRaceArchive(rriJerkin);
 
                 bool isFemale = player.Gender == Genders.Female;
                 bool inExpectedGenderBand = isFemale
@@ -458,7 +458,7 @@ namespace CustomSkillFramework
             if (!ok)
                 Debug.LogWarning($"[11AG.9-Diag] R&R gender/race archive sync failures: [{string.Join(", ", issues)}]");
 
-            CustomSkillTestHarness.Assert(ok, "11AG.9: EnsureValidPlayerGenderRaceArchive aligns R&R armor archives to active player gender and race without altering shortName", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(ok, "11AG.9: CustomMaterialRriCompat.AlignArmorGenderRaceArchive aligns R&R armor archives to active player gender and race without altering shortName", ref passed, ref total, failures);
         }
 
         /// <summary>

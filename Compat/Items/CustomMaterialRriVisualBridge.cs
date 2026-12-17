@@ -35,7 +35,7 @@ namespace CustomSkillFramework
                 return;
 
             if (spec.ItemGroup == ItemGroups.Armor)
-                CustomMaterialArmorVisualHelper.AlignRriArmorGenderRaceArchive(item);
+                CustomMaterialRriCompat.AlignArmorGenderRaceArchive(item);
 
             // Mail armors (515..519) use vanilla paperdoll archives (245..252), which CSF's standard tint helper handles directly.
             if (spec.TextureSource == RriTextureSource.VanillaPaperdoll)

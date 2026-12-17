@@ -31,11 +31,11 @@ namespace CustomSkillFramework
 
             // Strip any previously applied custom material prefix and restore baseline template stats
             // so re-applying a new custom material never compounds names or multipliers.
-            CustomMaterialDefinition prevDef = CustomMaterialRegistry.GetByValue(item.nativeMaterialValue);
+            CustomMaterialDefinition prevDef = CustomMaterialRegistry.GetByValue(CustomMaterialRriCompat.ResolveRawMaterialValue(item));
             ItemTemplate template = item.ItemTemplate;
-            bool isRriItem = CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec rriSpec);
+            bool isRriItem = CustomMaterialRriCompat.TryGetCanonicalItemName(item, out string rriCanonicalName);
             string baseItemName = isRriItem
-                ? rriSpec.CanonicalName
+                ? rriCanonicalName
                 : StripKnownMaterialPrefix(item.shortName, prevDef, template);
 
             ResolveBaselineItemStats(
@@ -52,11 +52,7 @@ namespace CustomSkillFramework
             item.nativeMaterialValue = def.MaterialValue;
             item.shortName = baseItemName;
 
-            if (isRriItem)
-            {
-                CustomMaterialRriVisualBridge.ApplyRriVisuals(item, rriSpec, def);
-            }
-            else
+            if (!CustomMaterialRriCompat.TryApplyItemVisuals(item, def))
             {
                 if (def.DyeColor != DyeColors.Unchanged)
                     item.dyeColor = def.DyeColor;

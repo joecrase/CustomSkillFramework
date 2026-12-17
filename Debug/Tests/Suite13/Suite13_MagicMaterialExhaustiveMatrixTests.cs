@@ -156,6 +156,7 @@ namespace CustomSkillFramework
         private static EntityEffectManager ConfigureOnHitDefenderTarget(GameObject defGo, EnemyEntity def, DaggerfallEntityBehaviour playerBeh)
         {
             LiveCombatTestFixtures.SetEnemyAwareOfAttacker(defGo, playerBeh);
+            LiveCombatTestFixtures.SetPermissiveHitAc(def);
             EnemyMotor motor = defGo.GetComponent<EnemyMotor>();
             if (motor != null)
             {
@@ -192,8 +193,8 @@ namespace CustomSkillFramework
             int dmg = 0;
 
             // DFU's AssignBundleFlags.BypassSavingThrows does not bypass the 5% minimum SavingThrow floor inside
-            // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 12 swings per check.
-            const int maxAttempts = 12;
+            // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 20 swings per check.
+            const int maxAttempts = 20;
             EnemyMotor defMotor = defBeh != null ? defBeh.GetComponent<EnemyMotor>() : null;
             for (int attempt = 0; attempt != maxAttempts; attempt++)
             {

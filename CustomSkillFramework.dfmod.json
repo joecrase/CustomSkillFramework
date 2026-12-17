@@ -49,6 +49,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Compat/UI/VspReadyNotificationService.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/UI/VspSkillDialogRenderer.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomSkillBookLootHook.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialRriCompat.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialRriClassifier.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialRriArmorScaler.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/Items/CustomMaterialRriVisualBridge.cs",

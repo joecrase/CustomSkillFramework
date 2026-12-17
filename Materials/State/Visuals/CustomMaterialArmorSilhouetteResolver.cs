@@ -69,25 +69,22 @@ namespace CustomSkillFramework
             if (string.IsNullOrWhiteSpace(token))
                 return false;
 
-            switch (token.Trim().ToLowerInvariant())
+            string normalized = token.Trim().ToLowerInvariant();
+            if (CustomMaterialRriCompat.TryResolveVisualArmorAlias(normalized, out armorMat))
+                return true;
+
+            switch (normalized)
             {
                 case "leather":
                     armorMat = ArmorMaterialTypes.Leather;
                     return true;
 
-                case "fur":
-                case "hide":
-                    armorMat = ArmorMaterialTypes.Chain2;
-                    return true;
-
                 case "chain":
                 case "chain2":
                 case "chainmail":
-                case "mail":
                     armorMat = ArmorMaterialTypes.Chain;
                     return true;
 
-                case "brigandine":
                 case "plate":
                 case "iron":
                 case "steel":
