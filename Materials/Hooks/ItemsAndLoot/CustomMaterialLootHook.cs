@@ -142,7 +142,7 @@ namespace CustomSkillFramework
             for (int i = 0; i < eligiblePool.Count; i++)
             {
                 CustomMaterialDefinition mat = eligiblePool[i];
-                if (ItemMatchesTargetTags(item, mat.TargetWeaponTags))
+                if (ItemMatchesMaterialTargetTags(item, mat))
                 {
                     matching.Add(mat);
                     totalWeight += mat.DropWeight;
@@ -190,8 +190,43 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Evaluates whether <paramref name="item"/> is permitted by <paramref name="mat"/>'s split
+        /// <see cref="CustomMaterialDefinition.TargetWeaponTags"/> and <see cref="CustomMaterialDefinition.TargetArmorTags"/>,
+        /// honoring explicit <c>"None"</c> opt-outs and legacy armor tags inside <c>TargetWeaponTags</c>.
+        /// </summary>
+        internal static bool ItemMatchesMaterialTargetTags(DaggerfallUnityItem item, CustomMaterialDefinition mat)
+        {
+            if (item == null || mat == null)
+                return false;
+
+            bool hasWeaponTags = HasNonEmptyEntries(mat.TargetWeaponTags);
+            bool hasArmorTags = HasNonEmptyEntries(mat.TargetArmorTags);
+
+            if (!hasWeaponTags && !hasArmorTags)
+                return true;
+
+            if (item.ItemGroup == ItemGroups.Weapons)
+            {
+                if (!hasWeaponTags)
+                    return false;
+                return ItemMatchesTargetTags(item, mat.TargetWeaponTags);
+            }
+
+            if (item.ItemGroup == ItemGroups.Armor)
+            {
+                if (hasArmorTags)
+                    return ItemMatchesTargetTags(item, mat.TargetArmorTags);
+
+                // Backwards compatibility: allow legacy armor/shield tags placed in TargetWeaponTags when TargetArmorTags is omitted.
+                return ContainsLegacyArmorTag(mat.TargetWeaponTags) && ItemMatchesTargetTags(item, mat.TargetWeaponTags);
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Checks whether <paramref name="item"/> satisfies at least one tag in <paramref name="targetTags"/>
-        /// (or returns <see langword="true"/> when <paramref name="targetTags"/> is empty).
+        /// (or returns <see langword="false"/> if <c>"None"</c> is present; <see langword="true"/> when empty).
         /// </summary>
         internal static bool ItemMatchesTargetTags(DaggerfallUnityItem item, List<string> targetTags)
         {
@@ -202,11 +237,45 @@ namespace CustomSkillFramework
             string enumName = ResolveItemEnumName(item);
             string groupName = item.ItemGroup.ToString();
 
+            bool matchedAny = false;
             for (int i = 0; i < targetTags.Count; i++)
             {
                 string tag = targetTags[i];
-                if (!string.IsNullOrWhiteSpace(tag) &&
-                    MatchesSingleTargetTag(item, tag.Trim(), groupName, enumName, templateName))
+                if (string.IsNullOrWhiteSpace(tag))
+                    continue;
+
+                string trimmed = tag.Trim();
+                if (string.Equals(trimmed, "None", StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (!matchedAny && MatchesSingleTargetTag(item, trimmed, groupName, enumName, templateName))
+                    matchedAny = true;
+            }
+            return matchedAny;
+        }
+
+        private static bool HasNonEmptyEntries(List<string> list)
+        {
+            if (list == null || list.Count == 0)
+                return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(list[i]))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool ContainsLegacyArmorTag(List<string> tags)
+        {
+            for (int i = 0; i < tags.Count; i++)
+            {
+                string t = tags[i]?.Trim();
+                if (string.IsNullOrEmpty(t))
+                    continue;
+                if (string.Equals(t, "Armor", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t, "Shield", StringComparison.OrdinalIgnoreCase) ||
+                    Enum.TryParse(t, ignoreCase: true, out Armor _))
                 {
                     return true;
                 }
@@ -250,6 +319,12 @@ namespace CustomSkillFramework
 
             if (string.Equals(trimmedTag, "Shield", StringComparison.OrdinalIgnoreCase))
                 return item.IsShield;
+
+            if (string.Equals(trimmedTag, VisualArmorTokenParser.SCOPE_RRI, StringComparison.OrdinalIgnoreCase))
+                return CustomMaterialRriCompat.IsRriItem(item);
+
+            if (string.Equals(trimmedTag, VisualArmorTokenParser.SCOPE_VANILLA, StringComparison.OrdinalIgnoreCase))
+                return !CustomMaterialRriCompat.IsRriItem(item);
 
             if (string.Equals(trimmedTag, groupName, StringComparison.OrdinalIgnoreCase))
                 return true;

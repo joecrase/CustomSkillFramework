@@ -16,23 +16,29 @@ namespace CustomSkillFramework
         /// Resolves the target <see cref="ArmorMaterialTypes"/> visual silhouette family from
         /// <see cref="CustomMaterialDefinition.VisualArmorTypes"/> or vanilla <c>ArmorRating</c> parity.
         /// </summary>
-        public static ArmorMaterialTypes ResolveTargetArmorMaterialType(CustomMaterialDefinition def)
+        /// <summary>
+        /// Resolves the target vanilla <see cref="ArmorMaterialTypes"/> family along with any inline
+        /// variant indices pinned on the chosen <see cref="CustomMaterialDefinition.VisualArmorTypes"/> token.
+        /// </summary>
+        public static ArmorMaterialTypes ResolveTargetArmorMaterialType(CustomMaterialDefinition def, out IReadOnlyList<int> inlineVariants)
         {
+            inlineVariants = Array.Empty<int>();
             if (def == null)
                 return ArmorMaterialTypes.Iron;
 
             if (def.VisualArmorTypes != null && def.VisualArmorTypes.Count > 0)
             {
-                List<ArmorMaterialTypes> validCandidates = CollectVisualArmorCandidates(def.VisualArmorTypes);
+                List<(ArmorMaterialTypes Mat, IReadOnlyList<int> Variants)> validCandidates = CollectVisualArmorCandidates(def.VisualArmorTypes);
                 if (validCandidates.Count > 0)
                 {
-                    ArmorMaterialTypes chosen = validCandidates.Count == 1
+                    var chosen = validCandidates.Count == 1
                         ? validCandidates[0]
                         : validCandidates[UnityEngine.Random.Range(0, validCandidates.Count)];
 
+                    inlineVariants = chosen.Variants;
                     if (CustomSkillFrameworkMod.VerboseLogging)
-                        CustomSkillFrameworkMod.LogTrace($"CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType: '{def.MaterialId}' -> {chosen} (from VisualArmorTypes).");
-                    return chosen;
+                        CustomSkillFrameworkMod.LogTrace($"CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType: '{def.MaterialId}' -> {chosen.Mat} (inlineVariants={inlineVariants.Count}).");
+                    return chosen.Mat;
                 }
             }
 
@@ -42,6 +48,16 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType: '{def.MaterialId}' -> {fallbackMat} (ArmorRating={def.ArmorRating} fallback).");
             return fallbackMat;
         }
+
+        /// <summary>
+        /// Resolves the target <see cref="ArmorMaterialTypes"/> visual silhouette family from
+        /// <see cref="CustomMaterialDefinition.VisualArmorTypes"/> or vanilla <c>ArmorRating</c> parity.
+        /// </summary>
+        public static ArmorMaterialTypes ResolveTargetArmorMaterialType(CustomMaterialDefinition def)
+        {
+            return ResolveTargetArmorMaterialType(def, out _);
+        }
+
 
         /// <summary>
         /// Maps a custom material's <see cref="CustomMaterialDefinition.ArmorRating"/> to its vanilla DFU
@@ -66,10 +82,13 @@ namespace CustomSkillFramework
         public static bool TryParseKnownArmorSilhouette(string token, out ArmorMaterialTypes armorMat)
         {
             armorMat = ArmorMaterialTypes.Iron;
-            if (string.IsNullOrWhiteSpace(token))
+            if (!VisualArmorTokenParser.TryParseSingleToken(token, out VisualArmorSpec spec))
                 return false;
 
-            string normalized = token.Trim().ToLowerInvariant();
+            if (spec.Scope == VisualArmorScope.RriOnly)
+                return false;
+
+            string normalized = spec.FamilyToken;
             if (CustomMaterialRriCompat.TryResolveVisualArmorAlias(normalized, out armorMat))
                 return true;
 
@@ -109,21 +128,18 @@ namespace CustomSkillFramework
         /// Splits comma-delimited entries in <paramref name="visualArmorTypes"/> and collects all valid
         /// <see cref="ArmorMaterialTypes"/> silhouette candidates.
         /// </summary>
-        private static List<ArmorMaterialTypes> CollectVisualArmorCandidates(List<string> visualArmorTypes)
+        private static List<(ArmorMaterialTypes Mat, IReadOnlyList<int> Variants)> CollectVisualArmorCandidates(List<string> visualArmorTypes)
         {
-            var validCandidates = new List<ArmorMaterialTypes>(visualArmorTypes.Count);
-            for (int i = 0; i < visualArmorTypes.Count; i++)
+            List<VisualArmorSpec> specs = VisualArmorTokenParser.ParseAll(visualArmorTypes);
+            var validCandidates = new List<(ArmorMaterialTypes, IReadOnlyList<int>)>(specs.Count);
+            for (int i = 0; i < specs.Count; i++)
             {
-                string rawEntry = visualArmorTypes[i];
-                if (string.IsNullOrWhiteSpace(rawEntry))
+                VisualArmorSpec spec = specs[i];
+                if (spec.Scope == VisualArmorScope.RriOnly)
                     continue;
 
-                string[] parts = rawEntry.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                for (int p = 0; p < parts.Length; p++)
-                {
-                    if (TryParseKnownArmorSilhouette(parts[p], out ArmorMaterialTypes parsed))
-                        validCandidates.Add(parsed);
-                }
+                if (TryParseKnownArmorSilhouette(spec.FamilyToken, out ArmorMaterialTypes parsed))
+                    validCandidates.Add((parsed, spec.InlineVariants));
             }
             return validCandidates;
         }

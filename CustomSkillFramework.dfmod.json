@@ -137,6 +137,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/Registry/CustomMaterialItemApplier.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/Equipment/CustomMaterialEquipmentTracker.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/Equipment/CustomMaterialEntityArmorSync.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Materials/State/Visuals/VisualArmorTokenParser.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/Visuals/CustomMaterialArmorSilhouetteResolver.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/Visuals/CustomMaterialArmorVisualHelper.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/State/Visuals/CustomMaterialItemTintTextureBuilder.cs",

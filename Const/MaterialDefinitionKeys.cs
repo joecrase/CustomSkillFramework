@@ -74,6 +74,7 @@
         internal const string ON_UNEQUIP_CALLBACK = "OnUnequipCallback";
         internal const string TAGS = "Tags";
         internal const string TARGET_WEAPON_TAGS = "TargetWeaponTags";
+        internal const string TARGET_ARMOR_TAGS = "TargetArmorTags";
         internal const string CUSTOM_PROPERTIES = "CustomProperties";
 
         // Explicit-Flag Fields

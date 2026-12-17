@@ -26,10 +26,10 @@ namespace CustomSkillFramework
             if (item == null || def == null || item.ItemGroup != ItemGroups.Armor)
                 return;
 
-            ArmorMaterialTypes targetVisualMat = CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType(def);
+            ArmorMaterialTypes targetVisualMat = CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType(def, out IReadOnlyList<int> inlineVariants);
             EnsureValidPlayerGenderRaceArchive(item);
 
-            if (TryResolveConfiguredArmorVariant(item, def, targetVisualMat, out int resolvedVariant))
+            if (TryResolveConfiguredArmorVariant(item, def, targetVisualMat, inlineVariants, out int resolvedVariant))
             {
                 ArmorMaterialTypes variantOwnerMat = ResolveArmorFamilyForExplicitVariant(item, resolvedVariant, targetVisualMat);
                 item.nativeMaterialValue = (int)variantOwnerMat;
@@ -71,6 +71,7 @@ namespace CustomSkillFramework
             DaggerfallUnityItem item,
             CustomMaterialDefinition def,
             ArmorMaterialTypes targetVisualMat,
+            IReadOnlyList<int> inlineVariants,
             out int resolvedVariant)
         {
             resolvedVariant = -1;
@@ -78,6 +79,18 @@ namespace CustomSkillFramework
             if (maxVariants <= 0)
                 return false;
 
+            // Tier 1: Inline variant qualifier on the selected VisualArmorTypes token (e.g., "Leather:0", "Plate:2,3").
+            if (inlineVariants != null && inlineVariants.Count > 0)
+            {
+                List<int> inlinePool = CollectConfiguredVariantCandidates(item, inlineVariants, targetVisualMat, maxVariants);
+                if (inlinePool.Count > 0)
+                {
+                    resolvedVariant = inlinePool.Count == 1 ? inlinePool[0] : inlinePool[UnityEngine.Random.Range(0, inlinePool.Count)];
+                    return true;
+                }
+            }
+
+            // Tier 2: Top-level ArmorVariants / ArmorVariant fallback.
             if (def.ArmorVariants != null && def.ArmorVariants.Count > 0)
             {
                 List<int> pool = CollectConfiguredVariantCandidates(item, def.ArmorVariants, targetVisualMat, maxVariants);
@@ -140,7 +153,7 @@ namespace CustomSkillFramework
         /// </summary>
         private static List<int> CollectConfiguredVariantCandidates(
             DaggerfallUnityItem item,
-            List<int> configuredVariants,
+            IReadOnlyList<int> configuredVariants,
             ArmorMaterialTypes targetVisualMat,
             int maxVariants)
         {

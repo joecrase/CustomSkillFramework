@@ -62,6 +62,9 @@ namespace CustomSkillFramework
     /// | 11AG.11 | Off-hand (513_1-0/514_1-0) dual-record seed,  | Off-hand GetItemImage succeeds, FPSWeapon     |
     /// |         | FPSWeapon ItemTintColor fallback & 7-pc AC    | falls back to ItemTintColor, 7-pc AC = +98    |
     /// +---------+-----------------------------------------------+-----------------------------------------------+
+    /// | 11AG.12 | Split TargetWeaponTags/TargetArmorTags &      | Honors "None"/"Vanilla"/"RRI" loot tags and   |
+    /// |         | scoped VisualArmorTypes (:0, :Vanilla, :RRI)  | resolves inline/scoped variants cleanly       |
+    /// +---------+-----------------------------------------------+-----------------------------------------------+
     /// </code>
     /// </remarks>
     internal static class Suite11_MaterialRriCompatTests
@@ -88,8 +91,10 @@ namespace CustomSkillFramework
                 TestRriGenderAndRaceArchiveSync(ref passed, ref total, failures);
                 TestExhaustiveGenderRaceVariantTierAndArmorValueMatrix(ref passed, ref total, failures);
                 TestRriOffhandSeedingFpsFallbackAndFullSetAc(ref passed, ref total, failures);
+                TestSplitTargetTagsAndScopedVisualVariants(ref passed, ref total, failures);
             }
             finally
+
             {
                 Suite11_MaterialCatalog.UnregisterRriCompatMaterials();
             }
@@ -796,5 +801,80 @@ namespace CustomSkillFramework
             public override int InventoryTextureArchive => TemplateIndex;
             public override int InventoryTextureRecord => SimulatedInventoryRecord;
         }
+
+        /// <summary>
+        /// 11AG.12: Verifies split TargetWeaponTags + TargetArmorTags (including "None", "Vanilla", "RRI")
+        /// and VisualArmorTypes inline variant/scope qualifiers ("Leather:0", "Leather:RRI", "Leather:Vanilla").
+        /// </summary>
+        private static void TestSplitTargetTagsAndScopedVisualVariants(ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+            RriTemplateSpec jerkinSpec = CustomMaterialRriClassifier.RriTemplateTable[520];
+
+            var vanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+            var vanillaCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            var rriBrigJerkin = new SimulatedRriBrigandineItem(520) { nativeMaterialValue = (int)ArmorMaterialTypes.Iron };
+
+            // 1. Explicit "None" opt-out on TargetWeaponTags + RRI-only TargetArmorTags
+            var armorOnlyRriMat = new CustomMaterialDefinition
+            {
+                TargetWeaponTags = new List<string> { "None" },
+                TargetArmorTags = new List<string> { "Brigandine" }
+            };
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(vanillaSword, armorOnlyRriMat))
+                issues.Add("TargetWeaponTags_None_DidNotBlockSword");
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(vanillaCuirass, armorOnlyRriMat))
+                issues.Add("TargetArmorTags_Brigandine_DidNotBlockVanillaCuirass");
+            if (!CustomMaterialLootHook.ItemMatchesMaterialTargetTags(rriBrigJerkin, armorOnlyRriMat))
+                issues.Add("TargetArmorTags_Brigandine_BlockedRriJerkin");
+
+            // 2. "Vanilla" vs "RRI" scope tags in TargetArmorTags
+            var vanillaOnlyArmorMat = new CustomMaterialDefinition
+            {
+                TargetWeaponTags = new List<string> { "None" },
+                TargetArmorTags = new List<string> { "Vanilla" }
+            };
+            if (!CustomMaterialLootHook.ItemMatchesMaterialTargetTags(vanillaCuirass, vanillaOnlyArmorMat))
+                issues.Add("TargetArmorTags_Vanilla_BlockedVanillaCuirass");
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(rriBrigJerkin, vanillaOnlyArmorMat))
+                issues.Add("TargetArmorTags_Vanilla_DidNotBlockRriJerkin");
+
+            // 3. Inline "Leather:0" + "Fur" -> Vanilla Leather gets variant 0; R&R gets Fur (never Brigandine)
+            var hideAndFurDef = new CustomMaterialDefinition
+            {
+                VisualArmorTypes = new List<string> { "Leather:0", "Fur" }
+            };
+            if (CustomMaterialRriClassifier.ResolveRriSubVariant(jerkinSpec, hideAndFurDef) != RriSubVariant.Fur)
+                issues.Add("InlineLeather0WithFur_DidNotSelectRriFur");
+
+            // 4. "Leather:RRI" -> ignored by vanilla silhouette resolver (falls back to ArmorRating=14 -> Plate),
+            // while R&R-Items resolves RriSubVariant.Leather
+            var rriOnlyLeatherDef = new CustomMaterialDefinition
+            {
+                ArmorRating = 14,
+                VisualArmorTypes = new List<string> { "Leather:RRI" }
+            };
+            ArmorMaterialTypes vanillaFromRriOnly = CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType(rriOnlyLeatherDef);
+            if (vanillaFromRriOnly != ArmorMaterialTypes.Iron)
+                issues.Add($"LeatherRri_VanillaSilhouetteNotSkipped(got={vanillaFromRriOnly})");
+            if (CustomMaterialRriClassifier.ResolveRriSubVariant(jerkinSpec, rriOnlyLeatherDef) != RriSubVariant.Leather)
+                issues.Add("LeatherRri_DidNotSelectRriLeather");
+
+            // 5. "Leather:Vanilla" + "Fur" -> vanilla gets Leather; R&R skips Leather:Vanilla and picks Fur
+            var vanillaOnlyLeatherDef = new CustomMaterialDefinition
+            {
+                VisualArmorTypes = new List<string> { "Leather:Vanilla", "Fur" }
+            };
+            if (CustomMaterialRriClassifier.ResolveRriSubVariant(jerkinSpec, vanillaOnlyLeatherDef) != RriSubVariant.Fur)
+                issues.Add("LeatherVanilla_NotIgnoredByRri");
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[11AG.12-Diag] Split target tags / scoped visual variant failures: [{string.Join(", ", issues)}]");
+
+            CustomSkillTestHarness.Assert(ok, "11AG.12: Split TargetWeaponTags/TargetArmorTags ('None', 'Vanilla', 'RRI') and VisualArmorTypes inline qualifiers ('Leather:0', 'Leather:RRI', 'Leather:Vanilla') pass", ref passed, ref total, failures);
+        }
+
+
     }
 }

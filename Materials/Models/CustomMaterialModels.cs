@@ -216,6 +216,9 @@ namespace CustomSkillFramework
         public List<string> TargetWeaponTags = new List<string>();
 
         [DefinitionField]
+        public List<string> TargetArmorTags = new List<string>();
+
+        [DefinitionField]
         public Dictionary<string, object> CustomProperties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
 
         [NonSerialized]

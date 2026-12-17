@@ -86,10 +86,9 @@ namespace CustomSkillFramework
             }
             else if (data is Dictionary<string, object> dict)
             {
-                if (dict.TryGetValue(ModPayloadKeys.MATERIAL_ID, out object idObj) && idObj is string idStr)
-                    removed = CustomMaterialRegistry.UnregisterMaterial(idStr);
-                else if (dict.TryGetValue(ModPayloadKeys.MATERIAL_VALUE, out object valObj) && valObj != null)
-                    removed = CustomMaterialRegistry.UnregisterMaterialByValue(Convert.ToInt32(valObj));
+                CustomMaterialDefinition target = ResolveMaterialFromDictionary(dict);
+                if (target != null)
+                    removed = CustomMaterialRegistry.UnregisterMaterial(target.MaterialId);
             }
             else
             {
@@ -133,15 +132,15 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            if (dict.TryGetValue(ModPayloadKeys.MATERIAL_ID, out object idObj) && idObj is string idStr && !string.IsNullOrWhiteSpace(idStr))
-                return CustomMaterialRegistry.ApplyMaterial(item, idStr);
+            CustomMaterialDefinition mat = ResolveMaterialFromDictionary(dict);
+            if (mat == null)
+            {
+                Debug.LogWarning("[CustomSkillFramework] ApplyMaterial rejected: missing or unregistered 'MaterialId' / 'MaterialValue'.");
+                CustomSkillFrameworkMod.LogTrace("MaterialApiHandlers.HandleApplyMaterial: early exit (missing MaterialId/MaterialValue).");
+                return false;
+            }
 
-            if (dict.TryGetValue(ModPayloadKeys.MATERIAL_VALUE, out object valObj) && valObj != null)
-                return CustomMaterialRegistry.ApplyMaterialByValue(item, Convert.ToInt32(valObj));
-
-            Debug.LogWarning("[CustomSkillFramework] ApplyMaterial rejected: missing 'MaterialId' or 'MaterialValue'.");
-            CustomSkillFrameworkMod.LogTrace("MaterialApiHandlers.HandleApplyMaterial: early exit (missing MaterialId/MaterialValue).");
-            return false;
+            return CustomMaterialItemApplier.ApplyDefinitionToItem(item, mat);
         }
 
         private static bool ApplyMaterialFromArray(object[] arr)
@@ -158,15 +157,7 @@ namespace CustomSkillFramework
         }
         internal static CustomMaterialDefinition ResolveMaterialFromDictionary(Dictionary<string, object> dict)
         {
-            if (dict == null)
-                return null;
-
-            if (dict.TryGetValue(ModPayloadKeys.MATERIAL_ID, out object idObj) && idObj is string idStr)
-                return CustomMaterialRegistry.GetById(idStr);
-            if (dict.TryGetValue(ModPayloadKeys.MATERIAL_VALUE, out object valObj) && valObj != null)
-                return CustomMaterialRegistry.GetByValue(Convert.ToInt32(valObj));
-
-            return null;
+            return CustomMaterialRegistry.ResolveFromDictionary(dict);
         }
 
         private static void HandleRollCustomMaterialLoot(object data, DFModMessageCallback callBack)
@@ -181,10 +172,10 @@ namespace CustomSkillFramework
                      itemsObj is ItemCollection collection)
             {
                 bool forShop = ModPayloadMapper.GetBool(dict, ModPayloadKeys.FOR_SHOP, false);
-                float? overrideChance = dict.ContainsKey(ModPayloadKeys.CONVERSION_CHANCE) && dict[ModPayloadKeys.CONVERSION_CHANCE] != null
+                float? overrideChance = dict.TryGetValue(ModPayloadKeys.CONVERSION_CHANCE, out object chanceObj) && chanceObj != null
                     ? (float?)ModPayloadMapper.GetFloat(dict, ModPayloadKeys.CONVERSION_CHANCE, 0f)
                     : null;
-                int? overrideLevel = dict.ContainsKey(ModPayloadKeys.PLAYER_LEVEL) && dict[ModPayloadKeys.PLAYER_LEVEL] != null
+                int? overrideLevel = dict.TryGetValue(ModPayloadKeys.PLAYER_LEVEL, out object levelObj) && levelObj != null
                     ? (int?)ModPayloadMapper.GetInt(dict, ModPayloadKeys.PLAYER_LEVEL, 1)
                     : null;
                 converted = CustomMaterialLootHook.ProcessItemCollection(collection, forShop, overrideChance, overrideLevel);
@@ -223,6 +214,9 @@ namespace CustomSkillFramework
 
         private static DaggerfallUnityItem InstantiateBaseItemForMaterial(Dictionary<string, object> dict, ItemGroups group, int templateIndex)
         {
+            if (CustomMaterialRriCompat.TryCreateItem(dict, group, templateIndex, out DaggerfallUnityItem rriItem))
+                return rriItem;
+
             if (group != ItemGroups.Armor)
                 return ItemBuilder.CreateItem(group, templateIndex);
 

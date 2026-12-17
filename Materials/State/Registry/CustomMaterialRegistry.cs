@@ -156,7 +156,8 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            if (!TryResolveTargetMaterial(dict, out CustomMaterialDefinition def))
+            CustomMaterialDefinition def = ResolveFromDictionary(dict);
+            if (def == null)
             {
                 Debug.LogWarning("[CustomSkillFramework] UpdateMaterial rejected: target material not found.");
                 CustomSkillFrameworkMod.LogTrace("CustomMaterialRegistry.UpdateMaterialFromDictionary: early exit (target material not found).");
@@ -172,20 +173,22 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Resolves an existing <see cref="CustomMaterialDefinition"/> from <paramref name="dict"/>
+        /// Resolves a registered <see cref="CustomMaterialDefinition"/> from <paramref name="dict"/>
         /// using <see cref="ModPayloadKeys.MATERIAL_ID"/> or <see cref="ModPayloadKeys.MATERIAL_VALUE"/>.
         /// </summary>
-        private static bool TryResolveTargetMaterial(Dictionary<string, object> dict, out CustomMaterialDefinition def)
+        internal static CustomMaterialDefinition ResolveFromDictionary(Dictionary<string, object> dict)
         {
-            def = null;
+            if (dict == null)
+                return null;
+
             string idQuery = ModPayloadMapper.GetString(dict, ModPayloadKeys.MATERIAL_ID, null);
             if (!string.IsNullOrWhiteSpace(idQuery))
-                return byId.TryGetValue(idQuery.Trim(), out def);
+                return GetById(idQuery);
 
             if (dict.TryGetValue(ModPayloadKeys.MATERIAL_VALUE, out object valObj) && valObj != null)
-                return byValue.TryGetValue(Convert.ToInt32(valObj), out def);
+                return GetByValue(Convert.ToInt32(valObj));
 
-            return false;
+            return null;
         }
 
         /// <summary>

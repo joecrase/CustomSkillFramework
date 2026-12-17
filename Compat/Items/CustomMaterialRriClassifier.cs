@@ -185,38 +185,124 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Resolves the target <see cref="RriSubVariant"/> (<c>Fur</c>, <c>Brigandine</c>, or <c>Leather</c>)
-        /// for a <c>520..526</c> template from <see cref="CustomMaterialDefinition.ArmorVariants"/>,
-        /// <see cref="CustomMaterialDefinition.ArmorVariant"/>, or <see cref="CustomMaterialDefinition.VisualArmorTypes"/>.
+        /// for a <c>520..526</c> template from <see cref="CustomMaterialDefinition.VisualArmorTypes"/>
+        /// (honoring <c>:Vanilla</c> / <c>:RRI</c> / inline qualifiers), falling back to valid <c>0..2</c>
+        /// indices in <see cref="CustomMaterialDefinition.ArmorVariants"/> or <see cref="CustomMaterialDefinition.ArmorVariant"/>.
         /// </summary>
         public static RriSubVariant ResolveRriSubVariant(RriTemplateSpec spec, CustomMaterialDefinition def)
         {
             if (spec == null || def == null || !spec.SupportsFurAndLeatherVariants)
                 return RriSubVariant.Default;
 
-            // Explicit variant index: 0 = Fur, 1 = Brigandine, 2 = Leather
-            int explicitVariant = -1;
-            if (def.ArmorVariants != null && def.ArmorVariants.Count > 0)
-                explicitVariant = def.ArmorVariants.Count == 1 ? def.ArmorVariants[0] : def.ArmorVariants[UnityEngine.Random.Range(0, def.ArmorVariants.Count)];
-            else if (def.ArmorVariant >= 0)
-                explicitVariant = def.ArmorVariant;
+            // Tier 1: Semantic VisualArmorTypes tokens (e.g., "Fur", "Leather", "Leather:RRI", skipping ":Vanilla").
+            if (TryResolveSubVariantFromVisualTypes(def.VisualArmorTypes, out RriSubVariant visualSubVariant))
+                return visualSubVariant;
 
-            if (explicitVariant == 0)
-                return RriSubVariant.Fur;
-            if (explicitVariant == 1)
-                return RriSubVariant.Brigandine;
-            if (explicitVariant == 2)
-                return RriSubVariant.Leather;
-
-            if (def.VisualArmorTypes != null && def.VisualArmorTypes.Count > 0)
-            {
-                ArmorMaterialTypes visualMat = CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType(def);
-                if (visualMat == ArmorMaterialTypes.Chain2)
-                    return RriSubVariant.Fur;
-                if (visualMat == ArmorMaterialTypes.Leather)
-                    return RriSubVariant.Leather;
-            }
+            // Tier 2: Top-level ArmorVariants / ArmorVariant fallback (0 = Fur, 1 = Brigandine, 2 = Leather).
+            if (TryResolveSubVariantFromExplicitIndices(def, out RriSubVariant explicitSubVariant))
+                return explicitSubVariant;
 
             return RriSubVariant.Brigandine;
         }
+
+        private static bool TryResolveSubVariantFromVisualTypes(List<string> visualArmorTypes, out RriSubVariant resolved)
+        {
+            resolved = RriSubVariant.Brigandine;
+            List<VisualArmorSpec> specs = VisualArmorTokenParser.ParseAll(visualArmorTypes);
+            if (specs.Count == 0)
+                return false;
+
+            var rriCandidates = new List<RriSubVariant>(specs.Count);
+            for (int i = 0; i < specs.Count; i++)
+            {
+                VisualArmorSpec entry = specs[i];
+                if (entry.Scope == VisualArmorScope.VanillaOnly)
+                    continue;
+
+                if (TryMapFamilyTokenToSubVariant(entry.FamilyToken, out RriSubVariant mapped) &&
+                    !rriCandidates.Contains(mapped))
+                {
+                    rriCandidates.Add(mapped);
+                }
+            }
+
+            if (rriCandidates.Count == 0)
+                return false;
+
+            resolved = rriCandidates.Count == 1
+                ? rriCandidates[0]
+                : rriCandidates[UnityEngine.Random.Range(0, rriCandidates.Count)];
+            return true;
+        }
+
+        private static bool TryMapFamilyTokenToSubVariant(string familyToken, out RriSubVariant subVariant)
+        {
+            subVariant = RriSubVariant.Brigandine;
+            switch (familyToken)
+            {
+                case "fur":
+                case "hide":
+                    subVariant = RriSubVariant.Fur;
+                    return true;
+
+                case "leather":
+                    subVariant = RriSubVariant.Leather;
+                    return true;
+
+                case "brigandine":
+                    subVariant = RriSubVariant.Brigandine;
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        private static bool TryResolveSubVariantFromExplicitIndices(CustomMaterialDefinition def, out RriSubVariant resolved)
+        {
+            resolved = RriSubVariant.Brigandine;
+            if (def.ArmorVariants != null && def.ArmorVariants.Count > 0)
+            {
+                var validRri = new List<RriSubVariant>(def.ArmorVariants.Count);
+                for (int i = 0; i < def.ArmorVariants.Count; i++)
+                {
+                    if (TryMapIndexToSubVariant(def.ArmorVariants[i], out RriSubVariant mapped) && !validRri.Contains(mapped))
+                        validRri.Add(mapped);
+                }
+
+                if (validRri.Count > 0)
+                {
+                    resolved = validRri.Count == 1
+                        ? validRri[0]
+                        : validRri[UnityEngine.Random.Range(0, validRri.Count)];
+                    return true;
+                }
+            }
+
+            if (def.ArmorVariant >= 0 && TryMapIndexToSubVariant(def.ArmorVariant, out resolved))
+                return true;
+
+            return false;
+        }
+
+        private static bool TryMapIndexToSubVariant(int index, out RriSubVariant subVariant)
+        {
+            subVariant = RriSubVariant.Brigandine;
+            switch (index)
+            {
+                case 0:
+                    subVariant = RriSubVariant.Fur;
+                    return true;
+                case 1:
+                    subVariant = RriSubVariant.Brigandine;
+                    return true;
+                case 2:
+                    subVariant = RriSubVariant.Leather;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
     }
 }

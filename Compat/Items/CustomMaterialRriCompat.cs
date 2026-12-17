@@ -30,9 +30,19 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Returns <see langword="true"/> when <paramref name="item"/> is a recognized <c>RoleplayRealism-Items</c>
+        /// template (<c>513..526</c>).
+        /// </summary>
+        public static bool IsRriItem(DaggerfallUnityItem item)
+        {
+            return CustomMaterialRriClassifier.TryGetRriTemplate(item, out _);
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> when <paramref name="item"/> is a recognized <c>RoleplayRealism-Items</c>
         /// template (<c>513..526</c>) and outputs its canonical <see cref="RriTemplateSpec.CanonicalName"/>.
         /// </summary>
         public static bool TryGetCanonicalItemName(DaggerfallUnityItem item, out string canonicalName)
+
         {
             canonicalName = null;
             if (!CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec spec))
@@ -111,6 +121,42 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Instantiates a <c>RoleplayRealism-Items</c> weapon or armor (<c>513..526</c>) when
+        /// <paramref name="group"/> and <paramref name="templateIndex"/> match an entry in
+        /// <see cref="CustomMaterialRriClassifier.RriTemplateTable"/>, aligning armor gender/race archives.
+        /// </summary>
+        public static bool TryCreateItem(
+            Dictionary<string, object> dict,
+            ItemGroups group,
+            int templateIndex,
+            out DaggerfallUnityItem item)
+        {
+            item = null;
+            if (!CustomMaterialRriClassifier.IsRoleplayRealismItemsActive())
+                return false;
+
+            if (!CustomMaterialRriClassifier.RriTemplateTable.TryGetValue(templateIndex, out RriTemplateSpec spec) ||
+                spec.ItemGroup != group)
+            {
+                return false;
+            }
+
+            item = ItemBuilder.CreateItem(group, templateIndex);
+            if (item == null)
+                return false;
+
+            if (group == ItemGroups.Armor)
+            {
+                PlayerEntity player = GameManager.Instance?.PlayerEntity;
+                Genders gender = ModPayloadMapper.ParseEnum(dict, ModPayloadKeys.GENDER, player?.Gender ?? Genders.Male);
+                Races race = ModPayloadMapper.ParseEnum(dict, ModPayloadKeys.RACE, player?.Race ?? Races.Breton);
+                AlignArmorGenderRaceArchive(item, gender, race);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Aligns <c>RoleplayRealism-Items</c> armors (whose template defaults to <c>245</c> Female Human)
         /// to the active player's gender and race paperdoll archive (<c>245..252</c>).
         /// </summary>
@@ -120,17 +166,30 @@ namespace CustomSkillFramework
             if (player == null || item == null)
                 return;
 
-            int genderBase = (player.Gender == Genders.Female)
+            AlignArmorGenderRaceArchive(item, player.Gender, player.Race);
+        }
+
+        /// <summary>
+        /// Aligns <c>RoleplayRealism-Items</c> armors to the specified <paramref name="gender"/> and
+        /// <paramref name="race"/> paperdoll archive (<c>245..252</c>).
+        /// </summary>
+        public static void AlignArmorGenderRaceArchive(DaggerfallUnityItem item, Genders gender, Races race)
+        {
+            if (item == null)
+                return;
+
+            int genderBase = (gender == Genders.Female)
                 ? ItemBuilder.firstFemaleArchive
                 : ItemBuilder.firstMaleArchive;
-            int expectedArchive = genderBase + ResolveRaceArchiveOffset(player.Race);
+            int expectedArchive = genderBase + ResolveRaceArchiveOffset(race);
 
             if (item.PlayerTextureArchive != expectedArchive)
             {
                 item.PlayerTextureArchive = expectedArchive;
-                ItemBuilder.SetRace(item, player.Race);
+                ItemBuilder.SetRace(item, race);
             }
         }
+
 
         /// <summary>Clears cached <c>RoleplayRealism-Items</c> textures.</summary>
         public static void ClearVisualCache()
