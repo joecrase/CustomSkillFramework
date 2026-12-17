@@ -51,8 +51,8 @@ namespace CustomSkillFramework
         [DefinitionField(SaveFallback = true)]
         public string WeaponTintColor = string.Empty;
 
-        [DefinitionField(SaveFallback = true, AliasKeys = new[] { MaterialDefinitionKeys.ARMOR_TINT_COLOR })]
-        public string ItemTintColor = string.Empty;
+        [DefinitionField(SaveFallback = true, AliasKeys = new[] { MaterialDefinitionKeys.ITEM_TINT_COLOR, MaterialDefinitionKeys.ARMOR_TINT_COLOR })]
+        public string MetalTintColor = string.Empty;
 
         [DefinitionField(AliasKeys = new[]
         {
@@ -149,8 +149,8 @@ namespace CustomSkillFramework
         [DefinitionField]
         public bool AllowShops = true;
 
-        [DefinitionField]
-        public DyeColors DyeColor = DyeColors.Unchanged;
+        [DefinitionField(AliasKeys = new[] { MaterialDefinitionKeys.DYE_COLOR })]
+        public DyeColors MetalDyeColor = DyeColors.Unchanged;
 
         [DefinitionField(SaveFallback = true)]
         public bool IgnoreMaterialCheck = false;

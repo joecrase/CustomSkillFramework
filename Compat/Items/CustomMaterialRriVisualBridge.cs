@@ -46,8 +46,8 @@ namespace CustomSkillFramework
 
             RriSubVariant subVariant = CustomMaterialRriClassifier.ResolveRriSubVariant(spec, def);
             Color tintColor = Color.white;
-            bool hasCustomTint = !string.IsNullOrWhiteSpace(def.ItemTintColor) &&
-                                 CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.ItemTintColor, out tintColor);
+            bool hasCustomTint = !string.IsNullOrWhiteSpace(def.MetalTintColor) &&
+                                 CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.MetalTintColor, out tintColor);
 
             bool hasMetalVariant = def.VisualMetalType != MetalTypes.None && spec.HasMaterialVariantTextures &&
                                    (subVariant == RriSubVariant.Default || subVariant == RriSubVariant.Brigandine);
@@ -55,8 +55,8 @@ namespace CustomSkillFramework
 
             if (!hasCustomTint && !hasMetalVariant && !hasSubVariantOverride)
             {
-                if (def.DyeColor != DyeColors.Unchanged)
-                    item.dyeColor = def.DyeColor;
+                if (def.MetalDyeColor != DyeColors.Unchanged)
+                    item.dyeColor = def.MetalDyeColor;
                 return;
             }
 
@@ -69,8 +69,8 @@ namespace CustomSkillFramework
 
         private static void ApplyVanillaPaperdollRriVisuals(DaggerfallUnityItem item, CustomMaterialDefinition def)
         {
-            if (def.DyeColor != DyeColors.Unchanged)
-                item.dyeColor = def.DyeColor;
+            if (def.MetalDyeColor != DyeColors.Unchanged)
+                item.dyeColor = def.MetalDyeColor;
             CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
         }
 

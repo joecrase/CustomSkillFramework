@@ -197,7 +197,7 @@ namespace CustomSkillFramework
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_HIT_TIER_WEP, DisplayName = "Daedrabane", EquivalentTier = WeaponMaterialTypes.Iron, CanHitTiers = new List<WeaponMaterialTypes> { WeaponMaterialTypes.Daedric }, DamageModifier = 8, ToHitModifier = 100 });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_HIT_IGNORE_WEP, DisplayName = "Voidpiercer", EquivalentTier = WeaponMaterialTypes.Iron, IgnoreMaterialCheck = true, DamageModifier = 8, ToHitModifier = 100 });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_HIT_STATS_WEP, DisplayName = "Runegold", ConditionMultiplier = 2.0f, WeightMultiplier = 0.5f, ValueMultiplier = 3.0f, WeaponEnchantmentMultiplier = 2.5f, CanBeRepaired = true, CanBeEnchanted = true, DyeColor = DyeColors.Blue, WeaponTintColor = "#3366FF" });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_HIT_STATS_WEP, DisplayName = "Runegold", ConditionMultiplier = 2.0f, WeightMultiplier = 0.5f, ValueMultiplier = 3.0f, WeaponEnchantmentMultiplier = 2.5f, CanBeRepaired = true, CanBeEnchanted = true, MetalDyeColor = DyeColors.Blue, WeaponTintColor = "#3366FF" });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
                 MaterialId = MAT_HIT_TAG_ARMOR,

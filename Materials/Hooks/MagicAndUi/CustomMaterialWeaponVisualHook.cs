@@ -71,7 +71,7 @@ namespace CustomSkillFramework
         {
             string effectiveTintHex = !string.IsNullOrWhiteSpace(mat.WeaponTintColor)
                 ? mat.WeaponTintColor
-                : mat.ItemTintColor;
+                : mat.MetalTintColor;
 
             if (TryResolveWeaponTintColor(effectiveTintHex, out Color parsedTint))
             {

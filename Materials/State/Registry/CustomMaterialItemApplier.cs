@@ -54,8 +54,8 @@ namespace CustomSkillFramework
 
             if (!CustomMaterialRriCompat.TryApplyItemVisuals(item, def))
             {
-                if (def.DyeColor != DyeColors.Unchanged)
-                    item.dyeColor = def.DyeColor;
+                if (def.MetalDyeColor != DyeColors.Unchanged)
+                    item.dyeColor = def.MetalDyeColor;
 
                 CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
             }

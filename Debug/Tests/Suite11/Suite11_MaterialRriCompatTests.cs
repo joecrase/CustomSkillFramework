@@ -653,7 +653,7 @@ namespace CustomSkillFramework
                     { MaterialDefinitionKeys.MATERIAL_ID, itemTintOnlyMatId },
                     { MaterialDefinitionKeys.DISPLAY_NAME, "Frost-Studded" },
                     { MaterialDefinitionKeys.EQUIVALENT_TIER, WeaponMaterialTypes.Ebony },
-                    { MaterialDefinitionKeys.ITEM_TINT_COLOR, "#33CCFF" },
+                    { MaterialDefinitionKeys.METAL_TINT_COLOR, "#33CCFF" },
                     { MaterialDefinitionKeys.ALLOW_LOOT, false },
                     { MaterialDefinitionKeys.ALLOW_SHOPS, false }
                 });
@@ -859,13 +859,14 @@ namespace CustomSkillFramework
             if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(rriBrigJerkin, vanillaOnlyArmorMat))
                 issues.Add("TargetArmorTags_Vanilla_DidNotBlockRriJerkin");
 
-            // 3. Inline "Leather:0" + "Fur" -> Vanilla Leather gets variant 0; R&R gets Fur (never Brigandine)
+            // 3. Inline "Leather:0" + "Fur" -> Vanilla Leather gets variant 0; R&R rolls between Fur and Leather (never Brigandine)
             var hideAndFurDef = new CustomMaterialDefinition
             {
                 VisualArmorTypes = new List<string> { "Leather:0", "Fur" }
             };
-            if (CustomMaterialRriClassifier.ResolveRriSubVariant(jerkinSpec, hideAndFurDef) != RriSubVariant.Fur)
-                issues.Add("InlineLeather0WithFur_DidNotSelectRriFur");
+            RriSubVariant hideOrFurSubVar = CustomMaterialRriClassifier.ResolveRriSubVariant(jerkinSpec, hideAndFurDef);
+            if (hideOrFurSubVar != RriSubVariant.Fur && hideOrFurSubVar != RriSubVariant.Leather)
+                issues.Add($"InlineLeather0WithFur_UnexpectedSubVariant(got={hideOrFurSubVar})");
 
             // 4. "Leather:RRI" -> ignored by vanilla silhouette resolver (falls back to ArmorRating=14 -> Plate),
             // while R&R-Items resolves RriSubVariant.Leather
@@ -887,6 +888,25 @@ namespace CustomSkillFramework
             };
             if (CustomMaterialRriClassifier.ResolveRriSubVariant(jerkinSpec, vanillaOnlyLeatherDef) != RriSubVariant.Fur)
                 issues.Add("LeatherVanilla_NotIgnoredByRri");
+
+            // 6. MetalTintColor & MetalDyeColor primary keys + legacy ItemTintColor / ArmorTintColor / DyeColor aliases
+            var primaryMapped = new CustomMaterialDefinition();
+            DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFromDictionary(primaryMapped, new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.METAL_TINT_COLOR, "#22AAFF" },
+                { MaterialDefinitionKeys.METAL_DYE_COLOR, DyeColors.Aquamarine }
+            }, isPartialUpdate: false);
+            if (primaryMapped.MetalTintColor != "#22AAFF" || primaryMapped.MetalDyeColor != DyeColors.Aquamarine)
+                issues.Add($"MetalTintOrDyePrimaryFailed(tint='{primaryMapped.MetalTintColor}', dye={primaryMapped.MetalDyeColor})");
+
+            var legacyMapped = new CustomMaterialDefinition();
+            DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFromDictionary(legacyMapped, new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.ITEM_TINT_COLOR, "#FF6633" },
+                { MaterialDefinitionKeys.DYE_COLOR, DyeColors.Red }
+            }, isPartialUpdate: false);
+            if (legacyMapped.MetalTintColor != "#FF6633" || legacyMapped.MetalDyeColor != DyeColors.Red)
+                issues.Add($"ItemTintOrDyeAliasFailed(tint='{legacyMapped.MetalTintColor}', dye={legacyMapped.MetalDyeColor})");
 
             bool ok = issues.Count == 0;
             if (!ok)

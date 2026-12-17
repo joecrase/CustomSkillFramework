@@ -203,14 +203,14 @@ namespace CustomSkillFramework
             if (CustomMaterialRriCompat.TryApplyItemVisuals(item, mat))
                 return true;
 
-            if (!string.IsNullOrWhiteSpace(mat.ItemTintColor))
+            if (!string.IsNullOrWhiteSpace(mat.MetalTintColor))
             {
                 ApplyCustomItemTintIfConfigured(item, mat);
                 return true;
             }
-            else if (mat.DyeColor != DyeColors.Silver || item.dyeColor != mat.DyeColor)
+            else if (mat.MetalDyeColor != DyeColors.Silver || item.dyeColor != mat.MetalDyeColor)
             {
-                item.dyeColor = mat.DyeColor;
+                item.dyeColor = mat.MetalDyeColor;
                 return true;
             }
 
@@ -263,10 +263,10 @@ namespace CustomSkillFramework
         /// </summary>
         public static void ApplyCustomItemTintIfConfigured(DaggerfallUnityItem item, CustomMaterialDefinition def)
         {
-            if (item == null || def == null || string.IsNullOrWhiteSpace(def.ItemTintColor))
+            if (item == null || def == null || string.IsNullOrWhiteSpace(def.MetalTintColor))
                 return;
 
-            if (!CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.ItemTintColor, out Color tintColor))
+            if (!CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.MetalTintColor, out Color tintColor))
                 return;
 
             int customDyeSlot = ResolveSafeCustomDyeSlot(def.MaterialId, def.MaterialValue);

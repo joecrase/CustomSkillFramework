@@ -211,7 +211,7 @@ namespace CustomSkillFramework
                 DisplayName = "SaveGlass",
                 ArmorRating = 11,
                 DamageModifier = 3,
-                ItemTintColor = Suite11_MaterialTablesAndContexts.HEX_TINT_SAVE_GLASS,
+                MetalTintColor = Suite11_MaterialTablesAndContexts.HEX_TINT_SAVE_GLASS,
                 WeaponTintColor = Suite11_MaterialTablesAndContexts.HEX_TINT_SAVE_GLASS,
                 VisualArmorTypes = new List<string> { CombatDomainKeys.ARMOR_VISUAL_PLATE }
             });
@@ -391,7 +391,7 @@ namespace CustomSkillFramework
                 MaterialId = CustomSkillTestConstants.MAT_DAEDRABANE,
                 DisplayName = "Daedrabane",
                 EquivalentTier = WeaponMaterialTypes.Silver,
-                DyeColor = DyeColors.Red,
+                MetalDyeColor = DyeColors.Red,
                 ValueMultiplier = 2.0f,
                 WeightMultiplier = 0.5f,
                 ConditionMultiplier = 1.5f

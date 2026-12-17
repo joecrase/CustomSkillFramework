@@ -10,12 +10,11 @@
         internal const string EQUIVALENT_TIER = "EquivalentTier";
         internal const string VISUAL_METAL_TYPE = "VisualMetalType";
         internal const string WEAPON_TINT_COLOR = "WeaponTintColor";
-        internal const string ITEM_TINT_COLOR = "ItemTintColor";
-        internal const string ARMOR_TINT_COLOR = "ArmorTintColor";
+        internal const string METAL_TINT_COLOR = "MetalTintColor";
+        internal const string METAL_DYE_COLOR = "MetalDyeColor";
         internal const string VISUAL_ARMOR_TYPES = "VisualArmorTypes";
         internal const string ARMOR_VARIANT = "ArmorVariant";
         internal const string ARMOR_VARIANTS = "ArmorVariants";
-        internal const string DYE_COLOR = "DyeColor";
 
         // Offense & Target Penetration
         internal const string DAMAGE_MODIFIER = "DamageModifier";
@@ -82,6 +81,9 @@
         internal const string HAS_EXPLICIT_ARMOR_ENCHANTMENT_MULTIPLIER = "HasExplicitArmorEnchantmentMultiplier";
 
         // Schema Field Aliases
+        internal const string ITEM_TINT_COLOR = "ItemTintColor";
+        internal const string ARMOR_TINT_COLOR = "ArmorTintColor";
+        internal const string DYE_COLOR = "DyeColor";
         internal const string ALIAS_ARMOR_MATERIAL_TYPES = "ArmorMaterialTypes";
         internal const string ALIAS_VISUAL_ARMOR_TYPE = "VisualArmorType";
         internal const string ALIAS_ARMOR_MATERIAL_TYPE = "ArmorMaterialType";
