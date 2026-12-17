@@ -66,23 +66,12 @@ Recent completed milestones:
      1. **3D `SpellReflection` Projectile Bounce & Enemy `SingleTargetAtRange` Missile (`Suite 14`):** Live hostile `DaggerfallMissile` reflected back onto its caster (`EnemyA` taking damage from its own reflected spell).
      2. **Armor Durability Wear via `ApplyConditionDamageThroughPhysicalHit` (`Suite 12`):** Live armor condition wear scaling via `ConditionLossMultiplier` leading to natural mid-combat breakage.
      3. **Custom `DamageTags` in Live Combat (`Suite 12`):** Live weapon swing with custom `DamageTags` (`"Polearm"`) against armor with `DamageReductionVsWeaponType` / `DefenseToHitVsWeaponType` keyed to that tag.
-     4. **Spell Defense Resolution Order (`Suite 13`):** Verify `SpellAbsorption` -> `SpellReflection` -> `SpellResistance` applies in the proper order at varying amounts and edge cases.
-2. **Finish Remaining SonarQube Codebase Audit & Cleanup (`UI/`, `Items/`, `API/`, `Core/`, `Compat/`, `Events/`, `Guilds/`, `Debug/`):**
-   * Continue auditing remaining CSF `.cs` files with SonarQube findings, splitting multi-purpose files (`Rule 4`), deactivating Unity-hostile rules where appropriate (`Rule 14`), and refactoring genuine complexity/quality issues with full `///` XML docs (`Rule 5`) and guarded `VerboseLogging` (`Rule 7`).
-3. **Audit Clamping & RNG Boundary Checks Across Test Suites (`Suites 01–14`) [New Todo]:**
-   * Audit all statistical/RNG swing assertions and saving-throw floor bounds (`5%`–`95%` DFU clamp) across `Suites 01–14` so no test can flake on valid `Random.Range` rolls.
-4. **Standalone Vanilla DFU Regression Suite Mod (Pinned Todo):**
-   * Extract CSF's generic test harness (`LiveCombatTestFixtures`, `LiveCombatAssertionHelpers`, `CustomSkillTestHarness`) and pure-vanilla regression checks (41 creatures, 12 poisons, 17 diseases, 5 magic schools, 4 targeting types, AC/backstab/3D projectiles) into a standalone `.dfmod` regression suite for DFU modders and maintainers.
 5. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
    * Support third-party mods that register or inject additional visual variants onto vanilla armor/weapon templates so `CustomMaterialArmorVisualHelper` and `CustomMaterialItemTintHelper` handle custom/extended variant ranges gracefully.
-6. **Armor Types & Colors (Custom Armor Visuals / Dye & Tint Refinements):**
-   * Explore additional armor types/silhouettes (e.g., future `"Scale"` support) and custom armor/item color tinting refinements.
 7. **Material Loot/Shop Blacklist & Whitelist Tags (`ExcludeWeaponTags` alongside `TargetWeaponTags`):**
    * Support excluding specific weapon/armor categories or item substrings in loot and shops, plus regression tests and docs.
 8. **Materials API Equipped/Constant & Multi-Effect Support (Vanilla Effects First, Extensible for Custom Magic Schools Later):**
    * Extend `CustomMaterialDefinition` (and runtime sync/hit hooks) so custom materials can grant constant/equipped/held magic effects when worn or wielded as well as multiple on-hit effects—supporting all vanilla DFU effects now and designed cleanly for custom magic schools later.
-9. **Debug UI Source-of-Truth Alignment (`CustomMaterialDebugPanel` & `CustomEquippedGearDebugPanel`):**
-   * Metadata-driven formatting from `CustomMaterialDefinition` `[DefinitionField]` metadata so new material properties automatically surface in both debug panels without manual UI drift.
 10. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
     * Custom **ammunition** and **thrown weapons** built on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/`, paralleled by an exhaustive regression suite, console commands, debug panel integration, and docs.
 11. **Custom Weapon Skill API + Regression Suite:**
@@ -91,29 +80,6 @@ Recent completed milestones:
     * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite, and revisits Materials API equipped/on-hit effects to support custom spells/schools.
 13. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
     * Extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
-14. **Look Into Later — Caster-Aware Target-Group Magic Warding (Optional):**
-    * Investigate whether `DamageReductionVsTarget` / `DefenseToHitVsTarget` (or a dedicated magic ward dictionary) should optionally apply to magic/spell attacks by inspecting `sourceEffect.ParentBundle.CasterEntityBehaviour` inside `OnSavingThrowSpellEffect`.
-15. **Standalone Suite 08 Assembly Verification (Deferred):**
-    * Revisit `Suite08` reflection/manifest checks in standalone builds when requested.
-
-## Next Action
-**`Suites 01–11`** have been refactored into modular subfolders (`Debug/Tests/Suite01/`–`Suite11/`) with plain-English 3-column ASCII Test Matrix tables, externalized constants/arrays in `Debug/Tests/CustomSkillTestConstants.cs`, and `[XX.Y-Diag]` failure logs.
-
-# Holistic Architecture & Refactoring Plan: Suite 12
-
-## 1. Suite Scope & Architectural Decision: Split vs. Unified
-
-* **Current State:** Suite 12 spans **15 files** (`12A` through `12N`) covering two distinct domains:
-  1. **Physical Combat, Gear, Economy & Spawning (`12A`, `12B`, `12C`, `12H`, `12I`, `12J`, `12L`, `12M`):**
-     * Player vs. Enemy, Enemy vs. Player, Enemy vs. Enemy / Natural Spawns, Hit-Chance / Tier Bypass / Item Multipliers, Anti-Bleed Isolation, Negative / Stacking Edge Cases, Exhaustive Creature / Shop / Loot Matrix, and Dynamic Material Probe.
-  2. **Magic Schools, Poisons, Diseases & Live 3D Projectiles (`12D`, `12E`, `12F`, `12G`, `12K`, `12N`):**
-     * All 12 Vanilla Poisons & On-Hit Spells, Destruction (4 targeting modes, drains, transfers, disintegrate), Restoration (Fortify/Heal x8, Vitals, Cures, SpellAbsorption), Utility Schools (Alteration, Illusion, Mysticism, Thaumaturgy, 17 Diseases), Magic x Material Exhaustive Matrix, and Multi-Frame 3D Projectile/Physics Coroutines.
-
-* **Options to Lock In After Reviewing `Suite 11`:**
-  * **Option A — Split into Two Focused Suites (`Suite 12`: Live Physical Combat, Gear & Economy; `Suite 13`: Live Magic, Poisons, Diseases & 3D Projectiles, shifting existing `13+` up):**
-    * Keeps each suite cohesive (~6–8 sub-modules each), faster to run independently in the console, and aligned with the single-domain focus of `Suites 1–11`.
-  * **Option B — Keep as Unified `Suite 12` with Sub-Domain Grouping:**
-    * Keep all sub-modules under `Suite12_LiveCombatAndMagicTests` (renumbered sequentially as `12.1`–`12.N`), backed by shared fixture/factory files so every test file stays lean (<250 lines).
 
 ## 2. Core Refactoring Pillars
 
@@ -154,26 +120,5 @@ Streamline test readability so test methods read like clean, declarative specifi
    * Pair every section with matching running numbers (`12.1.1`, `12.1.2`, ..., `12.2.1`, ...) across all `CustomSkillTestHarness.Assert(...)` messages, `[12.X.Y-Diag]` logs, and sub-file XML headers.
 
 ---
-
-## TODO Queue: Material Targeting, Item Tagging & Variant Selection Overhaul
-
-### Context & Motivation
-Now that custom weapons, vanilla armors, and `RoleplayRealism-Items` (`513`–`526`) are all supported under `CustomMaterialRegistry`, the original weapon-centric targeting and shared variant keys have outgrown their initial design:
-1. **`TargetWeaponTags` Naming & Scope:** `TargetWeaponTags` currently filters both weapons and armors during loot/shop conversion (`CustomMaterialLootHook.ItemMatchesTargetTags`), which is misleading for armor/hide materials and lacks first-class `"Fur"` / `"Hide"` / `"Mail"` / `"Brigandine"` tag parity.
-2. **Vanilla vs. R&R Variant Collisions (`ArmorVariant` / `ArmorVariants`):** A single material that applies to both vanilla armor and `RoleplayRealism-Items` (`520`–`526`) currently shares `ArmorVariant` / `ArmorVariants`, even though vanilla variant indices (`0..N` per slot) and R&R sub-variants (`0 = Fur`, `1 = Brigandine`, `2 = Leather`) have different meanings.
-3. **End-to-End Material Targeting & Visual Pipeline Audit:** Revisit how loot eligibility, shop generation, silhouette selection (`VisualArmorTypes`), and per-mod variant overrides compose together so third-party material authors have a unified, intuitive schema.
-
-### Action Items for Next Session
-- [ ] **1. Audit & Rename/Alias `TargetWeaponTags`:**
-  - Introduce `TargetItemTags` (with `TargetWeaponTags` and `AllowedItemTags` retained as full backwards-compatible aliases in `MaterialDefinitionKeys.AliasKeys`).
-  - Ensure `CustomMaterialLootHook.ItemMatchesTargetTags` cleanly supports item-group tags (`"Weapon"`, `"Armor"`, `"Shield"`), vanilla material-family tags (`"Leather"`, `"Chain"`, `"Plate"`), `RoleplayRealism-Items` family tags (`"Mail"`, `"Brigandine"`, `"Fur"`, `"Hide"`, `"Axe"`, `"Flail"`), and specific template names (`"Cuirass"`, `"Jerkin"`, `"Hauberk"`, etc.).
-- [ ] **2. Decouple Vanilla Armor Variants from R&R Sub-Variants:**
-  - Add dedicated R&R sub-variant keys (e.g., `RriSubVariants` / `RriArmorVariants` supporting `"Fur"`, `"Leather"`, `"Brigandine"`, or `0`/`1`/`2`) that take precedence on `520`–`526` without colliding with vanilla `ArmorVariant` / `ArmorVariants`.
-  - Allow a single material definition (such as a hide/pelt material) to pin specific vanilla Leather variants (e.g., `ArmorVariants = [0]`) while independently selecting R&R Fur (`RriSubVariants = ["Fur"]`) on `520`–`526`.
-- [ ] **3. Holistic Review of Material Targeting, Spawning & Visual Resolution:**
-  - Review `CustomMaterialLootHook`, `CustomMaterialArmorSilhouetteResolver`, `CustomMaterialArmorVisualHelper`, and `CustomMaterialRriVisualBridge` together to eliminate duplicate resolution paths, verify edge cases (mixed vanilla + R&R loot pools, shop restocks, save/load persistence), and document the unified targeting & visual workflow in `Docs/Custom Material API.md`.
-- [ ] **4. Regression Coverage:**
-  - Add targeted Suite 11 tests covering `TargetItemTags` aliases, `"Fur"`/`"Hide"` loot/shop tag filtering, and simultaneous vanilla `ArmorVariants` + `RriSubVariants` resolution on the same material.
-
 
 Follow the prompt rules closely, and mention that you are following which ones always

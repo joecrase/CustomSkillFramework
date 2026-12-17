@@ -105,16 +105,16 @@ namespace CustomSkillFramework
                     continue;
 
                 if (prevUid != 0)
-                    SkillEventTriggerSystem.FireEvent("OnItemUnequipped", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ITEM_UNEQUIPPED, 1);
 
                 if (curUid != 0 && equippedItem != null)
                 {
                     EquipSlots slot = (EquipSlots)i;
-                    SkillEventTriggerSystem.FireEvent("OnItemEquipped", 1);
-                    SkillEventTriggerSystem.FireEvent($"OnItemEquipped:{equippedItem.ItemGroup}", 1);
-                    SkillEventTriggerSystem.FireEvent($"OnEquipSlotFilled:{slot}", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ITEM_EQUIPPED, 1);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ITEM_EQUIPPED}:{equippedItem.ItemGroup}", 1);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_EQUIP_SLOT_FILLED}:{slot}", 1);
                     if (equippedItem.IsShield)
-                        SkillEventTriggerSystem.FireEvent("OnShieldEquipped", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SHIELD_EQUIPPED, 1);
                 }
 
                 lastEquipUids[i] = curUid;
@@ -128,26 +128,26 @@ namespace CustomSkillFramework
         {
             ulong curLightUid = player.LightSource != null ? player.LightSource.UID : 0;
             if (curLightUid != 0 && curLightUid != lastLightSourceUid)
-                SkillEventTriggerSystem.FireEvent("OnLightSourceLit", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LIGHT_SOURCE_LIT, 1);
             lastLightSourceUid = curLightUid;
 
             if (player.InPrison && !wasInPrison)
-                SkillEventTriggerSystem.FireEvent("OnImprisoned", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_IMPRISONED, 1);
             wasInPrison = player.InPrison;
 
             if (player.IsInBeastForm && !wasInBeastForm)
-                SkillEventTriggerSystem.FireEvent("OnBeastFormTransformed", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_BEAST_FORM_TRANSFORMED, 1);
             wasInBeastForm = player.IsInBeastForm;
 
             if (player.LastTimePlayerAteOrDrankAtTavern > lastTavernTime)
             {
                 lastTavernTime = player.LastTimePlayerAteOrDrankAtTavern;
-                SkillEventTriggerSystem.FireEvent("OnTavernEatOrDrink", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_TAVERN_EAT_OR_DRINK, 1);
             }
 
             (int curRooms, ulong curMaxExpiry) = GetRentedRoomTotals(player);
             if (curRooms > lastRentedRoomCount || curMaxExpiry > lastRentedRoomMaxExpiry)
-                SkillEventTriggerSystem.FireEvent("OnRoomRented", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ROOM_RENTED, 1);
             lastRentedRoomCount = curRooms;
             lastRentedRoomMaxExpiry = curMaxExpiry;
         }
@@ -167,7 +167,7 @@ namespace CustomSkillFramework
             else if (!player.IsResting && wasResting)
             {
                 wasResting = false;
-                SkillEventTriggerSystem.FireEvent("OnRestCompleted", ComputeElapsedHours(restStartWorldSeconds, nowSeconds));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_REST_COMPLETED, ComputeElapsedHours(restStartWorldSeconds, nowSeconds));
             }
 
             if (player.IsLoitering && !wasLoitering)
@@ -178,7 +178,7 @@ namespace CustomSkillFramework
             else if (!player.IsLoitering && wasLoitering)
             {
                 wasLoitering = false;
-                SkillEventTriggerSystem.FireEvent("OnLoiterCompleted", ComputeElapsedHours(loiterStartWorldSeconds, nowSeconds));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LOITER_COMPLETED, ComputeElapsedHours(loiterStartWorldSeconds, nowSeconds));
             }
         }
 

@@ -185,6 +185,13 @@ namespace CustomSkillFramework
                 : MaterialAttackPipeline.EvaluateCombatAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, null, false);
 
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (target == player && attacker != player && vanillaDmg > 0)
+            {
+                LastEnemyAttackSnapshot lastSnap = CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest();
+                int struckBodyPart = lastSnap.HasAttack ? lastSnap.BodyPart : FormulaHelper.CalculateStruckBodyPart();
+                PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, attacker, weapon, struckBodyPart, vanillaDmg);
+            }
+
             if (CombatToHitHudOverlay.IsOutgoingVisible && attacker == player)
             {
                 if (vanillaDmg == 0 && weapon != null && target.MinMetalToHit > (WeaponMaterialTypes)weapon.NativeMaterialValue)

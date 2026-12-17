@@ -1,0 +1,173 @@
+﻿using System;
+using System.Collections.Generic;
+using UnityEngine;
+using DaggerfallConnect;
+using DaggerfallWorkshop.Game.Entity;
+using DaggerfallWorkshop.Game.Items;
+
+namespace CustomSkillFramework
+{
+    /// <summary>
+    /// Emits incoming armor, armor-material, per-slot damage mitigation, and unarmored-slot
+    /// combat events into <see cref="SkillEventTriggerSystem"/> whenever the player is struck.
+    /// </summary>
+    /// <seealso cref="MaterialAttackPipeline"/>
+    /// <seealso cref="CustomMaterialCombatHooks"/>
+    internal static class PlayerArmorHitEventEmitter
+    {
+        private const string LABEL_SHIELD = "Shield";
+
+        private static readonly HashSet<string> emittedTypesThisHit =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Evaluates protecting armor/shields on <paramref name="struckBodyPart"/> for
+        /// <paramref name="player"/> and dispatches incoming armor, mitigation, armor-material,
+        /// or unarmored-slot events.
+        /// </summary>
+        internal static void EmitPlayerStruckArmorEvents(
+            PlayerEntity player,
+            DaggerfallEntity attacker,
+            DaggerfallUnityItem attackerWeapon,
+            int struckBodyPart,
+            int finalDamageTaken)
+        {
+            if (player == null || finalDamageTaken <= 0)
+                return;
+
+            short damageTakenShort = (short)Mathf.Clamp(finalDamageTaken, 1, short.MaxValue);
+            string slotName = ResolveBodyPartName(struckBodyPart);
+            List<DaggerfallUnityItem> protectingItems =
+                CustomMaterialDefenseResolver.GetPhysicalDefenseItemsForBodyPart(player, struckBodyPart);
+
+            if (protectingItems == null || protectingItems.Count == 0)
+            {
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_UNARMORED_HIT, damageTakenShort);
+                if (!string.IsNullOrEmpty(slotName))
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_UNARMORED_HIT_SLOT}:{slotName}", damageTakenShort);
+                return;
+            }
+
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_HIT, damageTakenShort);
+            if (!string.IsNullOrEmpty(slotName))
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_HIT_SLOT}:{slotName}", damageTakenShort);
+
+            int slotAcMitigation = EstimateSlotAcMitigation(player, struckBodyPart, finalDamageTaken);
+            int perPieceAcShare = protectingItems.Count > 1 ? slotAcMitigation / protectingItems.Count : slotAcMitigation;
+            int totalMitigatedAllPieces = 0;
+
+            emittedTypesThisHit.Clear();
+            for (int i = 0; i < protectingItems.Count; i++)
+            {
+                DaggerfallUnityItem piece = protectingItems[i];
+                CustomMaterialDefinition pieceMat = CustomMaterialRegistry.GetMaterialForItem(piece);
+                int pieceDr = ComputeSingleItemDamageReduction(pieceMat, attacker, attackerWeapon);
+                int pieceMitigated = Mathf.Clamp(pieceDr + perPieceAcShare, 0, short.MaxValue);
+                totalMitigatedAllPieces += pieceMitigated;
+
+                string armorTypeLabel = ResolveArmorTypeLabel(piece, pieceMat);
+                if (!string.IsNullOrEmpty(armorTypeLabel) && emittedTypesThisHit.Add(armorTypeLabel))
+                {
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{armorTypeLabel}", damageTakenShort);
+                    if (pieceMat != null)
+                        EmitCustomArmorMaterialEvents(pieceMat.MaterialId, damageTakenShort, (short)pieceMitigated);
+                }
+                else if (pieceMat != null)
+                {
+                    EmitCustomArmorMaterialEvents(pieceMat.MaterialId, damageTakenShort, (short)pieceMitigated);
+                }
+            }
+
+            short clampedTotalMitigated = (short)Mathf.Clamp(totalMitigatedAllPieces, 0, short.MaxValue);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MITIGATED, clampedTotalMitigated);
+            EmitMitigatedByType(protectingItems, attacker, attackerWeapon, perPieceAcShare);
+        }
+
+        private static void EmitCustomArmorMaterialEvents(string materialId, short damageTaken, short damageMitigated)
+        {
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MATERIAL_HIT, damageTaken);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_HIT}:{materialId}", damageTaken);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED, damageMitigated);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{materialId}", damageMitigated);
+        }
+
+        private static void EmitMitigatedByType(
+            List<DaggerfallUnityItem> protectingItems,
+            DaggerfallEntity attacker,
+            DaggerfallUnityItem attackerWeapon,
+            int perPieceAcShare)
+        {
+            emittedTypesThisHit.Clear();
+            for (int i = 0; i < protectingItems.Count; i++)
+            {
+                DaggerfallUnityItem piece = protectingItems[i];
+                CustomMaterialDefinition pieceMat = CustomMaterialRegistry.GetMaterialForItem(piece);
+                string armorTypeLabel = ResolveArmorTypeLabel(piece, pieceMat);
+                if (string.IsNullOrEmpty(armorTypeLabel) || !emittedTypesThisHit.Add(armorTypeLabel))
+                    continue;
+
+                int pieceDr = ComputeSingleItemDamageReduction(pieceMat, attacker, attackerWeapon);
+                short pieceMitigated = (short)Mathf.Clamp(pieceDr + perPieceAcShare, 0, short.MaxValue);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MITIGATED_TYPE}:{armorTypeLabel}", pieceMitigated);
+            }
+        }
+
+        private static int ComputeSingleItemDamageReduction(
+            CustomMaterialDefinition mat,
+            DaggerfallEntity attacker,
+            DaggerfallUnityItem attackerWeapon)
+        {
+            if (mat == null)
+                return 0;
+
+            int rawDr = mat.FlatDamageReduction
+                + CustomMaterialTargetResolver.ResolveTargetDictionaryValue(mat.DamageReductionVsTarget, attacker)
+                + CustomMaterialWeaponAttackResolver.ResolveWeaponTypeDictionaryValue(mat.DamageReductionVsWeaponType, attackerWeapon)
+                + CustomMaterialWeaponAttackResolver.ResolveWeaponMaterialDictionaryValue(mat.DamageReductionVsMaterial, attackerWeapon);
+            return Mathf.Max(0, rawDr);
+        }
+
+        private static int EstimateSlotAcMitigation(PlayerEntity player, int struckBodyPart, int finalDamageTaken)
+        {
+            sbyte[] armorValues = player.ArmorValues;
+            if (armorValues == null || struckBodyPart < 0 || struckBodyPart >= armorValues.Length)
+                return 0;
+
+            int acPoints = Mathf.Clamp(100 - armorValues[struckBodyPart], 0, 120);
+            if (acPoints <= 0)
+                return 0;
+
+            float mitigationRatio = Mathf.Clamp(acPoints * 0.005f, 0f, 0.60f);
+            return Mathf.Max(1, Mathf.RoundToInt(finalDamageTaken * (mitigationRatio / (1f - mitigationRatio))));
+        }
+
+        private static string ResolveArmorTypeLabel(DaggerfallUnityItem piece, CustomMaterialDefinition mat)
+        {
+            if (piece == null)
+                return string.Empty;
+
+            if (piece.IsShield)
+                return LABEL_SHIELD;
+
+            if (CustomMaterialRriCompat.TryResolveArmorHitTypeLabel(piece, mat, out string rriLabel))
+                return rriLabel;
+
+            ArmorMaterialTypes armorMat = mat != null
+                ? CustomMaterialArmorSilhouetteResolver.ResolveTargetArmorMaterialType(mat)
+                : (ArmorMaterialTypes)piece.NativeMaterialValue;
+
+            if (armorMat == ArmorMaterialTypes.Leather)
+                return CombatDomainKeys.ARMOR_VISUAL_LEATHER;
+            if (armorMat == ArmorMaterialTypes.Chain || armorMat == ArmorMaterialTypes.Chain2)
+                return CombatDomainKeys.ARMOR_VISUAL_CHAIN;
+            return CombatDomainKeys.ARMOR_VISUAL_PLATE;
+        }
+
+        private static string ResolveBodyPartName(int struckBodyPart)
+        {
+            return Enum.IsDefined(typeof(BodyParts), struckBodyPart)
+                ? ((BodyParts)struckBodyPart).ToString()
+                : string.Empty;
+        }
+    }
+}

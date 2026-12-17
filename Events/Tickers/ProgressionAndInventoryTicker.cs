@@ -138,12 +138,12 @@ namespace CustomSkillFramework
                 if (currentUse > previousUse)
                 {
                     short delta = (short)(currentUse - previousUse);
-                    SkillEventTriggerSystem.FireEvent($"OnVanillaSkill:{skill}", delta);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_VANILLA_SKILL}:{skill}", delta);
 
                     // CriticalStrike tallies are incremented by DFU on successful melee/ranged weapon hits
                     if (skill == DFCareer.Skills.CriticalStrike)
                     {
-                        SkillEventTriggerSystem.FireEvent("OnWeaponHit", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_WEAPON_HIT, 1);
                         CombatAttributionTracker.RecordAimedEnemyHit();
                     }
                 }
@@ -154,8 +154,8 @@ namespace CustomSkillFramework
                 if (currentVal > previousVal)
                 {
                     short levelDelta = (short)(currentVal - previousVal);
-                    SkillEventTriggerSystem.FireEvent("OnVanillaSkillLevelUp", levelDelta);
-                    SkillEventTriggerSystem.FireEvent($"OnVanillaSkillLevelUp:{skill}", levelDelta);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_VANILLA_SKILL_LEVEL_UP, levelDelta);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_VANILLA_SKILL_LEVEL_UP}:{skill}", levelDelta);
                 }
                 lastKnownSkillValues[i] = currentVal;
             }
@@ -167,25 +167,26 @@ namespace CustomSkillFramework
         private static void PollLevelSpellsAndGoldChanges(PlayerEntity player, IUserInterfaceWindow topWindow)
         {
             if (player.Level > lastPlayerLevel)
-                SkillEventTriggerSystem.FireEvent("OnPlayerLevelUp", (short)(player.Level - lastPlayerLevel));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_PLAYER_LEVEL_UP, (short)(player.Level - lastPlayerLevel));
             lastPlayerLevel = player.Level;
 
             int curSpells = player.SpellbookCount();
             if (curSpells > lastSpellbookCount && topWindow is DaggerfallSpellMakerWindow)
-                SkillEventTriggerSystem.FireEvent("OnSpellCrafted", (short)(curSpells - lastSpellbookCount));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SPELL_CRAFTED, (short)(curSpells - lastSpellbookCount));
             lastSpellbookCount = curSpells;
 
             if (player.GoldPieces < lastGoldPieces && topWindow is DaggerfallGuildServiceDonation)
             {
                 short donated = (short)Mathf.Clamp(lastGoldPieces - player.GoldPieces, 1, short.MaxValue);
-                SkillEventTriggerSystem.FireEvent("OnTempleDonated", donated);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_TEMPLE_DONATED, donated);
             }
             else if (player.GoldPieces > lastGoldPieces)
             {
                 short goldDelta = (short)Mathf.Clamp(player.GoldPieces - lastGoldPieces, 1, short.MaxValue);
-                SkillEventTriggerSystem.FireEvent("OnGoldGained", goldDelta);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GOLD_GAINED, goldDelta);
             }
             lastGoldPieces = player.GoldPieces;
         }
+
     }
 }

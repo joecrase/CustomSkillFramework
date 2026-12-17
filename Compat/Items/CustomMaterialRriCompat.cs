@@ -191,6 +191,49 @@ namespace CustomSkillFramework
         }
 
 
+        /// <summary>
+        /// Resolves the armor-type event label (<c>"Mail"</c>, <c>"Fur"</c>, <c>"Leather"</c>, or <c>"Brigandine"</c>)
+        /// when <paramref name="item"/> is a <c>RoleplayRealism-Items</c> armor template.
+        /// </summary>
+        public static bool TryResolveArmorHitTypeLabel(DaggerfallUnityItem item, CustomMaterialDefinition mat, out string armorTypeLabel)
+        {
+            armorTypeLabel = null;
+            if (!CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec spec) || spec.ItemGroup != ItemGroups.Armor)
+                return false;
+
+            if (spec.ArmorTier == RriArmorTier.Mail)
+            {
+                armorTypeLabel = CombatDomainKeys.ARMOR_VISUAL_MAIL;
+                return true;
+            }
+
+            RriSubVariant subVar = mat != null
+                ? CustomMaterialRriClassifier.ResolveRriSubVariant(spec, mat)
+                : ResolveVanillaRriSubVariant(item);
+
+            switch (subVar)
+            {
+                case RriSubVariant.Fur:
+                    armorTypeLabel = CombatDomainKeys.ARMOR_VISUAL_FUR;
+                    return true;
+                case RriSubVariant.Leather:
+                    armorTypeLabel = CombatDomainKeys.ARMOR_VISUAL_LEATHER;
+                    return true;
+                default:
+                    armorTypeLabel = CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE;
+                    return true;
+            }
+        }
+
+        private static RriSubVariant ResolveVanillaRriSubVariant(DaggerfallUnityItem item)
+        {
+            if (item.CurrentVariant == 0)
+                return RriSubVariant.Fur;
+            if (item.CurrentVariant == 2)
+                return RriSubVariant.Leather;
+            return RriSubVariant.Brigandine;
+        }
+
         /// <summary>Clears cached <c>RoleplayRealism-Items</c> textures.</summary>
         public static void ClearVisualCache()
         {

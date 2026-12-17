@@ -12,12 +12,6 @@ namespace CustomSkillFramework
     /// </summary>
     internal static class PlayerCombatAndMissileTracker
     {
-        private const string EVENT_ON_WEAPON_ATTACK = "OnWeaponAttack";
-        private const string EVENT_ON_PLAYER_DAMAGED = "OnPlayerDamaged";
-        private const string EVENT_ON_PLAYER_HEALED = "OnPlayerHealed";
-        private const string EVENT_ON_COMBAT_STARTED = "OnCombatStarted";
-        private const string EVENT_ON_COMBAT_ENDED = "OnCombatEnded";
-        private const string EVENT_ON_MISSILE_IMPACT = "OnMissileImpact";
         private const string FIELD_IMPACT_DETECTED = "impactDetected";
         private const string FIELD_IMPACT_ASSIGNED = "impactAssigned";
 
@@ -78,7 +72,7 @@ namespace CustomSkillFramework
             WeaponStates curState = screenWeapon.WeaponState;
             if (curState != lastWeaponState && curState != WeaponStates.Idle)
             {
-                SkillEventTriggerSystem.FireEvent(EVENT_ON_WEAPON_ATTACK, 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_WEAPON_ATTACK, 1);
                 CombatAttributionTracker.RecordAimedEnemyHit();
             }
             lastWeaponState = curState;
@@ -90,12 +84,12 @@ namespace CustomSkillFramework
             if (curHealth < lastHealth)
             {
                 short dmg = (short)Mathf.Clamp(lastHealth - curHealth, 1, short.MaxValue);
-                SkillEventTriggerSystem.FireEvent(EVENT_ON_PLAYER_DAMAGED, dmg);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_PLAYER_DAMAGED, dmg);
             }
             else if (curHealth > lastHealth)
             {
                 short healed = (short)Mathf.Clamp(curHealth - lastHealth, 1, short.MaxValue);
-                SkillEventTriggerSystem.FireEvent(EVENT_ON_PLAYER_HEALED, healed);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_PLAYER_HEALED, healed);
             }
             lastHealth = curHealth;
         }
@@ -105,11 +99,11 @@ namespace CustomSkillFramework
             if (player.EnemyAlertActive && !wasEnemyAlert)
             {
                 CustomSkillAutoPacifySystem.ClearCycleCache();
-                SkillEventTriggerSystem.FireEvent(EVENT_ON_COMBAT_STARTED, 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_COMBAT_STARTED, 1);
             }
             else if (!player.EnemyAlertActive && wasEnemyAlert)
             {
-                SkillEventTriggerSystem.FireEvent(EVENT_ON_COMBAT_ENDED, 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_COMBAT_ENDED, 1);
             }
             wasEnemyAlert = player.EnemyAlertActive;
         }
@@ -133,7 +127,7 @@ namespace CustomSkillFramework
             }
 
             if (playerImpactCount > 0)
-                SkillEventTriggerSystem.FireEvent(EVENT_ON_MISSILE_IMPACT, (short)Mathf.Clamp(playerImpactCount, 1, short.MaxValue));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MISSILE_IMPACT, (short)Mathf.Clamp(playerImpactCount, 1, short.MaxValue));
         }
 
         private static bool IsUnassignedPlayerMissileImpact(DaggerfallMissile missile, DaggerfallEntityBehaviour playerBehaviour)

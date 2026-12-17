@@ -75,21 +75,22 @@ namespace CustomSkillFramework
             bool isCrouching = (motor?.IsCrouching ?? false) && isMoving;
 
             if (isWildernessTraveling)
-                SkillEventTriggerSystem.FireEvent("OnWildernessTravelMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_WILDERNESS_TRAVEL_MINUTE, 1);
             if (transport == TransportModes.Horse || transport == TransportModes.Cart)
-                SkillEventTriggerSystem.FireEvent("OnRidingMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_RIDING_MINUTE, 1);
             if (onShip)
-                SkillEventTriggerSystem.FireEvent("OnSailingMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SAILING_MINUTE, 1);
             if (isSwimming)
-                SkillEventTriggerSystem.FireEvent("OnSwimmingMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SWIMMING_MINUTE, 1);
             if (isSubmerged)
-                SkillEventTriggerSystem.FireEvent("OnSubmergedMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SUBMERGED_MINUTE, 1);
             if (isClimbing)
-                SkillEventTriggerSystem.FireEvent("OnClimbingMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_CLIMBING_MINUTE, 1);
             if (isLevitating)
-                SkillEventTriggerSystem.FireEvent("OnLevitatingMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LEVITATING_MINUTE, 1);
             if (isCrouching)
-                SkillEventTriggerSystem.FireEvent("OnCrouchingMinute", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_CROUCHING_MINUTE, 1);
+
         }
 
         /// <summary>

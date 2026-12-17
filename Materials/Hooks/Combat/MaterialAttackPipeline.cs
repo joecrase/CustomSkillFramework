@@ -124,6 +124,9 @@ namespace CustomSkillFramework
                 ? MaterialHandToHandCombatResolver.ResolveHandToHandOrMonsterAttack(in attackCtx)
                 : MaterialWeaponCombatResolver.ResolveWeaponAttack(in attackCtx);
 
+            if (target == player && attacker != player && damage > 0)
+                PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, attacker, weapon, struckBodyPart, damage);
+
             FormulaHelper.DamageEquipment(attacker, target, damage, weapon, struckBodyPart);
             return damage;
         }

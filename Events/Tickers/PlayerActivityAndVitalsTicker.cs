@@ -98,26 +98,26 @@ namespace CustomSkillFramework
 
             int curDiseases = trackedEffectManager.DiseaseCount;
             if (curDiseases < lastDiseaseCount)
-                SkillEventTriggerSystem.FireEvent("OnDiseaseCured", (short)(lastDiseaseCount - curDiseases));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_DISEASE_CURED, (short)(lastDiseaseCount - curDiseases));
             lastDiseaseCount = curDiseases;
 
             int curPoisons = trackedEffectManager.PoisonCount;
             if (curPoisons < lastPoisonCount)
-                SkillEventTriggerSystem.FireEvent("OnPoisonCured", (short)(lastPoisonCount - curPoisons));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_POISON_CURED, (short)(lastPoisonCount - curPoisons));
             lastPoisonCount = curPoisons;
 
             bool curVampire = trackedEffectManager.HasVampirism();
             if (curVampire && !wasVampire)
-                SkillEventTriggerSystem.FireEvent("OnVampirismContracted", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_VAMPIRISM_CONTRACTED, 1);
             else if (!curVampire && wasVampire)
-                SkillEventTriggerSystem.FireEvent("OnVampirismCured", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_VAMPIRISM_CURED, 1);
             wasVampire = curVampire;
 
             bool curLycanthrope = trackedEffectManager.HasLycanthropy();
             if (curLycanthrope && !wasLycanthrope)
-                SkillEventTriggerSystem.FireEvent("OnLycanthropyContracted", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LYCANTHROPY_CONTRACTED, 1);
             else if (!curLycanthrope && wasLycanthrope)
-                SkillEventTriggerSystem.FireEvent("OnLycanthropyCured", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LYCANTHROPY_CURED, 1);
             wasLycanthrope = curLycanthrope;
         }
 
@@ -146,14 +146,14 @@ namespace CustomSkillFramework
         {
             if (crime == PlayerEntity.Crimes.None)
                 return;
-            SkillEventTriggerSystem.FireEvent("OnCrimeCommitted", 1);
-            SkillEventTriggerSystem.FireEvent($"OnCrime:{crime}", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_CRIME_COMMITTED, 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_CRIME_PREFIX}:{crime}", 1);
         }
 
-        private static void HandlePlayerExhausted(DaggerfallEntity entity) => SkillEventTriggerSystem.FireEvent("OnExhausted", 1);
-        private static void HandlePlayerDeath(DaggerfallEntity entity) => SkillEventTriggerSystem.FireEvent("OnPlayerDeath", 1);
-        private static void HandlePlayerMagickaDepleted(DaggerfallEntity entity) => SkillEventTriggerSystem.FireEvent("OnMagickaDepleted", 1);
-        private static void HandlePlayerCastSpell(EntityEffectBundle spell) => SkillEventTriggerSystem.FireEvent("OnSpellCast", 1);
+        private static void HandlePlayerExhausted(DaggerfallEntity entity) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_EXHAUSTED, 1);
+        private static void HandlePlayerDeath(DaggerfallEntity entity) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_PLAYER_DEATH, 1);
+        private static void HandlePlayerMagickaDepleted(DaggerfallEntity entity) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MAGICKA_DEPLETED, 1);
+        private static void HandlePlayerCastSpell(EntityEffectBundle spell) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SPELL_CAST, 1);
 
         private static void HandlePlayerAssignBundle(LiveEffectBundle bundleAdded)
         {
@@ -162,13 +162,13 @@ namespace CustomSkillFramework
             switch (bundleAdded.bundleType)
             {
                 case BundleTypes.Potion:
-                    SkillEventTriggerSystem.FireEvent("OnPotionDrunk", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_POTION_DRUNK, 1);
                     break;
                 case BundleTypes.Disease:
-                    SkillEventTriggerSystem.FireEvent("OnDiseaseContracted", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_DISEASE_CONTRACTED, 1);
                     break;
                 case BundleTypes.Poison:
-                    SkillEventTriggerSystem.FireEvent("OnPoisoned", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_POISONED, 1);
                     break;
             }
         }

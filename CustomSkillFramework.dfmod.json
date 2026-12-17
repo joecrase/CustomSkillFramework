@@ -157,6 +157,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/CombatHudTelemetryRecorder.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/MaterialHitChanceEvaluator.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/MaterialHandToHandCombatResolver.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/PlayerArmorHitEventEmitter.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/MaterialWeaponCombatResolver.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/ItemsAndLoot/CustomMaterialItemHooks.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/ItemsAndLoot/CustomMaterialRepairHook.cs",

@@ -97,22 +97,22 @@ namespace CustomSkillFramework
 
             int currentIngredients = CountIngredients(player.Items);
             if (!inTradeWindow && currentIngredients > lastIngredientCount)
-                FireClampedPositiveDelta("OnIngredientCollected", currentIngredients - lastIngredientCount);
+                FireClampedPositiveDelta(EventTriggerKeys.ON_INGREDIENT_COLLECTED, currentIngredients - lastIngredientCount);
             lastIngredientCount = currentIngredients;
 
             int currentPotions = CountPotions(player.Items);
             if (!inTradeWindow && currentPotions > lastPotionCount)
-                FireClampedPositiveDelta("OnPotionBrewed", currentPotions - lastPotionCount);
+                FireClampedPositiveDelta(EventTriggerKeys.ON_POTION_BREWED, currentPotions - lastPotionCount);
             lastPotionCount = currentPotions;
 
             int curEnchanted = CountEnchantedItems(player.Items);
             if (curEnchanted > lastEnchantedItemCount && topWindow is DaggerfallItemMakerWindow)
-                FireClampedPositiveDelta("OnItemEnchanted", curEnchanted - lastEnchantedItemCount);
+                FireClampedPositiveDelta(EventTriggerKeys.ON_ITEM_ENCHANTED, curEnchanted - lastEnchantedItemCount);
             lastEnchantedItemCount = curEnchanted;
 
             int currentWagonItems = CountTotalItems(player.WagonItems);
             if (currentWagonItems > lastWagonItemCount)
-                FireClampedPositiveDelta("OnWagonStored", currentWagonItems - lastWagonItemCount);
+                FireClampedPositiveDelta(EventTriggerKeys.ON_WAGON_STORED, currentWagonItems - lastWagonItemCount);
             lastWagonItemCount = currentWagonItems;
         }
 
@@ -132,9 +132,9 @@ namespace CustomSkillFramework
         {
             (int curGuilds, int curTotalRank) = GetGuildTotals();
             if (curGuilds > lastGuildCount)
-                SkillEventTriggerSystem.FireEvent("OnGuildJoined", (short)(curGuilds - lastGuildCount));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GUILD_JOINED, (short)(curGuilds - lastGuildCount));
             if (curTotalRank > lastTotalGuildRank)
-                SkillEventTriggerSystem.FireEvent("OnGuildRankUp", (short)(curTotalRank - lastTotalGuildRank));
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GUILD_RANK_UP, (short)(curTotalRank - lastTotalGuildRank));
             lastGuildCount = curGuilds;
             lastTotalGuildRank = curTotalRank;
         }
@@ -230,8 +230,8 @@ namespace CustomSkillFramework
                 if (knownDiscoveredBuildingKeys.Add(kvp.Key) && emitEvents)
                 {
                     PlayerGPS.DiscoveredBuilding db = kvp.Value;
-                    SkillEventTriggerSystem.FireEvent("OnBuildingDiscovered", 1);
-                    SkillEventTriggerSystem.FireEvent($"OnBuildingDiscovered:{db.buildingType}", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_BUILDING_DISCOVERED, 1);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_BUILDING_DISCOVERED}:{db.buildingType}", 1);
                 }
             }
         }

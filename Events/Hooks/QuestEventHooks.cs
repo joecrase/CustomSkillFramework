@@ -11,8 +11,6 @@ namespace CustomSkillFramework
     /// </summary>
     internal static class QuestEventHooks
     {
-        private const string EVENT_ON_QUEST_TASK_PREFIX = "OnQuestTask";
-
         private static readonly Dictionary<ulong, HashSet<string>> triggeredTasksByQuestUid =
             new Dictionary<ulong, HashSet<string>>();
         private static readonly HashSet<ulong> activeUidScratch = new HashSet<ulong>();
@@ -146,7 +144,7 @@ namespace CustomSkillFramework
                 if (state.set)
                 {
                     if (triggeredSet.Add(taskName))
-                        SkillEventTriggerSystem.FireEvent($"{EVENT_ON_QUEST_TASK_PREFIX}:{quest.QuestName}:{taskName}", 1);
+                        SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_QUEST_TASK}:{quest.QuestName}:{taskName}", 1);
                 }
                 else
                 {

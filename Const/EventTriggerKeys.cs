@@ -5,9 +5,19 @@
         // Skill Progression & Unlock Events
         internal const string ON_SKILL_UNLOCKED = "OnSkillUnlocked";
         internal const string ON_VANILLA_SKILL = "OnVanillaSkill";
+        internal const string ON_VANILLA_SKILL_LEVEL_UP = "OnVanillaSkillLevelUp";
+        internal const string ON_PLAYER_LEVEL_UP = "OnPlayerLevelUp";
         internal const string ON_LEVEL_UP = "OnLevelUp";
 
         // Combat & Material Events
+        internal const string ON_COMBAT_STARTED = "OnCombatStarted";
+        internal const string ON_COMBAT_ENDED = "OnCombatEnded";
+        internal const string ON_WEAPON_ATTACK = "OnWeaponAttack";
+        internal const string ON_WEAPON_HIT = "OnWeaponHit";
+        internal const string ON_MISSILE_IMPACT = "OnMissileImpact";
+        internal const string ON_PLAYER_DAMAGED = "OnPlayerDamaged";
+        internal const string ON_PLAYER_HEALED = "OnPlayerHealed";
+        internal const string ON_PLAYER_DEATH = "OnPlayerDeath";
         internal const string ON_ENEMY_KILLED = "OnEnemyKilled";
         internal const string ON_ENEMY_KILLED_TYPE = "OnEnemyKilledType";
         internal const string ON_ENEMY_KILLED_ID = "OnEnemyKilledId";
@@ -20,28 +30,117 @@
         internal const string ON_MATERIAL_KILL = "OnMaterialKill";
         internal const string ON_MATERIAL_EQUIP = "OnMaterialEquip";
         internal const string ON_MATERIAL_UNEQUIP = "OnMaterialUnequip";
+        internal const string ON_ARMOR_HIT = "OnArmorHit";
+        internal const string ON_ARMOR_HIT_TYPE = "OnArmorHitType";
+        internal const string ON_ARMOR_HIT_SLOT = "OnArmorHitSlot";
+        internal const string ON_ARMOR_MITIGATED = "OnArmorMitigated";
+        internal const string ON_ARMOR_MITIGATED_TYPE = "OnArmorMitigatedType";
+        internal const string ON_ARMOR_MATERIAL_HIT = "OnArmorMaterialHit";
+        internal const string ON_ARMOR_MATERIAL_MITIGATED = "OnArmorMaterialMitigated";
+        internal const string ON_UNARMORED_HIT = "OnUnarmoredHit";
+        internal const string ON_UNARMORED_HIT_SLOT = "OnUnarmoredHitSlot";
 
+        // Equipment, Loot & Reading Events
+        internal const string ON_ITEM_EQUIPPED = "OnItemEquipped";
+        internal const string ON_EQUIP_SLOT_FILLED = "OnEquipSlotFilled";
+        internal const string ON_SHIELD_EQUIPPED = "OnShieldEquipped";
+        internal const string ON_ITEM_UNEQUIPPED = "OnItemUnequipped";
+        internal const string ON_LIGHT_SOURCE_LIT = "OnLightSourceLit";
+        internal const string ON_ACTION_TELEPORTED = "OnActionTeleported";
+        internal const string ON_LOOT_OPENED = "OnLootOpened";
+        internal const string ON_LOOT_GENERATED = "OnLootGenerated";
+        internal const string ON_INGREDIENT_COLLECTED = "OnIngredientCollected";
+        internal const string ON_WAGON_STORED = "OnWagonStored";
+        internal const string ON_BOOK_READ = "OnBookRead";
+        internal const string ON_SKILL_BOOK_READ = "OnSkillBookRead";
 
-        // Quest & Guild Events
+        // Quest, Guild, Crime & Social Events
+        internal const string ON_GUILD_JOINED = "OnGuildJoined";
+        internal const string ON_GUILD_RANK_UP = "OnGuildRankUp";
+        internal const string ON_GUILD_TRAINED = "OnGuildTrained";
+        internal const string ON_TEMPLE_DONATED = "OnTempleDonated";
+        internal const string ON_DAEDRA_SUMMONED = "OnDaedraSummoned";
+        internal const string ON_WITCHES_COVEN_VISITED = "OnWitchesCovenVisited";
+        internal const string ON_NPC_TALKED = "OnNpcTalked";
         internal const string ON_QUEST_STARTED = "OnQuestStarted";
         internal const string ON_QUEST_COMPLETED = "OnQuestCompleted";
         internal const string ON_QUEST_FAILED = "OnQuestFailed";
         internal const string ON_QUEST_FACTION_STARTED = "OnQuestFactionStarted";
         internal const string ON_QUEST_FACTION_COMPLETED = "OnQuestFactionCompleted";
         internal const string ON_QUEST_FACTION_FAILED = "OnQuestFactionFailed";
-        internal const string ON_GUILD_TRAINED = "OnGuildTrained";
+        internal const string ON_QUEST_TASK = "OnQuestTask";
+        internal const string ON_CRIME_COMMITTED = "OnCrimeCommitted";
+        internal const string ON_CRIME_PREFIX = "OnCrime";
+        internal const string ON_COURT_APPEARED = "OnCourtAppeared";
+        internal const string ON_IMPRISONED = "OnImprisoned";
+        internal const string ON_RELEASED_FROM_PRISON = "OnReleasedFromPrison";
 
-        // Economy, Crafting & Magic Events
+        // Economy, Crafting, Magic & Affliction Events
+        internal const string ON_ITEM_BOUGHT = "OnItemBought";
+        internal const string ON_ITEM_PURCHASED = "OnItemPurchased";
+        internal const string ON_ITEM_SOLD = "OnItemSold";
         internal const string ON_ITEM_REPAIRED = "OnItemRepaired";
         internal const string ON_ITEM_ENCHANTED = "OnItemEnchanted";
         internal const string ON_ITEM_IDENTIFIED = "OnItemIdentified";
-        internal const string ON_ITEM_SOLD = "OnItemSold";
-        internal const string ON_ITEM_PURCHASED = "OnItemPurchased";
+        internal const string ON_SHOP_STOLEN = "OnShopStolen";
+        internal const string ON_BANK_TRANSACTION = "OnBankTransaction";
+        internal const string ON_HOUSE_PURCHASED = "OnHousePurchased";
+        internal const string ON_HOUSE_SOLD = "OnHouseSold";
+        internal const string ON_SHIP_PURCHASED = "OnShipPurchased";
+        internal const string ON_SHIP_SOLD = "OnShipSold";
+        internal const string ON_LOAN_TAKEN = "OnLoanTaken";
+        internal const string ON_LOAN_REPAID = "OnLoanRepaid";
+        internal const string ON_GOLD_GAINED = "OnGoldGained";
         internal const string ON_SPELL_CAST = "OnSpellCast";
+        internal const string ON_SPELL_CRAFTED = "OnSpellCrafted";
+        internal const string ON_POTION_DRUNK = "OnPotionDrunk";
+        internal const string ON_POTION_BREWED = "OnPotionBrewed";
         internal const string ON_POTION_MIXED = "OnPotionMixed";
+        internal const string ON_DISEASE_CONTRACTED = "OnDiseaseContracted";
+        internal const string ON_DISEASE_CURED = "OnDiseaseCured";
+        internal const string ON_POISONED = "OnPoisoned";
+        internal const string ON_POISON_CURED = "OnPoisonCured";
+        internal const string ON_VAMPIRISM_CONTRACTED = "OnVampirismContracted";
+        internal const string ON_VAMPIRISM_CURED = "OnVampirismCured";
+        internal const string ON_LYCANTHROPY_CONTRACTED = "OnLycanthropyContracted";
+        internal const string ON_LYCANTHROPY_CURED = "OnLycanthropyCured";
+        internal const string ON_MAGICKA_DEPLETED = "OnMagickaDepleted";
+        internal const string ON_MAGIC_ROUND = "OnMagicRound";
 
-        // World, Travel & Vitals Events
+        // World, Travel, Movement & Vitals Events
+        internal const string ON_WILDERNESS_TRAVEL_MINUTE = "OnWildernessTravelMinute";
+        internal const string ON_RIDING_MINUTE = "OnRidingMinute";
+        internal const string ON_SAILING_MINUTE = "OnSailingMinute";
+        internal const string ON_SWIMMING_MINUTE = "OnSwimmingMinute";
+        internal const string ON_SUBMERGED_MINUTE = "OnSubmergedMinute";
+        internal const string ON_CLIMBING_MINUTE = "OnClimbingMinute";
+        internal const string ON_LEVITATING_MINUTE = "OnLevitatingMinute";
+        internal const string ON_CROUCHING_MINUTE = "OnCrouchingMinute";
         internal const string ON_REST_COMPLETED = "OnRestCompleted";
+        internal const string ON_LOITER_COMPLETED = "OnLoiterCompleted";
+        internal const string ON_ROOM_RENTED = "OnRoomRented";
+        internal const string ON_TAVERN_EAT_OR_DRINK = "OnTavernEatOrDrink";
+        internal const string ON_EXHAUSTED = "OnExhausted";
+        internal const string ON_BEAST_FORM_TRANSFORMED = "OnBeastFormTransformed";
+        internal const string ON_BUILDING_DISCOVERED = "OnBuildingDiscovered";
+        internal const string ON_REGION_CHANGED = "OnRegionChanged";
+        internal const string ON_CLIMATE_CHANGED = "OnClimateChanged";
+        internal const string ON_ENTER_LOCATION = "OnEnterLocation";
+        internal const string ON_EXIT_LOCATION = "OnExitLocation";
+        internal const string ON_ENTER_INTERIOR = "OnEnterInterior";
+        internal const string ON_EXIT_INTERIOR = "OnExitInterior";
+        internal const string ON_ENTER_DUNGEON = "OnEnterDungeon";
+        internal const string ON_EXIT_DUNGEON = "OnExitDungeon";
+        internal const string ON_WEATHER_CHANGED = "OnWeatherChanged";
+        internal const string ON_WEATHER_PREFIX = "OnWeather";
+        internal const string ON_SEASON_CHANGED = "OnSeasonChanged";
+        internal const string ON_SEASON_PREFIX = "OnSeason";
+        internal const string ON_DAWN = "OnDawn";
+        internal const string ON_DUSK = "OnDusk";
+        internal const string ON_MIDDAY = "OnMidday";
+        internal const string ON_MIDNIGHT = "OnMidnight";
+        internal const string ON_NEW_HOUR = "OnNewHour";
+        internal const string ON_NEW_DAY = "OnNewDay";
         internal const string ON_HOUR_PASSED = "OnHourPassed";
         internal const string ON_FAST_TRAVEL = "OnFastTravel";
         internal const string ON_SWIMMING = "OnSwimming";
@@ -53,6 +152,8 @@
         internal const string ON_SPELLBOOK_OPENED = "OnSpellbookOpened";
         internal const string ON_JOURNAL_OPENED = "OnJournalOpened";
         internal const string ON_AUTOMAP_OPENED = "OnAutomapOpened";
+        internal const string ON_EXTERIOR_MAP_OPENED = "OnExteriorMapOpened";
+        internal const string ON_TRAVEL_MAP_OPENED = "OnTravelMapOpened";
         internal const string ON_INVENTORY_OPENED = "OnInventoryOpened";
         internal const string ON_CHARACTER_SHEET_OPENED = "OnCharacterSheetOpened";
 
@@ -126,9 +227,10 @@
         internal const string COMP_SPELL_CAST_AT_NIGHT = ON_SPELL_CAST + " + " + COND_IS_NIGHT;
         internal const string COMP_SPELL_CAST_UNDER_FULL_MOON = ON_SPELL_CAST + " + " + COND_IS_FULL_MOON;
 
-        internal const string COMP_DAMAGE_TAKEN_IN_COMBAT = ON_DAMAGE_TAKEN + " + " + COND_IN_COMBAT;
-        internal const string COMP_DAMAGE_TAKEN_LOW_HEALTH = ON_DAMAGE_TAKEN + " + " + COND_IS_LOW_HEALTH;
-        internal const string COMP_DAMAGE_TAKEN_UNARMORED = ON_DAMAGE_TAKEN + " + " + COND_IS_UNARMORED;
+        internal const string COMP_DAMAGE_TAKEN_IN_COMBAT = ON_PLAYER_DAMAGED + " + " + COND_IN_COMBAT;
+        internal const string COMP_DAMAGE_TAKEN_LOW_HEALTH = ON_PLAYER_DAMAGED + " + " + COND_IS_LOW_HEALTH;
+        internal const string COMP_DAMAGE_TAKEN_UNARMORED = ON_PLAYER_DAMAGED + " + " + COND_IS_UNARMORED;
+
 
         internal static string Compose(string baseEvent, params string[] conditions)
         {
