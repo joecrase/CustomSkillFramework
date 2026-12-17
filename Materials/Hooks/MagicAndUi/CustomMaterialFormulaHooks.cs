@@ -52,11 +52,12 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Re-checks and re-wraps formula overrides after all mods finish startup initialization.
+        /// Re-checks and re-wraps formula overrides after all mods finish startup initialization
+        /// (including wrapping Vanilla Combat Event Handler when active even before custom materials load).
         /// </summary>
         public static void ReverifyOverrides()
         {
-            if (!CustomMaterialRegistry.HasAnyMaterials)
+            if (!CustomMaterialRegistry.HasAnyMaterials && !CustomCombatEventHandlerCompat.IsVanillaCombatEventHandlerActive())
                 return;
 
             InstallOrWrapAll();

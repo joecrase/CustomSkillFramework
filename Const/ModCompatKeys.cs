@@ -20,5 +20,10 @@
         internal const string MOD_TRAINING_SERVICE_OVERHAUL = "TrainingServiceOverhaul";
         internal const string MOD_SKILL_BOOKS = "Skill Books";
         internal const string MOD_USEFUL_CONSOLE_COMMANDS = "Useful Console Commands";
+        internal const string MOD_VANILLA_COMBAT_EVENT_HANDLER = "Vanilla Combat Event Handler";
+        internal const string GUID_VANILLA_COMBAT_EVENT_HANDLER = "fb086c76-38e7-4d83-91dc-f29e6f1bb17e";
+        internal const string VCEH_MSG_GET_ATTACK_DAMAGE_EVENT = "getAttackDamageCalculatedEvent";
+        internal const string VCEH_MSG_GET_SAVING_THROW_EVENT = "getSavingThrowEvent";
+        internal const string VCEH_TYPE_COMBAT_EVENT_HANDLER = "CombatEventHandler";
     }
 }

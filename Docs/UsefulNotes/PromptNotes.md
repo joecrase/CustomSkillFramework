@@ -80,6 +80,8 @@ Recent completed milestones:
     * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite, and revisits Materials API equipped/on-hit effects to support custom spells/schools.
 13. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
     * Extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
+14. **Audit all unique/artifact weapon and armor effects in Daggerfall Unity** 
+   * evaluate which ones to add to the CustomSkillFramework CustomMaterialDefinition API.
 
 ## 2. Core Refactoring Pillars
 

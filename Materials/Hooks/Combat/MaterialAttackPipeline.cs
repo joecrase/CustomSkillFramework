@@ -91,7 +91,10 @@ namespace CustomSkillFramework
             }
 
             if (!TryValidateWeaponMaterialPenetration(attacker, target, player, weapon, weaponMat, out bool tierBypassedByMaterial))
+            {
+                CustomCombatEventHandlerCompat.NotifyAttackDamageCalculated(attacker, target, weapon, 0, -1);
                 return 0;
+            }
 
             short skillID = weapon != null ? weapon.GetWeaponSkillIDAsShort() : (short)DFCareer.Skills.HandToHand;
             int baseChanceToHit = attacker.Skills.GetLiveSkillValue(skillID);
@@ -128,6 +131,7 @@ namespace CustomSkillFramework
                 PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, attacker, weapon, struckBodyPart, damage);
 
             FormulaHelper.DamageEquipment(attacker, target, damage, weapon, struckBodyPart);
+            CustomCombatEventHandlerCompat.NotifyAttackDamageCalculated(attacker, target, weapon, struckBodyPart, damage);
             return damage;
         }
 

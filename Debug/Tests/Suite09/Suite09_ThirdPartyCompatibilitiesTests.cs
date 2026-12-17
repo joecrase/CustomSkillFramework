@@ -34,7 +34,11 @@ namespace CustomSkillFramework
     /// | 9F-9G   | Supporting Skill Books loot replacement and UCC    | Suite09_BooksAndShopCompatTests.cs     |
     /// |         | Shop custom material shelves                       |                                        |
     /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 9H      | Forwarding Vanilla Combat Event Handler callbacks  | Suite09_CombatEventHandlerCompatTests  |
+    /// |         | (OnAttackDamageCalculated & OnSavingThrow)         | .cs                                    |
+    /// +---------+----------------------------------------------------+----------------------------------------+
     /// </code>
+
     /// </remarks>
     /// <seealso cref="Suite09_ModHelperAndPenwickTests"/>
     /// <seealso cref="Suite09_GuildAndUiCompatTests"/>
@@ -66,6 +70,9 @@ namespace CustomSkillFramework
 
                 // Sections 9F-9G: Skill Books loot/hash bridge and UCC Shop custom material shelves
                 Suite09_BooksAndShopCompatTests.Run(ref passed, ref total, failures);
+
+                // Section 9H: Vanilla Combat Event Handler (VCEH) attack & saving-throw event forwarding
+                Suite09_CombatEventHandlerCompatTests.Run(ref passed, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
             }

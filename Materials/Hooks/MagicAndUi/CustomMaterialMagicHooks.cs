@@ -42,12 +42,21 @@ namespace CustomSkillFramework
             else
                 result = EvaluateVanillaSavingThrow(elementType, effectFlags, target, adjustedMod);
 
+            bool poisonScaled = false;
             if ((effectFlags & DFCareer.EffectFlags.Poison) != 0 && result > 0)
             {
                 float poisonMult = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(target);
                 if (!Mathf.Approximately(poisonMult, 1.0f))
+                {
                     result = Mathf.Max(0, Mathf.RoundToInt(result * poisonMult));
+                    poisonScaled = true;
+                }
             }
+
+            // Forward OnSavingThrow when prevSavingThrow did not already invoke VCEH, poison scaling updated result, or self-test subscribers are active
+            if (!CustomCombatEventHandlerCompat.IsVcehDelegate(prevSavingThrow) || poisonScaled || CustomCombatEventHandlerCompat.HasTestSubscribersForSelfTest)
+                CustomCombatEventHandlerCompat.NotifySavingThrow(elementType, effectFlags, target, result);
+
             return result;
         }
 
