@@ -1065,9 +1065,29 @@ namespace CustomSkillFramework
                 }
             }
         }
+        private const string SKILL_EVT_UNARMORED_BASE = "CSF.SelfTest.ArmorEvt.UnarmoredBase";
+        private const string SKILL_EVT_UNARMORED_SLOT = "CSF.SelfTest.ArmorEvt.UnarmoredSlot";
+        private const string SKILL_EVT_ARMOR_BASE = "CSF.SelfTest.ArmorEvt.ArmorBase";
+        private const string SKILL_EVT_ARMOR_SLOT = "CSF.SelfTest.ArmorEvt.ArmorSlot";
+        private const string SKILL_EVT_ARMOR_MIT_BASE = "CSF.SelfTest.ArmorEvt.MitBase";
+        private const string SKILL_EVT_ARMOR_MIT_TYPE = "CSF.SelfTest.ArmorEvt.MitType";
+        private const string SKILL_EVT_MAT_HIT_ANY = "CSF.SelfTest.ArmorEvt.MatHitAny";
+        private const string SKILL_EVT_MAT_HIT_SCOPED = "CSF.SelfTest.ArmorEvt.MatHitScoped";
+        private const string SKILL_EVT_MAT_MIT_ANY = "CSF.SelfTest.ArmorEvt.MatMitAny";
+        private const string SKILL_EVT_MAT_MIT_SCOPED = "CSF.SelfTest.ArmorEvt.MatMitScoped";
+        private const string SKILL_EVT_RRI_TYPE = "CSF.SelfTest.ArmorEvt.RriType";
+        private const string SKILL_EVT_SHIELD_TYPE = "CSF.SelfTest.ArmorEvt.ShieldType";
+
+        private static readonly string[] ArmorEventProbeSkills = new[]
+        {
+            SKILL_EVT_UNARMORED_BASE, SKILL_EVT_UNARMORED_SLOT, SKILL_EVT_ARMOR_BASE, SKILL_EVT_ARMOR_SLOT,
+            SKILL_EVT_ARMOR_MIT_BASE, SKILL_EVT_ARMOR_MIT_TYPE, SKILL_EVT_MAT_HIT_ANY, SKILL_EVT_MAT_HIT_SCOPED,
+            SKILL_EVT_MAT_MIT_ANY, SKILL_EVT_MAT_MIT_SCOPED, SKILL_EVT_RRI_TYPE, SKILL_EVT_SHIELD_TYPE
+        };
+
         /// <summary>
-        /// 11AG.14: Verifies incoming OnArmorHit, OnArmorHitType, OnArmorHitSlot, OnArmorMitigated,
-        /// OnArmorMaterialHit, OnArmorMaterialMitigated, and OnUnarmoredHit / OnUnarmoredHitSlot events.
+        /// 11AG.14: Verifies all 11 incoming armor, armor-type, armor-material, mitigation,
+        /// shield, mixed-slot, zero-damage, and unarmored-slot hit events.
         /// </summary>
         private static void TestIncomingArmorAndUnarmoredHitEvents(ref int passed, ref int total, List<string> failures)
         {
@@ -1075,81 +1095,115 @@ namespace CustomSkillFramework
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player != null)
             {
-                const string skillUnarmored = "CSF.SelfTest.ArmorEvt.Unarmored";
-                const string skillArmorTaken = "CSF.SelfTest.ArmorEvt.Taken";
-                const string skillArmorMitigated = "CSF.SelfTest.ArmorEvt.Mitigated";
-                const string skillMatHit = "CSF.SelfTest.ArmorEvt.MatHit";
-                const string skillRriType = "CSF.SelfTest.ArmorEvt.RriType";
-
                 DaggerfallUnityItem[] savedEquip = (DaggerfallUnityItem[])player.ItemEquipTable.EquipTable.Clone();
+                sbyte[] savedAc = (sbyte[])player.ArmorValues.Clone();
                 try
                 {
-                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillUnarmored, DisplayName = "Unarmored Probe" });
-                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillArmorTaken, DisplayName = "Armor Taken Probe" });
-                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillArmorMitigated, DisplayName = "Armor Mitigated Probe" });
-                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillMatHit, DisplayName = "Armor Mat Probe" });
-                    CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillRriType, DisplayName = "RRI Type Probe" });
-
-                    SkillEventTriggerSystem.RegisterTrigger(skillUnarmored, $"{EventTriggerKeys.ON_UNARMORED_HIT_SLOT}:Head", flatAmount: 0, multiplier: 1.0f);
-                    SkillEventTriggerSystem.RegisterTrigger(skillArmorTaken, $"{EventTriggerKeys.ON_ARMOR_HIT_SLOT}:Chest", flatAmount: 0, multiplier: 1.0f);
-                    SkillEventTriggerSystem.RegisterTrigger(skillArmorMitigated, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{MAT_RRI_TEST_ID}", flatAmount: 0, multiplier: 1.0f);
-                    SkillEventTriggerSystem.RegisterTrigger(skillMatHit, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_HIT}:{MAT_RRI_TEST_ID}", flatAmount: 2, multiplier: 0.0f);
-                    SkillEventTriggerSystem.RegisterTrigger(skillRriType, $"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{CombatDomainKeys.ARMOR_VISUAL_MAIL}", flatAmount: 3, multiplier: 0.0f);
-
-                    Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
-
-                    // 1. Unarmored Head hit -> awards 10 uses to skillUnarmored; 0 to armored skills
-                    PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Head, finalDamageTaken: 10);
-                    if (GetRecordedSkillUses(skillUnarmored) != 10)
-                        issues.Add($"UnarmoredHeadUses={GetRecordedSkillUses(skillUnarmored)} (expected 10)");
-                    if (GetRecordedSkillUses(skillArmorTaken) != 0)
-                        issues.Add($"ArmoredChestFiredOnUnarmoredHead({GetRecordedSkillUses(skillArmorTaken)})");
-
-                    // 2. Custom-material Cuirass on Chest -> awards damageTaken + positive per-slot mitigation + material hit
-                    DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
-                    CustomMaterialRegistry.ApplyMaterial(cuirass, MAT_RRI_TEST_ID);
-                    player.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true);
-                    CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-
-                    PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 12);
-                    if (GetRecordedSkillUses(skillArmorTaken) != 12)
-                        issues.Add($"ArmorHitSlotChestUses={GetRecordedSkillUses(skillArmorTaken)} (expected 12)");
-                    if (GetRecordedSkillUses(skillMatHit) != 2)
-                        issues.Add($"ArmorMaterialHitUses={GetRecordedSkillUses(skillMatHit)} (expected 2)");
-                    if (GetRecordedSkillUses(skillArmorMitigated) <= 0)
-                        issues.Add($"ArmorMaterialMitigatedUses={GetRecordedSkillUses(skillArmorMitigated)} (expected > 0)");
-
-                    // 3. R&R-Items Mail Hauberk (515) on Chest -> emits OnArmorHitType:Mail
-                    Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
-                    var rriHauberk = new SimulatedRriMailItem(515) { EquipSlot = EquipSlots.ChestArmor };
-                    player.ItemEquipTable.EquipItem(rriHauberk, alwaysEquip: true);
-                    PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 8);
-                    if (GetRecordedSkillUses(skillRriType) != 3)
-                        issues.Add($"RriMailTypeUses={GetRecordedSkillUses(skillRriType)} (expected 3)");
+                    RegisterArmorEventProbeSkills();
+                    RunUnarmoredAndPlateHitChecks(player, issues);
+                    RunRriShieldAndZeroMitigationChecks(player, issues);
                 }
                 finally
                 {
                     Array.Copy(savedEquip, player.ItemEquipTable.EquipTable, savedEquip.Length);
+                    Array.Copy(savedAc, player.ArmorValues, savedAc.Length);
                     CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-                    SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillUnarmored);
-                    SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillArmorTaken);
-                    SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillArmorMitigated);
-                    SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillMatHit);
-                    SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillRriType);
-                    CustomSkillRegistry.Unregister(skillUnarmored);
-                    CustomSkillRegistry.Unregister(skillArmorTaken);
-                    CustomSkillRegistry.Unregister(skillArmorMitigated);
-                    CustomSkillRegistry.Unregister(skillMatHit);
-                    CustomSkillRegistry.Unregister(skillRriType);
+                    for (int i = 0; i < ArmorEventProbeSkills.Length; i++)
+                    {
+                        SkillEventTriggerSystem.UnregisterAllTriggersForSkill(ArmorEventProbeSkills[i]);
+                        CustomSkillRegistry.Unregister(ArmorEventProbeSkills[i]);
+                    }
                 }
-
             }
 
             bool ok = issues.Count == 0;
             if (!ok)
                 Debug.LogWarning($"[11AG.14-Diag] Incoming armor/unarmored hit event failures: [{string.Join(", ", issues)}]");
 
-            CustomSkillTestHarness.Assert(ok, "11AG.14: Incoming OnArmorHit, OnArmorMitigated, OnArmorMaterialHit, and OnUnarmoredHit events pass", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(ok, "11AG.14: All 11 incoming armor/type/material/mitigation/shield and unarmored hit events pass", ref passed, ref total, failures);
+        }
+
+        private static void RegisterArmorEventProbeSkills()
+        {
+            for (int i = 0; i < ArmorEventProbeSkills.Length; i++)
+                CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = ArmorEventProbeSkills[i], DisplayName = ArmorEventProbeSkills[i] });
+
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_UNARMORED_BASE, EventTriggerKeys.ON_UNARMORED_HIT, flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_UNARMORED_SLOT, $"{EventTriggerKeys.ON_UNARMORED_HIT_SLOT}:Head", flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_ARMOR_BASE, EventTriggerKeys.ON_ARMOR_HIT, flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_ARMOR_SLOT, $"{EventTriggerKeys.ON_ARMOR_HIT_SLOT}:Chest", flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_ARMOR_MIT_BASE, EventTriggerKeys.ON_ARMOR_MITIGATED, flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_ARMOR_MIT_TYPE, $"{EventTriggerKeys.ON_ARMOR_MITIGATED_TYPE}:{CombatDomainKeys.ARMOR_VISUAL_PLATE}", flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_MAT_HIT_ANY, EventTriggerKeys.ON_ARMOR_MATERIAL_HIT, flatAmount: 1, multiplier: 0.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_MAT_HIT_SCOPED, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_HIT}:{MAT_RRI_TEST_ID}", flatAmount: 2, multiplier: 0.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_MAT_MIT_ANY, EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED, flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_MAT_MIT_SCOPED, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{MAT_RRI_TEST_ID}", flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_RRI_TYPE, $"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{CombatDomainKeys.ARMOR_VISUAL_MAIL}", flatAmount: 3, multiplier: 0.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_SHIELD_TYPE, $"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:Shield", flatAmount: 4, multiplier: 0.0f);
+        }
+
+        private static void RunUnarmoredAndPlateHitChecks(PlayerEntity player, List<string> issues)
+        {
+            Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
+
+            // 0. Non-positive damage guard
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Head, finalDamageTaken: 0);
+            if (GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE) != 0)
+                issues.Add($"ZeroDamageFiredUnarmored({GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE)})");
+
+            // 1. Unarmored Head hit -> OnUnarmoredHit + OnUnarmoredHitSlot:Head
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Head, finalDamageTaken: 10);
+            if (GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE) != 10 || GetRecordedSkillUses(SKILL_EVT_UNARMORED_SLOT) != 10)
+                issues.Add($"UnarmoredHeadMismatch(base={GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE)}/10, slot={GetRecordedSkillUses(SKILL_EVT_UNARMORED_SLOT)}/10)");
+            if (GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE) != 0 || GetRecordedSkillUses(SKILL_EVT_ARMOR_SLOT) != 0)
+                issues.Add($"ArmorHitFiredOnUnarmoredHead(base={GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE)}, slot={GetRecordedSkillUses(SKILL_EVT_ARMOR_SLOT)})");
+
+            // 2. Custom-material Plate Cuirass on Chest -> base, slot, Plate type, scoped & unscoped material hit/mitigation
+            DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(cuirass, MAT_RRI_TEST_ID);
+            player.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 12);
+            if (GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE) != 12 || GetRecordedSkillUses(SKILL_EVT_ARMOR_SLOT) != 12)
+                issues.Add($"ArmorHitChestMismatch(base={GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE)}/12, slot={GetRecordedSkillUses(SKILL_EVT_ARMOR_SLOT)}/12)");
+            if (GetRecordedSkillUses(SKILL_EVT_MAT_HIT_ANY) != 1 || GetRecordedSkillUses(SKILL_EVT_MAT_HIT_SCOPED) != 2)
+                issues.Add($"ArmorMaterialHitMismatch(any={GetRecordedSkillUses(SKILL_EVT_MAT_HIT_ANY)}/1, scoped={GetRecordedSkillUses(SKILL_EVT_MAT_HIT_SCOPED)}/2)");
+            if (GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE) <= 0 || GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_TYPE) <= 0 ||
+                GetRecordedSkillUses(SKILL_EVT_MAT_MIT_ANY) <= 0 || GetRecordedSkillUses(SKILL_EVT_MAT_MIT_SCOPED) <= 0)
+            {
+                issues.Add($"ArmorMitigationMissing(base={GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE)}, plate={GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_TYPE)}, matAny={GetRecordedSkillUses(SKILL_EVT_MAT_MIT_ANY)}, matScoped={GetRecordedSkillUses(SKILL_EVT_MAT_MIT_SCOPED)})");
+            }
+
+            // 3. Mixed loadout: Chest armored, Head unarmored -> striking Head fires unarmored events
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Head, finalDamageTaken: 5);
+            if (GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE) != 15 || GetRecordedSkillUses(SKILL_EVT_UNARMORED_SLOT) != 15)
+                issues.Add($"MixedLoadoutUnarmoredHeadMismatch(base={GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE)}/15, slot={GetRecordedSkillUses(SKILL_EVT_UNARMORED_SLOT)}/15)");
+        }
+
+        private static void RunRriShieldAndZeroMitigationChecks(PlayerEntity player, List<string> issues)
+        {
+            // 4. R&R-Items Mail Hauberk on Chest + Tower Shield protecting LeftArm -> OnArmorHitType:Mail and OnArmorHitType:Shield
+            Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
+            var rriHauberk = new SimulatedRriMailItem(515) { EquipSlot = EquipSlots.ChestArmor };
+            DaggerfallUnityItem towerShield = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
+            player.ItemEquipTable.EquipItem(rriHauberk, alwaysEquip: true);
+            player.ItemEquipTable.EquipItem(towerShield, alwaysEquip: true);
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 8);
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.LeftArm, finalDamageTaken: 8);
+            if (GetRecordedSkillUses(SKILL_EVT_RRI_TYPE) != 3 || GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE) != 4)
+                issues.Add($"RriMailOrShieldTypeMismatch(mail={GetRecordedSkillUses(SKILL_EVT_RRI_TYPE)}/3, shield={GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE)}/4)");
+
+            // 5. Zero-mitigation guard: 0 AC (ArmorValues = 100) + 0 DR -> OnArmorHit fires, OnArmorMitigated does not
+            Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
+            DaggerfallUnityItem vanillaLeather = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Leather);
+            player.ItemEquipTable.EquipItem(vanillaLeather, alwaysEquip: true);
+            player.ArmorValues[(int)BodyParts.Chest] = 100;
+            short mitBeforeZero = GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE);
+            short armorHitBeforeZero = GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE);
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 6);
+            if (GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE) != armorHitBeforeZero + 6 || GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE) != mitBeforeZero)
+                issues.Add($"ZeroMitigationGuardFailed(armorHit={GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE)}/{armorHitBeforeZero + 6}, mit={GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE)}/{mitBeforeZero})");
         }
 
         private static short GetRecordedSkillUses(string skillId)

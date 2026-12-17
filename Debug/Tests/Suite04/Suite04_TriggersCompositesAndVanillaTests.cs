@@ -9,8 +9,9 @@ namespace CustomSkillFramework
     /// <summary>
     /// Runs Suite 04, which tests event-driven skill progression: registering triggers that
     /// award practice uses when game events occur, combining events with world conditions
-    /// (such as <c>Night</c> or <c>InCombat</c>), attaching triggers to vanilla Daggerfall
-    /// skills, and polling player equipment, vitals, and inventory changes.
+    /// (such as <c>Night</c> or <c>InCombat</c>) and all 29 named composite aliases, attaching
+    /// triggers to vanilla Daggerfall skills, and verifying end-to-end event dispatch across
+    /// combat, world, economy, vitals, progression, quests, and UI window hooks.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -49,15 +50,28 @@ namespace CustomSkillFramework
     /// | 4H      | Polling vanilla skill gains, gold earned, gathered | Suite04_EventHooksAndPollersTests.cs   |
     /// |         | ingredients, and wagon item storage                |                                        |
     /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 4I      | Expanding, registering, unregistering &amp; live-gating| Suite04_NamedCompositeAliasesTests.cs  |
+    /// |         | all 29 named composite event aliases               |                                        |
+    /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 4J      | End-to-end dispatch across combat, enemy scopes,   | Suite04_CombatAndWorldEventDispatch    |
+    /// |         | world/time, weather, banking, and trade hooks      | Tests.cs                               |
+    /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 4K      | End-to-end dispatch across vitals/cures, gear,     | Suite04_VitalsAndProgressionEvent      |
+    /// |         | travel minutes, progression, quests &amp; UI windows   | DispatchTests.cs / RemainingEventsSweep|
+    /// +---------+----------------------------------------------------+----------------------------------------+
     /// </code>
     /// </remarks>
     /// <seealso cref="Suite04_TriggerFormulasAndPayloadsTests"/>
     /// <seealso cref="Suite04_CompositeAndVanillaTriggersTests"/>
     /// <seealso cref="Suite04_EventHooksAndPollersTests"/>
+    /// <seealso cref="Suite04_NamedCompositeAliasesTests"/>
+    /// <seealso cref="Suite04_CombatAndWorldEventDispatchTests"/>
+    /// <seealso cref="Suite04_VitalsAndProgressionEventDispatchTests"/>
+    /// <seealso cref="Suite04_RemainingEventsSweepTests"/>
     internal static class Suite04_TriggersCompositesAndVanillaTests
     {
         /// <summary>
-        /// Executes all Suite 04 sections (4A through 4H) sequentially and restores pre-test player state.
+        /// Executes all Suite 04 sections (4A through 4K) sequentially and restores pre-test player state.
         /// </summary>
         /// <returns>
         /// A <see cref="SuiteOutcome"/> containing total checks executed, passed count, and failure descriptions.
@@ -85,7 +99,17 @@ namespace CustomSkillFramework
 
                 // Sections 4F-4H: Whitespace normalization, hook detachment, and activity/progression/inventory pollers
                 Suite04_EventHooksAndPollersTests.Run(player, ref passed, ref total, failures);
+
+                // Section 4I: All 29 named composite event aliases & live condition gating
+                Suite04_NamedCompositeAliasesTests.Run(ref passed, ref total, failures);
+
+                // Sections 4J-4K: End-to-end dispatch across combat, enemy scopes, world, bank, trade, vitals, progression, quests & UI windows
+                Suite04_CombatAndWorldEventDispatchTests.Run(player, ref passed, ref total, failures);
+                Suite04_VitalsAndProgressionEventDispatchTests.Run(player, ref passed, ref total, failures);
+                Suite04_RemainingEventsSweepTests.Run(player, ref passed, ref total, failures);
             }
+
+
             catch (Exception ex)
             {
                 CustomSkillTestHarness.RecordException("Suite04", ex, ref total, failures);

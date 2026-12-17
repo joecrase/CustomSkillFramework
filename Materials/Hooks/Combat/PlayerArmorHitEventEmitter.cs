@@ -8,11 +8,13 @@ using DaggerfallWorkshop.Game.Items;
 namespace CustomSkillFramework
 {
     /// <summary>
-    /// Emits incoming armor, armor-material, per-slot damage mitigation, and unarmored-slot
-    /// combat events into <see cref="SkillEventTriggerSystem"/> whenever the player is struck.
+    /// Emits incoming armor, armor-type (including <c>Shield</c> and R&amp;R-Items <c>Mail</c>/<c>Brigandine</c>),
+    /// armor-material, per-slot/per-type damage mitigation (guarded on <c>mitigated &gt; 0</c>), and
+    /// unarmored-slot combat events into <see cref="SkillEventTriggerSystem"/> whenever the player is struck.
     /// </summary>
     /// <seealso cref="MaterialAttackPipeline"/>
     /// <seealso cref="CustomMaterialCombatHooks"/>
+    /// <seealso cref="EventTriggerKeys"/>
     internal static class PlayerArmorHitEventEmitter
     {
         private const string LABEL_SHIELD = "Shield";

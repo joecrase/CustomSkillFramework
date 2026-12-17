@@ -30,6 +30,20 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnMagickaDepleted`** | Player's magicka reaches `0` | `1` | Mana Mastery, Meditation |
 | **`OnMagicRound`** | Every active magic tick/round (suppressed during rest/loiter/load) | `1` | Concentration, Channeling |
 
+#### Incoming Armor & Unarmored Hit/Mitigation Events
+* `OnArmorHit` — Player was struck by a physical attack while wearing armor or a shield on the struck body part (`rawEventValue` = `damageTaken`).
+* `OnArmorHitSlot:<BodyPart>` — Player was struck on a specific armored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`; `rawEventValue` = `damageTaken`).
+* `OnArmorHitType:<ArmorType>` — Player was struck while protected by an armor family or shield (`Leather`, `Chain`, `Plate`, `Shield`, `Mail`, `Brigandine`, or custom `VisualArmorTypes`; `rawEventValue` = `damageTaken`).
+* `OnArmorMitigated` — Equipped armor or shield reduced incoming physical damage (`rawEventValue` = total damage mitigated; fires only when mitigated > 0).
+* `OnArmorMitigatedType:<ArmorType>` — Equipped armor of a specific family/type reduced incoming physical damage (`rawEventValue` = damage mitigated by that armor type; fires only when mitigated > 0).
+* `OnArmorMaterialHit` — Player was struck while protected by any custom-material armor piece or shield (`rawEventValue` = `damageTaken`).
+* `OnArmorMaterialHit:<MaterialId>` — Player was struck while protected by a specific custom material (`rawEventValue` = `damageTaken`).
+* `OnArmorMaterialMitigated` — Any equipped custom-material armor piece or shield reduced incoming physical damage (`rawEventValue` = damage mitigated; fires only when mitigated > 0).
+* `OnArmorMaterialMitigated:<MaterialId>` — A specific equipped custom material reduced incoming physical damage (`rawEventValue` = damage mitigated; fires only when mitigated > 0).
+* `OnUnarmoredHit` — Player was struck by a physical attack on an unarmored body part (`rawEventValue` = `damageTaken`).
+* `OnUnarmoredHitSlot:<BodyPart>` — Player was struck on a specific unarmored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`; `rawEventValue` = `damageTaken`).
+
+
 ---
 
 ## 2. Combat, Damage, Enemy Kills & Pacification

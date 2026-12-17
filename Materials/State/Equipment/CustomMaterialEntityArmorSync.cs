@@ -77,22 +77,72 @@ namespace CustomSkillFramework
                     continue;
 
                 CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+                if (item != null && item.IsShield)
+                {
+                    if (TryComputeShieldArmorDelta(item, mat, out BodyParts[] protectedParts, out int shieldDelta))
+                    {
+                        for (int p = 0; p < protectedParts.Length; p++)
+                        {
+                            int partIdx = (int)protectedParts[p];
+                            if (partIdx >= 0 && partIdx < enemy.ArmorValues.Length && ApplyPartArmorDelta(enemy.ArmorValues, partIdx, shieldDelta) != 0)
+                                anyApplied = true;
+                        }
+                    }
+                    continue;
+                }
+
                 if (!TryComputeSlotArmorDelta(item, mat, enemy.ArmorValues.Length, out int partIndex, out int armorValueDelta))
                     continue;
 
-                int oldVal = enemy.ArmorValues[partIndex];
-                int newVal = Mathf.Clamp(oldVal - armorValueDelta, sbyte.MinValue, sbyte.MaxValue);
-                if (newVal != oldVal)
-                {
-                    enemy.ArmorValues[partIndex] = (sbyte)newVal;
+                if (ApplyPartArmorDelta(enemy.ArmorValues, partIndex, armorValueDelta) != 0)
                     anyApplied = true;
-                }
             }
 
             if (anyApplied && CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialEntityArmorSync.SyncEnemyArmorValues: updated armor values on '{enemy.Name}'.");
 
             return anyApplied;
+        }
+
+        /// <summary>
+        /// Applies <paramref name="armorValueDelta"/> to <paramref name="armorValues"/>[<paramref name="partIndex"/>]
+        /// with <see cref="sbyte"/> clamping and returns the signed change applied.
+        /// </summary>
+        internal static int ApplyPartArmorDelta(sbyte[] armorValues, int partIndex, int armorValueDelta)
+        {
+            int oldVal = armorValues[partIndex];
+            int newVal = Mathf.Clamp(oldVal - armorValueDelta, sbyte.MinValue, sbyte.MaxValue);
+            armorValues[partIndex] = (sbyte)newVal;
+            return newVal - oldVal;
+        }
+
+        /// <summary>
+        /// Resolves protected <see cref="BodyParts"/> and signed <see cref="DaggerfallEntity.ArmorValues"/>
+        /// reduction (<c>effectiveRating * 5</c>, halved for artifacts) for a custom-material shield.
+        /// </summary>
+        internal static bool TryComputeShieldArmorDelta(
+            DaggerfallUnityItem item,
+            CustomMaterialDefinition mat,
+            out BodyParts[] protectedParts,
+            out int armorValueDelta)
+        {
+            protectedParts = null;
+            armorValueDelta = 0;
+
+            if (item == null || mat == null || !item.IsShield || mat.ArmorRating == 0)
+                return false;
+
+            int scaledBaseRating = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
+            int effectiveRating = item.IsArtifact ? scaledBaseRating / 2 : scaledBaseRating;
+            if (effectiveRating == 0)
+                return false;
+
+            protectedParts = item.GetShieldProtectedBodyParts();
+            if (protectedParts == null || protectedParts.Length == 0)
+                return false;
+
+            armorValueDelta = effectiveRating * 5;
+            return true;
         }
 
         /// <summary>

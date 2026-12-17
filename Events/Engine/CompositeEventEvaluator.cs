@@ -9,10 +9,12 @@ namespace CustomSkillFramework
 {
     /// <summary>
     /// Parses, indexes, and evaluates composite event trigger expressions of the form
-    /// <c>"AnchorEvent + Condition1 + !Condition2"</c> against live player and world state.
+    /// <c>"AnchorEvent + Condition1 + !Condition2"</c> (as well as all 29 documented named composite
+    /// aliases from <see cref="EventTriggerKeys"/>) against live player and world state.
     /// </summary>
     /// <seealso cref="SkillEventTriggerSystem"/>
     /// <seealso cref="CompositeContextHelper"/>
+    /// <seealso cref="EventTriggerKeys"/>
     internal static class CompositeEventEvaluator
     {
         private struct ParsedCondition

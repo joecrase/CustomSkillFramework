@@ -17,7 +17,7 @@ namespace CustomSkillFramework
     /// --------+-------------------------------------------------------+--------------------------------------------
     /// 12.0    | Player snapshot/restore &amp; shared combat fixtures      | LiveCombatTestFixtures.cs / ActionFixtures
     /// 12A     | Player vs. enemy melee/ranged damage &amp; target bonuses | Suite12_PlayerVsEnemyLiveTests.cs
-    /// 12B     | Enemy vs. player physical damage &amp; armor mitigation   | Suite12_EnemyVsPlayerLiveTests.cs
+    /// 12B     | Enemy vs. player damage, mitigation &amp; armor hit events| Suite12_EnemyVsPlayerLiveTests.cs
     /// 12C     | Enemy vs. enemy damage &amp; NPC-on-NPC anti-leak checks  | Suite12_EnemyVsEnemyLiveTests.cs
     /// 12D     | Natural DFU enemy spawn OnLootSpawned gear conversion| Suite12_EnemySpawnAndLootLiveTests.cs
     /// 12E     | Hit-chance modifiers, CanHitTiers &amp; IgnoreMaterialCheck| Suite12_HitChanceAndTierBypassTests.cs
@@ -30,6 +30,7 @@ namespace CustomSkillFramework
     /// 12L     | 42 named creatures, shop/loot stocking &amp; group overlap| Suite12_NamedCreatureAndStockingMatrixTests.cs
     /// 12M     | Live probe of third-party registered custom materials | Suite12_DynamicMaterialProbeTests.cs
     /// 12N     | Mortal / Vampire / Lycanthrope target-group matrix  | Suite12_PlayerTransformationTargetTests.cs
+    /// 12O     | Exhaustive 4-shield body-part, AC, evasion &amp; wear matrix| Suite12_ShieldCombatMatrixTests.cs
     /// </code>
     /// </remarks>
     internal static class Suite12_LivePhysicalCombatTests
@@ -69,6 +70,7 @@ namespace CustomSkillFramework
                 RunSectionIsolated("Suite12.NamedCreatureAndStockingMatrix", () => Suite12_NamedCreatureAndStockingMatrixTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite12.DynamicRegisteredMaterials", () => Suite12_DynamicMaterialProbeTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite12.PlayerTransformations", () => Suite12_PlayerTransformationTargetTests.Run(player, ref passed, ref total, failures), ref total, failures);
+                RunSectionIsolated("Suite12.ShieldCombatMatrix", () => Suite12_ShieldCombatMatrixTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 CustomSkillFrameworkMod.LogTrace($"[Suite12] Completed ({passed}/{total} checks passed).");
             }
             catch (Exception ex)

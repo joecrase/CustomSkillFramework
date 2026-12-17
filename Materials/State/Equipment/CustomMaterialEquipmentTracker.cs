@@ -270,20 +270,40 @@ namespace CustomSkillFramework
         /// </summary>
         private static int[] ApplyCustomArmorRating(PlayerEntity player, DaggerfallUnityItem item, CustomMaterialDefinition mat)
         {
-            if (player?.ArmorValues == null ||
-                !CustomMaterialEntityArmorSync.TryComputeSlotArmorDelta(item, mat, player.ArmorValues.Length, out int partIndex, out int armorValueDelta))
-            {
+            if (player?.ArmorValues == null)
                 return null;
+
+            if (item != null && item.IsShield)
+            {
+                if (!CustomMaterialEntityArmorSync.TryComputeShieldArmorDelta(item, mat, out BodyParts[] protectedParts, out int shieldDelta))
+                    return null;
+
+                var shieldDeltas = new int[player.ArmorValues.Length];
+                bool anyChanged = false;
+                for (int i = 0; i < protectedParts.Length; i++)
+                {
+                    int partIdx = (int)protectedParts[i];
+                    if (partIdx < 0 || partIdx >= player.ArmorValues.Length)
+                        continue;
+
+                    int applied = CustomMaterialEntityArmorSync.ApplyPartArmorDelta(player.ArmorValues, partIdx, shieldDelta);
+                    if (applied != 0)
+                    {
+                        shieldDeltas[partIdx] = applied;
+                        anyChanged = true;
+                    }
+                }
+                return anyChanged ? shieldDeltas : null;
             }
 
+            if (!CustomMaterialEntityArmorSync.TryComputeSlotArmorDelta(item, mat, player.ArmorValues.Length, out int partIndex, out int armorValueDelta))
+                return null;
+
             // PaperDoll displays (100 - ArmorValues[part]) / 5, so 14 AR -> -70 ArmorValues -> 14 on PaperDoll.
-            int oldVal = player.ArmorValues[partIndex];
-            int newVal = Mathf.Clamp(oldVal - armorValueDelta, sbyte.MinValue, sbyte.MaxValue);
-            int appliedDelta = newVal - oldVal;
+            int appliedDelta = CustomMaterialEntityArmorSync.ApplyPartArmorDelta(player.ArmorValues, partIndex, armorValueDelta);
             if (appliedDelta == 0)
                 return null;
 
-            player.ArmorValues[partIndex] = (sbyte)newVal;
             var deltas = new int[player.ArmorValues.Length];
             deltas[partIndex] = appliedDelta;
             return deltas;

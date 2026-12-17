@@ -23,8 +23,10 @@ namespace CustomSkillFramework
     /// 12B.1   | PerPiece, HighestOnly &amp; VanillaParity + Tower Shield  | DR sums/caps per mode; Tower Shield protects all 7 parts
     /// 12B.2   | Custom weapon, sword, warhammer, bow &amp; 3-slot monster | All 5 hits deal live damage; broken armor sets DR=0
     /// 12B.3   | Pure vanilla player helm vs. custom &amp; vanilla weapons | Vanilla player takes normal live damage with 0 drift
+    /// 12B.4   | Live enemy swings vs. armored &amp; unarmored player      | Fires OnArmorHit/Mitigated when armored &amp; OnUnarmoredHit bare
     /// </code>
     /// </remarks>
+
     internal static class Suite12_EnemyVsPlayerLiveTests
     {
         /// <summary>
@@ -117,7 +119,9 @@ namespace CustomSkillFramework
                 VerifyDefenseStackModesAndShield(player, knight, enemyVanillaSword, ref passed, ref total, failures);
                 VerifyLiveEnemyAttacksAndBrokenArmor(player, loadout, ref passed, ref total, failures);
                 VerifyVanillaPlayerFallback(player, loadout, ref passed, ref total, failures);
+                VerifyLiveArmorAndUnarmoredHitEventDispatch(player, loadout, ref passed, ref total, failures);
             }
+
             finally
             {
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
@@ -251,6 +255,80 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(
                 vanillaPlayerOk,
                 $"12B.3: Pure vanilla player combat fallback failed (cust={dmgCustomVsVanillaPlayer}, van={dmgVanillaVsVanillaPlayer})",
+                ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Test 12B.4: Verifies live Enemy-versus-Player physical swings through
+        /// <see cref="MaterialAttackPipeline"/> dispatch <c>OnArmorHit</c> + <c>OnArmorMitigated</c>
+        /// when armored and <c>OnUnarmoredHit</c> when unarmored.
+        /// </summary>
+        private static void VerifyLiveArmorAndUnarmoredHitEventDispatch(
+            PlayerEntity player,
+            EvpTestLoadout loadout,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            const string skillLiveArmorHit = "CSF.SelfTest.S12.LiveArmorHit";
+            const string skillLiveArmorMit = "CSF.SelfTest.S12.LiveArmorMit";
+            const string skillLiveUnarmored = "CSF.SelfTest.S12.LiveUnarmored";
+
+            var issues = new List<string>();
+            try
+            {
+                CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillLiveArmorHit, DisplayName = "Live Armor Hit" });
+                CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillLiveArmorMit, DisplayName = "Live Armor Mit" });
+                CustomSkillRegistry.Register(new CustomSkillDefinition { SkillId = skillLiveUnarmored, DisplayName = "Live Unarmored" });
+
+                SkillEventTriggerSystem.RegisterTrigger(skillLiveArmorHit, EventTriggerKeys.ON_ARMOR_HIT, flatAmount: 0, multiplier: 1.0f);
+                SkillEventTriggerSystem.RegisterTrigger(skillLiveArmorMit, EventTriggerKeys.ON_ARMOR_MITIGATED, flatAmount: 0, multiplier: 1.0f);
+                SkillEventTriggerSystem.RegisterTrigger(skillLiveUnarmored, EventTriggerKeys.ON_UNARMORED_HIT, flatAmount: 0, multiplier: 1.0f);
+
+                // 1. Armored player with Cuirass (ChestArmor) + Tower Shield (LeftHand) -> 100% coverage on all 7 body parts
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                loadout.PlayerCuirass.currentCondition = loadout.PlayerCuirass.maxCondition;
+                loadout.PlayerShield.currentCondition = loadout.PlayerShield.maxCondition;
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.ChestArmor] = loadout.PlayerCuirass;
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = loadout.PlayerShield;
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                LiveCombatTestFixtures.SetPermissiveHitAc(player);
+
+                int dmgArmored = LiveCombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
+                short armorUses = CustomSkillRegistry.ActiveStates[skillLiveArmorHit].Uses;
+                short mitUses = CustomSkillRegistry.ActiveStates[skillLiveArmorMit].Uses;
+                short unarmoredWhileArmored = CustomSkillRegistry.ActiveStates[skillLiveUnarmored].Uses;
+                if (dmgArmored <= 0 || armorUses < dmgArmored || mitUses <= 0 || unarmoredWhileArmored != 0)
+                    issues.Add($"ArmoredSwingMismatch(dmg={dmgArmored}, armorUses={armorUses}, mitUses={mitUses}, unarmoredUses={unarmoredWhileArmored})");
+
+                // 2. Completely unarmored player -> guaranteed OnUnarmoredHit
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                LiveCombatTestFixtures.SetPermissiveHitAc(player);
+                CustomSkillRegistry.ActiveStates[skillLiveUnarmored].Uses = 0;
+
+                int dmgUnarmored = LiveCombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
+                short unarmoredUses = CustomSkillRegistry.ActiveStates[skillLiveUnarmored].Uses;
+                if (dmgUnarmored <= 0 || unarmoredUses < dmgUnarmored)
+                    issues.Add($"UnarmoredSwingMismatch(dmg={dmgUnarmored}, unarmoredUses={unarmoredUses})");
+            }
+            finally
+            {
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillLiveArmorHit);
+                SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillLiveArmorMit);
+                SkillEventTriggerSystem.UnregisterAllTriggersForSkill(skillLiveUnarmored);
+                CustomSkillRegistry.Unregister(skillLiveArmorHit);
+                CustomSkillRegistry.Unregister(skillLiveArmorMit);
+                CustomSkillRegistry.Unregister(skillLiveUnarmored);
+            }
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[12B.4-Diag] Live Enemy->Player armor/unarmored hit event dispatch failed: [{string.Join(", ", issues)}]");
+
+            CustomSkillTestHarness.Assert(
+                ok,
+                $"12B.4: Live Enemy->Player armor/unarmored hit event dispatch failed: [{string.Join(", ", issues)}]",
                 ref passed, ref total, failures);
         }
     }
