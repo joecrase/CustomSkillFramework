@@ -19,6 +19,8 @@ namespace CustomSkillFramework
 
         private static readonly HashSet<string> emittedTypesThisHit =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, int> mitigatedByTypeThisHit =
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Evaluates protecting armor/shields on <paramref name="struckBodyPart"/> for
@@ -67,28 +69,29 @@ namespace CustomSkillFramework
 
                 string armorTypeLabel = ResolveArmorTypeLabel(piece, pieceMat);
                 if (!string.IsNullOrEmpty(armorTypeLabel) && emittedTypesThisHit.Add(armorTypeLabel))
-                {
                     SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{armorTypeLabel}", damageTakenShort);
-                    if (pieceMat != null)
-                        EmitCustomArmorMaterialEvents(pieceMat.MaterialId, damageTakenShort, (short)pieceMitigated);
-                }
-                else if (pieceMat != null)
-                {
+
+                if (pieceMat != null)
                     EmitCustomArmorMaterialEvents(pieceMat.MaterialId, damageTakenShort, (short)pieceMitigated);
-                }
             }
 
-            short clampedTotalMitigated = (short)Mathf.Clamp(totalMitigatedAllPieces, 0, short.MaxValue);
-            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MITIGATED, clampedTotalMitigated);
-            EmitMitigatedByType(protectingItems, attacker, attackerWeapon, perPieceAcShare);
+            if (totalMitigatedAllPieces > 0)
+            {
+                short clampedTotalMitigated = (short)Mathf.Clamp(totalMitigatedAllPieces, 1, short.MaxValue);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MITIGATED, clampedTotalMitigated);
+                EmitMitigatedByType(protectingItems, attacker, attackerWeapon, perPieceAcShare);
+            }
         }
 
         private static void EmitCustomArmorMaterialEvents(string materialId, short damageTaken, short damageMitigated)
         {
             SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MATERIAL_HIT, damageTaken);
             SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_HIT}:{materialId}", damageTaken);
-            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED, damageMitigated);
-            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{materialId}", damageMitigated);
+            if (damageMitigated > 0)
+            {
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED, damageMitigated);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{materialId}", damageMitigated);
+            }
         }
 
         private static void EmitMitigatedByType(
@@ -97,18 +100,28 @@ namespace CustomSkillFramework
             DaggerfallUnityItem attackerWeapon,
             int perPieceAcShare)
         {
-            emittedTypesThisHit.Clear();
+            mitigatedByTypeThisHit.Clear();
             for (int i = 0; i < protectingItems.Count; i++)
             {
                 DaggerfallUnityItem piece = protectingItems[i];
                 CustomMaterialDefinition pieceMat = CustomMaterialRegistry.GetMaterialForItem(piece);
                 string armorTypeLabel = ResolveArmorTypeLabel(piece, pieceMat);
-                if (string.IsNullOrEmpty(armorTypeLabel) || !emittedTypesThisHit.Add(armorTypeLabel))
+                if (string.IsNullOrEmpty(armorTypeLabel))
                     continue;
 
                 int pieceDr = ComputeSingleItemDamageReduction(pieceMat, attacker, attackerWeapon);
-                short pieceMitigated = (short)Mathf.Clamp(pieceDr + perPieceAcShare, 0, short.MaxValue);
-                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MITIGATED_TYPE}:{armorTypeLabel}", pieceMitigated);
+                int pieceMitigated = Mathf.Max(0, pieceDr + perPieceAcShare);
+                if (pieceMitigated <= 0)
+                    continue;
+
+                mitigatedByTypeThisHit.TryGetValue(armorTypeLabel, out int existing);
+                mitigatedByTypeThisHit[armorTypeLabel] = existing + pieceMitigated;
+            }
+
+            foreach (var kvp in mitigatedByTypeThisHit)
+            {
+                short typeMitigated = (short)Mathf.Clamp(kvp.Value, 1, short.MaxValue);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MITIGATED_TYPE}:{kvp.Key}", typeMitigated);
             }
         }
 

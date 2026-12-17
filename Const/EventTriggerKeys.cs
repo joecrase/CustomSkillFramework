@@ -231,6 +231,37 @@
         internal const string COMP_DAMAGE_TAKEN_LOW_HEALTH = ON_PLAYER_DAMAGED + " + " + COND_IS_LOW_HEALTH;
         internal const string COMP_DAMAGE_TAKEN_UNARMORED = ON_PLAYER_DAMAGED + " + " + COND_IS_UNARMORED;
 
+        // Named Composite Event Aliases (EventKeys.md Section 7)
+        internal const string ON_MOUNTED_COMBAT_KILL = "OnMountedCombatKill";
+        internal const string ON_SNEAK_ATTACK_KILL = "OnSneakAttackKill";
+        internal const string ON_DUNGEON_KILL = "OnDungeonKill";
+        internal const string ON_DARKNESS_KILL = "OnDarknessKill";
+        internal const string ON_NIGHT_KILL = "OnNightKill";
+        internal const string ON_UNDERWATER_KILL = "OnUnderwaterKill";
+        internal const string ON_LOW_HEALTH_KILL = "OnLowHealthKill";
+        internal const string ON_UNARMORED_COMBAT_KILL = "OnUnarmoredCombatKill";
+        internal const string ON_MOUNTED_WEAPON_HIT = "OnMountedWeaponHit";
+        internal const string ON_UNARMORED_HIT_TAKEN = "OnUnarmoredHitTaken";
+        internal const string ON_DUNGEON_REST = "OnDungeonRest";
+        internal const string ON_WILDERNESS_CAMP_REST = "OnWildernessCampRest";
+        internal const string ON_HARSH_WEATHER_REST = "OnHarshWeatherRest";
+        internal const string ON_HARSH_WEATHER_TRAVEL_MINUTE = "OnHarshWeatherTravelMinute";
+        internal const string ON_NIGHT_WILDERNESS_TRAVEL_MINUTE = "OnNightWildernessTravelMinute";
+        internal const string ON_WINTER_WILDERNESS_TRAVEL_MINUTE = "OnWinterWildernessTravelMinute";
+        internal const string ON_OFF_ROAD_WILDERNESS_MINUTE = "OnOffRoadWildernessMinute";
+        internal const string ON_STORM_SAILING_MINUTE = "OnStormSailingMinute";
+        internal const string ON_DUNGEON_SNEAK_MINUTE = "OnDungeonSneakMinute";
+        internal const string ON_TOWN_NIGHT_SNEAK_MINUTE = "OnTownNightSneakMinute";
+        internal const string ON_DUNGEON_LOOT_OPENED = "OnDungeonLootOpened";
+        internal const string ON_NIGHT_SHOP_STOLEN = "OnNightShopStolen";
+        internal const string ON_NIGHT_CRIME_COMMITTED = "OnNightCrimeCommitted";
+        internal const string ON_COMBAT_SPELL_CAST = "OnCombatSpellCast";
+        internal const string ON_FULL_MOON_SPELL_CAST = "OnFullMoonSpellCast";
+        internal const string ON_NIGHT_DAEDRA_SUMMONED = "OnNightDaedraSummoned";
+        internal const string ON_DUNGEON_BOOK_READ = "OnDungeonBookRead";
+        internal const string ON_DUNGEON_POTION_BREWED = "OnDungeonPotionBrewed";
+        internal const string ON_WILDERNESS_INGREDIENT_COLLECTED = "OnWildernessIngredientCollected";
+
 
         internal static string Compose(string baseEvent, params string[] conditions)
         {

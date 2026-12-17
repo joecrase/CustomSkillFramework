@@ -98,14 +98,69 @@ namespace CustomSkillFramework
             };
         }
 
+        /// <summary>
+        /// Maps documented named composite event aliases (from <c>EventKeys.md</c> Section 7)
+        /// to their canonical <c>"AnchorEvent + Condition"</c> composite expressions.
+        /// </summary>
+        private static readonly Dictionary<string, string> namedCompositeAliases =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { EventTriggerKeys.ON_MOUNTED_COMBAT_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + " + EventTriggerKeys.COND_IS_MOUNTED },
+                { EventTriggerKeys.ON_SNEAK_ATTACK_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + " + EventTriggerKeys.COND_IS_CROUCHING },
+                { EventTriggerKeys.ON_DUNGEON_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + " + EventTriggerKeys.COND_IS_IN_DUNGEON },
+                { EventTriggerKeys.ON_DARKNESS_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + " + EventTriggerKeys.COND_IS_IN_DUNGEON + " + " + EventTriggerKeys.COND_HAS_NO_LIGHT_SOURCE },
+                { EventTriggerKeys.ON_NIGHT_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + !" + EventTriggerKeys.COND_IS_IN_DUNGEON + " + " + EventTriggerKeys.COND_IS_NIGHT },
+                { EventTriggerKeys.ON_UNDERWATER_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + " + EventTriggerKeys.COND_IS_UNDERWATER },
+                { EventTriggerKeys.ON_LOW_HEALTH_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + " + EventTriggerKeys.COND_IS_LOW_HEALTH },
+                { EventTriggerKeys.ON_UNARMORED_COMBAT_KILL, EventTriggerKeys.ON_ENEMY_KILLED + " + " + EventTriggerKeys.COND_IS_UNARMORED },
+                { EventTriggerKeys.ON_MOUNTED_WEAPON_HIT, EventTriggerKeys.ON_WEAPON_HIT + " + " + EventTriggerKeys.COND_IS_MOUNTED },
+                { EventTriggerKeys.ON_UNARMORED_HIT_TAKEN, EventTriggerKeys.ON_PLAYER_DAMAGED + " + " + EventTriggerKeys.COND_IS_UNARMORED },
+                { EventTriggerKeys.ON_DUNGEON_REST, EventTriggerKeys.ON_REST_COMPLETED + " + " + EventTriggerKeys.COND_IS_IN_DUNGEON },
+                { EventTriggerKeys.ON_WILDERNESS_CAMP_REST, EventTriggerKeys.ON_REST_COMPLETED + " + " + EventTriggerKeys.COND_IS_IN_WILDERNESS },
+                { EventTriggerKeys.ON_HARSH_WEATHER_REST, EventTriggerKeys.ON_REST_COMPLETED + " + " + EventTriggerKeys.COND_IS_IN_WILDERNESS + " + " + EventTriggerKeys.COND_IS_HARSH_WEATHER },
+                { EventTriggerKeys.ON_HARSH_WEATHER_TRAVEL_MINUTE, EventTriggerKeys.ON_WILDERNESS_TRAVEL_MINUTE + " + " + EventTriggerKeys.COND_IS_HARSH_WEATHER },
+                { EventTriggerKeys.ON_NIGHT_WILDERNESS_TRAVEL_MINUTE, EventTriggerKeys.ON_WILDERNESS_TRAVEL_MINUTE + " + " + EventTriggerKeys.COND_IS_NIGHT },
+                { EventTriggerKeys.ON_WINTER_WILDERNESS_TRAVEL_MINUTE, EventTriggerKeys.ON_WILDERNESS_TRAVEL_MINUTE + " + " + EventTriggerKeys.COND_IS_WINTER },
+                { EventTriggerKeys.ON_OFF_ROAD_WILDERNESS_MINUTE, EventTriggerKeys.ON_WILDERNESS_TRAVEL_MINUTE + " + " + EventTriggerKeys.COND_IS_OFF_ROAD },
+                { EventTriggerKeys.ON_STORM_SAILING_MINUTE, EventTriggerKeys.ON_SAILING_MINUTE + " + " + EventTriggerKeys.COND_IS_HARSH_WEATHER },
+                { EventTriggerKeys.ON_DUNGEON_SNEAK_MINUTE, EventTriggerKeys.ON_CROUCHING_MINUTE + " + " + EventTriggerKeys.COND_IS_IN_DUNGEON },
+                { EventTriggerKeys.ON_TOWN_NIGHT_SNEAK_MINUTE, EventTriggerKeys.ON_CROUCHING_MINUTE + " + " + EventTriggerKeys.COND_IS_IN_TOWN + " + " + EventTriggerKeys.COND_IS_NIGHT },
+                { EventTriggerKeys.ON_DUNGEON_LOOT_OPENED, EventTriggerKeys.ON_LOOT_OPENED + " + " + EventTriggerKeys.COND_IS_IN_DUNGEON },
+                { EventTriggerKeys.ON_NIGHT_SHOP_STOLEN, EventTriggerKeys.ON_SHOP_STOLEN + " + " + EventTriggerKeys.COND_IS_NIGHT },
+                { EventTriggerKeys.ON_NIGHT_CRIME_COMMITTED, EventTriggerKeys.ON_CRIME_COMMITTED + " + " + EventTriggerKeys.COND_IS_NIGHT },
+                { EventTriggerKeys.ON_COMBAT_SPELL_CAST, EventTriggerKeys.ON_SPELL_CAST + " + " + EventTriggerKeys.COND_IN_COMBAT },
+                { EventTriggerKeys.ON_FULL_MOON_SPELL_CAST, EventTriggerKeys.ON_SPELL_CAST + " + !" + EventTriggerKeys.COND_IS_IN_DUNGEON + " + " + EventTriggerKeys.COND_IS_NIGHT + " + " + EventTriggerKeys.COND_IS_FULL_MOON },
+                { EventTriggerKeys.ON_NIGHT_DAEDRA_SUMMONED, EventTriggerKeys.ON_DAEDRA_SUMMONED + " + " + EventTriggerKeys.COND_IS_NIGHT },
+                { EventTriggerKeys.ON_DUNGEON_BOOK_READ, EventTriggerKeys.ON_BOOK_READ + " + " + EventTriggerKeys.COND_IS_IN_DUNGEON },
+                { EventTriggerKeys.ON_DUNGEON_POTION_BREWED, EventTriggerKeys.ON_POTION_BREWED + " + " + EventTriggerKeys.COND_IS_IN_DUNGEON },
+                { EventTriggerKeys.ON_WILDERNESS_INGREDIENT_COLLECTED, EventTriggerKeys.ON_INGREDIENT_COLLECTED + " + " + EventTriggerKeys.COND_IS_IN_WILDERNESS }
+            };
+
         private static readonly Dictionary<string, List<CompositeTriggerEntry>> compositesByAnchorEvent =
             new Dictionary<string, List<CompositeTriggerEntry>>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly List<CompositeTriggerEntry> allComposites = new List<CompositeTriggerEntry>();
 
+        /// <summary>
+        /// Resolves a documented named composite alias (such as <c>"OnMountedCombatKill"</c>)
+        /// to its canonical <c>"Anchor + Condition"</c> expression, or returns <paramref name="eventKey"/> unchanged.
+        /// </summary>
+        internal static string ResolveAliasOrSelf(string eventKey)
+        {
+            if (string.IsNullOrWhiteSpace(eventKey))
+                return eventKey;
+
+            string trimmed = eventKey.Trim();
+            return namedCompositeAliases.TryGetValue(trimmed, out string expanded) ? expanded : eventKey;
+        }
+
         public static bool IsCompositeExpression(string eventKey)
         {
-            return !string.IsNullOrWhiteSpace(eventKey) && eventKey.IndexOf('+') >= 0;
+            if (string.IsNullOrWhiteSpace(eventKey))
+                return false;
+
+            string resolved = ResolveAliasOrSelf(eventKey);
+            return resolved.IndexOf('+') >= 0;
         }
 
         public static bool HasCompositeListenersForEvent(string eventKey)
@@ -125,7 +180,8 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            string[] rawParts = binding.EventKey.Split('+');
+            string resolvedKey = ResolveAliasOrSelf(binding.EventKey);
+            string[] rawParts = resolvedKey.Split('+');
             var parts = new List<string>(rawParts.Length);
             for (int i = 0; i < rawParts.Length; i++)
             {
@@ -356,7 +412,8 @@ namespace CustomSkillFramework
         }
         private static string NormalizeExpression(string expression)
         {
-            string[] rawParts = expression.Split('+');
+            string resolved = ResolveAliasOrSelf(expression);
+            string[] rawParts = resolved.Split('+');
             var parts = new List<string>(rawParts.Length);
             for (int i = 0; i < rawParts.Length; i++)
             {
