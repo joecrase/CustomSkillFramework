@@ -104,32 +104,32 @@ namespace CustomSkillFramework
             return new SuiteOutcome { Name = "11. Custom Material API & Combat Formulas", Passed = passed, Total = total, Failures = failures };
         }
 
+        private static GameObject sharedTestMonsterGo;
+        private static DaggerfallEntityBehaviour sharedTestMonsterBeh;
+
         internal static EnemyEntity CreateTestMonsterEntity(MobileTypes mobileType, DFCareer.EnemyGroups group, WeaponMaterialTypes minMetal)
         {
-            var tempGo = new GameObject("CSF_Suite11_TestMonster");
-            tempGo.SetActive(false);
-            try
+            if (sharedTestMonsterGo == null || sharedTestMonsterBeh == null)
             {
-                var beh = tempGo.AddComponent<DaggerfallEntityBehaviour>();
-                var enemy = new EnemyEntity(beh);
-                beh.Entity = enemy;
-                var mobileEnemy = new MobileEnemy
-                {
-                    ID = (int)mobileType,
-                    MinMetalToHit = minMetal,
-                    MinHealth = 10,
-                    MaxHealth = 10,
-                    Level = 1,
-                    LootTableKey = string.Empty
-                };
-                enemy.SetEnemyCareer(mobileEnemy, EntityTypes.EnemyMonster);
-                enemy.MinMetalToHit = minMetal;
-                return enemy;
+                sharedTestMonsterGo = new GameObject("CSF_Suite11_SharedTestMonster");
+                sharedTestMonsterGo.hideFlags = HideFlags.HideAndDontSave;
+                sharedTestMonsterGo.SetActive(false);
+                sharedTestMonsterBeh = sharedTestMonsterGo.AddComponent<DaggerfallEntityBehaviour>();
             }
-            finally
+
+            var enemy = new EnemyEntity(sharedTestMonsterBeh);
+            var mobileEnemy = new MobileEnemy
             {
-                UnityEngine.Object.DestroyImmediate(tempGo);
-            }
+                ID = (int)mobileType,
+                MinMetalToHit = minMetal,
+                MinHealth = 10,
+                MaxHealth = 10,
+                Level = 1,
+                LootTableKey = string.Empty
+            };
+            enemy.SetEnemyCareer(mobileEnemy, EntityTypes.EnemyMonster);
+            enemy.MinMetalToHit = minMetal;
+            return enemy;
         }
 
         internal static void CleanupTestMaterials()

@@ -16,6 +16,7 @@ namespace CustomSkillFramework
     internal static class TomeOfBattlePoleWeaponSeeder
     {
         private static DaggerfallUnityItem lastPoleSourceWeapon;
+        private static DaggerfallUnityItem lastSeededPoleStaff;
         private static string lastPoleSourceMaterialId;
         private static bool lastPoleSourceEnchanted;
 
@@ -34,15 +35,15 @@ namespace CustomSkillFramework
                 : null;
             if (mat == null)
             {
-                lastPoleSourceWeapon = null;
-                lastPoleSourceMaterialId = null;
+                ResetCache();
                 return;
             }
 
+            // Steady-state fast path: zero reflection GetValue when main weapon & seeded staff are unchanged
             if (ReferenceEquals(lastPoleSourceWeapon, mainWeapon) &&
+                lastSeededPoleStaff != null &&
                 string.Equals(lastPoleSourceMaterialId, mat.MaterialId, StringComparison.OrdinalIgnoreCase) &&
-                lastPoleSourceEnchanted == mainWeapon.IsEnchanted &&
-                poleWeaponField.GetValue(wfInstance) != null)
+                lastPoleSourceEnchanted == mainWeapon.IsEnchanted)
             {
                 return;
             }
@@ -53,11 +54,21 @@ namespace CustomSkillFramework
 
             poleWeaponField.SetValue(wfInstance, staff);
             lastPoleSourceWeapon = mainWeapon;
+            lastSeededPoleStaff = staff;
             lastPoleSourceMaterialId = mat.MaterialId;
             lastPoleSourceEnchanted = mainWeapon.IsEnchanted;
 
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"TomeOfBattlePoleWeaponSeeder.EnsureSeeded: seeded PoleWeapon with material '{mat.MaterialId}'.");
+        }
+
+        /// <summary>Clears cached polearm source tracking state.</summary>
+        internal static void ResetCache()
+        {
+            lastPoleSourceWeapon = null;
+            lastSeededPoleStaff = null;
+            lastPoleSourceMaterialId = null;
+            lastPoleSourceEnchanted = false;
         }
 
         /// <summary>Copies <see cref="EnchantmentTypes.CastWhenStrikes"/> enchantments onto the seeded pole staff.</summary>

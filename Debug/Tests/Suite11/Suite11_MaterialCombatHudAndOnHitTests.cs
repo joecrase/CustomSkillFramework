@@ -44,10 +44,18 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
-            RunSection11X(player, ref passed, ref total, failures);
-            RunSection11Z(player, ref passed, ref total, failures);
-            RunSection11AA(player, origChest, origLegs, ref passed, ref total, failures);
-            RunSection11AB(player, ref passed, ref total, failures);
+            CustomTomeOfBattleCompat.BeginTestSuiteIsolation();
+            try
+            {
+                RunSection11X(player, ref passed, ref total, failures);
+                RunSection11Z(player, ref passed, ref total, failures);
+                RunSection11AA(player, origChest, origLegs, ref passed, ref total, failures);
+                RunSection11AB(player, ref passed, ref total, failures);
+            }
+            finally
+            {
+                CustomTomeOfBattleCompat.EndTestSuiteIsolation();
+            }
         }
 
         private static void RunSection11X(PlayerEntity player, ref int passed, ref int total, List<string> failures)

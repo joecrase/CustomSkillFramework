@@ -29,13 +29,7 @@ namespace CustomSkillFramework
             {
                 if (Enum.IsDefined(typeof(Weapons), templateIndex))
                     name = ((Weapons)templateIndex).ToString();
-                else if (templateIndex == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW)
-                    name = "Crossbow";
-                else if (templateIndex == ModCompatKeys.TOBA_TEMPLATE_SPEAR)
-                    name = "Spear";
-                else if (templateIndex == ModCompatKeys.TOBA_TEMPLATE_KNUCKLES)
-                    name = "Cesti";
-                else
+                else if (!CustomTomeOfBattleAddendumCompat.TryGetWeaponClassificationName(templateIndex, out name))
                     name = null;
                 weaponEnumNameCache[templateIndex] = name;
             }
@@ -132,11 +126,13 @@ namespace CustomSkillFramework
             if (weapon.GetWeaponSkillIDAsShort() == (short)DFCareer.Skills.Archery)
                 return true;
 
+            if (CustomTomeOfBattleAddendumCompat.IsRangedTobaWeapon(weapon))
+                return true;
+
             int idx = weapon.TemplateIndex;
             return idx == (int)Weapons.Short_Bow ||
                    idx == (int)Weapons.Long_Bow ||
-                   idx == (int)Weapons.Arrow ||
-                   idx == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW;
+                   idx == (int)Weapons.Arrow;
         }
     }
 }

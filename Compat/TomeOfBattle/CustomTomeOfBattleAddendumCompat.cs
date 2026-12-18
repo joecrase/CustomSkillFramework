@@ -12,7 +12,7 @@ namespace CustomSkillFramework
     /// </summary>
     /// <seealso cref="WeaponClassificationHelper"/>
     /// <seealso cref="CustomMaterialLootHook"/>
-    /// <seealso cref="TomeOfBattleLiveTestKit"/>
+    /// <seealso cref="CustomTomeOfBattleAddendumVisualBridge"/>
     internal static class CustomTomeOfBattleAddendumCompat
     {
         private static bool tobaActiveChecked;
@@ -65,6 +65,8 @@ namespace CustomSkillFramework
             ModCompatHelper.TryGetBool(settings, ModCompatKeys.TOBA_SECTION_CROSSBOW, ModCompatKeys.TOBA_KEY_ENABLED, out crossbowEnabled);
             ModCompatHelper.TryGetBool(settings, ModCompatKeys.TOBA_SECTION_SPEAR, ModCompatKeys.TOBA_KEY_ENABLED, out spearEnabled);
             ModCompatHelper.TryGetBool(settings, ModCompatKeys.TOBA_SECTION_KNUCKLES, ModCompatKeys.TOBA_KEY_ENABLED, out knucklesEnabled);
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomTomeOfBattleAddendumCompat.TryGetWeaponToggles: crossbow={crossbowEnabled}, spear={spearEnabled}, knuckles={knucklesEnabled}.");
             return true;
         }
 
@@ -80,6 +82,34 @@ namespace CustomSkillFramework
                    idx == ModCompatKeys.TOBA_TEMPLATE_KNUCKLES;
         }
 
+        /// <summary>Resolves the canonical weapon classification name (<c>Crossbow</c>, <c>Spear</c>, or <c>Cesti</c>) for a TOBA template index.</summary>
+        internal static bool TryGetWeaponClassificationName(int templateIndex, out string name)
+        {
+            switch (templateIndex)
+            {
+                case ModCompatKeys.TOBA_TEMPLATE_CROSSBOW:
+                    name = ModCompatKeys.TOBA_NAME_CROSSBOW;
+                    return true;
+                case ModCompatKeys.TOBA_TEMPLATE_SPEAR:
+                    name = ModCompatKeys.TOBA_NAME_SPEAR;
+                    return true;
+                case ModCompatKeys.TOBA_TEMPLATE_KNUCKLES:
+                    name = ModCompatKeys.TOBA_NAME_CESTI;
+                    return true;
+                default:
+                    name = null;
+                    return false;
+            }
+        }
+
+        /// <summary>Returns <see langword="true"/> when <paramref name="weapon"/> is a ranged TOBA weapon (<c>Crossbow</c> 1307).</summary>
+        internal static bool IsRangedTobaWeapon(DaggerfallUnityItem weapon)
+        {
+            return weapon != null &&
+                   weapon.ItemGroup == ItemGroups.Weapons &&
+                   weapon.TemplateIndex == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW;
+        }
+
         /// <summary>
         /// Resolves expanded loot/target tag keywords for TOBA weapons (e.g. <c>"Crossbow Bow Ranged"</c>,
         /// <c>"Spear Polearm LongBlade"</c>, or <c>"Cesti Cestus Knuckles Fist HandToHand Unarmed Blunt Warhammer"</c>).
@@ -93,13 +123,13 @@ namespace CustomSkillFramework
             switch (item.TemplateIndex)
             {
                 case ModCompatKeys.TOBA_TEMPLATE_CROSSBOW:
-                    tagKeywords = "Crossbow Bow Ranged TwoHanded";
+                    tagKeywords = ModCompatKeys.TOBA_TAGS_CROSSBOW;
                     return true;
                 case ModCompatKeys.TOBA_TEMPLATE_SPEAR:
-                    tagKeywords = "Spear Polearm LongBlade TwoHanded";
+                    tagKeywords = ModCompatKeys.TOBA_TAGS_SPEAR;
                     return true;
                 case ModCompatKeys.TOBA_TEMPLATE_KNUCKLES:
-                    tagKeywords = "Cesti Cestus Knuckles Fist HandToHand Unarmed Blunt Warhammer";
+                    tagKeywords = ModCompatKeys.TOBA_TAGS_KNUCKLES;
                     return true;
                 default:
                     return false;

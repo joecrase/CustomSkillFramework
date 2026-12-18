@@ -115,10 +115,18 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Unregisters temporary test skills and resets VSP ready-notification state.
+        /// Unregisters temporary test skills and resets compatibility overrides, HUD crosshair state,
+        /// combat attribution state, and VSP ready-notification state.
         /// </summary>
         internal static void CleanupAllSuite09Artifacts()
         {
+            CustomTomeOfBattleCompat.EndTestSuiteIsolation();
+            CustomTomeOfBattleCompat.ClearSelfTestOverrides();
+            CustomWeaponWidgetCompat.ClearSelfTestOverrides();
+            CustomTomeOfBattleAddendumCompat.ClearSelfTestOverrides();
+            CombatToHitHudOverlay.ResetCrosshairTargetForTest();
+            CombatToHitHudOverlay.ResetLastAttackForTest();
+            CombatAttributionTracker.Clear();
             CustomSkillTestHarness.CleanupTestArtifacts();
             SkillEventTriggerSystem.UnregisterAllTriggersForSkill(CustomSkillTestConstants.TEST_MAGIC_BOOK_SKILL);
             CustomSkillRegistry.Unregister(CustomSkillTestConstants.TEST_MAGIC_BOOK_SKILL);

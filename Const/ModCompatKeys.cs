@@ -60,6 +60,14 @@
         internal const string WW_TYPE_FPS_WEAPON_CLONE = "FPSWeaponClone";
         internal const string WW_FIELD_SHOW_WEAPON = "ShowWeapon";
         internal const string WW_FIELD_CUSTOM_WEAPON_OVERRIDES = "customWeaponOverrides";
+        internal const string WW_FIELD_CURRENT_TEMPLATE_INDEX = "currentTemplateIndex";
+        internal const string WW_FIELD_CUR_CUSTOM_TEXTURE = "curCustomTexture";
+        internal const string STANDALONE_NESTED_WEAPON_ATLAS = "WeaponAtlas";
+        internal const string STANDALONE_PROP_FILE_NAME = "FileName";
+        internal const string STANDALONE_PROP_METAL_TYPE = "MetalType";
+        internal const string STANDALONE_PROP_ATLAS_TEXTURE = "AtlasTexture";
+        internal const string STANDALONE_PROP_WEAPON_RECTS = "WeaponRects";
+        internal const string STANDALONE_PROP_WEAPON_INDICES = "WeaponIndices";
         internal const string MOD_TOME_OF_BATTLE_ADDENDUM = "Tome of Battle Addendum";
         internal const string GUID_TOME_OF_BATTLE_ADDENDUM = "6822ca28-0f8c-4bcd-9347-50ba0a2419d6";
         internal const string TOBA_TYPE_WEAPON_FEATURES_ADDONS = "WeaponFeaturesAddonsMod.WeaponFeaturesAddons";
@@ -70,5 +78,11 @@
         internal const int TOBA_TEMPLATE_CROSSBOW = 1307;
         internal const int TOBA_TEMPLATE_SPEAR = 1308;
         internal const int TOBA_TEMPLATE_KNUCKLES = 1309;
+        internal const string TOBA_NAME_CROSSBOW = "Crossbow";
+        internal const string TOBA_NAME_SPEAR = "Spear";
+        internal const string TOBA_NAME_CESTI = "Cesti";
+        internal const string TOBA_TAGS_CROSSBOW = "Crossbow Bow Ranged TwoHanded";
+        internal const string TOBA_TAGS_SPEAR = "Spear Polearm LongBlade TwoHanded";
+        internal const string TOBA_TAGS_KNUCKLES = "Cesti Cestus Knuckles Fist HandToHand Unarmed Blunt Warhammer";
     }
 }

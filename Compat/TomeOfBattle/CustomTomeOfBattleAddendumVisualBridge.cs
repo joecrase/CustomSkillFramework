@@ -45,6 +45,26 @@ namespace CustomSkillFramework
             else if (!hasSurfaceTint && def.MetalDyeColor != DyeColors.Unchanged)
                 item.dyeColor = def.MetalDyeColor;
 
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals: applied visuals for template={item.TemplateIndex}, material='{def.MaterialId}'.");
+
+            return true;
+        }
+
+        /// <summary>
+        /// Configures first-person <see cref="FPSWeapon"/> state for <c>TOBA</c> custom-sprite weapons
+        /// (<c>Crossbow</c> 1307, <c>Spear</c> 1308, <c>Cesti</c> 1309), keeping <see cref="FPSWeapon.Tint"/>
+        /// at <see cref="Color.white"/> so metal-only custom sprite tinting handles visual coloring.
+        /// </summary>
+        internal static bool TryApplyFirstPersonVisuals(FPSWeapon screenWeapon, DaggerfallUnityItem specificWeapon)
+        {
+            if (screenWeapon == null || !CustomTomeOfBattleAddendumCompat.IsTobaWeapon(specificWeapon))
+                return false;
+
+            if (screenWeapon.MetalType != MetalTypes.Steel)
+                screenWeapon.MetalType = MetalTypes.Steel;
+            if (screenWeapon.Tint != Color.white)
+                screenWeapon.Tint = Color.white;
             return true;
         }
 
@@ -197,7 +217,7 @@ namespace CustomSkillFramework
                 Color32[] silverPixels = (silverTex != null && silverTex.width == width && silverTex.height == height)
                     ? silverTex.GetPixels32()
                     : null;
-                CustomWeaponWidgetCompat.ApplyTobaSurfaceTints(pixels, silverPixels, metalTint, leatherTint);
+                ApplyTobaSurfaceTints(pixels, silverPixels, metalTint, leatherTint);
             }
 
             var outputTex = new Texture2D(width, height, TextureFormat.ARGB32, false);
@@ -243,6 +263,60 @@ namespace CustomSkillFramework
             RenderTexture.active = prev;
             RenderTexture.ReleaseTemporary(tmp);
             return readable;
+        }
+
+        /// <summary>
+        /// Applies metallic (<see cref="IsNeutralGreyPixel"/>) and leather tints to <c>TOBA</c> inventory
+        /// and paperdoll textures without tinting warm brown wooden spear shafts or crossbow stocks.
+        /// </summary>
+        internal static void ApplyTobaSurfaceTints(
+            Color32[] basePixels,
+            Color32[] silverPixels,
+            Color? metalTint,
+            Color? leatherTint)
+        {
+            for (int i = 0; i < basePixels.Length; i++)
+            {
+                Color32 p = basePixels[i];
+                if (p.a == 0)
+                    continue;
+
+                if (IsNeutralGreyPixel(p))
+                {
+                    if (metalTint.HasValue)
+                    {
+                        Color32 hi = (silverPixels != null && IsNeutralGreyPixel(silverPixels[i])) ? silverPixels[i] : p;
+                        float lum = Mathf.Clamp01((hi.r * 0.299f + hi.g * 0.587f + hi.b * 0.114f) / 210f);
+                        float boost = Mathf.Lerp(0.45f, 1.15f, lum);
+                        basePixels[i] = new Color32(
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.r * 255f * boost), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.g * 255f * boost), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.b * 255f * boost), 0, 255),
+                            p.a);
+                    }
+                }
+                else if (leatherTint.HasValue)
+                {
+                    float lum = Mathf.Clamp01((p.r * 0.299f + p.g * 0.587f + p.b * 0.114f) / 180f);
+                    float boost = Mathf.Lerp(0.40f, 1.15f, lum);
+                    basePixels[i] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.r * 255f * boost), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.g * 255f * boost), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.b * 255f * boost), 0, 255),
+                        p.a);
+                }
+            }
+        }
+
+        /// <summary>Returns <see langword="true"/> when <paramref name="p"/> is an opaque, cool/neutral metallic grey pixel.</summary>
+        internal static bool IsNeutralGreyPixel(Color32 p)
+        {
+            if (p.a == 0)
+                return false;
+
+            int maxC = Mathf.Max(p.r, Mathf.Max(p.g, p.b));
+            int minC = Mathf.Min(p.r, Mathf.Min(p.g, p.b));
+            return maxC >= 28 && (maxC - minC) <= 28 && p.r <= p.b + 4;
         }
     }
 }

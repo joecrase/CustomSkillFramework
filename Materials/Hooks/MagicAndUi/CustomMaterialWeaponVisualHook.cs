@@ -69,8 +69,8 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Applies <paramref name="mat"/>'s visual metal type and blade-only (or fallback whole-sprite)
-        /// tint to <paramref name="screenWeapon"/>, applying direct <see cref="FPSWeapon.Tint"/> onto
-        /// custom-sprite <c>TOBA</c> weapons (<c>Crossbow</c> 1307 and <c>Spear</c> 1308).
+        /// tint to <paramref name="screenWeapon"/>, delegating third-party custom-sprite weapons
+        /// (such as <c>TOBA</c> Crossbow/Spear) to their compatibility visual bridge.
         /// </summary>
         private static void ApplyCustomWeaponVisuals(
             FPSWeapon screenWeapon,
@@ -83,12 +83,8 @@ namespace CustomSkillFramework
 
             if (TryResolveWeaponTintColor(effectiveTintHex, out Color parsedTint))
             {
-                if (CustomTomeOfBattleAddendumCompat.IsTobaWeapon(specificWeapon))
+                if (CustomTomeOfBattleAddendumVisualBridge.TryApplyFirstPersonVisuals(screenWeapon, specificWeapon))
                 {
-                    if (screenWeapon.MetalType != MetalTypes.Steel)
-                        screenWeapon.MetalType = MetalTypes.Steel;
-                    if (screenWeapon.Tint != Color.white)
-                        screenWeapon.Tint = Color.white;
                     appliedCustomTintLastFrame = true;
                     return;
                 }

@@ -721,7 +721,7 @@ namespace CustomSkillFramework
                     BindingFlags.Static | BindingFlags.NonPublic);
                 if (applyFpsMethod != null && tintMat != null)
                 {
-                    applyFpsMethod.Invoke(null, new object[] { fpsWeapon, tintMat });
+                    applyFpsMethod.Invoke(null, new object[] { fpsWeapon, axeForFps, tintMat });
                     if (fpsWeapon.Tint.b <= fpsWeapon.Tint.r || fpsWeapon.Tint.b < 0.8f)
                         issues.Add($"FpsItemTintFallbackFailed(tint={fpsWeapon.Tint})");
                 }

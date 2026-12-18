@@ -24,9 +24,6 @@ namespace CustomSkillFramework
         private static bool wwCustomAtlasApplied;
         private static bool? testIsActiveOverride;
 
-        private static readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<int, Texture2D>> tintedSpriteSetCache =
-            new System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<int, Texture2D>>(StringComparer.OrdinalIgnoreCase);
-
         private static Mod cachedWwMod;
         private static Type fpsWeaponCloneType;
         private static FieldInfo customWeaponOverridesField;
@@ -197,27 +194,11 @@ namespace CustomSkillFramework
                 return;
             }
 
-            if (!tintedSpriteSetCache.TryGetValue(cacheKey, out System.Collections.Generic.Dictionary<int, Texture2D> tintedDict))
-            {
-                tintedDict = new System.Collections.Generic.Dictionary<int, Texture2D>(liveTextures.Count);
-                foreach (var kvp in liveTextures)
-                {
-                    if (kvp.Value == null)
-                        continue;
-
-                    Texture2D readable = CustomTomeOfBattleAddendumVisualBridge.CopyToReadableTexture(kvp.Value);
-                    Color32[] pixels = readable.GetPixels32();
-                    ApplyBrightMetalSpriteTint(pixels, readable.width, readable.height, weapon.TemplateIndex, parsedTint, out int tintedCount, out int skippedDarkCount, out int skippedWarmCount);
-                    if (CustomSkillFrameworkMod.VerboseLogging)
-                        CustomSkillFrameworkMod.LogTrace($"CustomWeaponWidgetCompat: key={kvp.Key} ({readable.width}x{readable.height}) tinted={tintedCount}, skippedDark={skippedDarkCount}, skippedWarm={skippedWarmCount}.");
-                    readable.SetPixels32(pixels);
-                    readable.Apply(false, false);
-                    readable.filterMode = kvp.Value.filterMode;
-                    readable.wrapMode = kvp.Value.wrapMode;
-                    tintedDict[kvp.Key] = readable;
-                }
-                tintedSpriteSetCache[cacheKey] = tintedDict;
-            }
+            var tintedDict = WeaponWidgetSpriteTintHelper.GetOrBuildTintedSpriteSet(
+                cacheKey,
+                liveTextures,
+                weapon.TemplateIndex,
+                parsedTint);
 
             if (curCustomTextureField != null && curCustomTextureField.GetValue(clone) is Texture2D activeTex && activeTex != null)
             {
@@ -240,181 +221,13 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace($"CustomWeaponWidgetCompat.SyncCustomSpriteOverrideTextures: applied metal-only sprite tint for '{cacheKey}'.");
         }
 
-        /// <summary>
-        /// Tints cool/neutral metallic sprite pixels (<c>max &gt;= 28</c>, <c>spread &lt;= 28</c>, and
-        /// <c>r &lt;= b + 4</c>) while preserving warm brown wooden shafts/stocks, dark wood shadow
-        /// borders, and gloved hands, and records per-frame pixel bucket counts for diagnostics.
-        /// </summary>
-        private static void ApplyBrightMetalSpriteTint(
-            Color32[] pixels,
-            int width,
-            int height,
-            int templateIndex,
-            Color tintColor,
-            out int tintedCount,
-            out int skippedDarkCount,
-            out int skippedWarmCount)
+        /// <summary>Clears cached tinted sprite override textures and resets sprite sync state.</summary>
+        internal static void ClearCache()
         {
-            tintedCount = 0;
-            skippedDarkCount = 0;
-            skippedWarmCount = 0;
-
-            bool[] sleeveMask = templateIndex == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW
-                ? BuildCrossbowSleeveMask(pixels, width, height)
-                : null;
-
-            for (int i = 0; i < pixels.Length; i++)
-            {
-                Color32 p = pixels[i];
-                if (p.a == 0)
-                    continue;
-
-                if (sleeveMask != null && sleeveMask[i])
-                {
-                    skippedWarmCount++;
-                    continue;
-                }
-
-                int maxC = Mathf.Max(p.r, Mathf.Max(p.g, p.b));
-                int minC = Mathf.Min(p.r, Mathf.Min(p.g, p.b));
-                if (maxC < 28)
-                {
-                    skippedDarkCount++;
-                    continue;
-                }
-
-                if ((maxC - minC) > 28 || p.r > p.b + 4)
-                {
-                    skippedWarmCount++;
-                    continue;
-                }
-
-                tintedCount++;
-                float lum = Mathf.Clamp01((p.r * 0.299f + p.g * 0.587f + p.b * 0.114f) / 210f);
-                float boost = Mathf.Lerp(0.45f, 1.15f, lum);
-                pixels[i] = new Color32(
-                    (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.r * 255f * boost), 0, 255),
-                    (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.g * 255f * boost), 0, 255),
-                    (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.b * 255f * boost), 0, 255),
-                    p.a);
-            }
+            lastAppliedSpriteTintKey = null;
+            lastTintedLiveDictionary = null;
+            WeaponWidgetSpriteTintHelper.ClearCache();
         }
-
-        /// <summary>
-        /// Flood-fills connected neutral grey pixels anchored along the bottom edge (<c>y &lt;= 2</c>)
-        /// of a crossbow frame so the forearm sleeve is excluded without affecting the prod above the glove.
-        /// </summary>
-        private static bool[] BuildCrossbowSleeveMask(Color32[] pixels, int width, int height)
-        {
-            var mask = new bool[pixels.Length];
-            var queue = new System.Collections.Generic.Queue<int>();
-            int seedRows = Mathf.Min(3, height);
-            int seedMaxX = Mathf.RoundToInt(width * 0.45f);
-
-            for (int y = 0; y < seedRows; y++)
-            {
-                int rowOffset = y * width;
-                for (int x = 0; x < seedMaxX; x++)
-                {
-                    int idx = rowOffset + x;
-                    if (IsNeutralGreyPixel(pixels[idx]))
-                    {
-                        mask[idx] = true;
-                        queue.Enqueue(idx);
-                    }
-                }
-            }
-
-            while (queue.Count > 0)
-            {
-                int idx = queue.Dequeue();
-                int x = idx % width;
-                int y = idx / width;
-
-                TryEnqueueSleeveNeighbor(pixels, mask, queue, x - 1, y, width, height);
-                TryEnqueueSleeveNeighbor(pixels, mask, queue, x + 1, y, width, height);
-                TryEnqueueSleeveNeighbor(pixels, mask, queue, x, y - 1, width, height);
-                TryEnqueueSleeveNeighbor(pixels, mask, queue, x, y + 1, width, height);
-            }
-
-            return mask;
-        }
-
-        private static void TryEnqueueSleeveNeighbor(
-            Color32[] pixels,
-            bool[] mask,
-            System.Collections.Generic.Queue<int> queue,
-            int x,
-            int y,
-            int width,
-            int height)
-        {
-            if (x < 0 || x >= width || y < 0 || y >= height)
-                return;
-
-            int idx = y * width + x;
-            if (!mask[idx] && IsNeutralGreyPixel(pixels[idx]))
-            {
-                mask[idx] = true;
-                queue.Enqueue(idx);
-            }
-        }
-
-        /// <summary>
-        /// Applies metallic (<see cref="IsNeutralGreyPixel"/>) and leather tints to <c>TOBA</c> inventory
-        /// and paperdoll textures without tinting warm brown wooden spear shafts or crossbow stocks.
-        /// </summary>
-        internal static void ApplyTobaSurfaceTints(
-            Color32[] basePixels,
-            Color32[] silverPixels,
-            Color? metalTint,
-            Color? leatherTint)
-        {
-            for (int i = 0; i < basePixels.Length; i++)
-            {
-                Color32 p = basePixels[i];
-                if (p.a == 0)
-                    continue;
-
-                if (IsNeutralGreyPixel(p))
-                {
-                    if (metalTint.HasValue)
-                    {
-                        Color32 hi = (silverPixels != null && IsNeutralGreyPixel(silverPixels[i])) ? silverPixels[i] : p;
-                        float lum = Mathf.Clamp01((hi.r * 0.299f + hi.g * 0.587f + hi.b * 0.114f) / 210f);
-                        float boost = Mathf.Lerp(0.45f, 1.15f, lum);
-                        basePixels[i] = new Color32(
-                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.r * 255f * boost), 0, 255),
-                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.g * 255f * boost), 0, 255),
-                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.b * 255f * boost), 0, 255),
-                            p.a);
-                    }
-                }
-                else if (leatherTint.HasValue)
-                {
-                    float lum = Mathf.Clamp01((p.r * 0.299f + p.g * 0.587f + p.b * 0.114f) / 180f);
-                    float boost = Mathf.Lerp(0.40f, 1.15f, lum);
-                    basePixels[i] = new Color32(
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.r * 255f * boost), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.g * 255f * boost), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.b * 255f * boost), 0, 255),
-                        p.a);
-                }
-            }
-        }
-
-
-        private static bool IsNeutralGreyPixel(Color32 p)
-        {
-            if (p.a == 0)
-                return false;
-
-            int maxC = Mathf.Max(p.r, Mathf.Max(p.g, p.b));
-            int minC = Mathf.Min(p.r, Mathf.Min(p.g, p.b));
-            return maxC >= 28 && (maxC - minC) <= 28 && p.r <= p.b + 4;
-        }
-
-
 
         private static void EnsureReflectionInitialized()
         {
@@ -427,8 +240,8 @@ namespace CustomSkillFramework
             {
                 customWeaponOverridesField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CUSTOM_WEAPON_OVERRIDES, BindingFlags.Instance | BindingFlags.NonPublic);
                 customTexturesField = fpsWeaponCloneType.GetField(ModCompatKeys.TOB_FIELD_CUSTOM_TEXTURES, BindingFlags.Instance | BindingFlags.NonPublic);
-                currentTemplateIndexField = fpsWeaponCloneType.GetField("currentTemplateIndex", BindingFlags.Instance | BindingFlags.NonPublic);
-                curCustomTextureField = fpsWeaponCloneType.GetField("curCustomTexture", BindingFlags.Instance | BindingFlags.NonPublic);
+                currentTemplateIndexField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CURRENT_TEMPLATE_INDEX, BindingFlags.Instance | BindingFlags.NonPublic);
+                curCustomTextureField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CUR_CUSTOM_TEXTURE, BindingFlags.Instance | BindingFlags.NonPublic);
             }
         }
     }

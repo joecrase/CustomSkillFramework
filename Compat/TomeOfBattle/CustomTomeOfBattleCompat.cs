@@ -93,7 +93,11 @@ namespace CustomSkillFramework
         internal static void EnsureSubscribed()
         {
             if (!IsTomeOfBattleActive())
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomTomeOfBattleCompat.EnsureSubscribed: early exit (Tome of Battle not active).");
                 return;
+            }
 
             TomeOfBattleCombatBridge.EnsureSubscribed(FindTomeOfBattleMod());
         }
@@ -194,7 +198,7 @@ namespace CustomSkillFramework
             testPowerDamageModeOverride = powerDamageMode;
             testLastPowerOverride = lastPower;
         }
-        /// Clears self-test overrides installed by .
+        /// <summary>Clears self-test overrides installed by <see cref="SetSelfTestOverrides"/>.</summary>
         internal static void ClearSelfTestOverrides()
         {
             testIsActiveOverride = null;
@@ -202,7 +206,11 @@ namespace CustomSkillFramework
             testPowerDamageModeOverride = null;
             testLastPowerOverride = null;
         }
-        /// Temporarily suspends TOB's uncharged powerAttacks scaling and enemy feedback coroutines during automated test suites.
+
+        /// <summary>
+        /// Temporarily suspends TOB's uncharged <c>powerAttacks</c> scaling and enemy feedback coroutines
+        /// during automated test suites so deterministic combat assertions are not perturbed.
+        /// </summary>
         internal static void BeginTestSuiteIsolation()
         {
             if (!IsTomeOfBattleActive())
@@ -224,7 +232,8 @@ namespace CustomSkillFramework
             }
             CustomSkillFrameworkMod.LogTrace("CustomTomeOfBattleCompat.BeginTestSuiteIsolation: suspended TOB powerAttacks and feedback coroutines.");
         }
-        /// Restores Tome of Battle runtime flags saved by .
+
+        /// <summary>Restores Tome of Battle runtime flags saved by <see cref="BeginTestSuiteIsolation"/>.</summary>
         internal static void EndTestSuiteIsolation()
         {
             if (savedTobSuiteFlags == null)
@@ -243,10 +252,12 @@ namespace CustomSkillFramework
             savedTobSuiteFlags = null;
             CustomSkillFrameworkMod.LogTrace("CustomTomeOfBattleCompat.EndTestSuiteIsolation: restored TOB runtime flags.");
         }
-        /// Returns  when test suite isolation is suspending uncharged LastPower scaling.
+
+        /// <summary>Returns <see langword="true"/> when test suite isolation is suspending uncharged <c>LastPower</c> scaling.</summary>
         internal static bool IsSuiteIsolationBlockingPowerScaling()
-        => savedTobSuiteFlags != null && !testLastPowerOverride.HasValue;
-        /// Reads Tome of Battle's WeaponFeatures.LastPower multiplier (or active test override).
+            => savedTobSuiteFlags != null && !testLastPowerOverride.HasValue;
+
+        /// <summary>Reads Tome of Battle's <c>WeaponFeatures.LastPower</c> multiplier (or active test override).</summary>
         internal static bool TryReadLastPower(out float lastPower)
         {
             if (testLastPowerOverride.HasValue)

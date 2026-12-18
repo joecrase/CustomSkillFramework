@@ -54,6 +54,7 @@ namespace CustomSkillFramework
             if (CustomMaterialRegistry.DefinitionsById.ContainsKey(Suite12_MaterialCatalog.MAT_PVE_WEP))
                 LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE12_MATERIAL_PREFIX);
 
+            CustomTomeOfBattleCompat.BeginTestSuiteIsolation();
             try
             {
                 RunSectionIsolated("Suite12.PlayerVsEnemy", () => Suite12_PlayerVsEnemyLiveTests.Run(player, ref passed, ref total, failures), ref total, failures);
@@ -79,6 +80,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                CustomTomeOfBattleCompat.EndTestSuiteIsolation();
                 LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE12_MATERIAL_PREFIX);
                 LiveCombatTestFixtures.RestorePlayerSnapshot(player, snapshot);
             }

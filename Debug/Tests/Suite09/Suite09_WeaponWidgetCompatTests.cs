@@ -47,6 +47,8 @@ namespace CustomSkillFramework
             CustomWeaponWidgetCompat.SetSelfTestOverrides(isActive: true);
             bool activeOk = CustomWeaponWidgetCompat.IsWeaponWidgetActive();
             CustomWeaponWidgetCompat.ClearSelfTestOverrides();
+            if (!inactiveOk || !activeOk)
+                Debug.LogWarning($"[9J.1-Diag] IsWeaponWidgetActive override failed: inactiveOk={inactiveOk}, activeOk={activeOk}");
             CustomSkillTestHarness.Assert(inactiveOk && activeOk, $"9J.1 IsWeaponWidgetActive override honored (inactiveOk={inactiveOk}, activeOk={activeOk})", ref passed, ref total, failures);
 
             DaggerfallUnityItem crossbow = new DaggerfallUnityItem(ItemGroups.Weapons, ModCompatKeys.TOBA_TEMPLATE_CROSSBOW);
@@ -54,12 +56,14 @@ namespace CustomSkillFramework
             DaggerfallUnityItem knuckles = new DaggerfallUnityItem(ItemGroups.Weapons, ModCompatKeys.TOBA_TEMPLATE_KNUCKLES);
             DaggerfallUnityItem vanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
 
-            bool suppressOk =
-                CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(knuckles) &&
-                !CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(crossbow) &&
-                !CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(spear) &&
-                !CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(vanillaSword) &&
-                !CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(null);
+            bool sKnuck = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(knuckles);
+            bool sXbow = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(crossbow);
+            bool sSpear = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(spear);
+            bool sSword = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(vanillaSword);
+            bool sNull = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(null);
+            bool suppressOk = sKnuck && !sXbow && !sSpear && !sSword && !sNull;
+            if (!suppressOk)
+                Debug.LogWarning($"[9J.2-Diag] ShouldSuppressFirstPersonTint mismatch: knuckles={sKnuck}, crossbow={sXbow}, spear={sSpear}, sword={sSword}, null={sNull}");
             CustomSkillTestHarness.Assert(suppressOk, "9J.2 ShouldSuppressFirstPersonTint suppresses ItemKnuckles (1309) only", ref passed, ref total, failures);
 
             VerifyFirstPersonVisualHookWithTobaTemplates(crossbow, spear, knuckles, vanillaSword, ref passed, ref total, failures);
@@ -103,9 +107,11 @@ namespace CustomSkillFramework
                 screenWeapon.SpecificWeapon = knuckles;
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
                 bool knucklesUntinted = screenWeapon.Tint == Color.white;
+                if (!knucklesUntinted)
+                    Debug.LogWarning($"[9J.3-Diag] ItemKnuckles (1309) first-person tint was not Color.white: tint={screenWeapon.Tint}");
                 CustomSkillTestHarness.Assert(knucklesUntinted, $"9J.3 ItemKnuckles (1309) stays untinted in first person (tint={screenWeapon.Tint})", ref passed, ref total, failures);
 
-                // 9J.4: ItemCrossbow (1307) & ItemSpear (1308) receive custom tint for Weapon Widget rendering
+                // 9J.4: ItemCrossbow (1307) & ItemSpear (1308) preserve Color.white ScreenWeapon.Tint for metal-only customTextures tinting
                 screenWeapon.SpecificWeapon = crossbow;
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
                 Color crossbowTint = screenWeapon.Tint;
@@ -115,12 +121,17 @@ namespace CustomSkillFramework
                 Color spearTint = screenWeapon.Tint;
 
                 bool tobaTinted = crossbowTint == Color.white && spearTint == Color.white;
+                if (!tobaTinted)
+                    Debug.LogWarning($"[9J.4-Diag] Crossbow/Spear ScreenWeapon.Tint mismatch: crossbow={crossbowTint}, spear={spearTint}, expected={Color.white}");
                 CustomSkillTestHarness.Assert(tobaTinted, $"9J.4 ItemCrossbow (1307) & ItemSpear (1308) preserve Color.white ScreenWeapon.Tint for metal-only customTextures tinting (crossbow={crossbowTint}, spear={spearTint})", ref passed, ref total, failures);
 
-                // 9J.5: Pure vanilla weapon resets ScreenWeapon.Tint back to Color.white
+                // 9J.5: Pure vanilla weapon resets ScreenWeapon.Tint back to Color.white & clears sprite cache cleanly
                 screenWeapon.SpecificWeapon = vanillaSword;
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+                CustomWeaponWidgetCompat.ClearCache();
                 bool vanillaReset = screenWeapon.Tint == Color.white;
+                if (!vanillaReset)
+                    Debug.LogWarning($"[9J.5-Diag] Vanilla weapon failed to reset ScreenWeapon.Tint: tint={screenWeapon.Tint}");
                 CustomSkillTestHarness.Assert(vanillaReset, $"9J.5 Pure vanilla weapon resets first-person tint to Color.white (tint={screenWeapon.Tint})", ref passed, ref total, failures);
             }
             finally
