@@ -135,40 +135,52 @@ namespace CustomSkillFramework
                                         string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
                                         string.Equals(filter, "ui", StringComparison.OrdinalIgnoreCase);
 
-            NamedSuite[] allSuites = GetRegisteredSyncSuites();
-            var suiteWatch = new Stopwatch();
-            for (int i = 0; i < allSuites.Length; i++)
+            bool prevVerbose = CustomSkillFrameworkMod.VerboseLogging;
+            CustomSkillFrameworkMod.VerboseLogging = false;
+            CustomTomeOfBattleCompat.BeginTestSuiteIsolation();
+
+            try
             {
-                NamedSuite s = allSuites[i];
-                bool shouldRun = filterMatchesAllSync ||
-                                 string.Equals(filter, s.Number.ToString(), StringComparison.OrdinalIgnoreCase) ||
-                                 s.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
-
-                if (!shouldRun)
-                    continue;
-
-                ranCount++;
-                suiteWatch.Restart();
-                SuiteOutcome outcome = ExecuteSuiteSafely(s);
-                suiteWatch.Stop();
-                totalPassed += outcome.Passed;
-                totalChecks += outcome.Total;
-
-                bool suitePassed = IsSuiteOutcomePassed(outcome);
-                if (!suitePassed)
-                    failedSuites++;
-
-                string tag = suitePassed ? "[PASS]" : "[FAIL]";
-                report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks, {suiteWatch.ElapsedMilliseconds}ms)");
-
-                if (outcome.Failures != null)
+                NamedSuite[] allSuites = GetRegisteredSyncSuites();
+                var suiteWatch = new Stopwatch();
+                for (int i = 0; i < allSuites.Length; i++)
                 {
-                    for (int f = 0; f < outcome.Failures.Count; f++)
+                    NamedSuite s = allSuites[i];
+                    bool shouldRun = filterMatchesAllSync ||
+                                     string.Equals(filter, s.Number.ToString(), StringComparison.OrdinalIgnoreCase) ||
+                                     s.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (!shouldRun)
+                        continue;
+
+                    ranCount++;
+                    suiteWatch.Restart();
+                    SuiteOutcome outcome = ExecuteSuiteSafely(s);
+                    suiteWatch.Stop();
+                    totalPassed += outcome.Passed;
+                    totalChecks += outcome.Total;
+
+                    bool suitePassed = IsSuiteOutcomePassed(outcome);
+                    if (!suitePassed)
+                        failedSuites++;
+
+                    string tag = suitePassed ? "[PASS]" : "[FAIL]";
+                    report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks, {suiteWatch.ElapsedMilliseconds}ms)");
+
+                    if (outcome.Failures != null)
                     {
-                        report.AppendLine($"       -> {outcome.Failures[f]}");
-                        UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
+                        for (int f = 0; f < outcome.Failures.Count; f++)
+                        {
+                            report.AppendLine($"       -> {outcome.Failures[f]}");
+                            UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
+                        }
                     }
                 }
+            }
+            finally
+            {
+                CustomTomeOfBattleCompat.EndTestSuiteIsolation();
+                CustomSkillFrameworkMod.VerboseLogging = prevVerbose;
             }
 
             return ranCount;

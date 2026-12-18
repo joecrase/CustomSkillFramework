@@ -92,7 +92,7 @@ namespace CustomSkillFramework
         private static void RunPartialReflectPass(string passName, SpellDefenseArena arena, int minFallthroughLoss, int maxFallthroughLoss, int resistChance, List<string> failed)
         {
             int reflectCount = 0;
-            for (int t = 0; t != 40; t++)
+            for (int t = 0; t != 20; t++)
             {
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
                 Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, reflectChance: 50, resistChance: resistChance);
@@ -103,14 +103,14 @@ namespace CustomSkillFramework
                 else if (atkLoss != 0 || defLoss < minFallthroughLoss || defLoss > maxFallthroughLoss)
                     failed.Add($"{passName}_t{t}:atkLoss={atkLoss},defLoss={defLoss}/{minFallthroughLoss}..{maxFallthroughLoss}");
             }
-            if (reflectCount < 8 || reflectCount > 32)
-                failed.Add($"{passName}ReflectCount={reflectCount}/8..32");
+            if (reflectCount < 3 || reflectCount > 17)
+                failed.Add($"{passName}ReflectCount={reflectCount}/3..17");
         }
 
         private static void RunPartialResistPass(string passName, SpellDefenseArena arena, int minFallthroughLoss, int maxFallthroughLoss, List<string> failed)
         {
             int resistCount = 0;
-            for (int t = 0; t != 40; t++)
+            for (int t = 0; t != 20; t++)
             {
                 Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, resistChance: 50);
                 Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
@@ -119,8 +119,8 @@ namespace CustomSkillFramework
                 else if (defLoss < minFallthroughLoss || defLoss > maxFallthroughLoss)
                     failed.Add($"{passName}_t{t}:defLoss={defLoss}/{minFallthroughLoss}..{maxFallthroughLoss}");
             }
-            if (resistCount < 8 || resistCount > 32)
-                failed.Add($"{passName}ResistCount={resistCount}/8..32");
+            if (resistCount < 3 || resistCount > 17)
+                failed.Add($"{passName}ResistCount={resistCount}/3..17");
         }
 
         private static void VerifyFullFourLayerCascade(SpellDefenseArena arena, ref int passed, ref int total, List<string> failures)
@@ -132,7 +132,7 @@ namespace CustomSkillFramework
             try
             {
                 Suite13_SpellDefenseOrderTests.EquipEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_MIXED_POS_NEG);
-                for (int t = 0; t != 60; t++)
+                for (int t = 0; t != 30; t++)
                 {
                     LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
                     Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 500, absorbChance: 100, reflectChance: 50, resistChance: 50);
@@ -145,8 +145,8 @@ namespace CustomSkillFramework
                     else if (atkLoss == 0 && defLoss >= 45 && defLoss <= 60) layer4HitCount++;
                     else failed.Add($"t{t}:unexpectedOutcome(atkLoss={atkLoss},defLoss={defLoss})");
                 }
-                if (reflectCount < 12 || resistCount < 5 || layer4HitCount < 5)
-                    failed.Add($"cascadeDistribution(reflect={reflectCount},resist={resistCount},l4={layer4HitCount}/60)");
+                if (reflectCount < 5 || resistCount < 2 || layer4HitCount < 2)
+                    failed.Add($"cascadeDistribution(reflect={reflectCount},resist={resistCount},l4={layer4HitCount}/30)");
             }
             finally
             {

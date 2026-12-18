@@ -81,6 +81,9 @@ namespace CustomSkillFramework
                 if (damage > 0 && ctx.DefenderHasCustomArmor)
                     damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
 
+                if (damage > 0 && ctx.Attacker == ctx.Player && ctx.Target?.EntityBehaviour != null)
+                    CombatAttributionTracker.RecordPlayerHitOnEnemy(ctx.Target.EntityBehaviour);
+
                 if (ctx.Attacker == ctx.Player)
                 {
                     snap.BackstabTriggered = backstabTriggered;

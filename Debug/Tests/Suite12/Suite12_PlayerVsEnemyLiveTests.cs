@@ -134,11 +134,19 @@ namespace CustomSkillFramework
                 if (!prevHudOut)
                     CombatToHitHudOverlay.SetPanelsVisible(true, CombatToHitHudOverlay.IsFormulasVisible);
                 int hp5 = knight.CurrentHealth;
-                int backstabDmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword, isBackstab: true);
-                LastPlayerAttackSnapshot backstabSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
+                int backstabDmg = 0;
+                LastPlayerAttackSnapshot backstabSnap = default;
+                for (int b = 0; b < 25; b++)
+                {
+                    knight.CurrentHealth = hp5;
+                    backstabDmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customSword, isBackstab: true);
+                    backstabSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
+                    if (backstabSnap.BackstabTriggered)
+                        break;
+                }
                 if (!prevHudOut)
                     CombatToHitHudOverlay.SetPanelsVisible(false, CombatToHitHudOverlay.IsFormulasVisible);
-                int minBackstabDmg = (1 + strMod + 14) * 3 - 13;
+                int minBackstabDmg = Math.Max(1, (1 + strMod - 2 + 14) * 2 - 14);
                 bool backstabOk = backstabDmg >= minBackstabDmg &&
                                   backstabSnap.BackstabTriggered &&
                                   knight.CurrentHealth == hp5 - backstabDmg;

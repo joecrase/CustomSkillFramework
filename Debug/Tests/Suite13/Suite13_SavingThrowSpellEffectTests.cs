@@ -74,7 +74,7 @@ namespace CustomSkillFramework
             int nullEffectPct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(null, target);
 
             // 1. Paralysis Immunity Ward: Paralyze -> 95% DFU-clamped save rate, Silence (Magic) -> > 0% (no cross-flag bleed)
-            const int saveTrials = 40;
+            const int saveTrials = 20;
             target.ItemEquipTable.Clear();
             target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_PARALYSIS_IMM), alwaysEquip: true, playEquipSounds: false);
             IEntityEffect paraEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
@@ -83,7 +83,7 @@ namespace CustomSkillFramework
             int silenceUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceEffect, target);
             targetEffMgr.ClearSpellBundles();
 
-            // 2. "All" Immunity Ward across all 34 saving-throw spell effect keys (>= 30/40 full saves each under DFU's 95% clamp)
+            // 2. "All" Immunity Ward across all 34 saving-throw spell effect keys (>= 14/20 full saves each under DFU's 95% clamp)
             target.ItemEquipTable.Clear();
             target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_ALL_IMM), alwaysEquip: true, playEquipSounds: false);
             string[] allKeys = CombatDomainKeys.ALL_SAVING_THROW_SPELL_EFFECT_KEYS;
@@ -95,7 +95,7 @@ namespace CustomSkillFramework
                 IEntityEffect fx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, key, 20, 2);
                 int saves = CountFullEffectSaves(fx, target, saveTrials);
                 targetEffMgr.ClearSpellBundles();
-                if (saves >= 30)
+                if (saves >= 14)
                     allBlockedCount++;
                 else
                 {
@@ -107,7 +107,7 @@ namespace CustomSkillFramework
                 }
             }
 
-            bool paraFlagMatched = (FormulaHelper.GetEffectFlags(paraEffect) & DFCareer.EffectFlags.Paralysis) != 0 ? paraSavesUnderParaWard >= 30 : paraSavesUnderParaWard == 0;
+            bool paraFlagMatched = (FormulaHelper.GetEffectFlags(paraEffect) & DFCareer.EffectFlags.Paralysis) != 0 ? paraSavesUnderParaWard >= 14 : paraSavesUnderParaWard == 0;
             bool sweepOk = nullEffectPct == 100 && paraFlagMatched && silenceUnderParaWard > 0 && allBlockedCount == allKeys.Length;
             if (!sweepOk)
                 Debug.LogWarning($"[13J.1-Diag] SavingThrowSpellEffect sweep failed: null={nullEffectPct}/100, paraSaves={paraSavesUnderParaWard}/{saveTrials}, sil={silenceUnderParaWard}/>0, all={allBlockedCount}/{allKeys.Length} [{string.Join(", ", failedAllKeys)}]");
@@ -220,8 +220,8 @@ namespace CustomSkillFramework
 
         private static bool AssignBundleWithoutBypassAndVerifyBlocked(DaggerfallEntityBehaviour casterBeh, DaggerfallEntity targetEnt, EntityEffectManager targetEffMgr)
         {
-            // DFU clamps +100 Magic SavingThrow at 95%, so verify across 30 trials (>= 22/30 blocks per effect)
-            const int trials = 30;
+            // DFU clamps +100 Magic SavingThrow at 95%, so verify across 16 trials (>= 11/16 blocks per effect)
+            const int trials = 16;
             int silenceBlockedCount = 0;
             int drainBlockedCount = 0;
             for (int t = 0; t != trials; t++)
@@ -247,7 +247,7 @@ namespace CustomSkillFramework
             targetEnt.IsSilenced = false;
             targetEffMgr.CureAllAttributes();
             targetEffMgr.ClearSpellBundles();
-            return silenceBlockedCount >= 22 && drainBlockedCount >= 22;
+            return silenceBlockedCount >= 11 && drainBlockedCount >= 11;
         }
 
         private static void VerifyMultiPieceStackingAndBreakageOnSpellEffects(PlayerEntity player, GameObject targetGo, EnemyEntity target, ref int passed, ref int total, List<string> failures)

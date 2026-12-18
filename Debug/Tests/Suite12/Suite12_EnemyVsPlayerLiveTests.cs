@@ -285,12 +285,18 @@ namespace CustomSkillFramework
                 SkillEventTriggerSystem.RegisterTrigger(skillLiveArmorMit, EventTriggerKeys.ON_ARMOR_MITIGATED, flatAmount: 0, multiplier: 1.0f);
                 SkillEventTriggerSystem.RegisterTrigger(skillLiveUnarmored, EventTriggerKeys.ON_UNARMORED_HIT, flatAmount: 0, multiplier: 1.0f);
 
-                // 1. Armored player with Cuirass (ChestArmor) + Tower Shield (LeftHand) -> 100% coverage on all 7 body parts
+                // 1. Armored player across all 7 body parts (Helm, Cuirass, Pauldrons, Gauntlets, Greaves, Boots, Tower Shield)
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 loadout.PlayerCuirass.currentCondition = loadout.PlayerCuirass.maxCondition;
                 loadout.PlayerShield.currentCondition = loadout.PlayerShield.maxCondition;
-                player.ItemEquipTable.EquipTable[(int)EquipSlots.ChestArmor] = loadout.PlayerCuirass;
-                player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = loadout.PlayerShield;
+                Armor[] fullSuitSlots = { Armor.Helm, Armor.Left_Pauldron, Armor.Right_Pauldron, Armor.Gauntlets, Armor.Greaves, Armor.Boots };
+                for (int s = 0; s < fullSuitSlots.Length; s++)
+                {
+                    DaggerfallUnityItem piece = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, fullSuitSlots[s], Suite12_MaterialCatalog.MAT_EVP_ARMOR);
+                    player.ItemEquipTable.EquipItem(piece, alwaysEquip: true, playEquipSounds: false);
+                }
+                player.ItemEquipTable.EquipItem(loadout.PlayerCuirass, alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(loadout.PlayerShield, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 LiveCombatTestFixtures.SetPermissiveHitAc(player);
 

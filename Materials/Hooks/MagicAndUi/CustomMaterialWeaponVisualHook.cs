@@ -35,10 +35,12 @@ namespace CustomSkillFramework
             if (mat == null)
             {
                 ResetScreenWeaponCustomTint(screenWeapon);
+                CustomTomeOfBattleCompat.SyncOffHandWeaponVisuals();
                 return;
             }
 
             ApplyCustomWeaponVisuals(screenWeapon, mat);
+            CustomTomeOfBattleCompat.SyncOffHandWeaponVisuals();
         }
 
         /// <summary>

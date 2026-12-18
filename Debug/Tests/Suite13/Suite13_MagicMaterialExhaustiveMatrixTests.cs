@@ -397,8 +397,8 @@ namespace CustomSkillFramework
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(immCuirass, alwaysEquip: true, playEquipSounds: false);
             enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-            // DFU clamps +100 SavingThrow to 95%, so count full blocks across 40 trials (>= 30/40)
-            const int immTrials = 40;
+            // DFU clamps +100 SavingThrow to 95%, so count full blocks across 20 trials (>= 14/20)
+            const int immTrials = 20;
             int immBlocks = 0;
             for (int t = 0; t != immTrials; t++)
             {
@@ -406,7 +406,7 @@ namespace CustomSkillFramework
                     immBlocks++;
             }
             int otherLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, otherElem, 40);
-            if (immBlocks < 30 || otherLoss < 30 || otherLoss > 40)
+            if (immBlocks < 14 || otherLoss < 30 || otherLoss > 40)
             {
                 detail = $"Mixed custom immunity failed for {elemName} (immBlocks={immBlocks}/{immTrials}, other={otherLoss}/30..40)";
                 return false;

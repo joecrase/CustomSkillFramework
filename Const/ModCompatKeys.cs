@@ -25,5 +25,27 @@
         internal const string VCEH_MSG_GET_ATTACK_DAMAGE_EVENT = "getAttackDamageCalculatedEvent";
         internal const string VCEH_MSG_GET_SAVING_THROW_EVENT = "getSavingThrowEvent";
         internal const string VCEH_TYPE_COMBAT_EVENT_HANDLER = "CombatEventHandler";
+        internal const string MOD_TOME_OF_BATTLE = "Tome of Battle";
+        internal const string GUID_TOME_OF_BATTLE = "a166c215-0a5a-4582-8bf3-8be8df80d5e5";
+        internal const string TOB_TYPE_WEAPON_FEATURES = "WeaponFeaturesMod.WeaponFeatures";
+        internal const string TOB_FIELD_INSTANCE = "Instance";
+        internal const string TOB_PROP_LAST_POWER = "LastPower";
+        internal const string TOB_FIELD_OFF_HAND_RENDERER = "OffHandRenderer";
+        internal const string TOB_FIELD_POLE_WEAPON = "PoleWeapon";
+        internal const string TOB_FIELD_SPECIFIC_WEAPON = "SpecificWeapon";
+        internal const string TOB_PROP_IS_ATTACKING = "IsAttacking";
+        internal const string TOB_FIELD_LINE_RENDERER = "lineRenderer";
+        internal const string TOB_FIELD_CURRENT_METAL_TYPE = "currentMetalType";
+        internal const string TOB_FIELD_WEAPON_ATLAS = "weaponAtlas";
+        internal const string TOB_FIELD_CUSTOM_TEXTURES = "customTextures";
+        internal const string TOB_METHOD_UPDATE_WEAPON = "UpdateWeapon";
+        internal const string TOB_MSG_ON_MISSILE_HIT = "onMissileHit";
+        internal const string TOB_MSG_ON_SPELL_HIT = "onSpellHit";
+        internal const string TOB_SECTION_POWER_ATTACKS = "PowerAttacks";
+        internal const string TOB_KEY_ENABLE = "Enable";
+        internal const string TOB_KEY_DAMAGE = "Damage";
+        internal const string TOB_SECTION_IMPROVED_ARCHERY = "ImprovedArchery";
+        internal const string TOB_SECTION_DUAL_WIELDING = "DualWielding";
+        internal const string TOB_KEY_MODE = "Mode";
     }
 }

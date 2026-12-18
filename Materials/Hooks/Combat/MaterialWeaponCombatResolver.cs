@@ -117,9 +117,11 @@ namespace CustomSkillFramework
             if (ctx.WeaponMat != null)
             {
                 // Vanilla CalculateWeaponAttackDamage added weapon.GetWeaponMaterialModifier() which is 0 for >= 10
-                damage += ctx.WeaponMat.DamageModifier;
                 customMatVsDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(ctx.WeaponMat.DamageVsTarget, ctx.Target);
-                damage = Mathf.Max(1, damage + customMatVsDmg);
+                int scaledMatBonus = CustomTomeOfBattleCompat.ApplyScaledPowerToCustomMaterialBonus(
+                    ctx.Attacker,
+                    ctx.WeaponMat.DamageModifier + customMatVsDmg);
+                damage = Mathf.Max(1, damage + scaledMatBonus);
             }
 
             int preBackstabDmg = damage;
@@ -128,6 +130,9 @@ namespace CustomSkillFramework
 
             if (damage > 0 && DefenderHasCustomArmor(defBreakdown))
                 damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
+
+            if (damage > 0 && ctx.Attacker == ctx.Player && ctx.Target?.EntityBehaviour != null)
+                CombatAttributionTracker.RecordPlayerHitOnEnemy(ctx.Target.EntityBehaviour);
 
             if (damage > 0 && ctx.WeaponMat != null)
                 CustomMaterialHitEffects.HandleCustomMaterialWeaponHitEffects(ctx.Attacker, ctx.Target, ctx.WeaponMat);

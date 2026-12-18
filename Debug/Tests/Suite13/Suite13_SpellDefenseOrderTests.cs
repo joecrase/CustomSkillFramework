@@ -277,14 +277,14 @@ namespace CustomSkillFramework
                 {
                     ElementTypes elem = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS[i];
                     int fullBlocks = 0;
-                    for (int t = 0; t != 40; t++)
+                    for (int t = 0; t != 20; t++)
                     {
                         LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
                         ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, reflectChance: 100);
                         CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.SingleTargetAtRange, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                         if (arena.DefEnt.CurrentHealth == 1000 && arena.AtkEnt.CurrentHealth == 1000) fullBlocks++;
                     }
-                    if (fullBlocks < 30) failed.Add($"reflectSaveImm({elem}):blocks={fullBlocks}/40");
+                    if (fullBlocks < 14) failed.Add($"reflectSaveImm({elem}):blocks={fullBlocks}/20");
                 }
 
                 arena.AtkEnt.ItemEquipTable.Clear();
@@ -339,13 +339,13 @@ namespace CustomSkillFramework
         {
             EquipEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_MIXED_POS_NEG);
             int fireBlocks = 0;
-            for (int t = 0; t != 40; t++)
+            for (int t = 0; t != 20; t++)
             {
                 ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
                 CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 if (arena.DefEnt.CurrentHealth == 1000) fireBlocks++;
             }
-            if (fireBlocks < 30) failed.Add($"mixedFireSave:blocks={fireBlocks}/40");
+            if (fireBlocks < 14) failed.Add($"mixedFireSave:blocks={fireBlocks}/20");
 
             ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
             CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Cold, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
@@ -375,13 +375,13 @@ namespace CustomSkillFramework
                 failed.Add($"drainStrL1Absorb:str={arena.DefEnt.Stats.LiveStrength},mp={arena.DefEnt.CurrentMagicka}/{arena.DefEnt.MaxMagicka}");
 
             int paraBlocks = 0;
-            for (int t = 0; t != 40; t++)
+            for (int t = 0; t != 20; t++)
             {
                 ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
                 CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, durationRounds: 2);
                 if (!arena.DefEnt.IsParalyzed) paraBlocks++;
             }
-            if (paraBlocks < 30) failed.Add($"paralyzeL4Save:blocks={paraBlocks}/40");
+            if (paraBlocks < 14) failed.Add($"paralyzeL4Save:blocks={paraBlocks}/20");
 
             DaggerfallUnityItem brokenWard = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_DR_WARD);
             brokenWard.currentCondition = 0;

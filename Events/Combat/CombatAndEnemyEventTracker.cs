@@ -98,6 +98,7 @@ namespace CustomSkillFramework
             }
 
             PlayerCombatAndMissileTracker.TickPlayerCombat(player);
+            CustomTomeOfBattleCompat.TickOffHandAttackTracker();
 
             if (Time.unscaledTime >= nextCombatScanTime)
             {

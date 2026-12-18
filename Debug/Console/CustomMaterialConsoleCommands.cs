@@ -100,6 +100,13 @@ namespace CustomSkillFramework
                 SpawnDyedLeatherAndRriSetsCommand
             );
 
+            ConsoleCommandsDatabase.RegisterCommand(
+                "csf_test_tob_kit",
+                "Registers two Tome of Battle test materials (with obvious on-hit spell/poison effects) and spawns a 2H Warhammer, dual-wield 1H weapons, Claymore, Long Bow, and arrows.",
+                "csf_test_tob_kit",
+                args => CustomTomeOfBattleCompat.SpawnLiveTestKit()
+            );
+
         }
 
         internal static string HandleCombatHudCommand(params string[] rawArgs)

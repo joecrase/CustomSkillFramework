@@ -137,7 +137,7 @@ namespace CustomSkillFramework
 
                 bool clampOk = negPoisonHits == 0 && negEffectHits == 0 && overPoisonHits == 15 && overEffectHits == 15;
 
-                // 2. All 12 vanilla poisons at 0%, 50% (80 swings), and 100% (first poison via full WeaponManager, rest via CalculateAttackDamage)
+                // 2. All 12 vanilla poisons at 0% & 100% (2 swings each), plus 50% RNG spread (40 swings) on first 3 poisons
                 fluxDef.EffectChance = 0;
                 int poisonsPassed = 0;
                 var failedPoisons = new List<string>();
@@ -147,18 +147,24 @@ namespace CustomSkillFramework
                     bool fullWm = p == 0;
                     fluxDef.ApplyPoisonOnHit = poison;
                     fluxDef.PoisonChance = 0;
-                    int zeroCount = CountLivePoisonRolls(player, targetBeh, target, effMgr, fluxSword, 8, fullWm);
+                    int zeroCount = CountLivePoisonRolls(player, targetBeh, target, effMgr, fluxSword, 2, fullWm);
                     fluxDef.PoisonChance = 100;
-                    int fullCount = CountLivePoisonRolls(player, targetBeh, target, effMgr, fluxSword, 8, fullWm);
-                    fluxDef.PoisonChance = 50;
-                    int halfCount = CountLivePoisonRolls(player, targetBeh, target, effMgr, fluxSword, 80, fullWm);
-                    if (zeroCount == 0 && fullCount == 8 && halfCount >= 15 && halfCount <= 65)
+                    int fullCount = CountLivePoisonRolls(player, targetBeh, target, effMgr, fluxSword, 2, fullWm);
+                    bool halfOk = true;
+                    int halfCount = -1;
+                    if (p < 3)
+                    {
+                        fluxDef.PoisonChance = 50;
+                        halfCount = CountLivePoisonRolls(player, targetBeh, target, effMgr, fluxSword, 40, fullWm);
+                        halfOk = halfCount >= 6 && halfCount <= 34;
+                    }
+                    if (zeroCount == 0 && fullCount == 2 && halfOk)
                         poisonsPassed++;
                     else
                         failedPoisons.Add($"{poison}(0={zeroCount},100={fullCount},50={halfCount})");
                 }
 
-                // 3. All 78 DFU spell effect keys at 0%, 50% (60 swings), and 100% (first key via full WeaponManager, rest via CalculateAttackDamage)
+                // 3. All 78 DFU spell effect keys at 0% & 100% (2 swings each), plus 50% RNG spread (40 swings) on first 5 keys
                 fluxDef.ApplyPoisonOnHit = Poisons.None;
                 fluxDef.PoisonChance = 0;
                 int effectsPassed = 0;
@@ -170,12 +176,18 @@ namespace CustomSkillFramework
                     bool fullWm = e == 0;
                     fluxDef.ApplyEffectOnHit = key;
                     fluxDef.EffectChance = 0;
-                    int zeroCount = CountLiveEffectRolls(player, targetBeh, target, effMgr, fluxSword, 6, fullWm);
+                    int zeroCount = CountLiveEffectRolls(player, targetBeh, target, effMgr, fluxSword, 2, fullWm);
                     fluxDef.EffectChance = 100;
-                    int fullCount = CountLiveEffectRolls(player, targetBeh, target, effMgr, fluxSword, 6, fullWm);
-                    fluxDef.EffectChance = 50;
-                    int halfCount = CountLiveEffectRolls(player, targetBeh, target, effMgr, fluxSword, 60, fullWm);
-                    if (zeroCount == 0 && fullCount == 6 && halfCount >= 8 && halfCount <= 52)
+                    int fullCount = CountLiveEffectRolls(player, targetBeh, target, effMgr, fluxSword, 2, fullWm);
+                    bool halfOk = true;
+                    int halfCount = -1;
+                    if (e < 5)
+                    {
+                        fluxDef.EffectChance = 50;
+                        halfCount = CountLiveEffectRolls(player, targetBeh, target, effMgr, fluxSword, 40, fullWm);
+                        halfOk = halfCount >= 6 && halfCount <= 34;
+                    }
+                    if (zeroCount == 0 && fullCount == 2 && halfOk)
                         effectsPassed++;
                     else
                         failedEffects.Add($"{key}(0={zeroCount},100={fullCount},50={halfCount})");

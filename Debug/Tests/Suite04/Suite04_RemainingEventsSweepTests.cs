@@ -191,20 +191,25 @@ namespace CustomSkillFramework
                     PlayerEquipmentAndWorldStatePoller.Initialize(player);
                 }
             }
-            // 4. Weapon swing state transition
+            // 4. Weapon swing state transition (ensure melee WeaponType so Bow/None state overrides do not keep state Idle)
             FPSWeapon screenWeapon = GameManager.Instance?.WeaponManager?.ScreenWeapon;
             FieldInfo lastWeaponStateField = typeof(PlayerCombatAndMissileTracker).GetField("lastWeaponState", NON_PUBLIC_STATIC);
             if (screenWeapon != null && lastWeaponStateField != null)
             {
                 WeaponStates origState = screenWeapon.WeaponState;
+                WeaponTypes origWeaponType = screenWeapon.WeaponType;
                 try
                 {
+                    if (screenWeapon.WeaponType == WeaponTypes.None || screenWeapon.WeaponType == WeaponTypes.Bow)
+                        screenWeapon.WeaponType = WeaponTypes.Melee;
+
                     lastWeaponStateField.SetValue(null, WeaponStates.Idle);
                     screenWeapon.ChangeWeaponState(WeaponStates.StrikeDown);
                     Suite04_CombatAndWorldEventDispatchTests.InvokeStaticHook(typeof(PlayerCombatAndMissileTracker), METHOD_POLL_WEAPON_SWING, EventTriggerKeys.ON_WEAPON_ATTACK, issues);
                 }
                 finally
                 {
+                    screenWeapon.WeaponType = origWeaponType;
                     screenWeapon.ChangeWeaponState(origState);
                     lastWeaponStateField.SetValue(null, WeaponStates.Idle);
                 }

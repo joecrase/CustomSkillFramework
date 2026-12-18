@@ -112,6 +112,7 @@ namespace CustomSkillFramework
             // wrap any third-party overrides registered during or after Start() (e.g., Language Skills Overhaul).
             CustomMaterialFormulaHooks.ReverifyOverrides();
             CustomMaterialTextProviderWrapper.EnsureInstalled();
+            CustomTomeOfBattleCompat.EnsureSubscribed();
         }
 
 
@@ -167,6 +168,7 @@ namespace CustomSkillFramework
             CustomGuildRrCompat.DetectRoleplayRealism();
             CustomCharacterSheetVspCompat.Initialize(modHostObject);
             CustomSkillBookService.Initialize();
+            CustomTomeOfBattleCompat.Initialize();
 
             // 5. Register console commands (and optional built-in test skills)
             CustomSkillConsoleCommands.RegisterCommands();

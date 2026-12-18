@@ -37,9 +37,13 @@ namespace CustomSkillFramework
     /// | 9H      | Forwarding Vanilla Combat Event Handler callbacks  | Suite09_CombatEventHandlerCompatTests  |
     /// |         | (OnAttackDamageCalculated & OnSavingThrow)         | .cs                                    |
     /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 9I      | Tome of Battle (TOB) custom material power attacks,| Suite09_TomeOfBattleCompatTests.cs     |
+    /// |         | missile/spell OnMissileImpact & dual-wield visuals |                                        |
+    /// +---------+----------------------------------------------------+----------------------------------------+
     /// </code>
 
     /// </remarks>
+
     /// <seealso cref="Suite09_ModHelperAndPenwickTests"/>
     /// <seealso cref="Suite09_GuildAndUiCompatTests"/>
     /// <seealso cref="Suite09_BooksAndShopCompatTests"/>
@@ -74,7 +78,11 @@ namespace CustomSkillFramework
                 // Section 9H: Vanilla Combat Event Handler (VCEH) attack & saving-throw event forwarding
                 Suite09_CombatEventHandlerCompatTests.Run(ref passed, ref total, failures);
 
+                // Section 9I: Tome of Battle (TOB) custom material power attack, missile/spell & dual-wield bridges
+                Suite09_TomeOfBattleCompatTests.Run(ref passed, ref total, failures);
+
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
+
             }
             catch (Exception ex)
             {

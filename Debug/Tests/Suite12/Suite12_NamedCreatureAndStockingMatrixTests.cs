@@ -9,6 +9,7 @@ using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.UserInterfaceWindows;
+using DaggerfallWorkshop.Utility;
 using UnityEngine;
 
 namespace CustomSkillFramework
@@ -151,19 +152,28 @@ namespace CustomSkillFramework
         {
             detail = "OK";
             for (int i = 0; i != objects.Length; i++)
+            {
+                if (objects[i] != null)
+                {
+                    objects[i].transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                    objects[i].SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
+                }
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(objects[i], player.EntityBehaviour);
+            }
 
             int idxDaedroth = Array.IndexOf(monsters, MobileTypes.Daedroth);
             int idxFireDaedra = Array.IndexOf(monsters, MobileTypes.FireDaedra);
             int idxKnight = monsters.Length;
             DaggerfallUnityItem comboSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_M4_DAEDROTH_COMBO);
             int strMod = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
-            int peakDaedroth = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxDaedroth], enemies[idxDaedroth], comboSword, 12);
-            int peakFireDaedra = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxFireDaedra], enemies[idxFireDaedra], comboSword, 12);
-            int peakKnight = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, behaviours[idxKnight], enemies[idxKnight], comboSword, 12);
+            int peakDaedroth = MeasurePeakFrontalAttack(player, enemies[idxDaedroth], comboSword, 40);
+            int peakFireDaedra = MeasurePeakFrontalAttack(player, enemies[idxFireDaedra], comboSword, 40);
+            int peakKnight = MeasurePeakFrontalAttack(player, enemies[idxKnight], comboSword, 40);
             if (peakDaedroth < 1 + strMod + 35 || peakFireDaedra < 1 + strMod + 15 || peakKnight > peakDaedroth - 20)
             {
-                detail = $"Live named+group swing check failed (Daedroth={peakDaedroth}, FireDaedra={peakFireDaedra}, Knight={peakKnight})";
+                LastPlayerAttackSnapshot snap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
+                string matId = CustomMaterialRegistry.GetMaterialForItem(comboSword)?.MaterialId ?? "null";
+                detail = $"Live named+group swing check failed (Daedroth={peakDaedroth}, FireDaedra={peakFireDaedra}, Knight={peakKnight}, strMod={strMod}, mat='{matId}', vsDmg={snap.CustomMaterialVsDamage}, extDelta={snap.ExternalDamageDelta}, extProv='{snap.ExternalDamageProvider ?? "none"}')";
                 return false;
             }
 
@@ -241,22 +251,50 @@ namespace CustomSkillFramework
             MobileTypes mob = isClass ? MobileTypes.Knight : monsters[index];
             if (!isClass)
             {
-                enemy.SetEnemyCareer(new MobileEnemy
-                {
-                    ID = (int)mob,
-                    MinMetalToHit = WeaponMaterialTypes.Iron,
-                    MinHealth = 2000,
-                    MaxHealth = 2000,
-                    MinDamage = 10,
-                    MaxDamage = 15,
-                    Level = 5,
-                    LootTableKey = string.Empty
-                }, EntityTypes.EnemyMonster);
+                MobileEnemy mobCfg = ResolveVanillaMobileTemplate(mob);
+                mobCfg.ID = (int)mob;
+                mobCfg.MinMetalToHit = WeaponMaterialTypes.Iron;
+                mobCfg.MinHealth = 2000;
+                mobCfg.MaxHealth = 2000;
+                mobCfg.MinDamage = 10;
+                mobCfg.MaxDamage = 15;
+                mobCfg.Level = 5;
+                mobCfg.LootTableKey = string.Empty;
+                enemy.SetEnemyCareer(mobCfg, EntityTypes.EnemyMonster);
             }
             else
             {
                 enemy.ItemEquipTable.Clear();
             }
+        }
+
+        private static MobileEnemy ResolveVanillaMobileTemplate(MobileTypes mob)
+        {
+            MobileEnemy[] all = EnemyBasics.Enemies;
+            if (all != null)
+            {
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i].ID == (int)mob)
+                        return all[i];
+                }
+            }
+            return default;
+        }
+
+        private static int MeasurePeakFrontalAttack(PlayerEntity player, EnemyEntity target, DaggerfallUnityItem weapon, int swings)
+        {
+            int peak = 0;
+            for (int i = 0; i != swings; i++)
+            {
+                target.MaxHealth = 2000;
+                target.CurrentHealth = 2000;
+                LiveCombatTestFixtures.SetPermissiveHitAc(target);
+                int dmg = FormulaHelper.CalculateAttackDamage(player, target, isEnemyFacingAwayFromPlayer: false, weaponAnimTime: 1000, weapon: weapon);
+                if (dmg > peak)
+                    peak = dmg;
+            }
+            return peak;
         }
 
         private static bool VerifySingleNamedCreaturePair(
@@ -472,6 +510,12 @@ namespace CustomSkillFramework
                 "CSF_S12_M6_FrostDaedra", MobileTypes.FrostDaedra, 2000, new Vector3(4f, 0f, 3f), out DaggerfallEntityBehaviour frostDaedraBeh, out EnemyEntity frostDaedra);
             try
             {
+                daedrothGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                fireDaedraGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                frostDaedraGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                daedrothGo.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
+                fireDaedraGo.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
+                frostDaedraGo.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(daedrothGo, player.EntityBehaviour);
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(fireDaedraGo, player.EntityBehaviour);
                 LiveCombatTestFixtures.SetEnemyAwareOfAttacker(frostDaedraGo, player.EntityBehaviour);
@@ -480,7 +524,16 @@ namespace CustomSkillFramework
                 MobileTypes[] siblingTypes = { MobileTypes.Daedroth, MobileTypes.FireDaedra, MobileTypes.FrostDaedra };
                 for (int i = 0; i != siblings.Length; i++)
                 {
-                    siblings[i].SetEnemyCareer(new MobileEnemy { ID = (int)siblingTypes[i], MinMetalToHit = WeaponMaterialTypes.Iron, MinHealth = 2000, MaxHealth = 2000, MinDamage = 30, MaxDamage = 30, Level = 5, LootTableKey = string.Empty }, EntityTypes.EnemyMonster);
+                    MobileEnemy mobCfg = ResolveVanillaMobileTemplate(siblingTypes[i]);
+                    mobCfg.ID = (int)siblingTypes[i];
+                    mobCfg.MinMetalToHit = WeaponMaterialTypes.Iron;
+                    mobCfg.MinHealth = 2000;
+                    mobCfg.MaxHealth = 2000;
+                    mobCfg.MinDamage = 30;
+                    mobCfg.MaxDamage = 30;
+                    mobCfg.Level = 5;
+                    mobCfg.LootTableKey = string.Empty;
+                    siblings[i].SetEnemyCareer(mobCfg, EntityTypes.EnemyMonster);
                     siblings[i].Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
                 }
 
@@ -496,12 +549,14 @@ namespace CustomSkillFramework
 
                 player.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
                 DaggerfallUnityItem intraSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_M6_INTRA_OFF_WEP);
-                int peakDaedroth = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, daedrothBeh, daedroth, intraSword, 20);
-                int peakFrostDaedra = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, frostDaedraBeh, frostDaedra, intraSword, 20);
-                int peakFireDaedra = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, fireDaedraBeh, fireDaedra, intraSword, 20);
+                int peakDaedroth = MeasurePeakFrontalAttack(player, daedroth, intraSword, 40);
+                int peakFrostDaedra = MeasurePeakFrontalAttack(player, frostDaedra, intraSword, 40);
+                int peakFireDaedra = MeasurePeakFrontalAttack(player, fireDaedra, intraSword, 40);
                 if (peakDaedroth <= peakFrostDaedra || peakFrostDaedra <= peakFireDaedra)
                 {
-                    detail = $"Live P->E intra-group swing ordering failed ({peakDaedroth} > {peakFrostDaedra} > {peakFireDaedra})";
+                    LastPlayerAttackSnapshot snap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
+                    string matId = CustomMaterialRegistry.GetMaterialForItem(intraSword)?.MaterialId ?? "null";
+                    detail = $"Live P->E intra-group swing ordering failed ({peakDaedroth} > {peakFrostDaedra} > {peakFireDaedra}, mat='{matId}', vsDmg={snap.CustomMaterialVsDamage}, extDelta={snap.ExternalDamageDelta}, extProv='{snap.ExternalDamageProvider ?? "none"}')";
                     return false;
                 }
 

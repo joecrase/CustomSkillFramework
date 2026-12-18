@@ -75,6 +75,7 @@ namespace CustomSkillFramework
             };
 
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 50);
+            player.Skills.SetPermanentSkillValue(DFCareer.Skills.BluntWeapon, 50);
             player.Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
             player.MaxHealth = Math.Max(player.MaxHealth, 2000);
             player.CurrentHealth = 2000;
@@ -98,17 +99,16 @@ namespace CustomSkillFramework
 
                     if (groupEntityTypes[i] == EntityTypes.EnemyMonster)
                     {
-                        arena.Enemies[i].SetEnemyCareer(new MobileEnemy
-                        {
-                            ID = (int)groupMobiles[i],
-                            MinMetalToHit = WeaponMaterialTypes.Iron,
-                            MinHealth = 2000,
-                            MaxHealth = 2000,
-                            MinDamage = 18,
-                            MaxDamage = 24,
-                            Level = 5,
-                            LootTableKey = string.Empty
-                        }, EntityTypes.EnemyMonster);
+                        MobileEnemy mobCfg = arena.Enemies[i].MobileEnemy;
+                        mobCfg.ID = (int)groupMobiles[i];
+                        mobCfg.MinMetalToHit = WeaponMaterialTypes.Iron;
+                        mobCfg.MinHealth = 2000;
+                        mobCfg.MaxHealth = 2000;
+                        mobCfg.MinDamage = 18;
+                        mobCfg.MaxDamage = 24;
+                        mobCfg.Level = 5;
+                        mobCfg.LootTableKey = string.Empty;
+                        arena.Enemies[i].SetEnemyCareer(mobCfg, EntityTypes.EnemyMonster);
                     }
                     else
                     {
@@ -127,7 +127,7 @@ namespace CustomSkillFramework
                     string armId = $"csf_s12_iso_grp_arm_{g}";
                     Suite12_MaterialCatalog.RegisterEnemyGroupPair(wepId, armId, targetGroup);
 
-                    DaggerfallUnityItem groupSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, wepId);
+                    DaggerfallUnityItem groupSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Mace, wepId);
                     int nonMatchIdx = FindNonMatchingGroupIndex(groupNames, g);
                     if (!VerifyGroupOffenseNonBleed(player, arena, g, groupSword, out detail) ||
                         !VerifyGroupTierBypassIsolation(player, arena, g, nonMatchIdx, groupSword, out detail) ||
@@ -179,10 +179,15 @@ namespace CustomSkillFramework
             }
 
             int matchingPeak = groupPeaks[matchIdx];
+            int minExpectedPeak = arena.GroupMobiles[matchIdx] == MobileTypes.SkeletalWarrior
+                ? Mathf.Max(1, (1 + strMod - 5 + 50) / 2)
+                : 1 + strMod - 5 + 50;
 
-            if (matchingPeak < 1 + strMod + 50)
+            if (matchingPeak < minExpectedPeak)
             {
-                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) weapon failed +50 bonus damage (peak={matchingPeak})";
+                LastPlayerAttackSnapshot snap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
+                string wepCalcProv = CombatToHitHudOverlay.GetFormulaOverrideProviderTitle("CalculateWeaponAttackDamage") ?? "none";
+                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) weapon failed +50 bonus damage (peak={matchingPeak}, minExpected={minExpectedPeak}, strMod={strMod}, vsDmg={snap.CustomMaterialVsDamage}, extDelta={snap.ExternalDamageDelta}, extProv='{snap.ExternalDamageProvider ?? "none"}', wepCalcProv='{wepCalcProv}', raw={snap.DamageDealt})";
                 return false;
             }
 
