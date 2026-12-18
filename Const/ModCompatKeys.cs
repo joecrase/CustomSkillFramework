@@ -47,5 +47,21 @@
         internal const string TOB_SECTION_IMPROVED_ARCHERY = "ImprovedArchery";
         internal const string TOB_SECTION_DUAL_WIELDING = "DualWielding";
         internal const string TOB_KEY_MODE = "Mode";
+        internal const string TOB_FIELD_POWER_ATTACKS = "powerAttacks";
+        internal const string TOB_FIELD_FEEDBACK_DODGE = "feedbackDodge";
+        internal const string TOB_FIELD_FEEDBACK_PAUSE = "feedbackPause";
+        internal const string TOB_FIELD_FEEDBACK_HURT = "feedbackHurt";
+        internal const string TOB_FIELD_FEEDBACK_KNOCKBACK = "feedbackKnockback";
+        internal const string UNITY_SHADER_INTERNAL_ERROR = "Hidden/InternalErrorShader";
+        internal const string UNITY_SHADER_SPRITES_DEFAULT = "Sprites/Default";
+        internal const string UNITY_SHADER_UNLIT_COLOR = "Unlit/Color";
+        internal const string MOD_WEAPON_WIDGET = "Weapon Widget";
+        internal const string GUID_WEAPON_WIDGET = "9f301f2b-298b-43d8-8f3f-c54deaa841e0";
+        internal const string WW_TYPE_FPS_WEAPON_CLONE = "FPSWeaponClone";
+        internal const string WW_FIELD_SHOW_WEAPON = "ShowWeapon";
+        internal const string WW_FIELD_CUSTOM_WEAPON_OVERRIDES = "customWeaponOverrides";
+        internal const int TOBA_TEMPLATE_CROSSBOW = 1307;
+        internal const int TOBA_TEMPLATE_SPEAR = 1308;
+        internal const int TOBA_TEMPLATE_KNUCKLES = 1309;
     }
 }
