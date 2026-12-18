@@ -291,6 +291,9 @@ namespace CustomSkillFramework
             if (CustomMaterialRriCompat.TryGetLootTagKeywords(item, out string rriTagKeywords))
                 return rriTagKeywords;
 
+            if (CustomTomeOfBattleAddendumCompat.TryGetLootTagKeywords(item, out string tobaTagKeywords))
+                return tobaTagKeywords;
+
             if (item.ItemGroup == ItemGroups.Weapons && Enum.IsDefined(typeof(Weapons), item.TemplateIndex))
                 return ((Weapons)item.TemplateIndex).ToString();
 

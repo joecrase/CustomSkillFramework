@@ -40,6 +40,12 @@ namespace CustomSkillFramework
     /// | 9I      | Tome of Battle (TOB) custom material power attacks,| Suite09_TomeOfBattleCompatTests.cs     |
     /// |         | missile/spell OnMissileImpact & dual-wield visuals |                                        |
     /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 9J      | Weapon Widget (FPSWeaponClone) custom atlas tint,  | Suite09_WeaponWidgetCompatTests.cs     |
+    /// |         | Crossbow/Spear tinting & ItemKnuckles exclusion    |                                        |
+    /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 9K      | Tome of Battle Addendum (TOBA) Crossbow/Spear/Cesti| Suite09_TomeOfBattleAddendumCompatTests|
+    /// |         | toggles, tag classification & custom material math | .cs                                    |
+    /// +---------+----------------------------------------------------+----------------------------------------+
     /// </code>
 
     /// </remarks>
@@ -80,6 +86,12 @@ namespace CustomSkillFramework
 
                 // Section 9I: Tome of Battle (TOB) custom material power attack, missile/spell & dual-wield bridges
                 Suite09_TomeOfBattleCompatTests.Run(ref passed, ref total, failures);
+
+                // Section 9J: Weapon Widget (FPSWeaponClone) custom atlas tinting & ItemKnuckles exclusion
+                Suite09_WeaponWidgetCompatTests.Run(ref passed, ref total, failures);
+
+                // Section 9K: Tome of Battle Addendum (TOBA) custom weapons, tag matching & material math
+                Suite09_TomeOfBattleAddendumCompatTests.Run(ref passed, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
 

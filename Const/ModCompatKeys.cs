@@ -60,6 +60,13 @@
         internal const string WW_TYPE_FPS_WEAPON_CLONE = "FPSWeaponClone";
         internal const string WW_FIELD_SHOW_WEAPON = "ShowWeapon";
         internal const string WW_FIELD_CUSTOM_WEAPON_OVERRIDES = "customWeaponOverrides";
+        internal const string MOD_TOME_OF_BATTLE_ADDENDUM = "Tome of Battle Addendum";
+        internal const string GUID_TOME_OF_BATTLE_ADDENDUM = "6822ca28-0f8c-4bcd-9347-50ba0a2419d6";
+        internal const string TOBA_TYPE_WEAPON_FEATURES_ADDONS = "WeaponFeaturesAddonsMod.WeaponFeaturesAddons";
+        internal const string TOBA_SECTION_CROSSBOW = "Crossbow";
+        internal const string TOBA_SECTION_SPEAR = "Spear";
+        internal const string TOBA_SECTION_KNUCKLES = "Knuckles";
+        internal const string TOBA_KEY_ENABLED = "Enabled";
         internal const int TOBA_TEMPLATE_CROSSBOW = 1307;
         internal const int TOBA_TEMPLATE_SPEAR = 1308;
         internal const int TOBA_TEMPLATE_KNUCKLES = 1309;

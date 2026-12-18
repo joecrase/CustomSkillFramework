@@ -32,14 +32,16 @@ namespace CustomSkillFramework
                 ? CustomMaterialRegistry.GetMaterialForItem(specific)
                 : null;
 
-            if (mat == null)
+            if (mat == null || CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(specific))
             {
                 ResetScreenWeaponCustomTint(screenWeapon);
+                CustomWeaponWidgetCompat.SyncWeaponWidgetVisuals(specific, null);
                 CustomTomeOfBattleCompat.SyncOffHandWeaponVisuals();
                 return;
             }
 
-            ApplyCustomWeaponVisuals(screenWeapon, mat);
+            ApplyCustomWeaponVisuals(screenWeapon, specific, mat);
+            CustomWeaponWidgetCompat.SyncWeaponWidgetVisuals(specific, mat);
             CustomTomeOfBattleCompat.SyncOffHandWeaponVisuals();
         }
 
@@ -67,9 +69,13 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Applies <paramref name="mat"/>'s visual metal type and blade-only (or fallback whole-sprite)
-        /// tint to <paramref name="screenWeapon"/>.
+        /// tint to <paramref name="screenWeapon"/>, applying direct <see cref="FPSWeapon.Tint"/> onto
+        /// custom-sprite <c>TOBA</c> weapons (<c>Crossbow</c> 1307 and <c>Spear</c> 1308).
         /// </summary>
-        private static void ApplyCustomWeaponVisuals(FPSWeapon screenWeapon, CustomMaterialDefinition mat)
+        private static void ApplyCustomWeaponVisuals(
+            FPSWeapon screenWeapon,
+            DaggerfallUnityItem specificWeapon,
+            CustomMaterialDefinition mat)
         {
             string effectiveTintHex = !string.IsNullOrWhiteSpace(mat.WeaponTintColor)
                 ? mat.WeaponTintColor
@@ -77,6 +83,16 @@ namespace CustomSkillFramework
 
             if (TryResolveWeaponTintColor(effectiveTintHex, out Color parsedTint))
             {
+                if (CustomTomeOfBattleAddendumCompat.IsTobaWeapon(specificWeapon))
+                {
+                    if (screenWeapon.MetalType != MetalTypes.Steel)
+                        screenWeapon.MetalType = MetalTypes.Steel;
+                    if (screenWeapon.Tint != Color.white)
+                        screenWeapon.Tint = Color.white;
+                    appliedCustomTintLastFrame = true;
+                    return;
+                }
+
                 MetalTypes targetMetal = mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel;
                 if (screenWeapon.MetalType != targetMetal)
                     screenWeapon.MetalType = targetMetal;

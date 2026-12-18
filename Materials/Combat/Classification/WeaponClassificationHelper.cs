@@ -27,9 +27,16 @@ namespace CustomSkillFramework
         {
             if (!weaponEnumNameCache.TryGetValue(templateIndex, out string name))
             {
-                name = Enum.IsDefined(typeof(Weapons), templateIndex)
-                    ? ((Weapons)templateIndex).ToString()
-                    : null;
+                if (Enum.IsDefined(typeof(Weapons), templateIndex))
+                    name = ((Weapons)templateIndex).ToString();
+                else if (templateIndex == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW)
+                    name = "Crossbow";
+                else if (templateIndex == ModCompatKeys.TOBA_TEMPLATE_SPEAR)
+                    name = "Spear";
+                else if (templateIndex == ModCompatKeys.TOBA_TEMPLATE_KNUCKLES)
+                    name = "Cesti";
+                else
+                    name = null;
                 weaponEnumNameCache[templateIndex] = name;
             }
             return name;
@@ -128,7 +135,8 @@ namespace CustomSkillFramework
             int idx = weapon.TemplateIndex;
             return idx == (int)Weapons.Short_Bow ||
                    idx == (int)Weapons.Long_Bow ||
-                   idx == (int)Weapons.Arrow;
+                   idx == (int)Weapons.Arrow ||
+                   idx == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW;
         }
     }
 }

@@ -138,6 +138,7 @@ namespace CustomSkillFramework
             assignedDyeSlots.Clear();
             cacheKeyOwnerMaterial.Clear();
             CustomMaterialRriCompat.ClearVisualCache();
+            CustomTomeOfBattleAddendumVisualBridge.ClearCache();
         }
 
 
@@ -201,6 +202,9 @@ namespace CustomSkillFramework
             }
 
             if (CustomMaterialRriCompat.TryApplyItemVisuals(item, mat))
+                return true;
+
+            if (CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals(item, mat))
                 return true;
 
             if (HasCustomSurfaceTint(mat))
@@ -315,6 +319,9 @@ namespace CustomSkillFramework
         public static void ApplyCustomItemTintIfConfigured(DaggerfallUnityItem item, CustomMaterialDefinition def)
         {
             if (item == null || def == null)
+                return;
+
+            if (CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals(item, def))
                 return;
 
             if (!ResolveEffectiveSurfaceTints(def, out Color? metalTint, out Color? leatherTint))
