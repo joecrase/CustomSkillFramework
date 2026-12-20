@@ -54,17 +54,10 @@ Mods can register weapon bindings via **`RegisterWeaponSkill`** or inline via **
 | **`TwoHanded`** | `bool?` | `null` (`template`) | Optional override for hand requirement (`true` = `ItemHands.Both`, `false` = `ItemHands.Either`). |
 | **`AllowShield`** | `bool` | `true` | If `false`, prevents wielding a shield in `LeftHand` alongside this weapon. |
 | **`CanParry`** | `bool` | `true` | If `false`, `0`-damage hits play swing sound instead of enemy parry clang. |
-| **`RequiresAmmo`** | `bool` | `false` | For custom ranged weapons, requires and consumes `AmmoTemplateIndex` from inventory on shot. |
-| **`AmmoTemplateIndex`** | `int` | `-1` | Template index of custom ammunition consumed when `RequiresAmmo = true`. |
-| **`AllowPoison`** | `bool` | `true` | If `false`, blocks player-applied weapon poison (`weapon.poisonType = Poisons.None`). |
-| **`ApplyPoisonOnHit`** | `Poisons` / `string` / `int` | `Poisons.None` | Innate poison inflicted on damaging hits (`Nux_Vomica`, `Arsenic`, `Serpent_Venom`, etc., without consuming the weapon). |
-| **`PoisonChance`** | `int` | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyPoisonOnHit`. |
-| **`BypassPoisonResistance`** | `bool` | `false` | If `true`, innate `ApplyPoisonOnHit` bypasses the target's poison saving throw. |
-| **`ApplyEffectOnHit`** | `string` | `null` | Optional DFU `IEntityEffect` key (e.g., `"Paralyze-Paralyze"`, `"Drain-Health"`, `"Silence"`, or custom effect key) triggered on damaging hits. |
-| **`EffectChance`** | `int` | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyEffectOnHit`. |
-| **`EffectMagnitude`** | `int` | `5` | Base magnitude/potency passed to `ApplyEffectOnHit`. |
-| **`EffectDuration`** | `int` | `1` | Base duration (in magic rounds) passed to `ApplyEffectOnHit`. |
-| **`BonusDamageVsTarget`** *(alias `BonusDamageVsGroup`)* | `Dictionary<string, int>` | `null` | Target-specific damage modifiers resolved by Enemy ID / `MobileTypes`, normalized enemy name, or `EnemyGroups` (supports **multiple targets** and **positive or negative** values, e.g., `{ "Animals": 4, "Undead": -3 }`). |
+| **`RequiresAmmo`** | `bool` | `false` | For custom ranged launchers, requires and consumes compatible ammunition matching `AmmoTypeId` (via `CustomProjectileRegistry`) from inventory on shot. |
+| **`AmmoTypeId`** | `string` | `null` | Ammunition category tag (e.g., `"Arrow"`, `"Bolt"`, `"SlingStone"`, `"BlowgunDart"`) resolved against registered `CustomProjectileDefinition` entries when `RequiresAmmo = true`. |
+| **`ProjectileId`** | `string` | `null` | Optional `CustomProjectileDefinition.ProjectileId` link for stack-based thrown weapons (e.g., throwing knives, javelins, shurikens), delegating missile flight, stack consumption, and hit/miss recovery to `ProjectileAPI.md`. |
+| **`BonusDamageVsTarget`** *(alias `BonusDamageVsGroup`)* | `Dictionary<string, int>` | `null` | Weapon-form target-specific damage modifiers resolved by Enemy ID / `MobileTypes`, normalized enemy name, or `EnemyGroups` (supports **multiple targets** and **positive or negative** values, e.g., `{ "Animals": 4, "Undead": -3 }`; composes additively with `CustomMaterialDefinition.DamageVsTarget`). |
 | **`BonusToHitVsTarget`** *(alias `BonusToHitVsGroup`)* | `Dictionary<string, int>` | `null` | Target-specific to-hit % modifiers resolved by Enemy ID / `MobileTypes`, normalized enemy name, or `EnemyGroups` (supports **multiple targets** and **positive or negative** values). |
 | **`TallyOnHit`** | `short` | `1` | Raw XP uses awarded on confirmed enemy contact (matches vanilla `0`-damage parry contact behavior; suppressed while skill is locked). |
 | **`OnHitCallback`** | `Action<Dictionary<string, object>>` or `Action<PlayerEntity, EnemyEntity, DaggerfallUnityItem, int>` | `null` | Invoked on confirmed enemy hit with `(Player, Target, Weapon, Damage, SkillId, LiveSkill, BindingId)`. |
@@ -82,6 +75,7 @@ Mods can register weapon bindings via **`RegisterWeaponSkill`** or inline via **
 * **`AllowedMaterials`** (`List<string>` / `List<int>` or `"VanillaOnly"` / `"AllCustom"` / `"Any"`, default `"VanillaOnly"`): Explicitly controls which custom materials from `CustomMaterialRegistry` can roll on or apply to this weapon binding.
 * **`AllowedMaterialTags`** (`List<string>`, default `null`): Accepts any custom material from `CustomMaterialRegistry` that shares at least one matching tag (via `Tags` or `TargetWeaponTags`), enabling separate material mods and weapon mods to interoperate automatically.
 * **`MaterialVariantMode`** (`bool`, default `true` for single `TemplateIndex`, `false` for multi-template ranges): Automatically rolls a level-appropriate material from vanilla `FormulaHelper.RandomMaterial(playerLevel)` plus any eligible `AllowedMaterials` / `AllowedMaterialTags` in `CustomMaterialRegistry` and formats the item via `CustomMaterialRegistry.ApplyMaterial`.
+* **Material Composition Boundary:** Innate poisons (`AllowPoison`, `ApplyPoisonOnHit`, `PoisonChance`, `BypassPoisonResistance`), on-hit spell effects (`ApplyEffectOnHit`, `EffectChance`, `EffectMagnitude`, `EffectDuration`), alloy stat multipliers, and visual tinting belong exclusively to `CustomMaterialDefinition` (see `MaterialAPI.md`) and compose cleanly onto any bound weapon via `AllowedMaterials` / `AllowedMaterialTags` or `ApplyMaterial`.
 
 ### Dynamic Runtime Updates & Queries
 * **`UpdateWeaponSkill`:** Accepts a `Dictionary<string, object>` with `BindingId` (or `TemplateIndex` + optional `ItemGroup`) and patches **only** the provided fields (`Reach`, `AttackSpeedScale`, `ToHitBonus`, `ArmorPenetration`, `DamageMultiplier`, `BonusDamagePerSkillPoint`, `BonusDamageVsTarget`, `BonusToHitVsTarget`, `KnockbackMultiplier`, `TallyOnHit`, `Enabled`, `AllowedMaterials`, `AllowedMaterialTags`, `CustomProperties`, etc.) in place.
@@ -123,7 +117,7 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "RegisterSkill", new 
     { "Guilds", new List<string> { "Fighters Guild", "Knightly Orders" } }
 });
 
-// 2. Register a custom Spear weapon template with full combat, poison, material & loot options
+// 2. Register a custom Spear weapon template with full combat, material & loot options
 var spearWeaponPayload = new Dictionary<string, object>
 {
     { "BindingId", "PolearmMod.WarSpear" },
@@ -154,14 +148,9 @@ var spearWeaponPayload = new Dictionary<string, object>
     { "BackstabDamageMultiplier", 2.5f },
     { "IsRangedWeapon", false },
 
-    // Target-Specific Bonuses & Penalties (+ and -)
+    // Target-Specific Weapon-Form Bonuses & Penalties (+ and -)
     { "BonusDamageVsTarget", new Dictionary<string, int> { { "Animals", 5 }, { "Undead", -3 } } },
     { "BonusToHitVsTarget", new Dictionary<string, int> { { "Animals", 10 }, { "Daedroth", 5 } } },
-
-    // Poison & On-Hit Effects
-    { "AllowPoison", true },
-    { "ApplyPoisonOnHit", "None" },
-    { "PoisonChance", 0 },
 
     // Progression & Callbacks
     { "TallyOnHit", (short)1 },
