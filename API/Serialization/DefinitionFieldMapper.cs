@@ -116,6 +116,12 @@ namespace CustomSkillFramework
                 return true;
             }
 
+            if (desc.IsStringFloatDict)
+            {
+                PopulateFloatDictWithAliases(target, desc, dict, hasPrimary, isPartialUpdate);
+                return true;
+            }
+
             if (desc.IsStringObjectDict)
             {
                 if (desc.Field.GetValue(target) is Dictionary<string, object> objDict &&
@@ -197,6 +203,41 @@ namespace CustomSkillFramework
             {
                 if (dict.ContainsKey(aliases[a]))
                     DefinitionCollectionHelpers.PopulateIntDict(dict, aliases[a], intDict);
+            }
+        }
+
+        /// <summary>
+        /// Clears (on partial updates) and populates a <see cref="Dictionary{TKey, TValue}"/> (<c>string</c> to <c>float</c>)
+        /// field from the primary key and any configured alias keys present in <paramref name="dict"/>.
+        /// </summary>
+        /// <param name="target">The definition instance being updated.</param>
+        /// <param name="desc">The string-float dictionary field descriptor.</param>
+        /// <param name="dict">The source payload dictionary.</param>
+        /// <param name="hasPrimary"><see langword="true"/> if the primary field key exists in <paramref name="dict"/>.</param>
+        /// <param name="isPartialUpdate">Whether to clear existing entries before populating.</param>
+        private static void PopulateFloatDictWithAliases(
+            T target,
+            DefinitionFieldDescriptor desc,
+            Dictionary<string, object> dict,
+            bool hasPrimary,
+            bool isPartialUpdate)
+        {
+            if (!(desc.Field.GetValue(target) is Dictionary<string, float> floatDict))
+                return;
+
+            if (isPartialUpdate)
+                floatDict.Clear();
+            if (hasPrimary)
+                DefinitionCollectionHelpers.PopulateFloatDict(dict, desc.Field.Name, floatDict);
+
+            string[] aliases = desc.Attr.AliasKeys;
+            if (aliases == null)
+                return;
+
+            for (int a = 0; a < aliases.Length; a++)
+            {
+                if (dict.ContainsKey(aliases[a]))
+                    DefinitionCollectionHelpers.PopulateFloatDict(dict, aliases[a], floatDict);
             }
         }
 

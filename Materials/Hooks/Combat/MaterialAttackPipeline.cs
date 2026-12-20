@@ -130,7 +130,15 @@ namespace CustomSkillFramework
             if (target == player && attacker != player && damage > 0)
                 PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, attacker, weapon, struckBodyPart, damage);
 
-            FormulaHelper.DamageEquipment(attacker, target, damage, weapon, struckBodyPart);
+            CustomMaterialItemHooks.ActivePhysicalAttackWeapon = weapon;
+            try
+            {
+                FormulaHelper.DamageEquipment(attacker, target, damage, weapon, struckBodyPart);
+            }
+            finally
+            {
+                CustomMaterialItemHooks.ActivePhysicalAttackWeapon = null;
+            }
             CustomCombatEventHandlerCompat.NotifyAttackDamageCalculated(attacker, target, weapon, struckBodyPart, damage);
             return damage;
         }

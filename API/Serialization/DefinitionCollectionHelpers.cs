@@ -157,6 +157,47 @@ namespace CustomSkillFramework
             }
         }
 
+        public static void PopulateFloatDict(Dictionary<string, object> dict, string key, Dictionary<string, float> targetDict)
+        {
+            if (!dict.TryGetValue(key, out object obj) || obj == null)
+                return;
+
+            if (obj is Dictionary<string, float> typedDict)
+            {
+                foreach (var kvp in typedDict)
+                {
+                    if (!string.IsNullOrWhiteSpace(kvp.Key))
+                        targetDict[kvp.Key.Trim()] = kvp.Value;
+                }
+            }
+            else if (obj is IDictionary rawDict)
+            {
+                PopulateFloatDictFromRawDictionary(rawDict, targetDict);
+            }
+        }
+
+        private static void PopulateFloatDictFromRawDictionary(IDictionary rawDict, Dictionary<string, float> targetDict)
+        {
+            foreach (DictionaryEntry entry in rawDict)
+            {
+                if (entry.Key == null || entry.Value == null)
+                    continue;
+
+                string entryKey = entry.Key.ToString();
+                if (string.IsNullOrWhiteSpace(entryKey))
+                    continue;
+
+                try
+                {
+                    targetDict[entryKey.Trim()] = Convert.ToSingle(entry.Value, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is InvalidCastException)
+                {
+                    // Ignore malformed or out-of-range float values in untyped mod dictionaries.
+                }
+            }
+        }
+
         public static object ParseEnumUntyped(object val, Type enumType, object fallback)
         {
             if (val == null)

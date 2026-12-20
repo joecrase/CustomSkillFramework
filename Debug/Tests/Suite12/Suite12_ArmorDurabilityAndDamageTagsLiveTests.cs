@@ -25,6 +25,9 @@ namespace CustomSkillFramework
     ///         | &amp; 0.0x armor/shield through mid-combat breakage       | drops AC/DR &amp; hit events while 0.0x shield holds
     /// 12P.2   | Live swings with custom DamageTags ("Polearm",        | Overrides blunt/edged fallback, scales live damage,
     ///         | "Piercing") vs. resistant &amp; vulnerable custom armors  | updates HUD telemetry &amp; isolates Enemy vs. Enemy
+    /// 12P.3   | Option A VolcanicGlass weapon vs. armor wear        | Cuirass wears 2.25x vs Blunt / 0.75x vs Slashing;
+    ///         | (WeaponConditionLossMultiplier + VsWeaponType)       | Weapon uses 0.8x base * own type multiplier
+    /// 12P.4   | Live Fire vs. Poison spell ticks on custom armor    | Fire wears 2.5x &amp; scales dmg; Poison wears 0.25x
     /// </code>
     /// </remarks>
     internal static class Suite12_ArmorDurabilityAndDamageTagsLiveTests
@@ -40,6 +43,7 @@ namespace CustomSkillFramework
 
             VerifyArmorDurabilityWearAndMidCombatBreakage(player, ref passed, ref total, failures);
             VerifyLiveCustomDamageTagsCombatMatrix(player, ref passed, ref total, failures);
+            VerifyGranularWeaponAndElementalDurabilityLive(player, ref passed, ref total, failures);
         }
 
         /// <summary>
@@ -250,6 +254,156 @@ namespace CustomSkillFramework
             ok,
             $"12P.2: Live custom DamageTags combat matrix failed: [{string.Join(", ", issues)}]",
             ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Tests 12P.3 &amp; 12P.4: Verifies Option A separate weapon vs. armor condition loss on the same
+        /// material (<c>WeaponConditionLossMultiplier</c> + <c>ConditionLossMultiplierVsWeaponType</c>) and
+        /// live <c>ConditionLossMultiplierVsElement</c> wear under incoming Fire vs. Poison damage effects.
+        /// </summary>
+        private static void VerifyGranularWeaponAndElementalDurabilityLive(
+            PlayerEntity player,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            const string matVolcanicId = "CSF.S12.12P.VolcanicGlass";
+            var payload = new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.MATERIAL_ID, matVolcanicId },
+                { MaterialDefinitionKeys.DISPLAY_NAME, "12P Volcanic Glass" },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER, 1.0f },
+                { MaterialDefinitionKeys.WEAPON_CONDITION_LOSS_MULTIPLIER, 0.8f },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER_VS_WEAPON_TYPE, new Dictionary<string, float>
+                    {
+                        { CombatDomainKeys.WEAPON_BLUNT, 2.25f },
+                        { CombatDomainKeys.WEAPON_SLASHING, 0.75f }
+                    }
+                },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER_VS_ELEMENT, new Dictionary<string, float>
+                    {
+                        { CombatDomainKeys.ELEMENT_FIRE, 2.5f },
+                        { CombatDomainKeys.ELEMENT_MAGIC, 0.25f }
+                    }
+                }
+            };
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, payload, out bool regOk);
+
+            DaggerfallUnityItem cuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, matVolcanicId);
+            DaggerfallUnityItem glassMace = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Mace, matVolcanicId);
+            DaggerfallUnityItem glassSword = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, matVolcanicId);
+            DaggerfallUnityItem ironMace = ItemBuilder.CreateWeapon(Weapons.Mace, WeaponMaterialTypes.Iron);
+            DaggerfallUnityItem ironSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+
+            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+            player.Items.AddItem(cuirass);
+            player.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true, playEquipSounds: false);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+
+            try
+            {
+                // 12P.3: Option A physical wear (baseAmount for dmg=100 is 10)
+                int c0 = cuirass.currentCondition;
+                CustomMaterialItemHooks.ActivePhysicalAttackWeapon = ironMace;
+                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(cuirass, player, 100);
+                int armorBluntLoss = c0 - cuirass.currentCondition;
+
+                int c1 = cuirass.currentCondition;
+                CustomMaterialItemHooks.ActivePhysicalAttackWeapon = ironSword;
+                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(cuirass, player, 100);
+                int armorSlashLoss = c1 - cuirass.currentCondition;
+                CustomMaterialItemHooks.ActivePhysicalAttackWeapon = null;
+
+                int m0 = glassMace.currentCondition;
+                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(glassMace, player, 100);
+                int wepBluntLoss = m0 - glassMace.currentCondition; // 10 * 0.8 * 2.25 = 18
+
+                int s0 = glassSword.currentCondition;
+                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(glassSword, player, 100);
+                int wepSlashLoss = s0 - glassSword.currentCondition; // 10 * 0.8 * 0.75 = 6
+
+                // Mathf.RoundToInt(10 * 2.25f) = 22 (round-to-even on 22.5f); Mathf.RoundToInt(10 * 0.75f) = 8
+                bool p3Ok = regOk && armorBluntLoss == 22 && armorSlashLoss == 8 && wepBluntLoss == 18 && wepSlashLoss == 6;
+                if (!p3Ok)
+                    Debug.LogWarning($"[12P.3-Diag] Granular physical wear mismatch: armorBlunt={armorBluntLoss}/22, armorSlash={armorSlashLoss}/8, wepBlunt={wepBluntLoss}/18, wepSlash={wepSlashLoss}/6.");
+                CustomSkillTestHarness.Assert(p3Ok, "12P.3: Option A weapon vs. armor ConditionLossMultiplierVsWeaponType failed", ref passed, ref total, failures);
+
+                // 12P.4: Live elemental spell damage tick condition wear (Fire 2.5x vs Poison 0.25x)
+                GameObject targetGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                    "CSF_S12_12P_SpellTarget", MobileTypes.Knight, 200, new Vector3(0f, 0f, 3f), out _, out EnemyEntity spellTarget);
+                var targetEffMgr = targetGo.GetComponent<DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager>();
+                try
+                {
+                    spellTarget.Level = 5;
+                    LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(spellTarget, includeElements: true);
+                    DaggerfallUnityItem enemyCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, matVolcanicId);
+                    spellTarget.Items.AddItem(enemyCuirass);
+                    spellTarget.ItemEquipTable.Clear();
+                    spellTarget.ItemEquipTable.EquipItem(enemyCuirass, alwaysEquip: true, playEquipSounds: false);
+
+                    var fireBundleSettings = new DaggerfallWorkshop.Game.MagicAndEffects.EffectBundleSettings
+                    {
+                        Version = DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectBroker.CurrentSpellVersion,
+                        Name = CustomSkillTestConstants.LIVE_TEST_SPELL_NAME,
+                        BundleType = DaggerfallWorkshop.Game.MagicAndEffects.BundleTypes.Spell,
+                        TargetType = DaggerfallWorkshop.Game.MagicAndEffects.TargetTypes.ByTouch,
+                        ElementType = DaggerfallWorkshop.Game.MagicAndEffects.ElementTypes.Fire,
+                        Effects = new DaggerfallWorkshop.Game.MagicAndEffects.EffectEntry[]
+                        {
+                            new DaggerfallWorkshop.Game.MagicAndEffects.EffectEntry(
+                                CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+                                new DaggerfallWorkshop.Game.MagicAndEffects.EffectSettings
+                                {
+                                    MagnitudeBaseMin = 40, MagnitudeBaseMax = 40,
+                                    MagnitudePlusMin = 0, MagnitudePlusMax = 0, MagnitudePerLevel = 1,
+                                    DurationBase = 1, DurationPlus = 0, DurationPerLevel = 1,
+                                    ChanceBase = 100, ChancePlus = 0, ChancePerLevel = 1
+                                })
+                        }
+                    };
+                    targetEffMgr.ClearSpellBundles();
+                    targetEffMgr.AssignBundle(
+                        new DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectBundle(fireBundleSettings, player.EntityBehaviour),
+                        DaggerfallWorkshop.Game.MagicAndEffects.AssignBundleFlags.BypassSavingThrows);
+                    var fireEffect = targetEffMgr.EffectBundles[0].liveEffects[0];
+
+                    int beforeFireCond = enemyCuirass.currentCondition;
+                    CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireEffect, spellTarget);
+                    int fireCondLoss = beforeFireCond - enemyCuirass.currentCondition; // baseWear=4 * 2.5 = 10
+
+                    var magicBundleSettings = fireBundleSettings;
+                    magicBundleSettings.ElementType = DaggerfallWorkshop.Game.MagicAndEffects.ElementTypes.Magic;
+                    magicBundleSettings.Effects[0].Settings.MagnitudeBaseMin = 80;
+                    magicBundleSettings.Effects[0].Settings.MagnitudeBaseMax = 80;
+                    targetEffMgr.ClearSpellBundles();
+                    targetEffMgr.AssignBundle(
+                        new DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectBundle(magicBundleSettings, player.EntityBehaviour),
+                        DaggerfallWorkshop.Game.MagicAndEffects.AssignBundleFlags.BypassSavingThrows);
+                    var poisonEffect = targetEffMgr.EffectBundles[0].liveEffects[0];
+
+                    int beforePoisonCond = enemyCuirass.currentCondition;
+                    CustomMaterialMagicHooks.OnSavingThrowSpellEffect(poisonEffect, spellTarget);
+                    int poisonCondLoss = beforePoisonCond - enemyCuirass.currentCondition; // baseWear=8 * 0.25 = 2
+
+                    bool p4Ok = fireCondLoss == 10 && poisonCondLoss == 2;
+                    if (!p4Ok)
+                        Debug.LogWarning($"[12P.4-Diag] Elemental condition wear mismatch: fireLoss={fireCondLoss}/10, poisonLoss={poisonCondLoss}/2.");
+                    CustomSkillTestHarness.Assert(p4Ok, "12P.4: Live elemental ConditionLossMultiplierVsElement wear failed", ref passed, ref total, failures);
+                }
+                finally
+                {
+                    targetEffMgr?.ClearSpellBundles();
+                    UnityEngine.Object.DestroyImmediate(targetGo);
+                }
+            }
+            finally
+            {
+                CustomMaterialItemHooks.ActivePhysicalAttackWeapon = null;
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                player.Items.RemoveItem(cuirass);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialRegistry.UnregisterMaterial(matVolcanicId);
+            }
         }
     }
 }

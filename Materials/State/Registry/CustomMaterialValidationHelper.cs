@@ -86,12 +86,61 @@ namespace CustomSkillFramework
             def.ValueMultiplier = SanitizePositiveFloat(def.ValueMultiplier, 1.0f);
             def.WeightMultiplier = SanitizePositiveFloat(def.WeightMultiplier, 1.0f);
             def.ConditionMultiplier = SanitizePositiveFloat(def.ConditionMultiplier, 1.0f);
-            def.ConditionLossMultiplier = SanitizeNonNegativeFloat(def.ConditionLossMultiplier, 1.0f);
+            def.ConditionLossMultiplier = SanitizeMultiplierWithWarning(def.MaterialId, MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER, def.ConditionLossMultiplier, 1.0f);
+            if (def.HasExplicitWeaponConditionLossMultiplier)
+                def.WeaponConditionLossMultiplier = SanitizeMultiplierWithWarning(def.MaterialId, MaterialDefinitionKeys.WEAPON_CONDITION_LOSS_MULTIPLIER, def.WeaponConditionLossMultiplier, 1.0f);
+            def.WeaponEnchantmentMultiplier = SanitizeMultiplierWithWarning(def.MaterialId, MaterialDefinitionKeys.WEAPON_ENCHANTMENT_MULTIPLIER, def.WeaponEnchantmentMultiplier, 1.0f);
+            if (def.HasExplicitArmorEnchantmentMultiplier)
+                def.ArmorEnchantmentMultiplier = SanitizeMultiplierWithWarning(def.MaterialId, MaterialDefinitionKeys.ARMOR_ENCHANTMENT_MULTIPLIER, def.ArmorEnchantmentMultiplier, 1.0f);
             def.RepairCostMultiplier = SanitizeNonNegativeFloat(def.RepairCostMultiplier, 1.0f);
-            def.PoisonDurationMultiplier = SanitizeNonNegativeFloat(def.PoisonDurationMultiplier, 1.0f);
+            def.PoisonDurationMultiplier = SanitizeMultiplierWithWarning(def.MaterialId, MaterialDefinitionKeys.POISON_DURATION_MULTIPLIER, def.PoisonDurationMultiplier, 1.0f);
+
+            SanitizeMultiplierDictionary(def.MaterialId, MaterialDefinitionKeys.DAMAGE_MULTIPLIER_VS_WEAPON_TYPE, def.DamageMultiplierVsWeaponType);
+            SanitizeMultiplierDictionary(def.MaterialId, MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER_VS_WEAPON_TYPE, def.ConditionLossMultiplierVsWeaponType);
+            SanitizeMultiplierDictionary(def.MaterialId, MaterialDefinitionKeys.DAMAGE_MULTIPLIER_VS_TARGET, def.DamageMultiplierVsTarget);
+            SanitizeMultiplierDictionary(def.MaterialId, MaterialDefinitionKeys.ELEMENTAL_DAMAGE_MULTIPLIER, def.ElementalDamageMultiplier);
+            SanitizeMultiplierDictionary(def.MaterialId, MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER_VS_ELEMENT, def.ConditionLossMultiplierVsElement);
 
             def.PoisonChance = Mathf.Clamp(def.PoisonChance, 0, 100);
             def.EffectChance = Mathf.Clamp(def.EffectChance, 0, 100);
+        }
+
+        /// <summary>
+        /// Clamps negative or non-finite multipliers to <paramref name="fallback"/> (<c>1.0f</c>) and logs a warning.
+        /// </summary>
+        private static float SanitizeMultiplierWithWarning(string materialId, string fieldName, float value, float fallback)
+        {
+            if (value < 0f || float.IsNaN(value) || float.IsInfinity(value))
+            {
+                Debug.LogWarning($"[CustomSkillFramework] Material '{materialId}' has invalid negative/non-finite multiplier '{fieldName}' ({value}); clamping to {fallback:F1}f.");
+                return fallback;
+            }
+            return value;
+        }
+
+        /// <summary>
+        /// Validates all entries in a <see cref="Dictionary{TKey, TValue}"/> (<c>string</c> to <c>float</c>)
+        /// multiplier dictionary, clamping any negative or non-finite value to <c>1.0f</c> with a warning.
+        /// </summary>
+        private static void SanitizeMultiplierDictionary(string materialId, string fieldName, Dictionary<string, float> dict)
+        {
+            if (dict == null || dict.Count == 0)
+                return;
+
+            var invalidKeys = new List<string>();
+            foreach (var kvp in dict)
+            {
+                if (kvp.Value < 0f || float.IsNaN(kvp.Value) || float.IsInfinity(kvp.Value))
+                    invalidKeys.Add(kvp.Key);
+            }
+
+            for (int i = 0; i < invalidKeys.Count; i++)
+            {
+                string key = invalidKeys[i];
+                float badVal = dict[key];
+                Debug.LogWarning($"[CustomSkillFramework] Material '{materialId}' has invalid negative/non-finite multiplier '{fieldName}[\"{key}\"]' ({badVal}); clamping to 1.0f.");
+                dict[key] = 1.0f;
+            }
         }
 
         private static float SanitizePositiveFloat(float value, float fallback)
@@ -103,5 +152,6 @@ namespace CustomSkillFramework
         {
             return (value < 0f || float.IsNaN(value) || float.IsInfinity(value)) ? fallback : value;
         }
+
     }
 }

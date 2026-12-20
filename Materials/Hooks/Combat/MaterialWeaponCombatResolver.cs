@@ -122,6 +122,11 @@ namespace CustomSkillFramework
                     ctx.Attacker,
                     ctx.WeaponMat.DamageModifier + customMatVsDmg);
                 damage = Mathf.Max(1, damage + scaledMatBonus);
+
+                // Flat-first, multiplier-second: scale outgoing weapon damage by DamageMultiplierVsTarget
+                float targetDmgMult = CustomMaterialMultiplierResolver.ResolveTargetDamageMultiplier(ctx.WeaponMat, ctx.Target);
+                if (!Mathf.Approximately(targetDmgMult, 1.0f))
+                    damage = Mathf.Max(0, Mathf.RoundToInt(damage * targetDmgMult));
             }
 
             int preBackstabDmg = damage;
@@ -130,6 +135,15 @@ namespace CustomSkillFramework
 
             if (damage > 0 && DefenderHasCustomArmor(defBreakdown))
                 damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
+
+            // Flat-first, multiplier-second: scale incoming physical damage by defender DamageMultiplierVsWeaponType
+            if (damage > 0 && ctx.DefenderHasCustomArmor)
+            {
+                float weaponTypeMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
+                    ctx.Target, ctx.StruckBodyPart, ctx.Weapon);
+                if (!Mathf.Approximately(weaponTypeMult, 1.0f))
+                    damage = Mathf.Max(0, Mathf.RoundToInt(damage * weaponTypeMult));
+            }
 
             if (damage > 0 && ctx.Attacker == ctx.Player && ctx.Target?.EntityBehaviour != null)
                 CombatAttributionTracker.RecordPlayerHitOnEnemy(ctx.Target.EntityBehaviour);

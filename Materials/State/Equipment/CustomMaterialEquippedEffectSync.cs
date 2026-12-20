@@ -226,6 +226,13 @@ namespace CustomSkillFramework
                 RefreshEntityEffectState(effMgr);
         }
 
+        private static readonly System.Reflection.MethodInfo doConstantEffectsMethod =
+            typeof(EntityEffectManager).GetMethod("DoConstantEffects", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        private static readonly System.Reflection.MethodInfo updateEntityModsMethod =
+            typeof(EntityEffectManager).GetMethod("UpdateEntityMods", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+
         private static List<LiveEffectBundle> ActivateBundlesForItem(
             PlayerEntity player,
             EntityEffectManager effMgr,
@@ -345,9 +352,15 @@ new EffectEntry(entry.EffectKey, settings)
                 return;
 
             effMgr.SendMessage(DfuReflectionKeys.MSG_ON_NEW_MAGIC_ROUND, SendMessageOptions.DontRequireReceiver);
-            effMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
-            effMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
-        }
+            if (doConstantEffectsMethod != null)
+                doConstantEffectsMethod.Invoke(effMgr, null);
+            else
+                effMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
 
+            if (updateEntityModsMethod != null)
+                updateEntityModsMethod.Invoke(effMgr, null);
+            else
+                effMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
+        }
     }
 }

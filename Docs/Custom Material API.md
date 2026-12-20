@@ -55,7 +55,10 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`ValueMultiplier`** | `float` | Optional | `1.0f` | Gold value multiplier applied by `ApplyMaterial`. |
 | **`WeightMultiplier`** | `float` | Optional | `1.0f` | Weight multiplier applied by `ApplyMaterial`. |
 | **`ConditionMultiplier`** | `float` | Optional | `1.0f` | Max/current hit-point condition multiplier applied by `ApplyMaterial`. |
-| **`ConditionLossMultiplier`** | `float` | Optional | `1.0f` | Wear-rate multiplier during physical combat (`> 1.0f` = brittle like Obsidian/Glass; `< 1.0f` = durable like Adamantium). |
+| **`ConditionLossMultiplier`** | `float` | Optional | `1.0f` | Base wear-rate multiplier for armor/shields—and fallback for weapons when `WeaponConditionLossMultiplier` is omitted (`> 1.0f` = brittle like Glass; `< 1.0f` = durable like Adamantium; `0.0f` = indestructible). Negative values log a warning and clamp to `1.0f`. |
+| **`WeaponConditionLossMultiplier`** | `float` | Optional | `ConditionLossMultiplier` | Optional base wear-rate multiplier specifically for weapons of this material, allowing weapons and armor of the same material to degrade at different baseline rates. Negative values log a warning and clamp to `1.0f`. |
+| **`ConditionLossMultiplierVsWeaponType`** | `Dictionary<string, float>` | Optional | Empty | Granular physical condition-loss multiplier resolved via the 3-tier Specific -> General weapon hierarchy (`ConditionLossMultiplier * typeMult` for armor/shields matching the incoming weapon; `EffectiveWeaponConditionLossMultiplier * typeMult` for weapons matching their own type/tags). Negative entries log a warning and clamp to `1.0f`. |
+| **`ConditionLossMultiplierVsElement`** | `Dictionary<string, float>` | Optional | Empty | Granular elemental/magical condition-loss multiplier applied per equipped armor/shield piece on every hostile damage tick (`ConditionLossMultiplier * elementMult`, matched by `EffectKey`, `ElementType`, or `"Elemental"`/`"All"`). Negative entries log a warning and clamp to `1.0f`. |
 | **`RepairCostMultiplier`** | `float` | Optional | `1.0f` | Gold repair cost multiplier at Smiths/Temples (`CalculateItemRepairCost`). |
 | **`CanBeRepaired`** | `bool` | Optional | `true` | If `false`, blocks Smiths/Temples from repairing items of this material and displays `UnrepairableMessage`. |
 | **`UnrepairableMessage`** | `string` | Optional | `"This item cannot be repaired."` | Custom feedback message shown when a player attempts to repair an item with `CanBeRepaired = false`. |
@@ -83,9 +86,10 @@ When evaluating whether a weapon made of a custom material can damage `target`:
 3. **`CanHitTiers`** (`List<WeaponMaterialTypes>` / `List<string>` / `List<int>`, optional): Exclusive whitelist of `MinMetalToHit` tiers this material can bypass above its `EquivalentTier` (e.g., `EquivalentTier = Iron` + `CanHitTiers = ["Silver", "Daedric"]` hits Silver and Daedric gates while still failing against Mithril/Ebony gates).
 4. **`EquivalentTier`** (`WeaponMaterialTypes`, default `Iron`): Baseline check (`target.MinMetalToHit <= EquivalentTier`).
 
-### Offensive Target Dictionaries (Positive & Negative Values)
+### Offensive Target Dictionaries (Additive & Multiplicative)
 * **`DamageVsTarget`** (`Dictionary<string, int>`, alias `DamageVsGroup`): Flat damage bonus or penalty against matching targets (e.g., `{ "Daedra": 6, "Undead": -2 }`).
-* **`ToHitVsTarget`** (`Dictionary<string, int>`, alias `ToHitVsGroup`): Flat to-hit % bonus or penalty against matching targets (e.g., `{ "Daedra": 15, "Animals": -10 }`).
+* **`DamageMultiplierVsTarget`** (`Dictionary<string, float>`): Multiplicative outgoing weapon damage scaler applied **after** flat `DamageModifier` and `DamageVsTarget` (e.g., `{ "Daedra": 1.5f, "Animals": 0.5f }`; matching creature-specific and group keys multiply together; negative entries clamp to `1.0f`).
+* **`ToHitVsTarget`** (`Dictionary<string, int>`, alias `ToHitVsGroup`): Flat to-hit % bonus or penalty against matching targets (e.g., `{ "Daedra": 15, "Animals": -5 }`).
 
 ## 4. Defensive Modifiers, Elemental/Poison Resistances & Multi-Piece Stacking
 
@@ -99,11 +103,13 @@ Custom materials support symmetric defensive bonuses and vulnerabilities for equ
 | **`DamageReductionVsTarget`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) against matching attacker (`DamageReductionVsGroup` accepted as alias). |
 | **`DefenseToHitVsWeaponType`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) resolved via 3-tier Specific -> General First-Match-Wins: (1) weapon template name or custom `DamageTags`/`Tags`, (2) `"Blunt"`/`"Crushing"`, `"Slashing"`, `"Piercing"`, `"Unarmed"`, (3) `"Ranged"`/`"Melee"` or `"Edged"` (`DefenseToHitVsDamageType` accepted as alias). |
 | **`DamageReductionVsWeaponType`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) resolved via the same 3-tier Specific -> General First-Match-Wins weapon/damage-type hierarchy (`DamageReductionVsDamageType` accepted as alias). |
+| **`DamageMultiplierVsWeaponType`** | `Dictionary<string, float>` | Optional | Empty | Multiplicative physical damage scaler applied **after** flat `DamageReductionVsWeaponType` (`< 1.0f` = resistance, `> 1.0f` = vulnerability, `0.0f` = physical immunity). Follows `DefenseStackMode` body-part scoping; negative entries clamp to `1.0f`. |
 | **`DefenseToHitVsMaterial`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
 | **`DamageReductionVsMaterial`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
 | **`FlatDamageReduction`** | `int` | Optional | `0` | Unconditional flat physical damage reduction (`> 0`) or vulnerability (`< 0`) per equipped armor/shield piece. |
 | **`SavingThrowModifiers`** | `Dictionary<string, int>` | `null` | Adds directly to DFU's `SavingThrow` d100 probability roll (`Fire`, `Frost`, `Shock`, `Magic`, `Poison`, `Disease`, `Paralysis`; supports positive and negative values). |
 | **`ElementalDamageReduction`** | `Dictionary<string, int>` | `null` | Subtracts (`> 0`) or adds (`< 0`) **flat damage** directly on incoming elemental/magic/poison effects (`Fire`, `Frost`, `Shock`, `Magic`, `Poison`, `Disease`), independent of whether the saving throw succeeded. |
+| **`ElementalDamageMultiplier`** | `Dictionary<string, float>` | Empty | Multiplies incoming elemental/magic effect damage **after** flat `ElementalDamageReduction` (matched by `EffectKey`, `ElementType`, or `"Elemental"`/`"All"`). Under `VanillaParity`, scales proportionally by full-set armor coverage (`Cuirass 25%`, `Greaves 20%`, `Helm/Gauntlets/Boots/Pauldrons 11%`, `Shield 15%`); under `HighestOnly`, uses the single strongest deviation; under `PerPiece`, multiplies per piece. Negative entries clamp to `1.0f`. |
 | **`PoisonDurationMultiplier`** | `float` | `1.0f` | Scales duration/ticks of incoming poison effects on the wearer (`< 1.0f` = faster poison clearance; `> 1.0f` = prolonged poison). |
 | **`DefenseStackMode`** | `string` | `"VanillaParity"` | Controls multi-piece armor stacking (`"VanillaParity"`, `"PerPiece"`, or `"HighestOnly"`). |
 | **`MaxStackBonus`** | `int` | `-1` (`unlimited`) | Optional cap on total stacked bonus when multiple pieces of this material are worn. |
@@ -219,7 +225,10 @@ var daedrabanePayload = new Dictionary<string, object>
     { "ValueMultiplier", 2.5f },
     { "WeightMultiplier", 0.9f },
     { "ConditionMultiplier", 1.25f },
-    { "ConditionLossMultiplier", 0.8f },
+    { "ConditionLossMultiplier", 0.8f }, // Base armor/shield wear rate
+    { "WeaponConditionLossMultiplier", 0.65f }, // Optional separate base weapon wear rate
+    { "ConditionLossMultiplierVsWeaponType", new Dictionary<string, float> { { "Blunt", 1.5f }, { "Slashing", 0.85f } } },
+    { "ConditionLossMultiplierVsElement", new Dictionary<string, float> { { "Fire", 0.5f }, { "Frost", 2.0f } } },
     { "RepairCostMultiplier", 1.5f },
     { "CanBeRepaired", true },
     { "UnrepairableMessage", "Only a master smith can reforge Daedrabane." },
@@ -233,6 +242,7 @@ var daedrabanePayload = new Dictionary<string, object>
     { "CanHitTiers", new List<string> { "Silver" } },
     { "CanHitTargets", new List<string> { "Daedra", "VampireAncient" } },
     { "DamageVsTarget", new Dictionary<string, int> { { "Daedra", 6 }, { "Animals", -2 } } },
+    { "DamageMultiplierVsTarget", new Dictionary<string, float> { { "Daedra", 1.25f }, { "Animals", 0.75f } } },
     { "ToHitVsTarget", new Dictionary<string, int> { { "Daedra", 15 }, { "Animals", -5 } } },
 
     // Innate Poison & On-Hit Spell Effect
@@ -264,11 +274,13 @@ var daedrabanePayload = new Dictionary<string, object>
     { "DamageReductionVsTarget", new Dictionary<string, int> { { "Daedra", 4 }, { "Undead", -2 } } },
     { "DefenseToHitVsWeaponType", new Dictionary<string, int> { { "Warhammer", -10 }, { "Blunt", -4 }, { "Unarmed", 5 } } },
     { "DamageReductionVsWeaponType", new Dictionary<string, int> { { "Warhammer", -4 }, { "Blunt", -2 }, { "Edged", 1 } } },
+    { "DamageMultiplierVsWeaponType", new Dictionary<string, float> { { "Warhammer", 1.5f }, { "Piercing", 0.8f } } },
     { "DefenseToHitVsMaterial", new Dictionary<string, int> { { "Daedric", 8 } } },
     { "DamageReductionVsMaterial", new Dictionary<string, int> { { "Silver", -2 } } },
     { "FlatDamageReduction", 1 },
     { "SavingThrowModifiers", new Dictionary<string, int> { { "Fire", 25 }, { "Frost", -15 }, { "Poison", 15 } } },
     { "ElementalDamageReduction", new Dictionary<string, int> { { "Fire", 4 }, { "Frost", -2 } } },
+    { "ElementalDamageMultiplier", new Dictionary<string, float> { { "Fire", 0.6f }, { "Frost", 1.25f } } },
     { "PoisonDurationMultiplier", 0.75f },
     { "DefenseStackMode", "VanillaParity" }, // "VanillaParity", "PerPiece", or "HighestOnly"
     { "MaxStackBonus", 50 },

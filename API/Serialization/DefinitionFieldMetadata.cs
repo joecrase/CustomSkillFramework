@@ -40,6 +40,7 @@ namespace CustomSkillFramework
         public bool IsGenericList;
         public Type ListElementType;
         public bool IsStringIntDict;
+        public bool IsStringFloatDict;
         public bool IsStringObjectDict;
         public bool IsDelegate;
     }
@@ -104,6 +105,7 @@ namespace CustomSkillFramework
             else if (genDef == typeof(Dictionary<,>) && genArgs.Length == 2 && genArgs[0] == typeof(string))
             {
                 desc.IsStringIntDict = genArgs[1] == typeof(int);
+                desc.IsStringFloatDict = genArgs[1] == typeof(float);
                 desc.IsStringObjectDict = genArgs[1] == typeof(object);
             }
         }

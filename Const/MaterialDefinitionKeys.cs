@@ -30,6 +30,9 @@
         internal const string DAMAGE_VS_TARGET = "DamageVsTarget";
         internal const string TO_HIT_VS_TARGET = "ToHitVsTarget";
 
+        // Offense & Target Penetration (Multipliers)
+        internal const string DAMAGE_MULTIPLIER_VS_TARGET = "DamageMultiplierVsTarget";
+
         // Defense, Resistances & Stacking
         internal const string ARMOR_RATING = "ArmorRating";
         internal const string SHIELD_ARMOR_RATING = "ShieldArmorRating";
@@ -38,10 +41,12 @@
         internal const string DAMAGE_REDUCTION_VS_TARGET = "DamageReductionVsTarget";
         internal const string DEFENSE_TO_HIT_VS_WEAPON_TYPE = "DefenseToHitVsWeaponType";
         internal const string DAMAGE_REDUCTION_VS_WEAPON_TYPE = "DamageReductionVsWeaponType";
+        internal const string DAMAGE_MULTIPLIER_VS_WEAPON_TYPE = "DamageMultiplierVsWeaponType";
         internal const string DEFENSE_TO_HIT_VS_MATERIAL = "DefenseToHitVsMaterial";
         internal const string DAMAGE_REDUCTION_VS_MATERIAL = "DamageReductionVsMaterial";
         internal const string SAVING_THROW_MODIFIERS = "SavingThrowModifiers";
         internal const string ELEMENTAL_DAMAGE_REDUCTION = "ElementalDamageReduction";
+        internal const string ELEMENTAL_DAMAGE_MULTIPLIER = "ElementalDamageMultiplier";
         internal const string POISON_DURATION_MULTIPLIER = "PoisonDurationMultiplier";
         internal const string DEFENSE_STACK_MODE = "DefenseStackMode";
         internal const string MAX_STACK_BONUS = "MaxStackBonus";
@@ -74,6 +79,10 @@
         internal const string WEIGHT_MULTIPLIER = "WeightMultiplier";
         internal const string CONDITION_MULTIPLIER = "ConditionMultiplier";
         internal const string CONDITION_LOSS_MULTIPLIER = "ConditionLossMultiplier";
+        internal const string WEAPON_CONDITION_LOSS_MULTIPLIER = "WeaponConditionLossMultiplier";
+        internal const string EFFECTIVE_WEAPON_CONDITION_LOSS_MULTIPLIER = "EffectiveWeaponConditionLossMultiplier";
+        internal const string CONDITION_LOSS_MULTIPLIER_VS_WEAPON_TYPE = "ConditionLossMultiplierVsWeaponType";
+        internal const string CONDITION_LOSS_MULTIPLIER_VS_ELEMENT = "ConditionLossMultiplierVsElement";
         internal const string REPAIR_COST_MULTIPLIER = "RepairCostMultiplier";
         internal const string CAN_BE_REPAIRED = "CanBeRepaired";
         internal const string UNREPAIRABLE_MESSAGE = "UnrepairableMessage";
@@ -95,6 +104,7 @@
         // Explicit-Flag Fields
         internal const string HAS_EXPLICIT_TO_HIT_MODIFIER = "HasExplicitToHitModifier";
         internal const string HAS_EXPLICIT_ARMOR_ENCHANTMENT_MULTIPLIER = "HasExplicitArmorEnchantmentMultiplier";
+        internal const string HAS_EXPLICIT_WEAPON_CONDITION_LOSS_MULTIPLIER = "HasExplicitWeaponConditionLossMultiplier";
 
         // Schema Field Aliases
         internal const string ITEM_TINT_COLOR = "ItemTintColor";

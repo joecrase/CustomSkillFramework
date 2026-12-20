@@ -33,6 +33,9 @@ namespace CustomSkillFramework
     /// | 11M.1   | Equipping Dreadplate (+15 AR) on enemy     | Syncs enemy Chest AC by -75 (-15 * 5) cleanly    |
     /// | 11Q.1   | Enemy swinging custom +6 DamageModifier wep| Connects and deals positive damage over 25 rolls |
     /// | 11U.1   | Testing Warhammer/Mace/Bow/Polearm/Unarmed | Specific weapon types override broad categories  |
+    /// | 11V.1   | Granular DamageMultiplierVsWeaponType &amp; Target| Flat DR/bonus applies first, then float mult    |
+    /// | 11V.2   | Slot-weighted ElementalDamageMultiplier    | Cuirass 25% + Greaves 20% scales proportionally |
+    /// | 11V.3   | Negative mult clamping &amp; save-fallback   | Negative clamps to 1.0f; float dicts round-trip |
     /// +---------+--------------------------------------------+--------------------------------------------------+
     /// </code>
     /// </remarks>
@@ -61,6 +64,7 @@ namespace CustomSkillFramework
             RunSection11Dto11G(ctx, ref passed, ref total, failures);
             RunSection11Ito11Q(player, origRightHand, skeleton, ref passed, ref total, failures);
             RunSection11U(player, origChest, skeleton, ref passed, ref total, failures);
+            RunSection11V(player, origChest, skeleton, ref passed, ref total, failures);
         }
 
         private static void RunSection11Dto11G(
@@ -344,6 +348,121 @@ namespace CustomSkillFramework
                 player.ItemEquipTable.UnequipItem(tempCuirass);
                 if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+            }
+        }
+
+        private static void RunSection11V(
+            PlayerEntity player,
+            DaggerfallUnityItem origChest,
+            EnemyEntity skeleton,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            const string matArmorId = "CSF.S11.11V.GranularArmor";
+            const string matWepId = "CSF.S11.11V.GranularBaneWep";
+            const string matNegId = "CSF.S11.11V.NegativeClampMat";
+
+            var armorPayload = new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.MATERIAL_ID, matArmorId },
+                { MaterialDefinitionKeys.DISPLAY_NAME, "11V Granular Armor" },
+                { MaterialDefinitionKeys.DAMAGE_REDUCTION_VS_WEAPON_TYPE, new Dictionary<string, int> { { CombatDomainKeys.WEAPON_BLUNT, 2 } } },
+                { MaterialDefinitionKeys.DAMAGE_MULTIPLIER_VS_WEAPON_TYPE, new Dictionary<string, float> { { CombatDomainKeys.WEAPON_BLUNT, 2.0f }, { CombatDomainKeys.WEAPON_PIERCING, 0.5f } } },
+                { MaterialDefinitionKeys.ELEMENTAL_DAMAGE_REDUCTION, new Dictionary<string, int> { { CombatDomainKeys.ELEMENT_FIRE, 4 } } },
+                { MaterialDefinitionKeys.ELEMENTAL_DAMAGE_MULTIPLIER, new Dictionary<string, float> { { CombatDomainKeys.ELEMENT_FIRE, 0.6f }, { CombatDomainKeys.SPELL_EFFECT_DRAIN_HEALTH, 0.0f } } },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER, 1.0f },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER_VS_ELEMENT, new Dictionary<string, float> { { CombatDomainKeys.ELEMENT_FIRE, 2.5f }, { CombatDomainKeys.ELEMENT_POISON, 0.25f } } }
+            };
+            var wepPayload = new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.MATERIAL_ID, matWepId },
+                { MaterialDefinitionKeys.DISPLAY_NAME, "11V Bane Weapon" },
+                { MaterialDefinitionKeys.DAMAGE_VS_TARGET, new Dictionary<string, int> { { MonsterGroupNames.UNDEAD, 4 } } },
+                { MaterialDefinitionKeys.DAMAGE_MULTIPLIER_VS_TARGET, new Dictionary<string, float> { { MonsterGroupNames.UNDEAD, 1.5f }, { MonsterGroupNames.ANIMALS, 0.5f } } },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER, 1.0f },
+                { MaterialDefinitionKeys.WEAPON_CONDITION_LOSS_MULTIPLIER, 0.8f },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER_VS_WEAPON_TYPE, new Dictionary<string, float> { { CombatDomainKeys.WEAPON_BLUNT, 2.0f }, { CombatDomainKeys.WEAPON_SLASHING, 0.5f } } }
+            };
+            var negPayload = new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.MATERIAL_ID, matNegId },
+                { MaterialDefinitionKeys.DISPLAY_NAME, "11V Negative Clamp" },
+                { MaterialDefinitionKeys.CONDITION_LOSS_MULTIPLIER, -2.0f },
+                { MaterialDefinitionKeys.WEAPON_CONDITION_LOSS_MULTIPLIER, -1.5f },
+                { MaterialDefinitionKeys.ARMOR_ENCHANTMENT_MULTIPLIER, -0.5f },
+                { MaterialDefinitionKeys.DAMAGE_MULTIPLIER_VS_WEAPON_TYPE, new Dictionary<string, float> { { CombatDomainKeys.WEAPON_BLUNT, -3.0f } } }
+            };
+
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, armorPayload, out bool regArmorOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, wepPayload, out bool regWepOk);
+            CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, negPayload, out bool regNegOk);
+
+            DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            DaggerfallUnityItem greaves = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Greaves, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(cuirass, matArmorId);
+            CustomMaterialRegistry.ApplyMaterial(greaves, matArmorId);
+            player.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+
+            try
+            {
+                // 11V.1: Weapon-type & target multipliers
+                DaggerfallUnityItem ironMace = ItemBuilder.CreateWeapon(Weapons.Mace, WeaponMaterialTypes.Iron);
+                DaggerfallUnityItem ironDagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Iron);
+                float bluntMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(player, (int)BodyParts.Chest, ironMace);
+                float pierceMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(player, (int)BodyParts.Chest, ironDagger);
+                CustomMaterialDefinition baneDef = CustomMaterialRegistry.GetById(matWepId);
+                float undeadMult = CustomMaterialMultiplierResolver.ResolveTargetDamageMultiplier(baneDef, skeleton);
+                bool v1Ok = regArmorOk && regWepOk && Mathf.Approximately(bluntMult, 2.0f) && Mathf.Approximately(pierceMult, 0.5f) && Mathf.Approximately(undeadMult, 1.5f);
+                if (!v1Ok)
+                    Debug.LogWarning($"[11V.1-Diag] Multiplier mismatch: regArmor={regArmorOk}, regWep={regWepOk}, blunt={bluntMult}/2.0, pierce={pierceMult}/0.5, undead={undeadMult}/1.5.");
+                CustomSkillTestHarness.Assert(v1Ok, "11V.1: Granular DamageMultiplierVsWeaponType / Target resolution failed", ref passed, ref total, failures);
+
+                // 11V.2: Slot-weighted ElementalDamageMultiplier (Cuirass 25% of -0.4 = 0.90f; + Greaves 20% = 0.82f; 45% coverage Drain-Health 0.0x = 0.55f; HighestOnly = 0.0f)
+                float fireOnePiece = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH);
+                player.ItemEquipTable.EquipItem(greaves, alwaysEquip: true);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                float fireTwoPieces = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH);
+                float drainPartialSet = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire, CombatDomainKeys.SPELL_EFFECT_DRAIN_HEALTH);
+                CustomMaterialDefinition armorDef = CustomMaterialRegistry.GetById(matArmorId);
+                armorDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+                float drainHighestOnly = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire, CombatDomainKeys.SPELL_EFFECT_DRAIN_HEALTH);
+                armorDef.DefenseStackMode = DefenseStackMode.VanillaParity;
+                bool v2Ok = Mathf.Approximately(fireOnePiece, 0.90f) && Mathf.Approximately(fireTwoPieces, 0.82f) &&
+                    Mathf.Approximately(drainPartialSet, 0.55f) && Mathf.Approximately(drainHighestOnly, 0.0f);
+                if (!v2Ok)
+                    Debug.LogWarning($"[11V.2-Diag] Elemental slot-weighted mult mismatch: 1pc={fireOnePiece}/0.90, 2pc={fireTwoPieces}/0.82, drainPartial={drainPartialSet}/0.55, drainHighest={drainHighestOnly}/0.0.");
+                CustomSkillTestHarness.Assert(v2Ok, "11V.2: Slot-weighted ElementalDamageMultiplier or EffectKey precedence failed", ref passed, ref total, failures);
+
+                // 11V.3: Negative clamping to 1.0f + save-fallback dictionary round-trip
+                CustomMaterialDefinition negDef = CustomMaterialRegistry.GetById(matNegId);
+                bool clampedOk = regNegOk && negDef != null &&
+                    Mathf.Approximately(negDef.ConditionLossMultiplier, 1.0f) &&
+                    Mathf.Approximately(negDef.EffectiveWeaponConditionLossMultiplier, 1.0f) &&
+                    Mathf.Approximately(negDef.EffectiveArmorEnchantmentMultiplier, 1.0f) &&
+                    Mathf.Approximately(negDef.DamageMultiplierVsWeaponType[CombatDomainKeys.WEAPON_BLUNT], 1.0f);
+                List<SerializedDefinitionFieldEntry> fallbackEntries = DefinitionFieldMapper<CustomMaterialDefinition>.ExportFallbackEntries(armorDef);
+                var restoredDef = new CustomMaterialDefinition();
+                DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFallbackEntries(restoredDef, fallbackEntries);
+                bool roundTripOk = restoredDef.DamageMultiplierVsWeaponType.TryGetValue(CombatDomainKeys.WEAPON_BLUNT, out float rtBlunt) &&
+                    Mathf.Approximately(rtBlunt, 2.0f) &&
+                    restoredDef.ConditionLossMultiplierVsElement.TryGetValue(CombatDomainKeys.ELEMENT_FIRE, out float rtFireWear) &&
+                    Mathf.Approximately(rtFireWear, 2.5f);
+
+                if (!clampedOk || !roundTripOk)
+                    Debug.LogWarning($"[11V.3-Diag] Clamping or save-fallback round-trip failed: clampedOk={clampedOk}, roundTripOk={roundTripOk}.");
+                CustomSkillTestHarness.Assert(clampedOk && roundTripOk, "11V.3: Negative multiplier clamping or save-fallback dictionary round-trip failed", ref passed, ref total, failures);
+            }
+            finally
+            {
+                player.ItemEquipTable.UnequipItem(cuirass);
+                player.ItemEquipTable.UnequipItem(greaves);
+                if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                CustomMaterialRegistry.UnregisterMaterial(matArmorId);
+                CustomMaterialRegistry.UnregisterMaterial(matWepId);
+                CustomMaterialRegistry.UnregisterMaterial(matNegId);
             }
         }
     }

@@ -6,6 +6,7 @@ using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.MagicAndEffects;
+using DaggerfallWorkshop.Game.Items;
 
 namespace CustomSkillFramework
 {
@@ -135,19 +136,79 @@ namespace CustomSkillFramework
                 percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
             }
 
-            // Apply flat ElementalDamageReduction for incoming direct HP-damage spell effects (DamageHealth, ContinuousDamageHealth, DrainHealth)
+            // Apply flat ElementalDamageReduction, slot-weighted ElementalDamageMultiplier, and per-item ConditionLossMultiplierVsElement
             if (percentDamageOrDuration > 0 && target?.ItemEquipTable?.EquipTable != null && IsDamageSpellEffect(sourceEffect))
             {
+                string effectKey = sourceEffect.Properties.Key;
                 int flatReduction = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(target, elementType, effectFlags);
-                if (flatReduction != 0)
-                {
-                    int rolledEst = EstimateCasterScaledMagnitude(sourceEffect);
-                    int afterSave = Mathf.Max(1, Mathf.RoundToInt(rolledEst * (percentDamageOrDuration / 100f)));
-                    int targetAfterDr = Mathf.Max(0, afterSave - flatReduction);
-                    percentDamageOrDuration = Mathf.Max(0, Mathf.RoundToInt((targetAfterDr / (float)rolledEst) * 100f));
-                }
+                float elemMult = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(target, elementType, effectFlags, effectKey);
+
+                int rolledEst = EstimateCasterScaledMagnitude(sourceEffect);
+                int afterSave = Mathf.Max(1, Mathf.RoundToInt(rolledEst * (percentDamageOrDuration / 100f)));
+                int targetAfterDr = Mathf.Max(0, afterSave - flatReduction);
+                int finalMagnitude = Mathf.Max(0, Mathf.RoundToInt(targetAfterDr * elemMult));
+
+                if (flatReduction != 0 || !Mathf.Approximately(elemMult, 1.0f))
+                    percentDamageOrDuration = Mathf.Max(0, Mathf.RoundToInt((finalMagnitude / (float)rolledEst) * 100f));
+
+                if (finalMagnitude > 0)
+                    ApplyElementalArmorConditionWear(target, elementType, effectFlags, effectKey, finalMagnitude);
             }
             return percentDamageOrDuration;
+        }
+
+        /// <summary>
+        /// Applies independent per-piece condition wear to equipped custom-material armor and shields
+        /// that declare a matching <see cref="CustomMaterialDefinition.ConditionLossMultiplierVsElement"/> rule.
+        /// </summary>
+        private static void ApplyElementalArmorConditionWear(
+            DaggerfallEntity target,
+            DFCareer.Elements elementType,
+            DFCareer.EffectFlags effectFlags,
+            string effectKey,
+            int finalMagnitude)
+        {
+            if (target == null || !CustomMaterialRegistry.HasAnyMaterials)
+                return;
+
+            List<DaggerfallUnityItem> equipped = CustomMaterialDefenseResolver.GetDistinctEquippedItems(target);
+            if (equipped.Count == 0)
+                return;
+
+            int baseWear = Mathf.Max(1, finalMagnitude / 10);
+            PlayerEntity playerTarget = target as PlayerEntity;
+            bool anyBroken = false;
+
+            for (int i = 0; i < equipped.Count; i++)
+            {
+                DaggerfallUnityItem item = equipped[i];
+                if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
+                    continue;
+
+                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+                if (mat == null)
+                    continue;
+
+                float combinedWearMult = CustomMaterialMultiplierResolver.ResolveElementalConditionLossMultiplier(
+                    mat, elementType, effectFlags, effectKey);
+                if (combinedWearMult < 0f)
+                    continue;
+
+                int finalWear = Mathf.RoundToInt(baseWear * combinedWearMult);
+                if (finalWear <= 0)
+                    continue;
+
+                if (item.IsEnchanted && playerTarget != null)
+                    item.LowerCondition(finalWear, target, playerTarget.Items);
+                else
+                    item.LowerCondition(finalWear, target);
+
+                if (item.currentCondition <= 0)
+                    anyBroken = true;
+            }
+
+            if (anyBroken && playerTarget != null)
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: playerTarget);
         }
 
         /// <summary>

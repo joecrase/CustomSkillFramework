@@ -80,6 +80,9 @@ namespace CustomSkillFramework
             if (desc.IsStringIntDict && val is Dictionary<string, int> srcIntDict)
                 return new Dictionary<string, int>(srcIntDict, StringComparer.OrdinalIgnoreCase);
 
+            if (desc.IsStringFloatDict && val is Dictionary<string, float> srcFloatDict)
+                return new Dictionary<string, float>(srcFloatDict, StringComparer.OrdinalIgnoreCase);
+
             if (desc.IsStringObjectDict && val is Dictionary<string, object> srcObjDict)
                 return new Dictionary<string, object>(srcObjDict, StringComparer.OrdinalIgnoreCase);
 
@@ -150,8 +153,28 @@ namespace CustomSkillFramework
                 return sVal.ToString(CultureInfo.InvariantCulture);
             if (val is bool b)
                 return b ? "1" : "0";
+            if (desc.IsStringFloatDict && val is Dictionary<string, float> floatDict)
+                return FormatStringFloatDictFallback(floatDict);
 
             return val.ToString();
+        }
+
+        /// <summary>
+        /// Serializes a <see cref="Dictionary{TKey, TValue}"/> (<c>string</c> to <c>float</c>) into
+        /// semicolon-delimited <c>key=value</c> pairs using invariant round-trip float formatting.
+        /// </summary>
+        private static string FormatStringFloatDictFallback(Dictionary<string, float> floatDict)
+        {
+            if (floatDict == null || floatDict.Count == 0)
+                return string.Empty;
+
+            var parts = new List<string>(floatDict.Count);
+            foreach (var kvp in floatDict)
+            {
+                if (!string.IsNullOrWhiteSpace(kvp.Key))
+                    parts.Add($"{kvp.Key.Trim()}={kvp.Value.ToString("R", CultureInfo.InvariantCulture)}");
+            }
+            return string.Join(";", parts);
         }
 
         /// <summary>
@@ -216,6 +239,34 @@ namespace CustomSkillFramework
                 desc.Field.SetValue(target, raw == "1" || string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase));
             else if (desc.IsEnum && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int enumInt) && Enum.IsDefined(desc.FieldType, enumInt))
                 desc.Field.SetValue(target, Enum.ToObject(desc.FieldType, enumInt));
+            else if (desc.IsStringFloatDict && desc.Field.GetValue(target) is Dictionary<string, float> targetFloatDict)
+                ApplyStringFloatDictFallback(targetFloatDict, raw);
+        }
+
+        /// <summary>
+        /// Parses semicolon-delimited <c>key=value</c> entries back into <paramref name="targetDict"/>.
+        /// </summary>
+        private static void ApplyStringFloatDictFallback(Dictionary<string, float> targetDict, string raw)
+        {
+            targetDict.Clear();
+            if (string.IsNullOrWhiteSpace(raw))
+                return;
+
+            string[] pairs = raw.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < pairs.Length; i++)
+            {
+                int eq = pairs[i].IndexOf('=');
+                if (eq <= 0 || eq >= pairs[i].Length - 1)
+                    continue;
+
+                string key = pairs[i].Substring(0, eq).Trim();
+                string valStr = pairs[i].Substring(eq + 1).Trim();
+                if (!string.IsNullOrEmpty(key) &&
+                    float.TryParse(valStr, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out float fVal))
+                {
+                    targetDict[key] = fVal;
+                }
+            }
         }
     }
 }

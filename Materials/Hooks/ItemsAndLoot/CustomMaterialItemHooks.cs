@@ -19,8 +19,12 @@ namespace CustomSkillFramework
         /// <summary>Gets or sets the previously registered <c>GetItemEnchantmentPower</c> formula delegate.</summary>
         internal static Func<DaggerfallUnityItem, int> prevGetItemEnchantmentPower { get; set; }
 
+        /// <summary>Gets or sets the active attacking weapon during a physical strike so armor condition loss can match weapon type/tags.</summary>
+        internal static DaggerfallUnityItem ActivePhysicalAttackWeapon { get; set; }
+
         /// <summary>Gets or sets the previously registered <c>ApplyConditionDamageThroughPhysicalHit</c> formula delegate.</summary>
         internal static Func<DaggerfallUnityItem, DaggerfallEntity, int, bool> prevApplyConditionDamage { get; set; }
+
 
         /// <summary>Gets or sets the previously registered <c>CalculateItemRepairCost</c> formula delegate.</summary>
         internal static Func<int, int, int, int, IGuild, int> prevCalculateItemRepairCost
@@ -103,7 +107,9 @@ namespace CustomSkillFramework
             if ((baseAmount == 0) && UnityEngine.Random.Range(1, 101) <= 20)
                 baseAmount = 1;
 
-            int scaledAmount = Mathf.RoundToInt(baseAmount * mat.ConditionLossMultiplier);
+            float combinedWearMult = CustomMaterialMultiplierResolver.ResolvePhysicalConditionLossMultiplier(
+                item, mat, ActivePhysicalAttackWeapon);
+            int scaledAmount = Mathf.RoundToInt(baseAmount * combinedWearMult);
             if (scaledAmount <= 0)
                 return true; // Handled (0 condition loss)
 

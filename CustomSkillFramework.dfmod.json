@@ -164,6 +164,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/Offense/CustomMaterialHitEffects.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/Defense/CustomMaterialDefenseStacker.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/Defense/CustomMaterialDefenseResolver.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Materials/Combat/Defense/CustomMaterialMultiplierResolver.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/CustomMaterialCombatHooks.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/MaterialAttackPipeline.cs",
         "Assets/Game/Mods/CustomSkillFramework/Materials/Hooks/Combat/CombatHudTelemetryRecorder.cs",

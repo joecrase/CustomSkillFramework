@@ -146,6 +146,18 @@ namespace CustomSkillFramework
         [DefinitionField(SaveFallback = true, MinFloat = 0f)]
         public float ConditionLossMultiplier = 1.0f;
 
+        [DefinitionField(SaveFallback = true, MinFloat = 0f, ExplicitFlagField = nameof(HasExplicitWeaponConditionLossMultiplier), ExportGetterName = nameof(EffectiveWeaponConditionLossMultiplier))]
+        public float WeaponConditionLossMultiplier = 1.0f;
+
+        [DefinitionField(SaveFallback = true)]
+        public bool HasExplicitWeaponConditionLossMultiplier = false;
+
+        [DefinitionField(SaveFallback = true)]
+        public Dictionary<string, float> ConditionLossMultiplierVsWeaponType = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(SaveFallback = true)]
+        public Dictionary<string, float> ConditionLossMultiplierVsElement = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
         [DefinitionField(SaveFallback = true, MinFloat = 0f)]
         public float RepairCostMultiplier = 1.0f;
 
@@ -212,8 +224,17 @@ namespace CustomSkillFramework
         [DefinitionField]
         public Dictionary<string, int> SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        [DefinitionField(SaveFallback = true)]
+        public Dictionary<string, float> DamageMultiplierVsTarget = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(SaveFallback = true)]
+        public Dictionary<string, float> DamageMultiplierVsWeaponType = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
         [DefinitionField]
         public Dictionary<string, int> ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        [DefinitionField(SaveFallback = true)]
+        public Dictionary<string, float> ElementalDamageMultiplier = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
 
         [DefinitionField(SaveFallback = true, MinFloat = 0f)]
         public float PoisonDurationMultiplier = 1.0f;
@@ -256,6 +277,9 @@ namespace CustomSkillFramework
 
         /// <summary>Gets the explicit <see cref="ArmorEnchantmentMultiplier"/> or falls back to <see cref="WeaponEnchantmentMultiplier"/>.</summary>
         public float EffectiveArmorEnchantmentMultiplier => HasExplicitArmorEnchantmentMultiplier ? ArmorEnchantmentMultiplier : WeaponEnchantmentMultiplier;
+
+        /// <summary>Gets the explicit <see cref="WeaponConditionLossMultiplier"/> or falls back to <see cref="ConditionLossMultiplier"/>.</summary>
+        public float EffectiveWeaponConditionLossMultiplier => HasExplicitWeaponConditionLossMultiplier ? WeaponConditionLossMultiplier : ConditionLossMultiplier;
 
         /// <summary>Returns <see cref="UnrepairableMessage"/> when set, or the default unrepairable prompt.</summary>
         public string GetEffectiveUnrepairableMessage()

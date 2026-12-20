@@ -79,7 +79,13 @@ namespace CustomSkillFramework
                 damage = FormulaHelper.CalculateBackstabDamage(damage, ctx.BackstabChance);
                 bool backstabTriggered = CombatHudTelemetryRecorder.WasBackstabTriggered(ctx.BackstabChance, preBackstabDmg, damage);
                 if (damage > 0 && ctx.DefenderHasCustomArmor)
+                {
                     damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
+                    float unarmedMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
+                        ctx.Target, ctx.StruckBodyPart, null);
+                    if (!Mathf.Approximately(unarmedMult, 1.0f))
+                        damage = Mathf.Max(0, Mathf.RoundToInt(damage * unarmedMult));
+                }
 
                 if (damage > 0 && ctx.Attacker == ctx.Player && ctx.Target?.EntityBehaviour != null)
                     CombatAttributionTracker.RecordPlayerHitOnEnemy(ctx.Target.EntityBehaviour);
@@ -152,7 +158,13 @@ namespace CustomSkillFramework
 
             int damage = state.Damage;
             if (damage > 0 && defenderHasCustomArmor)
+            {
                 damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
+                float monsterUnarmedMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
+                    target, struckBodyPart, null);
+                if (!Mathf.Approximately(monsterUnarmedMult, 1.0f))
+                    damage = Mathf.Max(0, Mathf.RoundToInt(damage * monsterUnarmedMult));
+            }
 
             damage = Mathf.Max(0, damage);
             if (recordSlots)
