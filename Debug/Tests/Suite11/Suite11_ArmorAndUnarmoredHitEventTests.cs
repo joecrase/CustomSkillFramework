@@ -39,12 +39,17 @@ namespace CustomSkillFramework
         private const string SKILL_EVT_MAT_MIT_SCOPED = "CSF.SelfTest.ArmorEvt.MatMitScoped";
         private const string SKILL_EVT_RRI_TYPE = "CSF.SelfTest.ArmorEvt.RriType";
         private const string SKILL_EVT_SHIELD_TYPE = "CSF.SelfTest.ArmorEvt.ShieldType";
+        private const string SKILL_EVT_VANILLA_STEEL_HIT = "CSF.SelfTest.ArmorEvt.VanillaSteelHit";
+        private const string SKILL_EVT_VANILLA_STEEL_MIT = "CSF.SelfTest.ArmorEvt.VanillaSteelMit";
+        private const string SKILL_EVT_VANILLA_LEATHER_HIT = "CSF.SelfTest.ArmorEvt.VanillaLeatherHit";
+        private const string SKILL_EVT_VANILLA_LEATHER_MIT = "CSF.SelfTest.ArmorEvt.VanillaLeatherMit";
 
         private static readonly string[] ArmorEventProbeSkills = new[]
         {
             SKILL_EVT_UNARMORED_BASE, SKILL_EVT_UNARMORED_SLOT, SKILL_EVT_ARMOR_BASE, SKILL_EVT_ARMOR_SLOT,
             SKILL_EVT_ARMOR_MIT_BASE, SKILL_EVT_ARMOR_MIT_TYPE, SKILL_EVT_MAT_HIT_ANY, SKILL_EVT_MAT_HIT_SCOPED,
-            SKILL_EVT_MAT_MIT_ANY, SKILL_EVT_MAT_MIT_SCOPED, SKILL_EVT_RRI_TYPE, SKILL_EVT_SHIELD_TYPE
+            SKILL_EVT_MAT_MIT_ANY, SKILL_EVT_MAT_MIT_SCOPED, SKILL_EVT_RRI_TYPE, SKILL_EVT_SHIELD_TYPE,
+            SKILL_EVT_VANILLA_STEEL_HIT, SKILL_EVT_VANILLA_STEEL_MIT, SKILL_EVT_VANILLA_LEATHER_HIT, SKILL_EVT_VANILLA_LEATHER_MIT
         };
 
         /// <summary>Executes all <c>11AI</c> incoming armor and unarmored hit event checks.</summary>
@@ -101,6 +106,10 @@ namespace CustomSkillFramework
             SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_MAT_MIT_SCOPED, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{MAT_RRI_TEST_ID}", flatAmount: 0, multiplier: 1.0f);
             SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_RRI_TYPE, $"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{CombatDomainKeys.ARMOR_VISUAL_MAIL}", flatAmount: 3, multiplier: 0.0f);
             SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_SHIELD_TYPE, $"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{SHIELD_TYPE_LABEL}", flatAmount: 4, multiplier: 0.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_VANILLA_STEEL_HIT, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_HIT}:{CombatDomainKeys.MATERIAL_STEEL}", flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_VANILLA_STEEL_MIT, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{CombatDomainKeys.MATERIAL_STEEL}", flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_VANILLA_LEATHER_HIT, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_HIT}:{CombatDomainKeys.ARMOR_VISUAL_LEATHER}", flatAmount: 0, multiplier: 1.0f);
+            SkillEventTriggerSystem.RegisterTrigger(SKILL_EVT_VANILLA_LEATHER_MIT, $"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{CombatDomainKeys.ARMOR_VISUAL_LEATHER}", flatAmount: 0, multiplier: 1.0f);
         }
 
         private static void RunUnarmoredAndPlateHitChecks(PlayerEntity player, List<string> issues)
@@ -148,15 +157,37 @@ namespace CustomSkillFramework
             PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.LeftArm, finalDamageTaken: 8);
             if (GetRecordedSkillUses(SKILL_EVT_RRI_TYPE) != 3 || GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE) != 4)
                 issues.Add($"RriMailOrShieldTypeMismatch(mail={GetRecordedSkillUses(SKILL_EVT_RRI_TYPE)}/3, shield={GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE)}/4)");
+            // Vanilla Steel plate hit & mitigation (must fire OnArmorMaterialHit:Steel / OnArmorMaterialMitigated:Steel,
+            // while keeping un-suffixed custom-material counters unchanged)
+            Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
+            DaggerfallUnityItem vanillaSteel = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
+            player.ItemEquipTable.EquipItem(vanillaSteel, alwaysEquip: true);
+            player.ArmorValues[(int)BodyParts.Chest] = 60;
+            short customHitBeforeVanilla = GetRecordedSkillUses(SKILL_EVT_MAT_HIT_ANY);
+            short customMitBeforeVanilla = GetRecordedSkillUses(SKILL_EVT_MAT_MIT_ANY);
+            PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 10);
+            if (GetRecordedSkillUses(SKILL_EVT_VANILLA_STEEL_HIT) != 10 || GetRecordedSkillUses(SKILL_EVT_VANILLA_STEEL_MIT) <= 0)
+                issues.Add($"VanillaSteelMaterialEventMismatch(hit={GetRecordedSkillUses(SKILL_EVT_VANILLA_STEEL_HIT)}/10, mit={GetRecordedSkillUses(SKILL_EVT_VANILLA_STEEL_MIT)})");
+            if (GetRecordedSkillUses(SKILL_EVT_MAT_HIT_ANY) != customHitBeforeVanilla || GetRecordedSkillUses(SKILL_EVT_MAT_MIT_ANY) != customMitBeforeVanilla)
+                issues.Add($"VanillaArmorLeakedUnsuffixedCustomMatEvent(hit={GetRecordedSkillUses(SKILL_EVT_MAT_HIT_ANY)}/{customHitBeforeVanilla}, mit={GetRecordedSkillUses(SKILL_EVT_MAT_MIT_ANY)}/{customMitBeforeVanilla})");
+
+            // Vanilla Leather zero-mitigation guard (snapshot prior Leather counters so earlier shield hits do not skew baseline)
             Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
             DaggerfallUnityItem vanillaLeather = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Leather);
             player.ItemEquipTable.EquipItem(vanillaLeather, alwaysEquip: true);
             player.ArmorValues[(int)BodyParts.Chest] = 100;
             short mitBeforeZero = GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE);
             short armorHitBeforeZero = GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE);
+            short leatherHitBeforeZero = GetRecordedSkillUses(SKILL_EVT_VANILLA_LEATHER_HIT);
+            short leatherMitBeforeZero = GetRecordedSkillUses(SKILL_EVT_VANILLA_LEATHER_MIT);
             PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 6);
-            if (GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE) != armorHitBeforeZero + 6 || GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE) != mitBeforeZero)
-                issues.Add($"ZeroMitigationGuardFailed(armorHit={GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE)}/{armorHitBeforeZero + 6}, mit={GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE)}/{mitBeforeZero})");
+            if (GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE) != armorHitBeforeZero + 6 ||
+                GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE) != mitBeforeZero ||
+                GetRecordedSkillUses(SKILL_EVT_VANILLA_LEATHER_HIT) != leatherHitBeforeZero + 6 ||
+                GetRecordedSkillUses(SKILL_EVT_VANILLA_LEATHER_MIT) != leatherMitBeforeZero)
+            {
+                issues.Add($"ZeroMitigationGuardFailed(armorHit={GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE)}/{armorHitBeforeZero + 6}, mit={GetRecordedSkillUses(SKILL_EVT_ARMOR_MIT_BASE)}/{mitBeforeZero}, leatherHit={GetRecordedSkillUses(SKILL_EVT_VANILLA_LEATHER_HIT)}/{leatherHitBeforeZero + 6}, leatherMit={GetRecordedSkillUses(SKILL_EVT_VANILLA_LEATHER_MIT)}/{leatherMitBeforeZero})");
+            }
         }
         private static short GetRecordedSkillUses(string skillId)
         {

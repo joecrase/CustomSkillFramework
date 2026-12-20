@@ -74,7 +74,15 @@ namespace CustomSkillFramework
                     SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{armorTypeLabel}", damageTakenShort);
 
                 if (pieceMat != null)
+                {
                     EmitCustomArmorMaterialEvents(pieceMat.MaterialId, damageTakenShort, (short)pieceMitigated);
+                }
+                else
+                {
+                    string vanillaMaterialName = ResolveVanillaArmorMaterialName(piece);
+                    if (!string.IsNullOrEmpty(vanillaMaterialName))
+                        EmitVanillaArmorMaterialEvents(vanillaMaterialName, damageTakenShort, (short)pieceMitigated);
+                }
             }
 
             if (totalMitigatedAllPieces > 0)
@@ -93,6 +101,61 @@ namespace CustomSkillFramework
             {
                 SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED, damageMitigated);
                 SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{materialId}", damageMitigated);
+            }
+        }
+
+        /// <summary>
+        /// Emits material-scoped incoming hit and mitigation events for vanilla armor/shields
+        /// (<c>OnArmorMaterialHit:&lt;Material&gt;</c> and <c>OnArmorMaterialMitigated:&lt;Material&gt;</c>)
+        /// without firing un-suffixed custom-material events.
+        /// </summary>
+        private static void EmitVanillaArmorMaterialEvents(string vanillaMaterialName, short damageTaken, short damageMitigated)
+        {
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_HIT}:{vanillaMaterialName}", damageTaken);
+            if (damageMitigated > 0)
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_MATERIAL_MITIGATED}:{vanillaMaterialName}", damageMitigated);
+        }
+
+        /// <summary>
+        /// Maps a vanilla armor or shield <see cref="DaggerfallUnityItem"/> to its canonical material name
+        /// (<c>Leather</c>, <c>Chain</c>, or <c>Iron..Daedric</c>), using raw <c>nativeMaterialValue</c>
+        /// so <c>RoleplayRealism-Items</c> Mail/Brigandine offset overrides still resolve their metal tier.
+        /// </summary>
+        private static string ResolveVanillaArmorMaterialName(DaggerfallUnityItem piece)
+        {
+            if (piece == null)
+                return string.Empty;
+
+            ArmorMaterialTypes armorMat = (ArmorMaterialTypes)piece.nativeMaterialValue;
+            switch (armorMat)
+            {
+                case ArmorMaterialTypes.Leather:
+                    return CombatDomainKeys.ARMOR_VISUAL_LEATHER;
+                case ArmorMaterialTypes.Chain:
+                case ArmorMaterialTypes.Chain2:
+                    return CombatDomainKeys.ARMOR_VISUAL_CHAIN;
+                case ArmorMaterialTypes.Iron:
+                    return CombatDomainKeys.MATERIAL_IRON;
+                case ArmorMaterialTypes.Steel:
+                    return CombatDomainKeys.MATERIAL_STEEL;
+                case ArmorMaterialTypes.Silver:
+                    return CombatDomainKeys.MATERIAL_SILVER;
+                case ArmorMaterialTypes.Elven:
+                    return CombatDomainKeys.MATERIAL_ELVEN;
+                case ArmorMaterialTypes.Dwarven:
+                    return CombatDomainKeys.MATERIAL_DWARVEN;
+                case ArmorMaterialTypes.Mithril:
+                    return CombatDomainKeys.MATERIAL_MITHRIL;
+                case ArmorMaterialTypes.Adamantium:
+                    return CombatDomainKeys.MATERIAL_ADAMANTIUM;
+                case ArmorMaterialTypes.Ebony:
+                    return CombatDomainKeys.MATERIAL_EBONY;
+                case ArmorMaterialTypes.Orcish:
+                    return CombatDomainKeys.MATERIAL_ORCISH;
+                case ArmorMaterialTypes.Daedric:
+                    return CombatDomainKeys.MATERIAL_DAEDRIC;
+                default:
+                    return string.Empty;
             }
         }
 

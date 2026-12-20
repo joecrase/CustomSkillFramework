@@ -13,11 +13,12 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 | Command | Behavior |
 | :--- | :--- |
 | **`csf_run_all_tests`** | Runs all **12 synchronous suites** (`1`–`9`, `11`, `12`, and `13`) plus the **Suite 14** 3D physics coroutine without opening any UI windows. |
-| **`csf_run_all_tests ui`** *(or `all`)* | Runs all synchronous suites, launches **Suite 10** (multi-frame UI coroutine), and runs the **Suite 14** 3D physics coroutine. |
+| **`csf_run_all_tests ui`** | Runs all synchronous suites and launches **Suite 10** (multi-frame UI coroutine). |
+| **`csf_run_all_tests all`** | Runs all synchronous suites, then chains **Suite 14** (3D physics coroutine) and **Suite 10** (multi-frame UI coroutine) sequentially so UI window transitions never race with active 3D projectiles. |
 | **`csf_run_all_tests [1..14 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`). |
 
 
-> **Zero-Pollution Guarantee:** Every automated test uses isolated `CSF.SelfTest.*` identifiers, snapshots modified player fields (`SkillUses`, `ItemEquipTable`, `CurrentLevelUpSkillSum`, `ReadyToLevelUp`), and scrubs all test skills, triggers, modifiers, enchantments, and guild bindings inside a `finally` block.
+> **Zero-Pollution Guarantee:** Every automated test uses isolated `CSF.SelfTest.*` identifiers, isolates synthetic combat/advancement tests from third-party gameplay coroutines (`CustomCombatEventHandlerCompat.BeginTestSuiteIsolation()`, `CustomTomeOfBattleCompat.BeginTestSuiteIsolation()`, and detached `PlayerEntity` advancement checks), snapshots and restores player vitals/equipment (`Health`, `Magicka`, `Fatigue`, `SkillUses`, `ItemEquipTable`, `CurrentLevelUpSkillSum`, `ReadyToLevelUp`), sweeps active `DaggerfallMissile` instances and non-HUD UI windows, and scrubs all test skills, triggers, modifiers, enchantments, and guild bindings inside a `finally` block.
 
 ## Suite 1: Registry, Creation Bonuses & Save Round-Trip (`registry`)
 
@@ -169,7 +170,7 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 ### How a Player Can Test Each Part In-Game
 1. **Run Suite 08 via Console:**
-   * Open the console (`~`) and run `csf_run_all_tests 8` to verify **197/197 checks pass** in `~10ms` with zero missing DFU or optional mod reflection bindings.
+   * Open the console (`~`) and run `csf_run_all_tests 8` to verify **81/81 checks pass** in `~5ms` with zero missing DFU or optional mod reflection bindings.
 2. **Verify Manifest & Load Order Health:**
    * If you add or rename any `.cs` file in `CustomSkillFramework`, run `csf_run_all_tests 8` to confirm `CustomSkillFramework.dfmod.json` is completely in sync with disk.
 
@@ -182,11 +183,12 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 * **Skill Books FNV-1a Hashing, Vanilla Magic Book Snapshots & Proportional Loot Swap:** Unconditionally verifies `ComputeDeterministicSkillHash` determinism, case/whitespace normalization, distinct-skill separation, and `null` (`0`) handling; exercises `CustomSkillBookLootHook` vanilla magic book (`553`/`554`) snapshot and condition-drop study detection; and, when **Skill Books** is enabled, tests `CreateCustomSkillBook`, `ResolveSkillFromBook`, and `ReplaceProportionalSkillBooksInCollection`.
 * **UsefulConsoleCommands (`UCCShopWindow` / `openshop`) Compatibility:** Exercises `CustomMaterialUccShopCompat.PopulateUccShopShelf` across targeted custom material queries (`"armor <DisplayName>"`, `"weapons <DisplayName>"`, and shorthand `"<DisplayName>"`) and single-template catalog mode, confirming `AllowShops = true` materials populate cleanly while `AllowShops = false` materials are excluded.
 * **Vanilla Combat Event Handler Bridge (`9H.1`–`9H.3`):** Verifies detection of RedRoryOTheGlen's `Vanilla Combat Event Handler`, `OnAttackDamageCalculated` forwarding on custom-material hits and `-1` ineffective material rejection, `OnSavingThrow` forwarding with material bonuses, and safe `null` fallback when absent.
+* **Tome of Battle (`9I.1`–`9I.18`), Weapon Widget (`9J`) & Tome of Battle Addendum (`9K.1`–`9K.10`):** Verifies TOB detection and absent fallback, Power Attack Mode 1/2 custom material bonus scaling, custom bow & War Magic `OnMissileImpact` forwarding, rising-edge off-hand and polearm `OnWeaponAttack` triggers, live dual-wield off-hand and 2H Warhammer `PoleWeapon` follow-up strikes, multi-target cleave custom material/on-hit/poison/kill cascades (lifting VCEH test isolation during `9I` so live cleave forwarding runs identically across all load orders), VCEH parry abort forwarding, live `OffHandRenderer` blade-only atlas tinting and `LineRenderer` shader sync, **Weapon Widget** (`GUID: 9f301f2b-298b-43d8-8f3f-c54deaa841e0`) `FPSWeaponClone` custom weapon atlas/override tint sync (`9J`), TOBA weapon templates (`1307` Crossbow, `1308` Spear, `1309` Cesti) registration/visuals, and `CustomSkillSaveData` round-trip material fallback persistence.
 
 
 ### How a Player Can Test Each Part In-Game
 1. **Run Suite 09 via Console:**
-   * Open the console (`~`) and run `csf_run_all_tests 9` to verify all unconditional compatibility guards and active third-party mod integrations pass.
+   * Open the console (`~`) and run `csf_run_all_tests 9` (all **54/54 checks**) to verify all unconditional compatibility guards and active third-party mod integrations pass.
 2. **In-Game Optional Mod Verification:**
    * **Viewable Skill Progress:** Open **F5** Character Sheet -> click Primary/Major/Minor/Miscellaneous skills to confirm custom skills render with VSP progress bars and `READY` / `MASTERED` labels.
    * **Training Service Overhaul / Roleplay Realism:** Open a guild trainer with TSO or Roleplay Realism active and verify custom skills respect hall quality / stat caps and TSO pricing.
@@ -196,8 +198,8 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 ## Suite 10: End-to-End UI Feature Suite (`ui`)
 
 ### Technical Implementation
-* **10A — Character Sheet & All 4 Skill Tier Popups + Hidden Visibility:** Opens `CustomCharacterSheetWindow`, clicks all four skill tier buttons (**Primary**, **Major**, **Minor**, and 2-column **Miscellaneous** with active `+10` Fortify modifier), inspects rendered `MultiFormatTextLabel.TextLabels` to verify each tier displays its custom skills while excluding locked `StartHidden = true` skills, and confirms unlocking a hidden skill immediately makes it appear in its tier popup.
-* **10B — Guild Training Picker Ordering, Hidden Filtering & Rejection Gates:** Opens the Mages Guild training picker (`DaggerfallListPickerWindow`), verifies alphabetical insertion (`AaaSelfTestUiSkill` before vanilla skills), confirms `ShowInGuildTrainingWhileHidden = false` skills are omitted while `ShowInGuildTrainingWhileHidden = true` skills appear and display `LockedGuildTrainingMessage` on click without charging gold or awarding uses, validates `0` gold rejection, verifies valid training awards `10–20` uses (or advances skill level), and confirms over-cap (`> MaxTrainingSkill`) clicks are rejected.
+* **10A — Character Sheet & All 4 Skill Tier Popups + Hidden Visibility:** Opens `CustomCharacterSheetWindow`, clicks all four skill tier buttons (**Primary**, **Major**, **Minor**, and 2-column **Miscellaneous** with active `+10` Fortify modifier), inspects rendered `MultiFormatTextLabel.TextLabels` to verify each tier displays its custom skills while excluding locked `StartHidden = true` skills, confirms unlocking a hidden skill immediately makes it appear in its tier popup, and explicitly closes `CustomCharacterSheetWindow` (`ForceCloseAllNonHudWindows`) before the next section.
+* **10B — Guild Training Picker Ordering, Hidden Filtering & Rejection Gates:** Opens and closes individual `DaggerfallListPickerWindow` instances for each click case, verifies alphabetical insertion (`AaaSelfTestUiSkill` before vanilla skills), confirms `ShowInGuildTrainingWhileHidden = false` skills are omitted while `ShowInGuildTrainingWhileHidden = true` skills appear and display `LockedGuildTrainingMessage` on click without charging gold or awarding uses, validates `0` gold rejection, verifies valid training awards `10–20` uses (or advances skill level), and confirms over-cap (`> MaxTrainingSkill`) clicks are rejected.
 * **10C — Item Maker Picker Injection, Selection & Duplicate Prevention:** Opens `DaggerfallItemMakerWindow` and pushes `enchantmentSecondaryPicker` for **Enhance Skill**, verifies unlocked custom skills are injected alphabetically while locked hidden skills are excluded, selects the custom skill (`UseSelectedItem`) to confirm `"Enhance Skill - <DisplayName>"` (`CustomSkill:<SkillId>`) is added to `powersList`, and re-opens the picker to verify already-added custom skills are excluded from duplicate selection.
 * **10D & 10G — Inventory Item Info Tooltip Ordering & Live PaperDoll / Info Panel Updates:** Triggers `DaggerfallInventoryWindow` hover and `ShowInfoPopup` on an item carrying both `+15` (`Enhances skill`) and `-5` (`Drains skill`) custom enchantments (confirming `powersBox` renders `"Enhances skill"` before `"Drains skill"` while unenchanted items attach no custom powers popup), and equips/unequips custom-material armor and hovers custom-material weapons to verify live `PaperDoll` AC labels and `itemInfoPanelLabel` updates.
 * **10E & 10F — Custom Class Creation Stress Matrix, Bonus Rollout & `OnStartGame` Career Finalization:** Drives `CreateCharCustomClass`, `CreateCharSummary`, and `CreateCharAddBonusSkills` across **5 full layout permutations** (**All 12 Slots Custom**, **Primary-Only Custom**, **Major-Only Custom**, **Minor-Only Custom**, and **Interspersed Custom & Vanilla Across All Categories**), verifies locked hidden skill exclusion from the class picker, tests swapping a custom slot back to a vanilla skill, verifies all 12 `SkillsRollout` primary/major/minor labels match across both summary and bonus screens, and executes `FinalizeCustomSkillsOnCreatedCharacter` + idempotent `NeutralizeAndRestorePlaceholderSkills` on an isolated `PlayerEntity` (verifying `<= 0` summary values clamp to `1`, `ApplyCreationSkillBonus` deltas stack cleanly on top of summary levels, placeholder vanilla career slots are cleared to `DFCareer.Skills.None` and zeroed on `player.Skills`, and `ComputeCombinedLevelUpSkillSum` includes the finalized custom career skills before popping all UI windows cleanly back to HUD).
@@ -238,7 +240,8 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 ### How a Player Can Test Each Part In-Game
 1. **Run Suite 11 via Console:**
-   * Open the console (`~`) and run `csf_run_all_tests 11` (or `csf_run_all_tests material`) to execute all **47 automated checks** (covering registration, schema round-trip mapping, schema aliases, fallbacks, loot/shop generation, UCC shop compatibility, enemy armor sync, unrepairable items, cross-mod ModMessages, weapon-type/material defense modifiers, blade-only first-person weapon tinting, independent metal + leather/fur inventory/paperdoll sprites across every gender/race/variant, on-hit poison/spell effects, emitted material combat events, artifact AC halving, tooltips, shared inspector modifier formatting, `RoleplayRealism-Items` compatibility, and combat formulas) with automatic material and equipment cleanup.
+   * Open the console (`~`) and run `csf_run_all_tests 11` (or `csf_run_all_tests material`) to execute all **48 automated checks**
+ (covering registration, schema round-trip mapping, schema aliases, fallbacks, loot/shop generation, UCC shop compatibility, enemy armor sync, unrepairable items, cross-mod ModMessages, weapon-type/material defense modifiers, blade-only first-person weapon tinting, independent metal + leather/fur inventory/paperdoll sprites across every gender/race/variant, on-hit poison/spell effects, emitted material combat events, artifact AC halving, tooltips, shared inspector modifier formatting, `RoleplayRealism-Items` compatibility, and combat formulas) with automatic material and equipment cleanup.
 
 2. **In-Game Weapon & Armor Verification:**
    * Run `csf_test_material` (or `weapon` / `armor` / `poison`) and `csf_apply_material`, inspect the item in your inventory (**I**) to verify its prefixed name, scaled weight/gold value, metal/leather tinting, and material tooltip summary, equip it to confirm blade-only first-person weapon tinting (`WeaponTintColor` / `VisualMetalType`) and armor class updates on the **F5** Character Sheet, and open `csf_material_ui`, `csf_equipped_ui`, or `csf_hit_hud` to inspect live combat stats.
@@ -296,16 +299,16 @@ Suite 13 (`Debug/Tests/Suite13/Suite13_LiveMagicTests.cs`) executes **10 focused
 
 ## Suite 14: Live 3D Physics, Projectiles & EnemyAttack Coroutine (`physics`)
 
-Suite 14 (`Debug/Tests/Suite14/Suite14_LivePhysicsCoroutineTests.cs`) runs a **5-check multi-frame Unity coroutine** (`14A`) verifying real 3D collider flight and enemy melee execution.
+Suite 14 (`Debug/Tests/Suite14/Suite14_LivePhysicsCoroutineTests.cs`) runs a **6-check multi-frame Unity coroutine** (`14A`) verifying real 3D collider flight, spell reflection bounce, and enemy melee execution.
 
 ### Section Breakdown (`14A`)
 * **14A.1 — Live 3D Arrow Projectile:** Instantiates `EnemyAttack.ArrowMissilePrefab` (`IsArrow = true`) in 3D space aimed at `EnemyA`, steps Unity frames until collider impact, and verifies `WeaponManager.WeaponDamage` reduces `EnemyA` HP.
 * **14A.2 — Live 3D `AreaAtRange` Shock Missile:** Flies a `DaggerfallMissile` Shock projectile into `EnemyA` and verifies `DoAreaOfEffect` damages both warded `EnemyA` (`Shock +15 DR`) and nearby unwarded `EnemyB`.
 * **14A.3 — Live 3D Enemy Spell Projectile vs. Warded Player:** Flies a hostile `AreaAtRange` Shock `DaggerfallMissile` into a custom-warded `PlayerEntity` (`Shock +15 DR`) and verifies reduced incoming projectile damage (`15..30` vs `40`).
 * **14A.4 — Live `EnemyAttack.MeleeDamage()`:** Positions an adjacent `EnemyA` (`0.2m` in front of player) with active `EnemySenses` and invokes `EnemyAttack.MeleeDamage()` to damage `PlayerEntity`.
-* **14A.5 — Live `3D ByTouch & AreaAroundCaster Missiles`:** Launches both `TargetTypes.ByTouch` and `TargetTypes.AreaAroundCaster` DaggerfallMissile instances across frames against `EnemyB`.
+* **14A.5 — Live `3D ByTouch & AreaAroundCaster Missiles`:** Launches both `TargetTypes.ByTouch` and `TargetTypes.AreaAroundCaster` `DaggerfallMissile` instances across frames against `EnemyB`.
+* **14A.6 — Live 3D `SpellReflection` Projectile Bounce (`Suite14_LiveMissileReflectionTests.cs`):** Launches a hostile `SingleTargetAtRange` Shock `DaggerfallMissile` from `EnemyA` into a custom-warded `PlayerEntity` (`SpellReflection +100`), verifying the missile bounces in 3D back onto `EnemyA` and damages the original caster.
 
 
 ### How a Player Can Test Suite 14 In-Game
-1. Run Suite 14 via Console: Open the console (~) and run csf_run_all_tests 14 (or csf_run_all_tests physics) to execute the live 3D projectile and enemy melee coroutine (~1–2 seconds).
-
+1. **Run Suite 14 via Console:** Open the console (`~`) and run `csf_run_all_tests 14` (or `csf_run_all_tests physics`) to execute all **6 live 3D projectile, reflection, and enemy melee coroutine checks** (`~1–2` seconds).

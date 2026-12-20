@@ -37,9 +37,9 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 * `OnArmorMitigated` — Equipped armor or shield reduced incoming physical damage (`rawEventValue` = total damage mitigated; fires only when mitigated > 0).
 * `OnArmorMitigatedType:<ArmorType>` — Equipped armor of a specific family/type reduced incoming physical damage (`rawEventValue` = damage mitigated by that armor type; fires only when mitigated > 0).
 * `OnArmorMaterialHit` — Player was struck while protected by any custom-material armor piece or shield (`rawEventValue` = `damageTaken`).
-* `OnArmorMaterialHit:<MaterialId>` — Player was struck while protected by a specific custom material (`rawEventValue` = `damageTaken`).
+* `OnArmorMaterialHit:<Material>` — Player was struck while protected by a specific custom `MaterialId` or vanilla armor material (`Leather`, `Chain`, `Iron`, `Steel`, `Silver`, `Elven`, `Dwarven`, `Mithril`, `Adamantium`, `Ebony`, `Orcish`, `Daedric`; `rawEventValue` = `damageTaken`).
 * `OnArmorMaterialMitigated` — Any equipped custom-material armor piece or shield reduced incoming physical damage (`rawEventValue` = damage mitigated; fires only when mitigated > 0).
-* `OnArmorMaterialMitigated:<MaterialId>` — A specific equipped custom material reduced incoming physical damage (`rawEventValue` = damage mitigated; fires only when mitigated > 0).
+* `OnArmorMaterialMitigated:<Material>` — A specific equipped custom `MaterialId` or vanilla armor material (`Leather`, `Chain`, `Iron`..`Daedric`) reduced incoming physical damage (`rawEventValue` = damage mitigated; fires only when mitigated > 0).
 * `OnUnarmoredHit` — Player was struck by a physical attack on an unarmored body part (`rawEventValue` = `damageTaken`).
 * `OnUnarmoredHitSlot:<BodyPart>` — Player was struck on a specific unarmored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`; `rawEventValue` = `damageTaken`).
 
@@ -60,6 +60,8 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnMaterialHit:<MaterialId>`** | Player lands a hit with a specific custom material `MaterialId` | `1` | Material Mastery, Rune Lore |
 | **`OnMaterialKill`** | Player scores an attributed kill with any registered custom-material weapon | `1` | Relic Hunter, Slayer |
 | **`OnMaterialKill:<MaterialId>`** | Player scores an attributed kill with a specific custom material `MaterialId` | `1` | Specialized Bane Mastery |
+| **`OnMaterialEquip`** | Player equips any registered custom-material weapon, armor, or shield | `1` | Metallurgy, Attunement |
+| **`OnMaterialUnequip`** | Player unequips (or breaks) a registered custom-material item | `1` | Quartermaster |
 | **`OnMissileImpact`** | Player-cast spell missile or arrow impacts a target/surface | Player impacts (`1+`) | Marksmanship, Ballistics |
 | **`OnPlayerDamaged`** | Player loses health | Damage taken | Toughness, Pain Tolerance, Armor |
 | **`OnPlayerHealed`** | Player regains health | Health healed | First Aid, Regeneration |
@@ -166,6 +168,8 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnAutomapOpened`** | Player opens the interior/dungeon Automap | `1` | Cartography, Dungeoneering |
 | **`OnExteriorMapOpened`** | Player opens the town/exterior Automap | `1` | Cartography, Navigation |
 | **`OnJournalOpened`** | Player opens the Quest Journal / Notebook | `1` | Scholarship, Investigation |
+| **`OnInventoryOpened`** | Player opens the Inventory window | `1` | Quartermaster, Appraisal |
+| **`OnCharacterSheetOpened`** | Player opens the Character Sheet window | `1` | Self-Reflection, Discipline |
 | **`OnBuildingDiscovered`** | Player discovers a named building in a town | `1` | Cartography, Scouting, Urban Lore |
 | **`OnBuildingDiscovered:<BuildingTypes>`** | Specific `DFLocation.BuildingTypes` discovered (`Tavern`, `GuildHall`, `Temple`, `GeneralStore`, `Alchemist`, `Armorer`, `WeaponSmith`, `Bank`, `Library`, `Bookseller`, `ClothingStore`, `FurnitureStore`, `GemStore`, `PawnShop`, `Palace`, etc.) | `1` | Urban Exploration, Merchant Lore, Religion |
 | **`OnRegionChanged`** | Player crosses into a different province/region | `1` | Geography, Lore, Diplomacy |
