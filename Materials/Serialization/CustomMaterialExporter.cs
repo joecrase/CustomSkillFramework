@@ -42,16 +42,34 @@ namespace CustomSkillFramework
         /// </summary>
         public static string BuildMaterialTooltipSummary(CustomMaterialDefinition mat)
         {
+            return BuildMaterialTooltipSummary(mat, null);
+        }
+
+        /// <summary>
+        /// Builds the tooltip summary line shown in item-info popups for <paramref name="item"/>,
+        /// preferring <see cref="CustomMaterialDefinition.WeaponTooltipDescription"/> on weapons and
+        /// <see cref="CustomMaterialDefinition.ArmorTooltipDescription"/> on armor/shields before
+        /// falling back to <see cref="CustomMaterialDefinition.TooltipDescription"/> or auto-summary.
+        /// </summary>
+        public static string BuildMaterialTooltipSummary(CustomMaterialDefinition mat, DaggerfallUnityItem item)
+        {
             if (mat == null)
                 return null;
+            if (item != null)
+            {
+                if (item.ItemGroup == ItemGroups.Weapons && mat.WeaponTooltipDescription != null)
+                    return mat.WeaponTooltipDescription;
+                if (item.ItemGroup == ItemGroups.Armor && mat.ArmorTooltipDescription != null)
+                    return mat.ArmorTooltipDescription;
+            }
             if (mat.TooltipDescription != null)
                 return mat.TooltipDescription;
             var parts = new List<string>();
             if (!string.IsNullOrWhiteSpace(mat.DisplayName))
                 parts.Add($"Material: {mat.DisplayName}");
-            if (mat.DamageModifier != 0)
+            if (mat.DamageModifier != 0 && (item == null || item.ItemGroup == ItemGroups.Weapons))
                 parts.Add($"Damage {mat.DamageModifier:+#;-#;0}");
-            if (mat.ArmorRating != 0)
+            if (mat.ArmorRating != 0 && (item == null || item.ItemGroup == ItemGroups.Armor))
                 parts.Add($"Armor {mat.ArmorRating:+#;-#;0}");
             if (mat.ApplyPoisonOnHit != Poisons.None && mat.PoisonChance > 0)
                 parts.Add($"{mat.PoisonChance}% {GetCachedPoisonDisplayName(mat.ApplyPoisonOnHit)}");

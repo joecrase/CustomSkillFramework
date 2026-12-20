@@ -43,6 +43,12 @@ namespace CustomSkillFramework
         public string TooltipDescription;
 
         [DefinitionField(SaveFallback = true)]
+        public string WeaponTooltipDescription;
+
+        [DefinitionField(SaveFallback = true)]
+        public string ArmorTooltipDescription;
+
+        [DefinitionField(SaveFallback = true)]
         public WeaponMaterialTypes EquivalentTier = WeaponMaterialTypes.Iron;
 
         [DefinitionField]
@@ -229,6 +235,12 @@ namespace CustomSkillFramework
 
         [DefinitionField]
         public List<string> TargetArmorTags = new List<string>();
+
+        [DefinitionField]
+        public List<string> ExcludeWeaponTags = new List<string>();
+
+        [DefinitionField]
+        public List<string> ExcludeArmorTags = new List<string>();
 
         [DefinitionField]
         public Dictionary<string, object> CustomProperties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);

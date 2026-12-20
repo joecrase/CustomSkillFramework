@@ -112,6 +112,9 @@ namespace CustomSkillFramework
             else
                 item.LowerCondition(scaledAmount, owner);
 
+            if (item.currentCondition <= 0 && owner is PlayerEntity brokenOwner)
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: brokenOwner);
+
             return true;
         }
 

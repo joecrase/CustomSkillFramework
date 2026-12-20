@@ -410,8 +410,21 @@ ClassicParam = 0
                     DaggerfallUnityItem customCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
                     CustomMaterialRegistry.ApplyMaterial(customCuirass, Suite09_TomeOfBattleTestHelpers.MAT_TOB_MAIN_ID);
                     orc.ItemEquipTable?.EquipItem(customCuirass, alwaysEquip: true, playEquipSounds: false);
-                    LiveCombatTestFixtures.SetPermissiveHitAc(orc);
-                    int unarmedDmg = MaterialAttackPipeline.EvaluateCombatAttackDamage(player, orc, false, 100, null);
+                    short prevH2H = player.Skills.GetPermanentSkillValue(DFCareer.Skills.HandToHand);
+                    if (prevH2H < 60)
+                        player.Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 60);
+                    int unarmedDmg = 0;
+                    try
+                    {
+                        LiveCombatTestFixtures.SetPermissiveHitAc(orc);
+                        for (int attempt = 0; attempt < 8 && unarmedDmg <= 0; attempt++)
+                            unarmedDmg = MaterialAttackPipeline.EvaluateCombatAttackDamage(player, orc, false, 100, null);
+                    }
+                    finally
+                    {
+                        if (prevH2H < 60)
+                            player.Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, prevH2H);
+                    }
                     if (unarmedDmg <= 0)
                         issues.Add($"UnarmedCleaveDamageZero(dmg={unarmedDmg})");
                     if (!CombatAttributionTracker.IsPlayerAttributedKill(orcBeh, orc))

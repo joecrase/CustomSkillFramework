@@ -196,10 +196,11 @@ namespace CustomSkillFramework
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 if (player.Stats.LiveStrength != baseStr || player.Stats.LiveAgility != baseAgi)
                     issues.Add($"UnequipBreakRevertFailed(str={player.Stats.LiveStrength}/{baseStr}, agi={player.Stats.LiveAgility}/{baseAgi})");
-                // 6. EnemyEntity equipped constant effects (enable EntityBehaviour so DoMagicRound runs as in live combat)
+                // 6. EnemyEntity equipped constant effects (enable EntityBehaviour & CriticalWeakness so GetMagnitude does not resist)
                 knightBeh.enabled = true;
                 EntityEffectManager enemyMgr = knightBeh.GetComponent<EntityEffectManager>();
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(knight, enemyMgr, 500);
+                LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(knight);
                 int enemyBaseStr = knight.Stats.LiveStrength;
                 DaggerfallUnityItem enemyTitanCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, MAT_13L_EQUIP_ARMOR);
                 knight.Items.AddItem(enemyTitanCuirass);
@@ -207,7 +208,11 @@ namespace CustomSkillFramework
                 knight.ItemEquipTable.EquipItem(enemyTitanCuirass, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knight);
                 if (enemyMgr != null)
-                    LiveCombatAssertionHelpers.FlushEffectManager(enemyMgr);
+                {
+                    LiveCombatAssertionHelpers.FlushEffectManager(enemyMgr, rounds: 1, secondsPerRound: 60);
+                    enemyMgr.SendMessage("EntityEffectBroker_OnNewMagicRound", SendMessageOptions.DontRequireReceiver);
+                    enemyMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
+                }
                 if (knight.Stats.LiveStrength != enemyBaseStr + 15)
                     issues.Add($"EnemyEquippedStrMismatch(got={knight.Stats.LiveStrength}, expected={enemyBaseStr + 15})");
                 // 7. Tooltip summary & SaveFallback round-trip for OnHitEffects + EquippedEffects

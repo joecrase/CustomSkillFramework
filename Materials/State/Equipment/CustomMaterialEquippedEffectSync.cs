@@ -20,8 +20,18 @@ namespace CustomSkillFramework
     {
         private const string BUNDLE_NAME_PREFIX = "CSF_MatEquip_";
 
-        private static readonly Dictionary<ulong, List<LiveEffectBundle>> activePlayerBundlesByItemUid =
-            new Dictionary<ulong, List<LiveEffectBundle>>();
+        private struct EquippedEffectSlotKey : IEquatable<EquippedEffectSlotKey>
+        {
+            public ulong ItemUid;
+            public int EffectIndex;
+
+            public bool Equals(EquippedEffectSlotKey other) => ItemUid == other.ItemUid && EffectIndex == other.EffectIndex;
+            public override bool Equals(object obj) => obj is EquippedEffectSlotKey other && Equals(other);
+            public override int GetHashCode() => (ItemUid.GetHashCode() * 397) ^ EffectIndex;
+        }
+
+        private static readonly Dictionary<EquippedEffectSlotKey, LiveEffectBundle> activePlayerBundlesByEffectSlot =
+            new Dictionary<EquippedEffectSlotKey, LiveEffectBundle>();
 
         private static readonly HashSet<string> activeNonStackingKeys =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -33,13 +43,16 @@ namespace CustomSkillFramework
         {
             PlayerEntity player = overridePlayer ?? GameManager.Instance?.PlayerEntity;
             EntityEffectManager effMgr = player?.EntityBehaviour?.GetComponent<EntityEffectManager>();
-            if (effMgr != null && activePlayerBundlesByItemUid.Count > 0)
+            if (effMgr != null && activePlayerBundlesByEffectSlot.Count > 0)
             {
-                foreach (var kvp in activePlayerBundlesByItemUid)
-                    RemoveBundleListFromManager(effMgr, kvp.Value);
+                foreach (var kvp in activePlayerBundlesByEffectSlot)
+                {
+                    if (kvp.Value != null)
+                        effMgr.RemoveBundle(kvp.Value);
+                }
                 RefreshEntityEffectState(effMgr);
             }
-            activePlayerBundlesByItemUid.Clear();
+            activePlayerBundlesByEffectSlot.Clear();
             activeNonStackingKeys.Clear();
         }
 
@@ -74,44 +87,84 @@ namespace CustomSkillFramework
             }
 
             bool anyChanged = false;
-            var staleUids = new List<ulong>();
-            foreach (var kvp in activePlayerBundlesByItemUid)
+            var staleSlots = new List<EquippedEffectSlotKey>();
+            foreach (var kvp in activePlayerBundlesByEffectSlot)
             {
-                if (!currentEligibleItems.ContainsKey(kvp.Key))
-                    staleUids.Add(kvp.Key);
+                if (!IsEquippedEffectSlotStillValid(kvp.Key, currentEligibleItems))
+                    staleSlots.Add(kvp.Key);
             }
 
-            for (int s = 0; s < staleUids.Count; s++)
+            for (int s = 0; s < staleSlots.Count; s++)
             {
-                ulong staleUid = staleUids[s];
-                RemoveBundleListFromManager(effMgr, activePlayerBundlesByItemUid[staleUid]);
-                activePlayerBundlesByItemUid.Remove(staleUid);
+                EquippedEffectSlotKey staleKey = staleSlots[s];
+                if (activePlayerBundlesByEffectSlot.TryGetValue(staleKey, out LiveEffectBundle staleBundle) && staleBundle != null)
+                    effMgr.RemoveBundle(staleBundle);
+                activePlayerBundlesByEffectSlot.Remove(staleKey);
                 anyChanged = true;
             }
 
-            // Rebuild active non-stacking keys from currently retained items
+            // Rebuild active non-stacking keys from currently active effect slots
             activeNonStackingKeys.Clear();
-            foreach (var kvp in activePlayerBundlesByItemUid)
+            foreach (var kvp in activePlayerBundlesByEffectSlot)
             {
-                if (currentEligibleItems.TryGetValue(kvp.Key, out var retained))
-                    RecordNonStackingKeys(retained.mat);
+                if (currentEligibleItems.TryGetValue(kvp.Key.ItemUid, out var retained) &&
+                    kvp.Key.EffectIndex >= 0 && kvp.Key.EffectIndex < retained.mat.EquippedEffects.Count)
+                {
+                    CustomMaterialEquippedEffect activeEntry = retained.mat.EquippedEffects[kvp.Key.EffectIndex];
+                    if (activeEntry != null && !activeEntry.StackAcrossPieces && !string.IsNullOrWhiteSpace(activeEntry.EffectKey))
+                        activeNonStackingKeys.Add($"{retained.mat.MaterialId}:{activeEntry.EffectKey}");
+                }
             }
 
+            // Activate any missing eligible (ItemUid, EffectIndex) slots (including handoffs when a StackAcrossPieces=false piece breaks)
             foreach (var kvp in currentEligibleItems)
             {
-                if (activePlayerBundlesByItemUid.ContainsKey(kvp.Key))
-                    continue;
-
-                List<LiveEffectBundle> created = ActivateBundlesForItem(player, effMgr, kvp.Value.item, kvp.Value.mat);
-                if (created != null && created.Count > 0)
+                DaggerfallUnityItem item = kvp.Value.item;
+                CustomMaterialDefinition mat = kvp.Value.mat;
+                for (int e = 0; e < mat.EquippedEffects.Count; e++)
                 {
-                    activePlayerBundlesByItemUid[kvp.Key] = created;
-                    anyChanged = true;
+                    CustomMaterialEquippedEffect entry = mat.EquippedEffects[e];
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.EffectKey))
+                        continue;
+                    if (entry.RequireWielded && !IsItemWieldedInHand(item))
+                        continue;
+
+                    var slotKey = new EquippedEffectSlotKey { ItemUid = kvp.Key, EffectIndex = e };
+                    if (activePlayerBundlesByEffectSlot.ContainsKey(slotKey))
+                        continue;
+
+                    string dedupeKey = $"{mat.MaterialId}:{entry.EffectKey}";
+                    if (!entry.StackAcrossPieces && !activeNonStackingKeys.Add(dedupeKey))
+                        continue;
+
+                    if (TryCreateAndAssignBundle(player, effMgr, mat.MaterialId, entry, out LiveEffectBundle bundle) && bundle != null)
+                    {
+                        activePlayerBundlesByEffectSlot[slotKey] = bundle;
+                        anyChanged = true;
+                    }
                 }
             }
 
             if (anyChanged)
                 RefreshEntityEffectState(effMgr);
+        }
+
+        private static bool IsEquippedEffectSlotStillValid(
+            EquippedEffectSlotKey slotKey,
+            Dictionary<ulong, (DaggerfallUnityItem item, CustomMaterialDefinition mat)> currentEligibleItems)
+        {
+            if (!currentEligibleItems.TryGetValue(slotKey.ItemUid, out var entryPair))
+                return false;
+            if (slotKey.EffectIndex < 0 || slotKey.EffectIndex >= entryPair.mat.EquippedEffects.Count)
+                return false;
+
+            CustomMaterialEquippedEffect entry = entryPair.mat.EquippedEffects[slotKey.EffectIndex];
+            if (entry == null || string.IsNullOrWhiteSpace(entry.EffectKey))
+                return false;
+            if (entry.RequireWielded && !IsItemWieldedInHand(entryPair.item))
+                return false;
+
+            return true;
         }
 
         /// <summary>

@@ -190,13 +190,20 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Evaluates whether <paramref name="item"/> is permitted by <paramref name="mat"/>'s split
-        /// <see cref="CustomMaterialDefinition.TargetWeaponTags"/> and <see cref="CustomMaterialDefinition.TargetArmorTags"/>,
-        /// honoring explicit <c>"None"</c> opt-outs and legacy armor tags inside <c>TargetWeaponTags</c>.
+        /// Evaluates whether <paramref name="item"/> is permitted by <paramref name="mat"/>'s
+        /// blacklist (<see cref="CustomMaterialDefinition.ExcludeWeaponTags"/>, <see cref="CustomMaterialDefinition.ExcludeArmorTags"/>)
+        /// and whitelist (<see cref="CustomMaterialDefinition.TargetWeaponTags"/>, <see cref="CustomMaterialDefinition.TargetArmorTags"/>)
+        /// filters. Blacklist matches always take precedence over whitelist matches.
         /// </summary>
         internal static bool ItemMatchesMaterialTargetTags(DaggerfallUnityItem item, CustomMaterialDefinition mat)
         {
             if (item == null || mat == null)
+                return false;
+
+            if (item.ItemGroup == ItemGroups.Weapons && ItemMatchesExcludeTags(item, mat.ExcludeWeaponTags))
+                return false;
+
+            if (item.ItemGroup == ItemGroups.Armor && ItemMatchesExcludeTags(item, mat.ExcludeArmorTags))
                 return false;
 
             bool hasWeaponTags = HasNonEmptyEntries(mat.TargetWeaponTags);
@@ -221,6 +228,35 @@ namespace CustomSkillFramework
                 return ContainsLegacyArmorTag(mat.TargetWeaponTags) && ItemMatchesTargetTags(item, mat.TargetWeaponTags);
             }
 
+            return false;
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> when <paramref name="item"/> matches any non-empty blacklist
+        /// entry in <paramref name="excludeTags"/> (ignoring <c>"None"</c> entries).
+        /// </summary>
+        internal static bool ItemMatchesExcludeTags(DaggerfallUnityItem item, List<string> excludeTags)
+        {
+            if (item == null || excludeTags == null || excludeTags.Count == 0)
+                return false;
+
+            string templateName = item.ItemTemplate.name ?? string.Empty;
+            string enumName = ResolveItemEnumName(item);
+            string groupName = item.ItemGroup.ToString();
+
+            for (int i = 0; i < excludeTags.Count; i++)
+            {
+                string tag = excludeTags[i];
+                if (string.IsNullOrWhiteSpace(tag))
+                    continue;
+
+                string trimmed = tag.Trim();
+                if (string.Equals(trimmed, "None", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (MatchesSingleTargetTag(item, trimmed, groupName, enumName, templateName))
+                    return true;
+            }
             return false;
         }
 

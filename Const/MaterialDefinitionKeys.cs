@@ -7,6 +7,8 @@
         internal const string MATERIAL_VALUE = "MaterialValue";
         internal const string DISPLAY_NAME = "DisplayName";
         internal const string TOOLTIP_DESCRIPTION = "TooltipDescription";
+        internal const string WEAPON_TOOLTIP_DESCRIPTION = "WeaponTooltipDescription";
+        internal const string ARMOR_TOOLTIP_DESCRIPTION = "ArmorTooltipDescription";
         internal const string EQUIVALENT_TIER = "EquivalentTier";
         internal const string VISUAL_METAL_TYPE = "VisualMetalType";
         internal const string WEAPON_TINT_COLOR = "WeaponTintColor";
@@ -85,6 +87,8 @@
         internal const string TAGS = "Tags";
         internal const string TARGET_WEAPON_TAGS = "TargetWeaponTags";
         internal const string TARGET_ARMOR_TAGS = "TargetArmorTags";
+        internal const string EXCLUDE_WEAPON_TAGS = "ExcludeWeaponTags";
+        internal const string EXCLUDE_ARMOR_TAGS = "ExcludeArmorTags";
         internal const string CUSTOM_PROPERTIES = "CustomProperties";
 
         // Explicit-Flag Fields

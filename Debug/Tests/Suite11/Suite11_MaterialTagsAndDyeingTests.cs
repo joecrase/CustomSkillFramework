@@ -27,6 +27,9 @@ namespace CustomSkillFramework
     /// | 11AH.2  | LeatherTintColor &amp; LeatherDyeColor +          | Tints vanilla 0x40..0x5F &amp; R&amp;R brown leather/ |
     /// |         | two-tone metal/leather isolation              | fur without mutating metal or skin pixels     |
     /// +---------+-----------------------------------------------+-----------------------------------------------+
+    /// | 11AH.3  | ExcludeWeaponTags &amp; ExcludeArmorTags          | Blacklist tags override whitelist tags across |
+    /// |         | blacklist precedence &amp; schema mapping         | weapons, armor, shields &amp; R&amp;R-Items gear      |
+    /// +---------+-----------------------------------------------+-----------------------------------------------+
     /// </code>
     /// </remarks>
     internal static class Suite11_MaterialTagsAndDyeingTests
@@ -40,11 +43,12 @@ namespace CustomSkillFramework
         private const string TAG_LEATHER_VANILLA = "Leather:Vanilla";
         private const string TWO_TONE_MAT_ID = "Suite11.RriTwoToneTestMat";
 
-        /// <summary>Executes all <c>11AH</c> target tag, visual variant, and two-tone leather dyeing checks.</summary>
+        /// <summary>Executes all <c>11AH</c> target tag, blacklist tag, visual variant, and two-tone leather dyeing checks.</summary>
         internal static void Run(ref int passed, ref int total, List<string> failures)
         {
             TestSplitTargetTagsAndScopedVisualVariants(ref passed, ref total, failures);
             TestLeatherTintAndTwoToneDyeing(ref passed, ref total, failures);
+            TestExcludeWeaponAndArmorBlacklistTags(ref passed, ref total, failures);
         }
 
         private static void TestSplitTargetTagsAndScopedVisualVariants(ref int passed, ref int total, List<string> failures)
@@ -260,6 +264,107 @@ new Color32(135, 85, 45, 255)
                 }
             }
         }
+        /// <summary>
+        /// Test 11AH.3: Verifies <see cref="CustomMaterialDefinition.ExcludeWeaponTags"/> and
+        /// <see cref="CustomMaterialDefinition.ExcludeArmorTags"/> schema mapping and blacklist
+        /// precedence over <see cref="CustomMaterialDefinition.TargetWeaponTags"/> and
+        /// <see cref="CustomMaterialDefinition.TargetArmorTags"/>.
+        /// </summary>
+        private static void TestExcludeWeaponAndArmorBlacklistTags(ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+
+            DaggerfallUnityItem longsword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+            DaggerfallUnityItem dagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Iron);
+            DaggerfallUnityItem longBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
+            DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+            DaggerfallUnityItem helm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Iron);
+            DaggerfallUnityItem towerShield = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
+            var rriBrigJerkin = new SimulatedBrigandineProbeItem(520) { nativeMaterialValue = (int)ArmorMaterialTypes.Iron };
+
+            // 1. Schema mapping & export round-trip via DefinitionFieldMapper
+            var mappedDef = new CustomMaterialDefinition();
+            DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFromDictionary(mappedDef, new Dictionary<string, object>
+            {
+                { MaterialDefinitionKeys.TARGET_WEAPON_TAGS, new List<string> { "Weapon" } },
+                { MaterialDefinitionKeys.EXCLUDE_WEAPON_TAGS, new List<string> { "Dagger", "Bow" } },
+                { MaterialDefinitionKeys.TARGET_ARMOR_TAGS, new List<string> { "Armor", "Shield" } },
+                { MaterialDefinitionKeys.EXCLUDE_ARMOR_TAGS, new List<string> { "Shield", "Helm", TAG_BRIGANDINE } }
+            }, isPartialUpdate: false);
+
+            if (mappedDef.ExcludeWeaponTags.Count != 2 || mappedDef.ExcludeArmorTags.Count != 3)
+                issues.Add($"ExcludeSchemaCountMismatch(wep={mappedDef.ExcludeWeaponTags.Count}/2, arm={mappedDef.ExcludeArmorTags.Count}/3)");
+
+            // 2. Blacklist precedence on weapons: Longsword allowed, Dagger & Long_Bow blocked
+            if (!CustomMaterialLootHook.ItemMatchesMaterialTargetTags(longsword, mappedDef))
+                issues.Add("ExcludeWeaponTags_BlockedEligibleLongsword");
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(dagger, mappedDef))
+                issues.Add("ExcludeWeaponTags_DidNotBlockDagger");
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(longBow, mappedDef))
+                issues.Add("ExcludeWeaponTags_DidNotBlockLongBow");
+
+            // 3. Blacklist precedence on armor & shields: Cuirass allowed, Helm, Tower_Shield & RRI Brigandine blocked
+            if (!CustomMaterialLootHook.ItemMatchesMaterialTargetTags(cuirass, mappedDef))
+                issues.Add("ExcludeArmorTags_BlockedEligibleCuirass");
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(helm, mappedDef))
+                issues.Add("ExcludeArmorTags_DidNotBlockHelm");
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(towerShield, mappedDef))
+                issues.Add("ExcludeArmorTags_DidNotBlockShield");
+            if (CustomMaterialLootHook.ItemMatchesMaterialTargetTags(rriBrigJerkin, mappedDef))
+                issues.Add("ExcludeArmorTags_DidNotBlockRriBrigandine");
+
+            // 4. "None" inside ExcludeWeaponTags / ExcludeArmorTags must not falsely exclude items
+            var noneOnlyExcludeMat = new CustomMaterialDefinition
+            {
+                ExcludeWeaponTags = new List<string> { TAG_NONE },
+                ExcludeArmorTags = new List<string> { TAG_NONE }
+            };
+            if (!CustomMaterialLootHook.ItemMatchesMaterialTargetTags(dagger, noneOnlyExcludeMat) ||
+                !CustomMaterialLootHook.ItemMatchesMaterialTargetTags(helm, noneOnlyExcludeMat))
+            {
+                issues.Add("ExcludeTags_NoneFalselyBlockedItems");
+            }
+
+            // 5. WeaponTooltipDescription & ArmorTooltipDescription item-group overrides + fallback
+            var splitTooltipDef = new CustomMaterialDefinition
+            {
+                DisplayName = "HybridAlloy",
+                DamageModifier = 4,
+                ArmorRating = 10,
+                TooltipDescription = "General hybrid alloy.",
+                WeaponTooltipDescription = "Cleaves Daedric armor cleanly.",
+                ArmorTooltipDescription = "Wards against hellfire."
+            };
+            if (CustomMaterialExporter.BuildMaterialTooltipSummary(splitTooltipDef, longsword) != "Cleaves Daedric armor cleanly." ||
+                CustomMaterialExporter.BuildMaterialTooltipSummary(splitTooltipDef, cuirass) != "Wards against hellfire.")
+            {
+                issues.Add("SplitWeaponArmorTooltipOverrideMismatch");
+            }
+
+            var weaponOnlyTooltipDef = new CustomMaterialDefinition
+            {
+                DisplayName = "HybridAlloy",
+                DamageModifier = 4,
+                ArmorRating = 10,
+                TooltipDescription = "Fallback summary.",
+                WeaponTooltipDescription = "Blade-only summary."
+            };
+            if (CustomMaterialExporter.BuildMaterialTooltipSummary(weaponOnlyTooltipDef, longsword) != "Blade-only summary." ||
+                CustomMaterialExporter.BuildMaterialTooltipSummary(weaponOnlyTooltipDef, cuirass) != "Fallback summary.")
+            {
+                issues.Add("SplitTooltipFallbackMismatch");
+            }
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[11AH.3-Diag] ExcludeWeaponTags / ExcludeArmorTags failures: [{string.Join(", ", issues)}]");
+
+            CustomSkillTestHarness.Assert(
+                ok,
+                "11AH.3: ExcludeWeaponTags & ExcludeArmorTags blacklist precedence and schema mapping pass across weapons, armor, shields, and R&R-Items",
+                ref passed, ref total, failures);
+        }
+
         private sealed class SimulatedBrigandineProbeItem : DaggerfallUnityItem
         {
             public SimulatedBrigandineProbeItem(int templateIndex) : base(ItemGroups.Armor, templateIndex) { }
