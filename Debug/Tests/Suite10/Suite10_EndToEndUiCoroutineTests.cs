@@ -9,6 +9,7 @@ using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.UserInterfaceWindows;
+using DaggerfallWorkshop.Game.UserInterface;
 
 namespace CustomSkillFramework
 {
@@ -70,24 +71,32 @@ namespace CustomSkillFramework
                 }
                 RegisterSuite10FixtureSkillsAndGuilds();
 
-                DaggerfallUI.Instance.PopToHUD();
+                ForceCloseAllNonHudWindows();
                 yield return null;
 
                 // Sections 10A-10B: Character Sheet popups & Guild Training picker
                 yield return Suite10_CharacterSheetAndGuildUiTests.Run(
                     snap.Player, snap.OrigGold, r => passed += r.passed, r => total += r.total, failures);
+                ForceCloseAllNonHudWindows();
+                yield return null;
 
                 // Sections 10C-10D: Item Maker secondary picker & Inventory item hover tooltips
                 yield return Suite10_ItemMakerAndInventoryUiTests.RunItemMakerAndTooltipTests(
                     uid => snap.TestAmuletUid = uid, r => passed += r.passed, r => total += r.total, failures);
+                ForceCloseAllNonHudWindows();
+                yield return null;
 
                 // Sections 10E-10F: Custom Class Creation 12-slot stress matrix & OnStartGame finalization
                 yield return Suite10_CustomClassCreationUiTests.Run(
                     r => passed += r.passed, r => total += r.total, failures);
+                ForceCloseAllNonHudWindows();
+                yield return null;
 
                 // Section 10G: Custom Material Armor PaperDoll label & Info Panel live update
                 yield return Suite10_ItemMakerAndInventoryUiTests.RunPaperDollMaterialUiTest(
                     snap.Player, r => passed += r.passed, r => total += r.total, failures);
+                ForceCloseAllNonHudWindows();
+                yield return null;
             }
             finally
             {
@@ -218,6 +227,31 @@ namespace CustomSkillFramework
                 CustomSkillEnchantmentRegistry.RemoveItemEnchantments(snap.TestAmuletUid);
             CleanupAllSuite10Artifacts();
         }
+
+        /// <summary>
+        /// Explicitly closes every open non-HUD window on <see cref="DaggerfallUI.UIManager"/>
+        /// (including <see cref="CustomCharacterSheetWindow"/> and any third-party sheet replacements)
+        /// before returning to the HUD so leftover windows never collide with subsequent UI tests.
+        /// </summary>
+        internal static void ForceCloseAllNonHudWindows()
+        {
+            IUserInterfaceManager uiMgr = DaggerfallUI.UIManager;
+            if (uiMgr == null)
+                return;
+
+            int safety = 0;
+            while (safety++ < 25 && uiMgr.TopWindow != null && !(uiMgr.TopWindow is DaggerfallHUD))
+            {
+                IUserInterfaceWindow top = uiMgr.TopWindow;
+                if (top is UserInterfaceWindow uiWin)
+                    uiWin.CloseWindow();
+                if (uiMgr.TopWindow == top)
+                    uiMgr.PopWindow();
+            }
+
+            DaggerfallUI.Instance?.PopToHUD();
+        }
+
 
         /// <summary>
         /// Cleans up temporary UI test skills, modifiers, and open message popups.

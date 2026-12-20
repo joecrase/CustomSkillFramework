@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using DaggerfallConnect;
+using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
@@ -25,6 +26,8 @@ namespace CustomSkillFramework
             public int MaxHealth;
             public int Magicka;
             public int MaxMagicka;
+            public int Fatigue;
+            public int MaxFatigue;
             public int Level;
             public bool WasReadyToLevelUp;
             public int CurrentLevelUpSkillSum;
@@ -49,6 +52,8 @@ namespace CustomSkillFramework
                 MaxHealth = player.MaxHealth,
                 Magicka = player.CurrentMagicka,
                 MaxMagicka = player.MaxMagicka,
+                Fatigue = player.CurrentFatigue,
+                MaxFatigue = player.MaxFatigue,
                 Level = player.Level,
                 WasReadyToLevelUp = player.ReadyToLevelUp,
                 CurrentLevelUpSkillSum = curSkillSum,
@@ -98,10 +103,21 @@ namespace CustomSkillFramework
             if (!snap.WasReadyToLevelUp)
                 player.ReadyToLevelUp = false;
 
+            // Destroy any lingering live spell/arrow projectiles before lowering MaxHealth from 50,000
+            DaggerfallMissile[] activeMissiles = UnityEngine.Object.FindObjectsOfType<DaggerfallMissile>();
+            for (int m = 0; m != activeMissiles.Length; m++)
+            {
+                if (activeMissiles[m] != null)
+                    UnityEngine.Object.Destroy(activeMissiles[m].gameObject);
+            }
+
+            player.IsParalyzed = false;
+            player.IsSilenced = false;
             player.MaxHealth = snap.MaxHealth;
             player.CurrentHealth = Mathf.Clamp(snap.Health, 1, snap.MaxHealth);
             player.MaxMagicka = snap.MaxMagicka;
             player.CurrentMagicka = Mathf.Clamp(snap.Magicka, 0, snap.MaxMagicka);
+            player.CurrentFatigue = Mathf.Clamp(snap.Fatigue, 1, Mathf.Max(1, player.MaxFatigue));
 
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             if (snap.ArmorValues != null)

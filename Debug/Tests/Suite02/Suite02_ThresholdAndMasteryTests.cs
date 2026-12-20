@@ -54,10 +54,37 @@ namespace CustomSkillFramework
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             RunSection2A(out CustomSkillDefinition skillADef, ref passed, ref total, failures);
-            RunSection2B(player, skillADef, ref passed, ref total, failures);
-            RunSection2C(player, skillADef, ref passed, ref total, failures);
-            RunSection2D(player, ref passed, ref total, failures);
-            RunSection2E(player, ref passed, ref total, failures);
+
+            // Evaluate advancement thresholds & mastery caps on an isolated PlayerEntity so
+            // EvaluateAllSkills never sets ReadyToLevelUp=true on the live player or queues a
+            // stray level-up Character Sheet popup via DFU or Control Skill and Levelup.
+            PlayerEntity isoPlayer = CreateIsolatedAdvancementPlayer(player);
+            RunSection2B(isoPlayer, skillADef, ref passed, ref total, failures);
+            RunSection2C(isoPlayer, skillADef, ref passed, ref total, failures);
+            RunSection2D(isoPlayer, ref passed, ref total, failures);
+            RunSection2E(isoPlayer, ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Builds a detached <see cref="PlayerEntity"/> for threshold/mastery verification so
+        /// skill-ups never mutate live player level-up flags or trigger level-up UI popups.
+        /// </summary>
+        private static PlayerEntity CreateIsolatedAdvancementPlayer(PlayerEntity livePlayer)
+        {
+            var iso = new PlayerEntity(null);
+            iso.Level = livePlayer != null ? livePlayer.Level : 1;
+            iso.Reflexes = PlayerReflexes.Average;
+            iso.Stats.SetDefaults();
+            iso.Career = new DFCareer
+            {
+                AdvancementMultiplier = livePlayer?.Career != null ? livePlayer.Career.AdvancementMultiplier : 1.0f,
+                PrimarySkill1 = DFCareer.Skills.LongBlade,
+                PrimarySkill2 = DFCareer.Skills.ShortBlade,
+                PrimarySkill3 = DFCareer.Skills.CriticalStrike
+            };
+            for (int i = 0; i < DaggerfallSkills.Count; i++)
+                iso.Skills.SetPermanentSkillValue(i, 10);
+            return iso;
         }
 
         /// <summary>

@@ -17,6 +17,11 @@ namespace CustomSkillFramework
         private static CustomSkillTestRunner instance;
         private static bool uiSuiteRunning = false;
         private static bool combatCoroutineRunning = false;
+        private static bool healthMonitorActive = false;
+        private static string healthMonitorPhase = "Idle";
+        private static int healthMonitorBaselineHp = 0;
+        private static int healthMonitorLastLoggedHp = 0;
+        private static float healthMonitorEndRealtime = 0f;
 
         /// <summary>
         /// Executes all synchronous and/or coroutine regression suites matching <paramref name="args"/>
@@ -44,12 +49,15 @@ namespace CustomSkillFramework
                                        string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase) ||
                                        (!string.IsNullOrEmpty(filter) && "physics".IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
 
+            ArmPostTestHealthMonitor($"RunCommand({filter}):SyncStart");
+
             var report = new StringBuilder();
             report.AppendLine("=== CustomSkillFramework Automated Regression Suite ===");
 
             var sw = Stopwatch.StartNew();
             int ranCount = RunFilteredSyncSuites(filter, report, out int totalPassed, out int totalChecks, out int failedSuites);
             sw.Stop();
+            SetHealthMonitorPhase($"RunCommand({filter}):AfterSync");
 
             if (ranCount == 0 && !runUi && !runPhysicsCoroutine)
             {
@@ -60,7 +68,26 @@ namespace CustomSkillFramework
             if (ranCount > 0)
                 report.AppendLine(FormatRunnerSummary(totalPassed, totalChecks, ranCount, failedSuites, sw.ElapsedMilliseconds));
 
-            if (runPhysicsCoroutine)
+            if (runPhysicsCoroutine && runUi)
+            {
+                TryStartCoroutineSuite(
+                    report,
+                    "14. Live 3D Physics & Projectile Coroutine",
+                    "14. Live 3D Physics & 10. End-to-End UI Suites queued sequentially (results will print to console in ~3-4s).",
+                    ref combatCoroutineRunning,
+                    onDone => Suite14_LivePhysicsCoroutineTests.Run(() =>
+                    {
+                        onDone?.Invoke();
+                        var chainedReport = new StringBuilder();
+                        TryStartCoroutineSuite(
+                            chainedReport,
+                            "10. End-to-End UI Suite",
+                            "10. End-to-End UI Feature Suite started.",
+                            ref uiSuiteRunning,
+                            onUiDone => Suite10_EndToEndUiCoroutineTests.Run(onUiDone));
+                    }));
+            }
+            else if (runPhysicsCoroutine)
             {
                 TryStartCoroutineSuite(
                     report,
@@ -69,8 +96,7 @@ namespace CustomSkillFramework
                     ref combatCoroutineRunning,
                     onDone => Suite14_LivePhysicsCoroutineTests.Run(onDone));
             }
-
-            if (runUi)
+            else if (runUi)
             {
                 TryStartCoroutineSuite(
                     report,
@@ -138,6 +164,7 @@ namespace CustomSkillFramework
             bool prevVerbose = CustomSkillFrameworkMod.VerboseLogging;
             CustomSkillFrameworkMod.VerboseLogging = false;
             CustomTomeOfBattleCompat.BeginTestSuiteIsolation();
+            CustomCombatEventHandlerCompat.BeginTestSuiteIsolation();
 
             try
             {
@@ -179,6 +206,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                CustomCombatEventHandlerCompat.EndTestSuiteIsolation();
                 CustomTomeOfBattleCompat.EndTestSuiteIsolation();
                 CustomSkillFrameworkMod.VerboseLogging = prevVerbose;
             }
@@ -220,10 +248,14 @@ namespace CustomSkillFramework
 
             isRunningFlag = true;
             bool isUiSuite = string.Equals(suiteLabel, "10. End-to-End UI Suite", StringComparison.Ordinal);
-            // Seed deterministic PRNG for coroutine suites and restore live Random.state on completion
+            SetHealthMonitorPhase($"Coroutine.{suiteLabel}:Start");
+            // Seed deterministic PRNG and isolate external VCEH subscribers for coroutine suites
             UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(isUiSuite ? 10010 : 10014);
+            CustomCombatEventHandlerCompat.BeginTestSuiteIsolation();
             instance.StartCoroutine(coroutineFactory(() =>
             {
+                SetHealthMonitorPhase($"Coroutine.{suiteLabel}:End");
+                CustomCombatEventHandlerCompat.EndTestSuiteIsolation();
                 CustomSkillTestHarness.RestoreRng(prevRng);
                 if (isUiSuite)
                     uiSuiteRunning = false;
@@ -275,12 +307,26 @@ namespace CustomSkillFramework
         private static SuiteOutcome ExecuteSuiteSafely(NamedSuite suite)
         {
             // Seed a per-suite deterministic PRNG state and restore live Random.state unconditionally
+            SetHealthMonitorPhase($"SyncSuite.{suite.Number}.{suite.Key}");
+            DaggerfallWorkshop.Game.Entity.PlayerEntity livePlayer = DaggerfallWorkshop.Game.GameManager.Instance?.PlayerEntity;
+            bool deathBefore = DaggerfallWorkshop.Game.GameManager.Instance?.PlayerDeath != null &&
+                               DaggerfallWorkshop.Game.GameManager.Instance.PlayerDeath.DeathInProgress;
             UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(10000 + suite.Number);
             try
             {
                 SuiteOutcome outcome = suite.Runner();
                 if (outcome.Failures == null)
                     outcome.Failures = new List<string>();
+
+                bool deathAfter = DaggerfallWorkshop.Game.GameManager.Instance?.PlayerDeath != null &&
+                                  DaggerfallWorkshop.Game.GameManager.Instance.PlayerDeath.DeathInProgress;
+                int hpAfter = livePlayer != null ? livePlayer.CurrentHealth : -1;
+                if ((!deathBefore && deathAfter) || (livePlayer != null && hpAfter <= 0))
+                {
+                    UnityEngine.Debug.LogError(
+                        $"[CustomSkillFramework][HealthDiag] SyncSuite.{suite.Number}.{suite.Key} triggered player death! " +
+                        $"deathInProgress={deathBefore}->{deathAfter}, hpAfter={hpAfter}/{livePlayer?.MaxHealth ?? -1}");
+                }
                 return outcome;
             }
             catch (Exception ex)
@@ -317,5 +363,72 @@ namespace CustomSkillFramework
             else
                 UnityEngine.Debug.LogWarning("[CustomSkillFramework] CustomSkillTestRunner.EnsureRunnerComponent: 'CustomSkillFrameworkHost' GameObject not found.");
         }
+        /// <summary>
+        /// Arms a temporary per-frame health &amp; death monitor across all test phases and for 5 seconds
+        /// after completion so any post-test HP drop or death logs exact phase, active bundles, and stack details.
+        /// </summary>
+        internal static void ArmPostTestHealthMonitor(string initialPhase, float postRunWatchSeconds = 5.0f)
+        {
+            EnsureRunnerComponent();
+            DaggerfallWorkshop.Game.Entity.PlayerEntity player = DaggerfallWorkshop.Game.GameManager.Instance?.PlayerEntity;
+            if (player == null)
+                return;
+
+            healthMonitorPhase = initialPhase;
+            healthMonitorBaselineHp = player.CurrentHealth;
+            healthMonitorLastLoggedHp = player.CurrentHealth;
+            healthMonitorEndRealtime = Time.realtimeSinceStartup + postRunWatchSeconds;
+            healthMonitorActive = true;
+            UnityEngine.Debug.LogWarning($"[CustomSkillFramework][HealthDiag] Armed monitor at phase='{healthMonitorPhase}', hp={player.CurrentHealth}/{player.MaxHealth}, fatigue={player.CurrentFatigue}/{player.MaxFatigue}.");
+        }
+
+        /// <summary>Updates the active phase label on the post-test health diagnostic monitor.</summary>
+        internal static void SetHealthMonitorPhase(string phase, float extendSeconds = 5.0f)
+        {
+            healthMonitorPhase = phase;
+            healthMonitorEndRealtime = Math.Max(healthMonitorEndRealtime, Time.realtimeSinceStartup + extendSeconds);
+        }
+
+        private void Update()
+        {
+            if (!healthMonitorActive)
+                return;
+
+            DaggerfallWorkshop.Game.Entity.PlayerEntity player = DaggerfallWorkshop.Game.GameManager.Instance?.PlayerEntity;
+            if (player == null)
+            {
+                healthMonitorActive = false;
+                return;
+            }
+
+            bool deathInProgress = DaggerfallWorkshop.Game.GameManager.Instance.PlayerDeath != null &&
+                                   DaggerfallWorkshop.Game.GameManager.Instance.PlayerDeath.DeathInProgress;
+            int curHp = player.CurrentHealth;
+            if (curHp < healthMonitorLastLoggedHp || curHp <= 0 || deathInProgress)
+            {
+                DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager effMgr =
+                    player.EntityBehaviour?.GetComponent<DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager>();
+                int bundleCount = effMgr != null && effMgr.EffectBundles != null ? effMgr.EffectBundles.Length : -1;
+                int poisonCount = effMgr != null ? effMgr.PoisonCount : -1;
+                int diseaseCount = effMgr != null ? effMgr.DiseaseCount : -1;
+                UnityEngine.Debug.LogError(
+                    $"[CustomSkillFramework][HealthDiag] HP drop/death detected! phase='{healthMonitorPhase}', " +
+                    $"hp={healthMonitorLastLoggedHp}->{curHp}/{player.MaxHealth} (baseline={healthMonitorBaselineHp}), " +
+                    $"fatigue={player.CurrentFatigue}/{player.MaxFatigue}, deathInProgress={deathInProgress}, " +
+                    $"poisons={poisonCount}, diseases={diseaseCount}, activeBundles={bundleCount}");
+                healthMonitorLastLoggedHp = curHp;
+            }
+            else if (curHp > healthMonitorLastLoggedHp && curHp <= healthMonitorBaselineHp)
+            {
+                healthMonitorLastLoggedHp = curHp;
+            }
+
+            if (!uiSuiteRunning && !combatCoroutineRunning && Time.realtimeSinceStartup >= healthMonitorEndRealtime)
+            {
+                UnityEngine.Debug.LogWarning($"[CustomSkillFramework][HealthDiag] Monitor finished cleanly (finalHp={player.CurrentHealth}/{player.MaxHealth}).");
+                healthMonitorActive = false;
+            }
+        }
+
     }
 }

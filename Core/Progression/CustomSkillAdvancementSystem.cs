@@ -169,12 +169,13 @@ namespace CustomSkillFramework
                 return;
             }
 
+            bool isLivePlayer = GameManager.Instance != null && ReferenceEquals(player, GameManager.Instance.PlayerEntity);
             bool anyLevelChanged = false;
             bool anyQualifyingSkillIncreased = false;
 
             foreach (var kvp in CustomSkillRegistry.Definitions)
             {
-                if (TryAdvanceSingleSkill(kvp.Value, player, out bool countsTowardLevelUp))
+                if (TryAdvanceSingleSkill(kvp.Value, player, isLivePlayer, out bool countsTowardLevelUp))
                 {
                     anyLevelChanged = true;
                     if (countsTowardLevelUp)
@@ -186,7 +187,7 @@ namespace CustomSkillFramework
             {
                 SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum(player, isSkillAdvancement: true);
 
-                if (anyQualifyingSkillIncreased && !player.ReadyToLevelUp && player.CheckForLevelUp())
+                if (isLivePlayer && anyQualifyingSkillIncreased && !player.ReadyToLevelUp && player.CheckForLevelUp())
                 {
                     CustomSkillFrameworkMod.LogTrace("CustomSkillAdvancementSystem.EvaluateAllSkills: player qualified for character level-up via custom skill advancement!");
                     DaggerfallUI.PostMessage(DaggerfallUIMessages.dfuiOpenCharacterSheetWindow);
@@ -218,7 +219,7 @@ namespace CustomSkillFramework
         /// </returns>
         /// <seealso cref="EvaluateAllSkills"/>
         /// <seealso cref="NotifySkillImproved"/>
-        private static bool TryAdvanceSingleSkill(CustomSkillDefinition def, PlayerEntity player, out bool countsTowardLevelUp)
+        private static bool TryAdvanceSingleSkill(CustomSkillDefinition def, PlayerEntity player, bool isLivePlayer, out bool countsTowardLevelUp)
         {
             countsTowardLevelUp = false;
             if (def == null ||
@@ -250,7 +251,8 @@ namespace CustomSkillFramework
             }
 
             CustomSkillFrameworkMod.LogTrace($"CustomSkillAdvancementSystem.EvaluateAllSkills: skill improved '{def.DisplayName}' ({def.SkillId}) -> {state.Level}% (Tier={state.Tier}, effectiveUses={effectiveUses}/{needed}).");
-            NotifySkillImproved(def, state.Level);
+            if (isLivePlayer)
+                NotifySkillImproved(def, state.Level);
             return true;
         }
 

@@ -122,11 +122,15 @@ namespace CustomSkillFramework
                 int minHammerDmg = 3 + strMod + vanillaSilverHammer.GetWeaponMaterialModifier() + 10;
 
                 int daggerVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaDaedricDagger);
-                int maxDaggerDmg = Math.Max(1, 6 + strMod + vanillaDaedricDagger.GetWeaponMaterialModifier() - 41);
+                // Allow modest headroom when third-party combat mods (e.g. Tome of Battle / RoleplayRealism)
+                // add skill/stance damage bonuses on top of vanilla dagger base damage
+                int baseDaggerCap = Math.Max(1, 6 + strMod + vanillaDaedricDagger.GetWeaponMaterialModifier() - 41);
+                int maxDaggerDmg = Math.Max(baseDaggerCap, 8);
 
                 int hp4 = knight.CurrentHealth;
                 int unarmedVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, null);
                 bool comboCOk = hammerVsCustom >= minHammerDmg &&
+                                hammerVsCustom > daggerVsCustom &&
                                 knight.CurrentHealth == hp4 - unarmedVsCustom &&
                                 daggerVsCustom <= maxDaggerDmg;
 

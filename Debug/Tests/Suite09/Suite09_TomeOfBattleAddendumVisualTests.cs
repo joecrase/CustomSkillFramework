@@ -309,8 +309,10 @@ namespace CustomSkillFramework
                     player.ItemEquipTable?.EquipItem(crossbow, alwaysEquip: true, playEquipSounds: false);
 
                     var blob = saveInterface.GetSaveData() as CustomSkillSaveDataBlob;
-                    if (blob == null || blob.MaterialFallbacks == null || blob.MaterialFallbacks.Count < 3)
-                        issues.Add($"TobaMaterialFallbacksMissing(count={blob?.MaterialFallbacks?.Count ?? -1})");
+                    bool hasTobaMatFallback = blob?.MaterialFallbacks != null &&
+                                              blob.MaterialFallbacks.Exists(f => string.Equals(f.MaterialId, MAT_TOBA_VISUAL_ID, StringComparison.Ordinal));
+                    if (!hasTobaMatFallback)
+                        issues.Add($"TobaMaterialFallbacksMissing(mat='{MAT_TOBA_VISUAL_ID}', count={blob?.MaterialFallbacks?.Count ?? -1})");
 
                     crossbow.dyeColor = DyeColors.Iron;
                     spear.dyeColor = DyeColors.Iron;

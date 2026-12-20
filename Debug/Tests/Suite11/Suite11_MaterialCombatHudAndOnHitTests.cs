@@ -251,6 +251,8 @@ namespace CustomSkillFramework
             bool savedFormulasVis = CombatToHitHudOverlay.IsFormulasVisible;
             bool savedIncomingVis = CombatIncomingHudOverlay.IsVisible;
             var incGo = new GameObject("CSF_Suite11_IncomingEnemy");
+            if (player.EntityBehaviour != null)
+                incGo.transform.position = player.EntityBehaviour.transform.position + Vector3.forward;
             DaggerfallUnityItem runeguardCuirass = null;
             try
             {
@@ -258,8 +260,7 @@ namespace CustomSkillFramework
 
 
                 CustomMaterialConsoleCommands.HandleCombatHudCommand("incoming");
-                var incBeh = incGo.AddComponent<DaggerfallEntityBehaviour>();
-                incBeh.enabled = false;
+                Suite11_MaterialApiTests.AttachStandardEnemyComponents(incGo, out DaggerfallEntityBehaviour incBeh);
                 var incEnemy = new EnemyEntity(incBeh);
                 incBeh.Entity = incEnemy;
                 incEnemy.SetEnemyCareer(new MobileEnemy { ID = (int)MobileTypes.SkeletalWarrior, MinMetalToHit = WeaponMaterialTypes.Iron, MinHealth = 100, MaxHealth = 100, MinDamage = 1, MaxDamage = 2, Level = 5, LootTableKey = string.Empty }, EntityTypes.EnemyMonster);
@@ -409,7 +410,9 @@ namespace CustomSkillFramework
             CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage = null;
             CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = null;
 
-            var mockMod = new Mod { LoadPriority = 5 };
+            var mockMod = new Mod();
+            PropertyInfo loadPriorityProp = typeof(Mod).GetProperty("LoadPriority", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            loadPriorityProp?.SetValue(mockMod, 5);
             FieldInfo[] modFields = typeof(Mod).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             for (int f = 0; f != modFields.Length; f++)
             {
@@ -419,6 +422,7 @@ namespace CustomSkillFramework
                     break;
                 }
             }
+
             FormulaHelper.RegisterOverride(mockMod, FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD, (Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>)((a, t, h, tm, w) => h - 7));
             FormulaHelper.RegisterOverride(mockMod, FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE, (Func<DaggerfallEntity, DaggerfallEntity, int, int, DaggerfallUnityItem, int>)((a, t, d, tm, w) => d + 5));
             return !string.IsNullOrEmpty(mockMod.Title) ? mockMod.Title : "Mod";

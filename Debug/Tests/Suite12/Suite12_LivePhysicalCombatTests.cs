@@ -92,7 +92,16 @@ namespace CustomSkillFramework
         {
             CustomSkillTestHarness.RunSection(sectionName, () =>
             {
-                try { body(); }
+                try
+                {
+                    PlayerEntity p = GameManager.Instance?.PlayerEntity;
+                    if (p != null)
+                    {
+                        p.MaxHealth = Mathf.Max(p.MaxHealth, 50000);
+                        p.CurrentHealth = p.MaxHealth;
+                    }
+                    body();
+                }
                 finally { LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE12_MATERIAL_PREFIX); }
             }, ref total, failures);
         }

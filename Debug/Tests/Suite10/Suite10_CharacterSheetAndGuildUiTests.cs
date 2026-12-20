@@ -79,9 +79,12 @@ namespace CustomSkillFramework
 
                 // 10A.3: Unlock hidden skill and verify it appears in Primary popup
                 yield return VerifyUnlockedSkillAppearsInPrimaryPopup(sheetWin, r => passed += r.passed, r => total += r.total, failures);
+
+                sheetWin.CloseWindow();
+                yield return null;
             }
 
-            DaggerfallUI.Instance.PopToHUD();
+            Suite10_EndToEndUiCoroutineTests.ForceCloseAllNonHudWindows();
             yield return null;
             addPassed((passed, total));
             addTotal((passed, total));
@@ -226,6 +229,9 @@ namespace CustomSkillFramework
                     DaggerfallUnity.Instance.WorldTime.Now.RaiseTime(14 * 3600);
                 CustomGuildTrainingConfig.TrainingHours = 0;
 
+                trainPicker.CloseWindow();
+                yield return null;
+
                 // 10B.2–10B.5: Locked hidden skill, 0-gold rejection, valid training, and over-cap rejection (table-driven)
                 int ampleGold = Math.Max(origGold, 500000);
                 GuildTrainingClickCase[] clickCases = Suite10_UiTablesAndContexts.BuildGuildClickCases(ampleGold);
@@ -235,7 +241,7 @@ namespace CustomSkillFramework
                 CustomSkillRegistry.ActiveStates[CustomSkillTestHarness.TestSkillA].Level = 35;
             }
 
-            DaggerfallUI.Instance.PopToHUD();
+            Suite10_EndToEndUiCoroutineTests.ForceCloseAllNonHudWindows();
             yield return null;
             addPassed((passed, total));
             addTotal((passed, total));
@@ -285,6 +291,9 @@ namespace CustomSkillFramework
                     DaggerfallUI.UIManager.PopWindow();
                 yield return null;
             }
+            if (DaggerfallUI.UIManager?.TopWindow == picker)
+                picker.CloseWindow();
+            yield return null;
             addPassed((passed, total));
             addTotal((passed, total));
         }

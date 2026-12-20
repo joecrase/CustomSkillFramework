@@ -101,14 +101,26 @@ namespace CustomSkillFramework
         /// <summary>Executes all Section <c>9I</c> Tome of Battle compatibility checks (<c>9I.1–9I.18</c>).</summary>
         internal static void Run(ref int passed, ref int total, List<string> failures)
         {
-            VerifyDetectionAndAbsentFallback(ref passed, ref total, failures);
-            VerifyPowerAttackCustomMaterialScaling(ref passed, ref total, failures);
-            VerifyBowAndWarMagicEndToEnd(ref passed, ref total, failures);
-            VerifyOffHandAttackEdgeTrigger(ref passed, ref total, failures);
-            VerifyLiveDualWieldOffHandEndToEnd(ref passed, ref total, failures);
-            VerifyLivePolearmAndRendererSyncEndToEnd(ref passed, ref total, failures);
-            Suite09_TomeOfBattleCleaveAndVcehTests.Run(ref passed, ref total, failures);
-            Suite09_TomeOfBattleEdgeAndPersistenceTests.Run(ref passed, ref total, failures);
+            bool wasIsolated = CustomCombatEventHandlerCompat.IsTestSuiteIsolated;
+            if (wasIsolated)
+                CustomCombatEventHandlerCompat.EndTestSuiteIsolation();
+
+            try
+            {
+                VerifyDetectionAndAbsentFallback(ref passed, ref total, failures);
+                VerifyPowerAttackCustomMaterialScaling(ref passed, ref total, failures);
+                VerifyBowAndWarMagicEndToEnd(ref passed, ref total, failures);
+                VerifyOffHandAttackEdgeTrigger(ref passed, ref total, failures);
+                VerifyLiveDualWieldOffHandEndToEnd(ref passed, ref total, failures);
+                VerifyLivePolearmAndRendererSyncEndToEnd(ref passed, ref total, failures);
+                Suite09_TomeOfBattleCleaveAndVcehTests.Run(ref passed, ref total, failures);
+                Suite09_TomeOfBattleEdgeAndPersistenceTests.Run(ref passed, ref total, failures);
+            }
+            finally
+            {
+                if (wasIsolated)
+                    CustomCombatEventHandlerCompat.BeginTestSuiteIsolation();
+            }
         }
 
         private static void VerifyDetectionAndAbsentFallback(ref int passed, ref int total, List<string> failures)

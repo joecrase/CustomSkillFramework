@@ -178,26 +178,33 @@ namespace CustomSkillFramework
                 player.ItemEquipTable.Clear();
                 player.ItemEquipTable.EquipItem(playerVuln, alwaysEquip: true, playEquipSounds: false);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                const int playerSafeHp = 50000;
                 for (int i = 0; i != CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS.Length; i++)
                 {
                     ElementTypes elem = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS[i];
                     LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
                     Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(player, playerMgr, 500, 100, absorbChance: 100, reflectChance: 100, resistChance: 100);
+                    player.MaxHealth = playerSafeHp;
+                    player.CurrentHealth = playerSafeHp;
                     player.CurrentMagicka = 100;
                     Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, playerBeh, TargetTypes.SingleTargetAtRange, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                    if (player.CurrentHealth != 1000 || arena.AtkEnt.CurrentHealth != 1000 || player.CurrentMagicka <= 100)
+                    if (player.CurrentHealth != playerSafeHp || arena.AtkEnt.CurrentHealth != 1000 || player.CurrentMagicka <= 100)
                         failed.Add($"eToP_L1Wins({elem}):pHp={player.CurrentHealth},eHp={arena.AtkEnt.CurrentHealth},pMp={player.CurrentMagicka}");
                     LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
                     Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(player, playerMgr, 500, 500, reflectChance: 100);
+                    player.MaxHealth = playerSafeHp;
+                    player.CurrentHealth = playerSafeHp;
                     player.CurrentMagicka = player.MaxMagicka;
                     Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, playerBeh, TargetTypes.SingleTargetAtRange, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                     int enemyReflectLoss = 1000 - arena.AtkEnt.CurrentHealth;
-                    if (player.CurrentHealth != 1000 || enemyReflectLoss < 30 || enemyReflectLoss > 40)
+                    if (player.CurrentHealth != playerSafeHp || enemyReflectLoss < 30 || enemyReflectLoss > 40)
                         failed.Add($"eToP_L2Reflect({elem}):pHp={player.CurrentHealth},eLoss={enemyReflectLoss}/30..40");
                     Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(player, playerMgr, 500, 100);
+                    player.MaxHealth = playerSafeHp;
+                    player.CurrentHealth = playerSafeHp;
                     player.CurrentMagicka = 100;
                     Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, playerBeh, TargetTypes.ByTouch, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
-                    int playerVulnLoss = 1000 - player.CurrentHealth;
+                    int playerVulnLoss = playerSafeHp - player.CurrentHealth;
                     if (playerVulnLoss < 45 || playerVulnLoss > 60)
                         failed.Add($"eToP_L4Vuln({elem}):pLoss={playerVulnLoss}/45..60");
                 }

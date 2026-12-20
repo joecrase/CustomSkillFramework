@@ -180,7 +180,10 @@ namespace CustomSkillFramework
             int weaponAnimTime,
             DaggerfallUnityItem weapon)
         {
-            int vanillaDmg = prevCalculateAttackDamage != null
+            bool skipVcehInTests = CustomCombatEventHandlerCompat.IsTestSuiteIsolated &&
+                                   CustomCombatEventHandlerCompat.IsVcehDelegate(prevCalculateAttackDamage);
+
+            int vanillaDmg = (prevCalculateAttackDamage != null && !skipVcehInTests)
                 ? prevCalculateAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon)
                 : MaterialAttackPipeline.EvaluateCombatAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, null, false);
 

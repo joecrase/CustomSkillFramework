@@ -107,6 +107,11 @@ namespace CustomSkillFramework
         private static GameObject sharedTestMonsterGo;
         private static DaggerfallEntityBehaviour sharedTestMonsterBeh;
 
+        /// <summary>
+        /// Creates a headless <see cref="EnemyEntity"/> backed by a hidden, disabled test
+        /// <see cref="GameObject"/> carrying standard DFU enemy components so third-party
+        /// <c>CombatEventHandler</c> subscribers never encounter null component references.
+        /// </summary>
         internal static EnemyEntity CreateTestMonsterEntity(MobileTypes mobileType, DFCareer.EnemyGroups group, WeaponMaterialTypes minMetal)
         {
             if (sharedTestMonsterGo == null || sharedTestMonsterBeh == null)
@@ -114,10 +119,11 @@ namespace CustomSkillFramework
                 sharedTestMonsterGo = new GameObject("CSF_Suite11_SharedTestMonster");
                 sharedTestMonsterGo.hideFlags = HideFlags.HideAndDontSave;
                 sharedTestMonsterGo.SetActive(false);
-                sharedTestMonsterBeh = sharedTestMonsterGo.AddComponent<DaggerfallEntityBehaviour>();
+                AttachStandardEnemyComponents(sharedTestMonsterGo, out sharedTestMonsterBeh);
             }
 
             var enemy = new EnemyEntity(sharedTestMonsterBeh);
+            sharedTestMonsterBeh.Entity = enemy;
             var mobileEnemy = new MobileEnemy
             {
                 ID = (int)mobileType,
@@ -130,6 +136,26 @@ namespace CustomSkillFramework
             enemy.SetEnemyCareer(mobileEnemy, EntityTypes.EnemyMonster);
             enemy.MinMetalToHit = minMetal;
             return enemy;
+        }
+
+        /// <summary>
+        /// Attaches disabled DFU enemy behaviour, motor, senses, and character controller
+        /// components to a synthetic test <see cref="GameObject"/> so third-party combat mods
+        /// (such as <c>WeaponFeaturesMod</c>) can safely read <c>GetComponent&lt;T&gt;().transform</c>.
+        /// </summary>
+        internal static void AttachStandardEnemyComponents(GameObject targetGo, out DaggerfallEntityBehaviour behaviour)
+        {
+            var controller = targetGo.AddComponent<CharacterController>();
+            controller.enabled = false;
+
+            behaviour = targetGo.AddComponent<DaggerfallEntityBehaviour>();
+            behaviour.enabled = false;
+
+            var senses = targetGo.AddComponent<EnemySenses>();
+            senses.enabled = false;
+
+            var motor = targetGo.AddComponent<EnemyMotor>();
+            motor.enabled = false;
         }
 
         internal static void CleanupTestMaterials()

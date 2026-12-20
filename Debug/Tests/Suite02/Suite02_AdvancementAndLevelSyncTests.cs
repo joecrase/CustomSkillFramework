@@ -164,7 +164,7 @@ namespace CustomSkillFramework
             if (!wasReadyToLevel)
             {
                 player.ReadyToLevelUp = false;
-                DaggerfallUI.Instance.PopToHUD();
+                Suite10_EndToEndUiCoroutineTests.ForceCloseAllNonHudWindows();
             }
         }
     }

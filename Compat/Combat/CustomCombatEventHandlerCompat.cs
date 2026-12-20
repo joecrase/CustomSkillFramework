@@ -22,9 +22,32 @@ namespace CustomSkillFramework
     {
         private static Action<DaggerfallEntity, DaggerfallEntity, DaggerfallUnityItem, int, int> testAttackDamageHook;
         private static Action<DFCareer.Elements, DFCareer.EffectFlags, DaggerfallEntity, int> testSavingThrowHook;
+        private static int testSuiteIsolationDepth;
 
         /// <summary>Gets whether temporary self-test subscribers are currently installed.</summary>
         internal static bool HasTestSubscribersForSelfTest => testAttackDamageHook != null || testSavingThrowHook != null;
+
+        /// <summary>Gets whether test-suite isolation is currently suppressing live VCEH forwarding.</summary>
+        internal static bool IsTestSuiteIsolated => testSuiteIsolationDepth > 0;
+
+        /// <summary>
+        /// Suppresses live third-party VCEH event forwarding during automated test suites so
+        /// synthetic test entities do not trigger external combat coroutines (e.g., <c>WeaponFeaturesMod</c>).
+        /// Explicit self-test hooks installed via <see cref="SetTestSubscribersForSelfTest"/> remain active.
+        /// </summary>
+        internal static void BeginTestSuiteIsolation()
+        {
+            testSuiteIsolationDepth++;
+        }
+
+        /// <summary>
+        /// Restores live third-party VCEH event forwarding once an isolated test suite finishes.
+        /// </summary>
+        internal static void EndTestSuiteIsolation()
+        {
+            if (testSuiteIsolationDepth > 0)
+                testSuiteIsolationDepth--;
+        }
 
         /// <summary>Returns <see langword="true"/> when Vanilla Combat Event Handler is enabled in <see cref="ModManager"/>.</summary>
         internal static bool IsVanillaCombatEventHandlerActive()
@@ -91,6 +114,9 @@ namespace CustomSkillFramework
             if (testAttackDamageHook != null)
                 return testAttackDamageHook;
 
+            if (testSuiteIsolationDepth > 0)
+                return null;
+
             Mod vceh = ModCompatHelper.FindEnabledMod(
                 ModCompatKeys.GUID_VANILLA_COMBAT_EVENT_HANDLER,
                 ModCompatKeys.MOD_VANILLA_COMBAT_EVENT_HANDLER);
@@ -110,6 +136,9 @@ namespace CustomSkillFramework
         {
             if (testSavingThrowHook != null)
                 return testSavingThrowHook;
+
+            if (testSuiteIsolationDepth > 0)
+                return null;
 
             Mod vceh = ModCompatHelper.FindEnabledMod(
                 ModCompatKeys.GUID_VANILLA_COMBAT_EVENT_HANDLER,

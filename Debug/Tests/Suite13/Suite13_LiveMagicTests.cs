@@ -89,9 +89,24 @@ namespace CustomSkillFramework
             var secWatch = Stopwatch.StartNew();
             CustomSkillTestHarness.RunSection(sectionName, () =>
             {
-                try { body(); }
+                PlayerEntity p = GameManager.Instance?.PlayerEntity;
+                bool deathBefore = GameManager.Instance?.PlayerDeath != null && GameManager.Instance.PlayerDeath.DeathInProgress;
+                try
+                {
+                    if (p != null)
+                    {
+                        p.EntityBehaviour?.GetComponent<DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager>()?.ClearSpellBundles();
+                        p.MaxHealth = Mathf.Max(p.MaxHealth, 50000);
+                        p.CurrentHealth = p.MaxHealth;
+                    }
+                    body();
+                }
                 finally
                 {
+                    bool deathAfter = GameManager.Instance?.PlayerDeath != null && GameManager.Instance.PlayerDeath.DeathInProgress;
+                    if (!deathBefore && deathAfter)
+                        UnityEngine.Debug.LogError($"[CustomSkillFramework][HealthDiag] {sectionName} triggered player death! hp={p?.CurrentHealth ?? -1}/{p?.MaxHealth ?? -1}");
+
                     LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE13_MATERIAL_PREFIX);
                     secWatch.Stop();
                     if (secWatch.ElapsedMilliseconds > 250)
