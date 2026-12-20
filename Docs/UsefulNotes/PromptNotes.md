@@ -62,33 +62,25 @@ Recent completed milestones:
 
 
 ## Current Queue (Updated)
-1. **Optional Live Test Additions (Pre-SonarQube Cleanup — 2 Remaining):**
-   * *(Completed)* **3D `SpellReflection` Projectile Bounce & Enemy `SingleTargetAtRange` Missile (`Suite 14` — `14A.6`):** Implemented and passing in `Suite14_LiveMissileReflectionTests.cs` (`6/6` checks).
-   * **Armor Durability Wear via `ApplyConditionDamageThroughPhysicalHit` (`Suite 12`):** Live armor condition wear scaling via `ConditionLossMultiplier` leading to natural mid-combat breakage (`0` condition).
-   * **Custom `DamageTags` in Live Combat (`Suite 12`):** Live weapon swing with custom `DamageTags` (`"Polearm"`) against armor with `DamageReductionVsWeaponType` / `DefenseToHitVsWeaponType` keyed to that tag.
-2. **Materials API Equipped/Constant & Multi-Effect Support (Vanilla Effects First, Extensible for Custom Magic Schools Later):**
-   * Extend `CustomMaterialDefinition` (and runtime sync/hit hooks) so custom materials can grant constant/equipped/held magic effects when worn or wielded as well as multiple on-hit effects—supporting all vanilla DFU effects now and designed cleanly for custom magic schools later.
-3. **Artifact Weapon & Armor Effects Audit:**
-   * Audit all unique/artifact weapon and armor effects in Daggerfall Unity and evaluate which ones to add to the CustomSkillFramework `CustomMaterialDefinition` API.
 4. **SonarQube Cleanup:**
-   * Resolve remaining SonarQube findings across the codebase (including migrating `CombatHudTelemetryRecorder` and `LiveCombatActionFixtures` callers to request structs to eliminate `S107` parameter-count warnings).
+   * Resolve remaining SonarQube findings across the codebase (including migrating `CombatHudTelemetryRecorder` and `LiveCombatActionFixtures` callers to request structs to eliminate `S107` parameter-count warnings, and replacing `513..526` integer range constants in `CustomMaterialRriClassifier.cs` with a centralized template lookup table).
 5. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
    * Support third-party mods that register or inject additional visual variants onto vanilla armor/weapon templates so `CustomMaterialArmorVisualHelper` and `CustomMaterialItemTintHelper` handle custom/extended variant ranges gracefully.
-6. **Material Loot/Shop Blacklist & Whitelist Tags (`ExcludeWeaponTags` alongside `TargetWeaponTags`):**
-   * Support excluding specific weapon/armor categories or item substrings in loot and shops, plus regression tests and docs.
-7. **Regional / Location-Based Loot, Enemy Drop & Shop Stock API (`RegionalLootAPI.md` + `Suite 15`):**
+7. **Materials API Native Custom Texture Override Fields (Future Extension):**
+   * Add `CustomInventoryTextures`, `CustomPaperdollTextures`, and `CustomFpsWeaponTextures` (plus optional `SourceModTitle` for `.dfmod` asset loading) to `CustomMaterialDefinition` so modders can supply bespoke sprites for inventory icons, paperdoll armor layers, and first-person `FPSWeapon` animations with graceful fallback to procedural tinting.
+8. **Regional / Location-Based Loot, Enemy Drop & Shop Stock API (`RegionalLootAPI.md` + `Suite 15`):**
    * Unified `ModMessage` API (`RegisterLootRule`, `UpdateLootRule`, `UnregisterLootRule`, `GetLootRules`, `EvaluateLootPool`) built on `DefinitionFieldMapper<CustomRegionalLootRule>` allowing mods to inject, filter, or weight custom materials, custom weapons, custom projectiles, custom skill books, or vanilla items into **shop shelves** (`DaggerfallTradeWindow` / `ShopShelves`), **dungeon/interior loot piles** (`LootTables.OnLootSpawned` / `HouseContainers`), and **enemy drops** (`EnemyDeath.OnEnemyDeath` / `LootTableKey`) based on:
      * **Geography & Climate:** `Regions` (index/name), `Climates` (`PoliticIndex` / `ClimateBases` / `ClimateSeason`), and `LocationTypes` (`TownCity`, `DungeonLabyrinth`, `Graveyard`, `Coven`, `Temple`, `Tavern`, etc.).
      * **Building, Shop & Faction Context:** `BuildingTypes` (`WeaponSmith`, `Armorer`, `Bookseller`, `Alchemist`, `GeneralStore`, `PawnShop`, `Library`, `GuildHall`, etc.), `MinShopQuality` / `MaxShopQuality` (`1..20`), and `FactionIds` / `Guilds`.
      * **Enemy Context (Enemy Drops):** `EnemyGroups`, `MobileTypes` / `CareerIndices`, `MinEnemyLevel` / `MaxEnemyLevel`, and `LootTableKeys`.
      * **Player & World Gates:** `MinPlayerLevel` / `MaxPlayerLevel`, `WhenVarSet` (Quest Machine `GlobalVars` slot/name), `DropWeight` / `SpawnChance`, `MinCount` / `MaxCount`, and `UniquePerVisit` / `UniquePerSave`.
-8. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
+9. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
    * Custom **ammunition** and **thrown weapons** built on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/`, paralleled by an exhaustive regression suite (`Suite16_ProjectileApiTests.cs`), console commands, debug panel integration, and `ProjectileAPI.md`.
-9. **Custom Weapon Skill API + Regression Suite:**
-   * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>` (cleanly decoupled from material-owned poison/on-hit-spell fields), plugging into both melee weapons and ranged/thrown weapons (`AmmoTypeId` / `ProjectileId`) backed by the **Projectile API**, plus exhaustive regression suite (`Suite17_WeaponSkillApiTests.cs`).
-10. **Custom Magic School / Spell Creation API + Regression Suite:**
+10. **Custom Weapon Skill API + Regression Suite:**
+    * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>` (cleanly decoupled from material-owned poison/on-hit-spell fields), plugging into both melee weapons and ranged/thrown weapons (`AmmoTypeId` / `ProjectileId`) backed by the **Projectile API**, plus exhaustive regression suite (`Suite17_WeaponSkillApiTests.cs`).
+11. **Custom Magic School / Spell Creation API + Regression Suite:**
     * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite, and revisits Materials API equipped/on-hit effects to support custom spells/schools.
-11. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
+12. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
     * Extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
 
 ## 2. Core Refactoring Pillars
