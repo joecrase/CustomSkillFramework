@@ -42,6 +42,9 @@ namespace CustomSkillFramework
         private static bool hasEquipTableSignature = false;
         private static DaggerfallUnityItem lastHoveredItem = null;
 
+        /// <summary>Gets the most recently hovered item across inventory and trade grids.</summary>
+        internal static DaggerfallUnityItem LastHoveredItem => lastHoveredItem;
+
         public static void Initialize(GameObject hostObject = null)
         {
             if (isInitialized)
@@ -182,7 +185,7 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Patches Info-mode <see cref="DaggerfallMessageBox"/> popups opened over inventory or trade windows
-        /// so custom-material armors display their scaled armor rating instead of <c>0 to armor rating</c>.
+        /// so custom-material armors and shields display their resolved armor rating.
         /// </summary>
         private static void OnItemInfoMessageBoxOpened(DaggerfallMessageBox msgBox)
         {
@@ -196,21 +199,15 @@ namespace CustomSkillFramework
             if (mat == null)
                 return;
 
-            // R&R-Items custom armors return 0 base AR in DFU's Info popup and require proportional Mail/Brigandine scaling.
-            int effectiveAr = CustomMaterialRriCompat.ResolveEffectiveArmorRating(lastHoveredItem, mat.ArmorRating);
-            if (effectiveAr == 0)
-                return;
-
             TextFile.Token[] tokens = ItemHelper.GetItemInfo(lastHoveredItem, DaggerfallUnity.Instance.TextProvider);
             MacroHelper.ExpandMacros(ref tokens, lastHoveredItem);
-            string formattedAr = effectiveAr.ToString("+0;-0;0");
-            for (int i = 0; i < tokens.Length; i++)
-            {
-                if (tokens[i].text != null)
-                    tokens[i].text = tokens[i].text.Replace("0 to armor", $"{formattedAr} to armor");
-            }
+            if (!PatchArmorRatingTokens(tokens, lastHoveredItem, mat, trimLeadingWhitespace: false))
+                return;
+
             msgBox.SetTextTokens(tokens, null, false);
 
+            // SetTextTokens resets nextMessageBox in DFU; re-attach the custom material / enchantment powers popup
+            CustomSkillItemTooltipHook.InjectCustomEnchantmentsIntoInfoMessageBox(msgBox);
             TickInfoPanelSync();
         }
 
@@ -235,25 +232,35 @@ namespace CustomSkillFramework
                 return;
 
             MultiFormatTextLabel panelLabel = itemInfoPanelLabelField.GetValue(invWin) as MultiFormatTextLabel;
-            if (panelLabel != null && HasUnpatchedZeroArmorLine(panelLabel))
+            if (panelLabel != null && NeedsArmorLinePatch(panelLabel, lastHoveredItem, mat))
                 ApplyCustomMaterialInfoPanelTokens(panelLabel, lastHoveredItem, mat);
         }
 
-        private static bool HasUnpatchedZeroArmorLine(MultiFormatTextLabel panelLabel)
+        private static bool NeedsArmorLinePatch(MultiFormatTextLabel panelLabel, DaggerfallUnityItem item, CustomMaterialDefinition mat)
         {
             var labels = panelLabel.TextLabels;
             if (labels == null)
                 return false;
 
+            string expectedToken = item.IsShield
+                ? (mat.ShieldArmorRating != 0 ? $"{item.GetShieldArmorValue():+0;-0;0} to armor" : null)
+                : "0 to armor";
+            if (string.IsNullOrEmpty(expectedToken))
+                return false;
+
             for (int i = 0; i < labels.Count; i++)
             {
                 string lineText = labels[i]?.Text;
-                if (lineText != null && lineText.IndexOf("0 to armor", StringComparison.Ordinal) >= 0)
+                if (lineText != null && lineText.IndexOf(expectedToken, StringComparison.Ordinal) >= 0)
                     return true;
             }
             return false;
         }
 
+        /// <summary>
+        /// Expands <see cref="ItemHelper.GetItemInfo"/> tokens for <paramref name="item"/> and patches
+        /// custom armor or shield armor rating lines onto <paramref name="label"/>.
+        /// </summary>
         internal static void ApplyCustomMaterialInfoPanelTokens(
             MultiFormatTextLabel label,
             DaggerfallUnityItem item,
@@ -264,25 +271,56 @@ namespace CustomSkillFramework
 
             TextFile.Token[] tokens = ItemHelper.GetItemInfo(item, DaggerfallUnity.Instance.TextProvider);
             MacroHelper.ExpandMacros(ref tokens, item);
+            PatchArmorRatingTokens(tokens, item, mat, trimLeadingWhitespace: true);
+            label.SetText(tokens);
+        }
 
-            int effectiveAr = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
-            string formattedAr = effectiveAr.ToString("+0;-0;0");
+        /// <summary>
+        /// Replaces DFU's vanilla <c>0 to armor</c> (armor) or <c>+N to armor</c> (shields with non-zero
+        /// <see cref="CustomMaterialDefinition.ShieldArmorRating"/>) tokens in place.
+        /// </summary>
+        private static bool PatchArmorRatingTokens(
+            TextFile.Token[] tokens,
+            DaggerfallUnityItem item,
+            CustomMaterialDefinition mat,
+            bool trimLeadingWhitespace)
+        {
+            bool patched = false;
+            int effectiveArmorAr = item.IsShield ? 0 : CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
+            int effectiveShieldBonus = item.IsShield ? (item.IsArtifact ? mat.ShieldArmorRating / 2 : mat.ShieldArmorRating) : 0;
+            int baseShieldAr = item.IsShield ? item.GetShieldArmorValue() : 0;
+
+            string oldSegment = null;
+            string newSegment = null;
+            if (item.IsShield && effectiveShieldBonus != 0)
+            {
+                oldSegment = $"{baseShieldAr:+0;-0;0} to armor";
+                newSegment = $"{(baseShieldAr + effectiveShieldBonus):+0;-0;0} to armor";
+            }
+            else if (!item.IsShield && item.ItemGroup == ItemGroups.Armor && effectiveArmorAr != 0)
+            {
+                oldSegment = "0 to armor";
+                newSegment = $"{effectiveArmorAr:+0;-0;0} to armor";
+            }
+
             for (int i = 0; i < tokens.Length; i++)
             {
-                if (tokens[i].formatting == TextFile.Formatting.JustifyCenter)
+                if (trimLeadingWhitespace && tokens[i].formatting == TextFile.Formatting.JustifyCenter)
                     tokens[i].formatting = TextFile.Formatting.NewLine;
 
                 if (tokens[i].text != null)
                 {
-                    tokens[i].text = tokens[i].text.TrimStart();
-                    if ((item.ItemGroup == ItemGroups.Armor || item.IsShield) && effectiveAr != 0)
+                    if (trimLeadingWhitespace)
+                        tokens[i].text = tokens[i].text.TrimStart();
+
+                    if (oldSegment != null && tokens[i].text.IndexOf(oldSegment, StringComparison.Ordinal) >= 0)
                     {
-                        tokens[i].text = tokens[i].text.Replace("0 to armor", $"{formattedAr} to armor");
+                        tokens[i].text = tokens[i].text.Replace(oldSegment, newSegment);
+                        patched = true;
                     }
                 }
             }
-
-            label.SetText(tokens);
+            return patched;
         }
     }
 }

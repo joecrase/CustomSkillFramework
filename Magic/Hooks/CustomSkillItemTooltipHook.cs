@@ -96,7 +96,7 @@ namespace CustomSkillFramework
         /// </summary>
         internal static void InjectCustomEnchantmentsIntoInfoMessageBox(DaggerfallMessageBox msgBox)
         {
-            DaggerfallUnityItem matchedItem = lastHoveredInventoryItem;
+            DaggerfallUnityItem matchedItem = lastHoveredInventoryItem ?? CustomMaterialInventoryUiHook.LastHoveredItem;
             if (matchedItem == null)
                 return;
 
@@ -212,13 +212,15 @@ namespace CustomSkillFramework
             return orderedBodyLines;
         }
 
+        private const int MAX_POPUP_LINE_CHARS = 46;
+
         /// <summary>
-        /// Converts ordered tooltip text rows into centered <see cref="TextFile.Token"/> entries
-        /// beneath the <c>"Item powers:"</c> heading.
+        /// Converts ordered tooltip text rows into word-wrapped, centered <see cref="TextFile.Token"/> entries
+        /// beneath the <c>"Item powers:"</c> heading so long descriptions fit cleanly inside <see cref="DaggerfallMessageBox"/>.
         /// </summary>
-        private static TextFile.Token[] BuildItemPowersTokens(List<string> orderedBodyLines)
+        internal static TextFile.Token[] BuildItemPowersTokens(List<string> orderedBodyLines)
         {
-            var finalTokens = new List<TextFile.Token>(2 + orderedBodyLines.Count * 2)
+            var finalTokens = new List<TextFile.Token>(2 + orderedBodyLines.Count * 4)
             {
                 TextFile.CreateTextToken("Item powers:"),
                 TextFile.NewLineToken
@@ -226,11 +228,57 @@ namespace CustomSkillFramework
 
             for (int i = 0; i < orderedBodyLines.Count; i++)
             {
-                finalTokens.Add(TextFile.CreateTextToken(orderedBodyLines[i]));
-                finalTokens.Add(new TextFile.Token { formatting = TextFile.Formatting.JustifyCenter });
+                List<string> wrapped = WrapTooltipLine(orderedBodyLines[i], MAX_POPUP_LINE_CHARS);
+                for (int w = 0; w < wrapped.Count; w++)
+                {
+                    finalTokens.Add(TextFile.CreateTextToken(wrapped[w]));
+                    finalTokens.Add(new TextFile.Token { formatting = TextFile.Formatting.JustifyCenter });
+                }
             }
 
             return finalTokens.ToArray();
+        }
+
+        /// <summary>
+        /// Word-wraps <paramref name="line"/> onto multiple segments of at most <paramref name="maxChars"/> characters
+        /// so DFU's non-wrapping <see cref="MultiFormatTextLabel"/> never stretches off-screen.
+        /// </summary>
+        internal static List<string> WrapTooltipLine(string line, int maxChars)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrWhiteSpace(line))
+                return result;
+
+            string trimmed = line.Trim();
+            if (trimmed.Length <= maxChars)
+            {
+                result.Add(trimmed);
+                return result;
+            }
+
+            int start = 0;
+            while (start < trimmed.Length)
+            {
+                while (start < trimmed.Length && trimmed[start] == ' ')
+                    start++;
+                if (start >= trimmed.Length)
+                    break;
+
+                int remaining = trimmed.Length - start;
+                if (remaining <= maxChars)
+                {
+                    result.Add(trimmed.Substring(start));
+                    break;
+                }
+
+                int breakAt = trimmed.LastIndexOf(' ', start + maxChars, maxChars);
+                if (breakAt <= start)
+                    breakAt = start + maxChars;
+
+                result.Add(trimmed.Substring(start, breakAt - start).TrimEnd());
+                start = breakAt;
+            }
+            return result;
         }
 
         /// <summary>

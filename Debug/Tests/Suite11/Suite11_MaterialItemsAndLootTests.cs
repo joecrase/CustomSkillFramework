@@ -21,6 +21,7 @@ namespace CustomSkillFramework
     /// +---------+--------------------------------------------+--------------------------------------------------+
     /// | Test ID | Scenario / Input                           | Expected Behavior                                |
     /// +---------+--------------------------------------------+--------------------------------------------------+
+    /// | 11A.4   | Adding custom &amp; normal arrows to ItemCollection| Custom arrows stay separate &amp; merge by material   |
     /// | 11H.1   | Checking enchantment power on Brittle/Null | Scales 2.0x on Brittle; returns 0 on Nullstone   |
     /// | 11H.2   | Hitting &amp; repairing Brittle vs Eternal gear| Brittle wears 3x &amp; costs 2.5x; Eternal wears 0   |
     /// | 11L.1   | Filtering loot &amp; shop pools by level/tags  | Enforces MinPlayerLevel=5 &amp; TargetWeaponTags     |
@@ -40,8 +41,31 @@ namespace CustomSkillFramework
 
         private static void RunSection11H(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillFrameworkMod.LogTrace("[Suite11][11H] Testing GetItemEnchantmentPower, ConditionLossMultiplier, and RepairCostMultiplier...");
+            CustomSkillFrameworkMod.LogTrace("[Suite11][11H] Testing custom arrow stack isolation, GetItemEnchantmentPower, ConditionLossMultiplier, and RepairCostMultiplier...");
             Suite11_MaterialCatalog.RegisterDurabilityAndEnchantmentMaterials();
+
+            // 11A.4: Stackable custom-material arrows keep distinct shortName & never merge with normal arrows
+            var stackBag = new ItemCollection();
+            DaggerfallUnityItem vanillaArrows = ItemBuilder.CreateWeapon(Weapons.Arrow, WeaponMaterialTypes.Iron);
+            vanillaArrows.stackCount = 10;
+            DaggerfallUnityItem customArrows1 = ItemBuilder.CreateWeapon(Weapons.Arrow, WeaponMaterialTypes.Iron);
+            customArrows1.stackCount = 15;
+            CustomMaterialRegistry.ApplyMaterial(customArrows1, CustomSkillTestConstants.MAT_BRITTLE);
+            DaggerfallUnityItem customArrows2 = ItemBuilder.CreateWeapon(Weapons.Arrow, WeaponMaterialTypes.Iron);
+            customArrows2.stackCount = 10;
+            CustomMaterialRegistry.ApplyMaterial(customArrows2, CustomSkillTestConstants.MAT_BRITTLE);
+            stackBag.AddItem(vanillaArrows);
+            stackBag.AddItem(customArrows1);
+            stackBag.AddItem(customArrows2);
+
+            bool stackIsolationOk = stackBag.Count == 2 &&
+                vanillaArrows.stackCount == 10 &&
+                customArrows1.stackCount == 25 &&
+                customArrows1.shortName.StartsWith("Brittle ", System.StringComparison.OrdinalIgnoreCase);
+            if (!stackIsolationOk)
+                Debug.LogWarning($"[11A.4-Diag] Custom arrow stack isolation failed: bagCount={stackBag.Count}/2, vanillaStack={vanillaArrows.stackCount}/10, customStack={customArrows1?.stackCount ?? 0}/25, shortName='{customArrows1?.shortName}'.");
+            CustomSkillTestHarness.Assert(stackIsolationOk,
+                "11A.4: Custom-material arrows stay separate from normal arrows and merge with matching custom arrows", ref passed, ref total, failures);
 
             DaggerfallUnityItem brittleSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             int baseEnchPts = brittleSword.ItemTemplate.enchantmentPoints;
@@ -113,16 +137,20 @@ namespace CustomSkillFramework
 
         private static void RunSection11NAnd11O(ref int passed, ref int total, List<string> failures)
         {
-            // 11N.1: Trade Window Info Tooltip Hook Verification
-            CustomSkillFrameworkMod.LogTrace("[Suite11][11N] Testing CustomSkillItemTooltipHook trade window handler wiring...");
+            // 11N.1: Trade Window Info Tooltip Hook & Word-Wrap Verification
+            CustomSkillFrameworkMod.LogTrace("[Suite11][11N] Testing CustomSkillItemTooltipHook trade window handler wiring and popup line wrapping...");
             Suite11_MaterialCatalog.RegisterHybridAndEnemyMaterials();
             var dummyTradeWin = new DaggerfallTradeWindow(DaggerfallUI.UIManager, null, DaggerfallTradeWindow.WindowModes.Buy);
             CustomSkillItemTooltipHook.AttachTradeHoverTracker(dummyTradeWin);
             bool tradeTooltipOk = CustomMaterialExporter.BuildMaterialTooltipSummary(CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_ENEMY_ARMOR)) != null;
-            if (!tradeTooltipOk)
-                Debug.LogWarning("[11N.1-Diag] BuildMaterialTooltipSummary returned null for MAT_ENEMY_ARMOR.");
-            CustomSkillTestHarness.Assert(tradeTooltipOk,
-                "11N.1: Trade window hover tracker attachment and material tooltip summary failed", ref passed, ref total, failures);
+
+            string longLore = "Feather-light volcanic malachite glass plates. Turns blades and arrows aside and insulates against shock, but shatters under heavy blunt blows.";
+            var wrappedLines = CustomSkillItemTooltipHook.WrapTooltipLine(longLore, 46);
+            bool wrapOk = wrappedLines.Count >= 3 && wrappedLines.TrueForAll(l => l.Length <= 46);
+            if (!tradeTooltipOk || !wrapOk)
+                Debug.LogWarning($"[11N.1-Diag] Tooltip summary or line wrap failed: summaryOk={tradeTooltipOk}, wrappedCount={wrappedLines.Count}.");
+            CustomSkillTestHarness.Assert(tradeTooltipOk && wrapOk,
+                "11N.1: Trade window hover tracker attachment or popup tooltip line wrapping failed", ref passed, ref total, failures);
 
             // 11O.1: Unrepairable Materials (CanBeRepaired = false & UnrepairableMessage)
             CustomSkillFrameworkMod.LogTrace("[Suite11][11O] Testing CanBeRepaired=false and UnrepairableMessage...");

@@ -50,7 +50,15 @@ namespace CustomSkillFramework
                 CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(item, def);
 
             item.nativeMaterialValue = def.MaterialValue;
-            item.shortName = baseItemName;
+            bool isStackableAmmo = item.IsStackable() || item.IsOfTemplate(ItemGroups.Weapons, (int)Weapons.Arrow);
+            if (isStackableAmmo)
+            {
+                // DFU ItemCollection.FindExistingStack compares item.message (unused on arrows/ammo) to merge stacks.
+                item.message = def.MaterialValue;
+            }
+            item.shortName = (isStackableAmmo && !string.IsNullOrWhiteSpace(def.DisplayName))
+                ? $"{def.DisplayName.Trim()} {baseItemName}"
+                : baseItemName;
 
             if (!CustomMaterialRriCompat.TryApplyItemVisuals(item, def))
             {

@@ -80,6 +80,7 @@ namespace CustomSkillFramework
                 MaterialId = MAT_SHIELD_MATRIX,
                 DisplayName = "AegisShield",
                 ArmorRating = 14,
+                ShieldArmorRating = 4,
                 FlatDamageReduction = 5,
                 DefenseStackMode = DefenseStackMode.VanillaParity,
                 DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 9 } },
@@ -158,8 +159,23 @@ namespace CustomSkillFramework
             var issues = new List<string>();
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             sbyte[] baselineAc = (sbyte[])player.ArmorValues.Clone();
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetById(MAT_SHIELD_MATRIX);
 
+            // 1. Default ShieldArmorRating = 0 must leave custom ArmorValues delta at 0 (vanilla shield bonus only)
+            mat.ShieldArmorRating = 0;
             DaggerfallUnityItem kiteShield = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Kite_Shield, MAT_SHIELD_MATRIX);
+            player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+            for (int p = 0; p < AllBodyParts.Length; p++)
+            {
+                int idx = (int)AllBodyParts[p];
+                if (player.ArmorValues[idx] != baselineAc[idx])
+                    issues.Add($"DefaultZeroShieldChangedAc({AllBodyParts[p]}:{player.ArmorValues[idx]}/{baselineAc[idx]})");
+            }
+
+            // 2. Non-zero ShieldArmorRating = 4 adds +20 (4 * 5) to covered parts and patches Info panel (+3 -> +7)
+            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+            mat.ShieldArmorRating = 4;
             player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             var protectedSet = new HashSet<BodyParts>(kiteShield.GetShieldProtectedBodyParts());
@@ -168,11 +184,30 @@ namespace CustomSkillFramework
                 BodyParts part = AllBodyParts[p];
                 int idx = (int)part;
                 int delta = baselineAc[idx] - player.ArmorValues[idx];
-                if (protectedSet.Contains(part) && delta <= 0)
-                    issues.Add($"CoveredSlotNoAcGain({part}, delta={delta})");
+                if (protectedSet.Contains(part) && delta != 20)
+                    issues.Add($"CoveredSlotAcDelta({part}, delta={delta}/20)");
                 else if (!protectedSet.Contains(part) && delta != 0)
-                    issues.Add($"UncoveredSlotAcChanged({part}, delta={delta})");
+                    issues.Add($"UncoveredSlotAcChanged({part}, delta={delta}/0)");
             }
+
+            if (DaggerfallUnity.Instance != null)
+            {
+                var testLabel = new DaggerfallWorkshop.Game.UserInterface.MultiFormatTextLabel();
+                CustomMaterialInventoryUiHook.ApplyCustomMaterialInfoPanelTokens(testLabel, kiteShield, mat);
+                bool foundCombinedBonus = false;
+                if (testLabel.TextLabels != null)
+                {
+                    for (int i = 0; i < testLabel.TextLabels.Count; i++)
+                    {
+                        string row = testLabel.TextLabels[i]?.Text;
+                        if (row != null && row.IndexOf("+7 to armor", StringComparison.Ordinal) >= 0)
+                            foundCombinedBonus = true;
+                    }
+                }
+                if (!foundCombinedBonus)
+                    issues.Add("InfoPanelMissingCombinedShieldBonus(+7 to armor)");
+            }
+
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             for (int p = 0; p < AllBodyParts.Length; p++)
             {
@@ -183,7 +218,7 @@ namespace CustomSkillFramework
             bool ok = issues.Count == 0;
             if (!ok)
                 Debug.LogWarning($"[12O.2-Diag] Shield AC sync failures: [{string.Join(", ", issues)}]");
-            CustomSkillTestHarness.Assert(ok, "12O.2: Shield ArmorRating updates covered PlayerEntity ArmorValues and restores cleanly on unequip", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(ok, "12O.2: ShieldArmorRating updates covered PlayerEntity ArmorValues, Info panel text, and restores cleanly on unequip", ref passed, ref total, failures);
         }
 
         private static void VerifyShieldEvasionAndElementalDefenses(

@@ -37,7 +37,8 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`ArmorVariants`** | `List<int>` or comma-separated `string` | Optional | Empty (`[]`) | Optional list of allowed paperdoll variant indices to choose from (e.g., `new List<int> { 1, 2 }` or `"1, 2"`), overriding `ArmorVariant` when non-empty and falling back to random family selection when empty (`ArmorVariantList` accepted as alias). |
 | **`DamageModifier`** | `int` | Optional | `0` | Flat weapon damage bonus/penalty (vanilla range: `-1` Iron to `+6` Daedric). |
 | **`ToHitModifier`** | `int` | Optional | `DamageModifier * 10` | Flat weapon to-hit percentage bonus/penalty (defaults to `DamageModifier * 10` for vanilla parity). |
-| **`ArmorRating`** | `int` | Optional | `0` | Base armor rating for armor items (vanilla: `3` Leather, `6` Chain, `7` Iron .. `21` Daedric; halved automatically for armor artifacts). |
+| **`ArmorRating`** | `int` | Optional | `0` | Base armor rating for non-shield armor items (vanilla: `3` Leather, `6` Chain, `7` Iron .. `21` Daedric; halved automatically for armor artifacts). |
+| **`ShieldArmorRating`** | `int` | Optional | `0` | Additional armor rating added on top of a shield's vanilla bonus (`+1` Buckler, `+2` Round, `+3` Kite, `+4` Tower; halved for shield artifacts). Defaults to `0` (pure vanilla shield armor values). |
 | **`WeaponEnchantmentMultiplier`** | `float` | Optional | `0f` | Weapon enchantment capacity scaling (`basePower + Floor(basePower * mult)`, vanilla: `-0.25f` Iron to `+2.0f` Daedric). |
 | **`ArmorEnchantmentMultiplier`** | `float` | Optional | `WeaponEnchantmentMultiplier` | Armor enchantment capacity scaling (`basePower + Floor(basePower * mult)`). |
 | **`CanBeEnchanted`** | `bool` | Optional | `true` | If `false`, items of this material have `0` enchantment capacity and are skipped by random magic loot (`CustomSkillLootHook`). |
@@ -211,6 +212,7 @@ var daedrabanePayload = new Dictionary<string, object>
     { "DamageModifier", 2 },
     { "ToHitModifier", 15 },
     { "ArmorRating", 14 },
+    { "ShieldArmorRating", 2 }, // Optional bonus added on top of vanilla +1..+4 shield AC (0 = vanilla shield values)
     { "WeaponEnchantmentMultiplier", 0.75f },
     { "ArmorEnchantmentMultiplier", 0.75f },
     { "CanBeEnchanted", true },

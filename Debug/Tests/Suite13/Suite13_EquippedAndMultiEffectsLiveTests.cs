@@ -196,7 +196,8 @@ namespace CustomSkillFramework
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 if (player.Stats.LiveStrength != baseStr || player.Stats.LiveAgility != baseAgi)
                     issues.Add($"UnequipBreakRevertFailed(str={player.Stats.LiveStrength}/{baseStr}, agi={player.Stats.LiveAgility}/{baseAgi})");
-                // 6. EnemyEntity equipped constant effects (enable EntityBehaviour & CriticalWeakness so GetMagnitude does not resist)
+                // 6. EnemyEntity equipped constant effects (activate GameObject so EntityEffectManager & SendMessage execute)
+                knightGo.SetActive(true);
                 knightBeh.enabled = true;
                 EntityEffectManager enemyMgr = knightBeh.GetComponent<EntityEffectManager>();
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(knight, enemyMgr, 500);

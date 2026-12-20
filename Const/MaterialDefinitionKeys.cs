@@ -32,6 +32,7 @@
 
         // Defense, Resistances & Stacking
         internal const string ARMOR_RATING = "ArmorRating";
+        internal const string SHIELD_ARMOR_RATING = "ShieldArmorRating";
         internal const string FLAT_DAMAGE_REDUCTION = "FlatDamageReduction";
         internal const string DEFENSE_TO_HIT_VS_TARGET = "DefenseToHitVsTarget";
         internal const string DAMAGE_REDUCTION_VS_TARGET = "DamageReductionVsTarget";

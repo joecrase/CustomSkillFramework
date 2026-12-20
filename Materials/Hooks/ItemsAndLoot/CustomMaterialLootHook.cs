@@ -356,6 +356,11 @@ namespace CustomSkillFramework
             if (item.ItemGroup == ItemGroups.Armor && string.Equals(trimmedTag, "Armor", StringComparison.OrdinalIgnoreCase))
                 return !item.IsShield;
 
+            if (item.ItemGroup == ItemGroups.Armor &&
+                item.NativeMaterialValue == (int)ArmorMaterialTypes.Leather &&
+                string.Equals(trimmedTag, "Leather", StringComparison.OrdinalIgnoreCase))
+                return true;
+
             if (string.Equals(trimmedTag, "Shield", StringComparison.OrdinalIgnoreCase))
                 return item.IsShield;
 

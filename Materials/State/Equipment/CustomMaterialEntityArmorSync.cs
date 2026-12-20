@@ -129,6 +129,8 @@ namespace CustomSkillFramework
         /// <summary>
         /// Resolves protected <see cref="BodyParts"/> and signed <see cref="DaggerfallEntity.ArmorValues"/>
         /// reduction (<c>effectiveRating * 5</c>, halved for artifacts) for a custom-material shield.
+        /// Returns <see langword="false"/> when <see cref="CustomMaterialDefinition.ShieldArmorRating"/> is <c>0</c>,
+        /// preserving vanilla DFU shield armor ratings (<c>+1..+4</c>).
         /// </summary>
         internal static bool TryComputeShieldArmorDelta(
             DaggerfallUnityItem item,
@@ -139,11 +141,10 @@ namespace CustomSkillFramework
             protectedParts = null;
             armorValueDelta = 0;
 
-            if (item == null || mat == null || !item.IsShield || mat.ArmorRating == 0)
+            if (item == null || mat == null || !item.IsShield || mat.ShieldArmorRating == 0)
                 return false;
 
-            int scaledBaseRating = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
-            int effectiveRating = item.IsArtifact ? scaledBaseRating / 2 : scaledBaseRating;
+            int effectiveRating = item.IsArtifact ? mat.ShieldArmorRating / 2 : mat.ShieldArmorRating;
             if (effectiveRating == 0)
                 return false;
 

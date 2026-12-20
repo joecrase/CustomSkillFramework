@@ -179,6 +179,12 @@ namespace CustomSkillFramework
             if (effMgr == null)
                 return;
 
+            if (enemy.EntityBehaviour != null)
+            {
+                var behField = typeof(EntityEffectManager).GetField("entityBehaviour", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (behField != null && behField.GetValue(effMgr) == null)
+                    behField.SetValue(effMgr, enemy.EntityBehaviour);
+            }
             effMgr.SendMessage("Start", SendMessageOptions.DontRequireReceiver);
 
             DaggerfallUnityItem[] equipTable = enemy.ItemEquipTable.EquipTable;

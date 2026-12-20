@@ -90,6 +90,9 @@ namespace CustomSkillFramework
         public int ArmorRating = 0;
 
         [DefinitionField(SaveFallback = true)]
+        public int ShieldArmorRating = 0;
+
+        [DefinitionField(SaveFallback = true)]
         public float WeaponEnchantmentMultiplier = 0f;
 
         [DefinitionField(SaveFallback = true, ExplicitFlagField = nameof(HasExplicitArmorEnchantmentMultiplier), ExportGetterName = nameof(EffectiveArmorEnchantmentMultiplier))]

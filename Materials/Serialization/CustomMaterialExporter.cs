@@ -69,8 +69,10 @@ namespace CustomSkillFramework
                 parts.Add($"Material: {mat.DisplayName}");
             if (mat.DamageModifier != 0 && (item == null || item.ItemGroup == ItemGroups.Weapons))
                 parts.Add($"Damage {mat.DamageModifier:+#;-#;0}");
-            if (mat.ArmorRating != 0 && (item == null || item.ItemGroup == ItemGroups.Armor))
+            if (mat.ArmorRating != 0 && (item == null || (item.ItemGroup == ItemGroups.Armor && !item.IsShield)))
                 parts.Add($"Armor {mat.ArmorRating:+#;-#;0}");
+            if (mat.ShieldArmorRating != 0 && (item == null || item.IsShield))
+                parts.Add($"Shield Armor {mat.ShieldArmorRating:+#;-#;0}");
             if (mat.ApplyPoisonOnHit != Poisons.None && mat.PoisonChance > 0)
                 parts.Add($"{mat.PoisonChance}% {GetCachedPoisonDisplayName(mat.ApplyPoisonOnHit)}");
             if (!string.IsNullOrWhiteSpace(mat.ApplyEffectOnHit) && mat.EffectChance > 0)

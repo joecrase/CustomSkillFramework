@@ -521,7 +521,7 @@ namespace CustomSkillFramework
             {
                 MaterialId = MAT_12P_ETERNAL_SHIELD,
                 DisplayName = "Aegisbulwark",
-                ArmorRating = 6,
+                ShieldArmorRating = 6,
                 FlatDamageReduction = 4,
                 DefenseStackMode = DefenseStackMode.PerPiece,
                 ConditionLossMultiplier = 0.0f

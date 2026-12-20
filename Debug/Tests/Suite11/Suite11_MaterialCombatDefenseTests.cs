@@ -26,6 +26,7 @@ namespace CustomSkillFramework
     /// | 11D.1   | Hitting Daedric-tier monster with Silver   | Blocked until CanHitTargets/Tiers/Ignore added   |
     /// | 11E.1   | Attacking Daedroth with target bonuses     | Sums Daedra (+8) + Daedroth (+4) = +12; no poison|
     /// | 11F.1   | Equipping Wardplate cuirass on player      | Improves Chest AC, counts 1 equipped &amp; fires hook|
+    /// | 11F.2   | ShieldArmorRating=0 vs +4 &amp; artifact half  | Default 0 keeps vanilla shield AC; +4 adds +20   |
     /// | 11G.1   | Equipping 2 Wardplate pieces (MaxStack=11) | Clamps PerPiece DR at 11; HighestOnly yields 7   |
     /// | 11I.1   | Equipping weapon with defensive stats      | Weapon never leaks armor rating or DR to player  |
     /// | 11J.1   | Running repeated ReverifyOverrides &amp; rolls | Completes without recursion; clears temp buffers |
@@ -138,6 +139,43 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[11F.1-Diag] Equip sync failed: fired={equipFired}, ac={unarmoredChestAc}->{equippedChestAc}, count={eqCount}.");
             CustomSkillTestHarness.Assert(equipFired && equippedChestAc < unarmoredChestAc && hasWardplateCount,
                 $"11F.1: Equip sync failed (equipFired={equipFired}, ac={unarmoredChestAc}->{equippedChestAc}, count={eqCount})",
+                ref passed, ref total, failures);
+
+            // 11F.2: ShieldArmorRating default (0 = vanilla shield only) vs explicit additive bonus & artifact halving
+            DaggerfallUnityItem tempShield = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Kite_Shield, ArmorMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(tempShield, CustomSkillTestConstants.MAT_WARDPLATE);
+            int leftArmBeforeShield = player.ArmorValues[(int)BodyParts.LeftArm];
+            wardMat.ShieldArmorRating = 0;
+            player.ItemEquipTable.EquipItem(tempShield, alwaysEquip: true);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+            int leftArmDefaultShield = player.ArmorValues[(int)BodyParts.LeftArm];
+
+            player.ItemEquipTable.UnequipItem(tempShield);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+            wardMat.ShieldArmorRating = 4;
+            player.ItemEquipTable.EquipItem(tempShield, alwaysEquip: true);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+            int leftArmBonusShield = player.ArmorValues[(int)BodyParts.LeftArm];
+
+            bool shieldArtDeltaOk = CustomMaterialEntityArmorSync.TryComputeShieldArmorDelta(tempShield, wardMat, out _, out int normalShieldDelta);
+            ushort prevShieldFlags = tempShield.flags;
+            tempShield.flags |= 0x800; // IsArtifact
+            CustomMaterialEntityArmorSync.TryComputeShieldArmorDelta(tempShield, wardMat, out _, out int artifactShieldDelta);
+            tempShield.flags = prevShieldFlags;
+
+            player.ItemEquipTable.UnequipItem(tempShield);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+            int leftArmAfterShield = player.ArmorValues[(int)BodyParts.LeftArm];
+            wardMat.ShieldArmorRating = 0;
+
+            bool shieldRatingOk = leftArmDefaultShield == leftArmBeforeShield &&
+                leftArmBonusShield == leftArmBeforeShield - 20 &&
+                leftArmAfterShield == leftArmBeforeShield &&
+                shieldArtDeltaOk && normalShieldDelta == 20 && artifactShieldDelta == 10;
+            if (!shieldRatingOk)
+                Debug.LogWarning($"[11F.2-Diag] ShieldArmorRating mismatch: before={leftArmBeforeShield}, defaultZero={leftArmDefaultShield}, bonusPlus4={leftArmBonusShield}, after={leftArmAfterShield}, normalDelta={normalShieldDelta}/20, artifactDelta={artifactShieldDelta}/10.");
+            CustomSkillTestHarness.Assert(shieldRatingOk,
+                "11F.2: ShieldArmorRating default-zero isolation, +4 additive bonus, and artifact halving failed",
                 ref passed, ref total, failures);
 
             DaggerfallUnityItem tempGreaves = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Greaves, ArmorMaterialTypes.Iron);
