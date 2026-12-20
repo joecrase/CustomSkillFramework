@@ -97,8 +97,11 @@ namespace CustomSkillFramework
                 lastRolledEffectName = weaponMat.ApplyEffectOnHit;
                 lastRolledEffectSucceeded = UnityEngine.Random.Range(1, 101) <= weaponMat.EffectChance;
                 if (lastRolledEffectSucceeded)
-                    ApplyOnHitSpellEffect(attacker, target, weaponMat.ApplyEffectOnHit, weaponMat.EffectMagnitude, weaponMat.EffectDuration);
+                    ApplyOnHitSpellEffect(attacker, target, weaponMat.ApplyEffectOnHit, weaponMat.EffectMagnitude, weaponMat.EffectDuration, bypassSavingThrows: true);
             }
+
+            if (weaponMat.OnHitEffects != null && weaponMat.OnHitEffects.Count > 0)
+                EvaluateMultiOnHitEffects(attacker, target, weaponMat.OnHitEffects);
 
             if (attacker == GameManager.Instance?.PlayerEntity)
             {
@@ -119,6 +122,34 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Evaluates each declarative <see cref="CustomMaterialOnHitEffect"/> entry independently on a
+        /// confirmed physical hit and updates HUD roll telemetry when any entry triggers.
+        /// </summary>
+        private static void EvaluateMultiOnHitEffects(
+            DaggerfallEntity attacker,
+            DaggerfallEntity target,
+            System.Collections.Generic.List<CustomMaterialOnHitEffect> entries)
+        {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                CustomMaterialOnHitEffect entry = entries[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.EffectKey) || entry.Chance <= 0)
+                    continue;
+
+                if (string.IsNullOrEmpty(lastRolledEffectName))
+                    lastRolledEffectName = entry.EffectKey;
+
+                bool triggered = UnityEngine.Random.Range(1, 101) <= entry.Chance;
+                if (!triggered)
+                    continue;
+
+                lastRolledEffectName = entry.EffectKey;
+                lastRolledEffectSucceeded = true;
+                ApplyOnHitSpellEffect(attacker, target, entry.EffectKey, entry.Magnitude, entry.Duration, entry.BypassSavingThrows);
+            }
+        }
+
+        /// <summary>
         /// Instantiates a single-entry <see cref="TargetTypes.ByTouch"/> magic spell bundle for
         /// <paramref name="effectKey"/> and assigns it directly to <paramref name="target"/>.
         /// </summary>
@@ -127,7 +158,8 @@ namespace CustomSkillFramework
             DaggerfallEntity target,
             string effectKey,
             int magnitude,
-            int duration)
+            int duration,
+            bool bypassSavingThrows = true)
         {
             try
             {
@@ -173,7 +205,10 @@ namespace CustomSkillFramework
                     }
                 };
                 var bundle = new EntityEffectBundle(bundleSettings, attacker?.EntityBehaviour);
-                targetMgr.AssignBundle(bundle, AssignBundleFlags.BypassChance | AssignBundleFlags.BypassSavingThrows);
+                AssignBundleFlags flags = bypassSavingThrows
+                    ? (AssignBundleFlags.BypassChance | AssignBundleFlags.BypassSavingThrows)
+                    : AssignBundleFlags.BypassChance;
+                targetMgr.AssignBundle(bundle, flags);
             }
             catch (Exception ex)
             {

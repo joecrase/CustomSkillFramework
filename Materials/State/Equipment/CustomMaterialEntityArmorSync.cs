@@ -76,6 +76,8 @@ namespace CustomSkillFramework
                     anyApplied = true;
             }
 
+            CustomMaterialEquippedEffectSync.ApplyEnemyEquippedEffects(enemy);
+
             if (anyApplied && CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialEntityArmorSync.SyncEnemyArmorValues: updated armor values on '{enemy.Name}'.");
 

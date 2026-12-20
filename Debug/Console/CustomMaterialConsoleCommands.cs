@@ -107,6 +107,13 @@ namespace CustomSkillFramework
                 args => CustomTomeOfBattleCompat.SpawnLiveTestKit()
             );
 
+            ConsoleCommandsDatabase.RegisterCommand(
+                ConsoleCommandNames.TEST_MAT_EFFECTS,
+                "Registers showcase Titanweave (equipped Fortify-Strength + WaterBreathing) and Trihexblade (multi on-hit) materials and spawns sample gear.",
+                "csf_test_mat_effects",
+                SpawnMaterialEffectsDemoCommand
+            );
+
         }
 
         internal static string HandleCombatHudCommand(params string[] rawArgs)
@@ -797,6 +804,66 @@ namespace CustomSkillFramework
                 }
             }
             return count;
+        }
+
+        /// <summary>
+        /// Registers two showcase materials demonstrating constant <see cref="CustomMaterialDefinition.EquippedEffects"/>
+        /// and multi-entry <see cref="CustomMaterialDefinition.OnHitEffects"/>, then spawns a sample Cuirass and Longsword.
+        /// </summary>
+        private static string SpawnMaterialEffectsDemoCommand(params string[] args)
+        {
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            if (player == null)
+                return "No active PlayerEntity found.";
+
+            const string armorMatId = "csf_demo_titanweave";
+            const string weaponMatId = "csf_demo_trihexblade";
+
+            if (CustomMaterialRegistry.GetById(armorMatId) == null)
+            {
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = armorMatId,
+                    DisplayName = "Titanweave",
+                    ArmorRating = 6,
+                    EquippedEffects = new List<CustomMaterialEquippedEffect>
+                    {
+                        new CustomMaterialEquippedEffect { EffectKey = "Fortify-Strength", Magnitude = 15, StackAcrossPieces = false },
+                        new CustomMaterialEquippedEffect { EffectKey = "WaterBreathing", Magnitude = 1, StackAcrossPieces = true }
+                    },
+                    AllowLoot = false,
+                    AllowShops = false
+                });
+            }
+
+            if (CustomMaterialRegistry.GetById(weaponMatId) == null)
+            {
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = weaponMatId,
+                    DisplayName = "Trihexblade",
+                    EquivalentTier = WeaponMaterialTypes.Daedric,
+                    DamageModifier = 5,
+                    OnHitEffects = new List<CustomMaterialOnHitEffect>
+                    {
+                        new CustomMaterialOnHitEffect { EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, Chance = 100, Magnitude = 12, Duration = 1 },
+                        new CustomMaterialOnHitEffect { EffectKey = "Silence", Chance = 75, Magnitude = 5, Duration = 2 },
+                        new CustomMaterialOnHitEffect { EffectKey = "Paralyze", Chance = 50, Magnitude = 5, Duration = 2 }
+                    },
+                    AllowLoot = false,
+                    AllowShops = false
+                });
+            }
+
+            DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Cuirass, ArmorMaterialTypes.Steel);
+            if (cuirass != null && SendApplyMaterialMessage(cuirass, armorMatId))
+                player.Items.AddItem(cuirass);
+
+            DaggerfallUnityItem sword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Steel);
+            if (sword != null && SendApplyMaterialMessage(sword, weaponMatId))
+                player.Items.AddItem(sword);
+
+            return "Spawned 'Titanweave Cuirass' (Equipped: +15 Strength, WaterBreathing) and 'Trihexblade Longsword' (On-Hit: Damage-Health, Silence, Paralyze) into your inventory.";
         }
 
     }

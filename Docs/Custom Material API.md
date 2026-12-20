@@ -43,10 +43,12 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`ApplyPoisonOnHit`** | `Poisons` / `string` / `int` | Optional | `Poisons.None` | Innate poison inflicted on damaging hits (`Nux_Vomica`, `Arsenic`, `Serpent_Venom`, etc., without consuming the weapon). |
 | **`PoisonChance`** | `int` | Optional | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyPoisonOnHit`. |
 | **`BypassPoisonResistance`** | `bool` | Optional | `false` | If `true`, innate `ApplyPoisonOnHit` bypasses the target's poison saving throw. |
-| **`ApplyEffectOnHit`** | `string` | Optional | `null` | Optional DFU `IEntityEffect` key (e.g., `"Paralyze-Paralyze"`, `"Drain-Health"`, `"Silence"`, or a custom effect key) triggered on damaging hits. |
-| **`EffectChance`** | `int` | Optional | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyEffectOnHit`. |
-| **`EffectMagnitude`** | `int` | Optional | `5` | Base magnitude/potency passed to `ApplyEffectOnHit`. |
-| **`EffectDuration`** | `int` | Optional | `1` | Base duration (in magic rounds) passed to `ApplyEffectOnHit`. |
+| **`ApplyEffectOnHit`** | `string` | `null` | Optional single DFU `IEntityEffect` key (e.g., `"Paralyze"`, `"Drain-Health"`, `"Silence"`, or custom effect key) triggered on damaging hits (kept for backward compatibility; evaluates alongside `OnHitEffects`). |
+| **`EffectChance`** | `int` | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyEffectOnHit`. |
+| **`EffectMagnitude`** | `int` | `5` | Base magnitude/potency passed to `ApplyEffectOnHit`. |
+| **`EffectDuration`** | `int` | `1` | Base duration (in magic rounds) passed to `ApplyEffectOnHit`. |
+| **`OnHitEffects`** | `List<Dictionary<string, object>>` | `[]` | Declarative list of multi-effect on-hit entries (`EffectKey`, `Chance`, `Magnitude`, `Duration`, `BypassSavingThrows`). Each entry rolls independently on damaging hits. |
+| **`EquippedEffects`** | `List<Dictionary<string, object>>` | `[]` | Declarative list of constant/equipped magic effect entries (`EffectKey`, `Magnitude`, `Duration`, `RequireWielded`, `StackAcrossPieces`). Automatically activated while an unbroken (`currentCondition > 0`) item of this material is equipped or wielded, and automatically removed when unequipped or broken. |
 | **`ValueMultiplier`** | `float` | Optional | `1.0f` | Gold value multiplier applied by `ApplyMaterial`. |
 | **`WeightMultiplier`** | `float` | Optional | `1.0f` | Weight multiplier applied by `ApplyMaterial`. |
 | **`ConditionMultiplier`** | `float` | Optional | `1.0f` | Max/current hit-point condition multiplier applied by `ApplyMaterial`. |
@@ -233,9 +235,23 @@ var daedrabanePayload = new Dictionary<string, object>
     { "PoisonChance", 20 },
     { "BypassPoisonResistance", false },
     { "ApplyEffectOnHit", "Drain-Health" },
-    { "EffectChance", 15 },
-    { "EffectMagnitude", 5 },
-    { "EffectDuration", 1 },
+    { "EffectChance", 25 },
+    { "EffectMagnitude", 8 },
+    { "EffectDuration", 2 },
+    {
+        "OnHitEffects", new List<Dictionary<string, object>>
+        {
+            new Dictionary<string, object> { { "EffectKey", "Silence" }, { "Chance", 35 }, { "Magnitude", 5 }, { "Duration", 2 }, { "BypassSavingThrows", true } },
+            new Dictionary<string, object> { { "EffectKey", "Damage-Fatigue" }, { "Chance", 50 }, { "Magnitude", 10 }, { "Duration", 1 } }
+        }
+    },
+    {
+        "EquippedEffects", new List<Dictionary<string, object>>
+        {
+            new Dictionary<string, object> { { "EffectKey", "Fortify-Strength" }, { "Magnitude", 10 }, { "StackAcrossPieces", false } },
+            new Dictionary<string, object> { { "EffectKey", "WaterBreathing" }, { "Magnitude", 1 }, { "RequireWielded", false } }
+        }
+    },
 
     // Defensive, Weapon-Type, Material, Elemental & Poison Resistances
     { "DefenseToHitVsTarget", new Dictionary<string, int> { { "Daedra", 12 }, { "Undead", -5 } } },

@@ -56,6 +56,15 @@
         internal const string EFFECT_CHANCE = "EffectChance";
         internal const string EFFECT_MAGNITUDE = "EffectMagnitude";
         internal const string EFFECT_DURATION = "EffectDuration";
+        internal const string ON_HIT_EFFECTS = "OnHitEffects";
+        internal const string EQUIPPED_EFFECTS = "EquippedEffects";
+        internal const string EFFECT_ENTRY_KEY = "EffectKey";
+        internal const string EFFECT_ENTRY_CHANCE = "Chance";
+        internal const string EFFECT_ENTRY_MAGNITUDE = "Magnitude";
+        internal const string EFFECT_ENTRY_DURATION = "Duration";
+        internal const string EFFECT_ENTRY_BYPASS_SAVING_THROWS = "BypassSavingThrows";
+        internal const string EFFECT_ENTRY_REQUIRE_WIELDED = "RequireWielded";
+        internal const string EFFECT_ENTRY_STACK_ACROSS_PIECES = "StackAcrossPieces";
 
         // Economy, Durability & Loot
         internal const string VALUE_MULTIPLIER = "ValueMultiplier";

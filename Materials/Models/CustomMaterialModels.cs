@@ -107,17 +107,23 @@ namespace CustomSkillFramework
         [DefinitionField]
         public bool BypassPoisonResistance = false;
 
-        [DefinitionField]
+        [DefinitionField(SaveFallback = true)]
         public string ApplyEffectOnHit = null;
 
-        [DefinitionField(MinInt = 0, MaxInt = 100)]
+        [DefinitionField(SaveFallback = true, MinInt = 0, MaxInt = 100)]
         public int EffectChance = 0;
 
-        [DefinitionField]
+        [DefinitionField(SaveFallback = true)]
         public int EffectMagnitude = 5;
 
-        [DefinitionField]
+        [DefinitionField(SaveFallback = true)]
         public int EffectDuration = 1;
+
+        [DefinitionField(SaveFallback = true)]
+        public List<CustomMaterialOnHitEffect> OnHitEffects = new List<CustomMaterialOnHitEffect>();
+
+        [DefinitionField(SaveFallback = true)]
+        public List<CustomMaterialEquippedEffect> EquippedEffects = new List<CustomMaterialEquippedEffect>();
 
         [DefinitionField(SaveFallback = true, MinFloat = 0.0001f)]
         public float ValueMultiplier = 1.0f;

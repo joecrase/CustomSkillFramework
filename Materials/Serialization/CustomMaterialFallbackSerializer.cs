@@ -14,6 +14,8 @@ namespace CustomSkillFramework
         public string MaterialId;
         public int MaterialValue;
         public List<SerializedDefinitionFieldEntry> Fields = new List<SerializedDefinitionFieldEntry>();
+        public List<CustomMaterialOnHitEffect> OnHitEffects = new List<CustomMaterialOnHitEffect>();
+        public List<CustomMaterialEquippedEffect> EquippedEffects = new List<CustomMaterialEquippedEffect>();
     }
 
     /// <summary>
@@ -38,7 +40,9 @@ namespace CustomSkillFramework
                 {
                     MaterialId = def.MaterialId,
                     MaterialValue = def.MaterialValue,
-                    Fields = DefinitionFieldMapper<CustomMaterialDefinition>.ExportFallbackEntries(def)
+                    Fields = DefinitionFieldMapper<CustomMaterialDefinition>.ExportFallbackEntries(def),
+                    OnHitEffects = def.OnHitEffects != null ? new List<CustomMaterialOnHitEffect>(def.OnHitEffects) : new List<CustomMaterialOnHitEffect>(),
+                    EquippedEffects = def.EquippedEffects != null ? new List<CustomMaterialEquippedEffect>(def.EquippedEffects) : new List<CustomMaterialEquippedEffect>()
                 });
             }
             return list;
@@ -78,6 +82,10 @@ namespace CustomSkillFramework
                 MaterialValue = snap.MaterialValue
             };
             DefinitionFieldMapper<CustomMaterialDefinition>.ApplyFallbackEntries(fallbackDef, snap.Fields);
+            if (snap.OnHitEffects != null && snap.OnHitEffects.Count > 0)
+                fallbackDef.OnHitEffects = new List<CustomMaterialOnHitEffect>(snap.OnHitEffects);
+            if (snap.EquippedEffects != null && snap.EquippedEffects.Count > 0)
+                fallbackDef.EquippedEffects = new List<CustomMaterialEquippedEffect>(snap.EquippedEffects);
             fallbackDef.MaterialId = snap.MaterialId;
             fallbackDef.MaterialValue = snap.MaterialValue;
             fallbackDef.AllowLoot = false;

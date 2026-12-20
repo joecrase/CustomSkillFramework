@@ -28,7 +28,9 @@ namespace CustomSkillFramework
     /// 13I     | 5-layer probability, scaling &amp; defense combo matrix | Suite13_OnHitProbabilityAndScalingTests.cs
     /// 13J     | SavingThrowSpellEffect 34-fx, P/E/E &amp; chaining    | Suite13_SavingThrowSpellEffectTests.cs
     /// 13K     | 4-stage spell defense order &amp; 5-element cascades    | Suite13_SpellDefenseOrderTests.cs / CascadeTests
+    /// 13L     | Multi-effect OnHitEffects &amp; constant EquippedEffects| Suite13_EquippedAndMultiEffectsLiveTests.cs
     /// </code>
+
 
     /// </remarks>
     internal static class Suite13_LiveMagicTests
@@ -67,6 +69,7 @@ namespace CustomSkillFramework
                 RunSectionIsolated("Suite13.OnHitProbabilityAndScaling", () => Suite13_OnHitProbabilityAndScalingTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.SavingThrowSpellEffect", () => Suite13_SavingThrowSpellEffectTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite13.SpellDefenseOrder", () => Suite13_SpellDefenseOrderTests.Run(player, ref passed, ref total, failures), ref total, failures);
+                RunSectionIsolated("Suite13.EquippedAndMultiEffects", () => Suite13_EquippedAndMultiEffectsLiveTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 CustomSkillFrameworkMod.LogTrace($"[Suite13] Completed ({passed}/{total} checks passed).");
 
             }

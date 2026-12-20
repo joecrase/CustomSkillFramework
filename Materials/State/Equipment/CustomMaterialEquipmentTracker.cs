@@ -45,10 +45,12 @@ namespace CustomSkillFramework
         {
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialEquipmentTracker.ClearCache: clearing {equippedCustomMaterials.Count} tracked records.");
+            CustomMaterialEquippedEffectSync.ClearCache();
             equippedCustomMaterials.Clear();
             reusableActiveRecords.Clear();
             reusableStaleUids.Clear();
         }
+
 
         /// <summary>
         /// Returns a case-insensitive map of equipped custom <c>MaterialId</c> values to distinct piece counts.
@@ -101,6 +103,7 @@ namespace CustomSkillFramework
             foreach (var kvp in reusableActiveRecords)
                 equippedCustomMaterials[kvp.Key] = kvp.Value;
 
+            CustomMaterialEquippedEffectSync.SyncPlayerEquippedEffects(player);
             SyncFirstPersonWeaponVisuals(player);
         }
 

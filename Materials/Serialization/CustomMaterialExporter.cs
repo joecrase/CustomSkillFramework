@@ -57,6 +57,24 @@ namespace CustomSkillFramework
                 parts.Add($"{mat.PoisonChance}% {GetCachedPoisonDisplayName(mat.ApplyPoisonOnHit)}");
             if (!string.IsNullOrWhiteSpace(mat.ApplyEffectOnHit) && mat.EffectChance > 0)
                 parts.Add($"{mat.EffectChance}% {mat.ApplyEffectOnHit}");
+            if (mat.OnHitEffects != null)
+            {
+                for (int i = 0; i < mat.OnHitEffects.Count; i++)
+                {
+                    CustomMaterialOnHitEffect entry = mat.OnHitEffects[i];
+                    if (entry != null && !string.IsNullOrWhiteSpace(entry.EffectKey) && entry.Chance > 0)
+                        parts.Add($"{entry.Chance}% {entry.EffectKey}");
+                }
+            }
+            if (mat.EquippedEffects != null)
+            {
+                for (int i = 0; i < mat.EquippedEffects.Count; i++)
+                {
+                    CustomMaterialEquippedEffect entry = mat.EquippedEffects[i];
+                    if (entry != null && !string.IsNullOrWhiteSpace(entry.EffectKey))
+                        parts.Add($"Equipped: {entry.EffectKey}");
+                }
+            }
             return parts.Count > 0 ? string.Join(" | ", parts) : null;
         }
     }
