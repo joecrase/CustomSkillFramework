@@ -86,6 +86,7 @@ namespace CustomSkillFramework
             return RegisterTrigger(new SkillTriggerBinding
             {
                 SkillId = skillId,
+                VanillaSkill = DFCareer.Skills.None,
                 EventKey = eventKey,
                 FlatAmount = flatAmount,
                 Multiplier = multiplier

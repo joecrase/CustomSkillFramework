@@ -82,6 +82,15 @@ namespace CustomSkillFramework
         internal const string MAT_XFORM_DUAL_SLAYER = "csf_s12_xform_dual_slayer";
         internal const string MAT_XFORM_DUAL_WARD = "csf_s12_xform_dual_ward";
 
+        internal const string MAT_12P_FRAGILE_ARMOR = "csf_s12_12p_fragile_armor";
+        internal const string MAT_12P_REINFORCED_ARMOR = "csf_s12_12p_reinforced_armor";
+        internal const string MAT_12P_ETERNAL_SHIELD = "csf_s12_12p_eternal_shield";
+        internal const string MAT_12P_POLEARM_WEP = "csf_s12_12p_polearm_wep";
+        internal const string MAT_12P_PIERCING_WEP = "csf_s12_12p_piercing_wep";
+        internal const string MAT_12P_UNTAGGED_WEP = "csf_s12_12p_untagged_wep";
+        internal const string MAT_12P_POLEARM_WARD_ARMOR = "csf_s12_12p_polearm_ward_armor";
+        internal const string MAT_12P_POLEARM_VULN_ARMOR = "csf_s12_12p_polearm_vuln_armor";
+
         internal static void RegisterPlayerVsEnemyMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -486,7 +495,107 @@ namespace CustomSkillFramework
                 DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 15 }, { MonsterGroupNames.UNDEAD, 15 } },
                 DefenseToHitVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 45 }, { MonsterGroupNames.UNDEAD, 45 } }
             });
+        }
 
+        internal static void RegisterDurabilityAndDamageTagMaterials()
+        {
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_FRAGILE_ARMOR,
+                DisplayName = "Brittleplate",
+                ArmorRating = 12,
+                FlatDamageReduction = 6,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                ConditionLossMultiplier = 4.0f
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_REINFORCED_ARMOR,
+                DisplayName = "Temperedplate",
+                ArmorRating = 10,
+                FlatDamageReduction = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                ConditionLossMultiplier = 0.5f
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_ETERNAL_SHIELD,
+                DisplayName = "Aegisbulwark",
+                ArmorRating = 6,
+                FlatDamageReduction = 4,
+                DefenseStackMode = DefenseStackMode.PerPiece,
+                ConditionLossMultiplier = 0.0f
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_POLEARM_WEP,
+                DisplayName = "Glaivesteel",
+                EquivalentTier = WeaponMaterialTypes.Ebony,
+                DamageModifier = 6,
+                ToHitModifier = 100,
+                CustomProperties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.CUSTOM_PROP_DAMAGE_TAGS, new List<string> { CombatDomainKeys.WEAPON_POLEARM } }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_PIERCING_WEP,
+                DisplayName = "Bodkinsteel",
+                EquivalentTier = WeaponMaterialTypes.Ebony,
+                DamageModifier = 6,
+                ToHitModifier = 100,
+                CustomProperties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.CUSTOM_PROP_DAMAGE_TAGS, new List<string> { CombatDomainKeys.WEAPON_PIERCING, "Thrust" } }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_UNTAGGED_WEP,
+                DisplayName = "Plainalloy",
+                EquivalentTier = WeaponMaterialTypes.Ebony,
+                DamageModifier = 6,
+                ToHitModifier = 100
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_POLEARM_WARD_ARMOR,
+                DisplayName = "Pikeward",
+                ArmorRating = 8,
+                FlatDamageReduction = 2,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.WEAPON_POLEARM, 8 },
+                    { CombatDomainKeys.WEAPON_PIERCING, 5 },
+                    { CombatDomainKeys.WEAPON_BLUNT, -4 }
+                },
+                DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.WEAPON_POLEARM, 15 },
+                    { CombatDomainKeys.WEAPON_PIERCING, 10 }
+                }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_12P_POLEARM_VULN_ARMOR,
+                DisplayName = "Cavalryplate",
+                ArmorRating = 8,
+                FlatDamageReduction = 2,
+                DefenseStackMode = DefenseStackMode.HighestOnly,
+                DamageReductionVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.WEAPON_POLEARM, -8 },
+                    { CombatDomainKeys.WEAPON_PIERCING, -5 },
+                    { CombatDomainKeys.WEAPON_BLUNT, 6 }
+                },
+                DefenseToHitVsWeaponType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { CombatDomainKeys.WEAPON_POLEARM, -15 },
+                    { CombatDomainKeys.WEAPON_PIERCING, -10 }
+                }
+            });
         }
     }
 }

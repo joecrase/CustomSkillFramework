@@ -251,9 +251,9 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 ## Suite 12: Live Physical Combat, Gear & Spawning (`combat`)
 
-Suite 12 (`Debug/Tests/Suite12/Suite12_LivePhysicalCombatTests.cs`) executes **14 focused physical-combat sections** (`12A`–`12N`) backed by `Debug/Tests/Shared/LiveCombatTestFixtures.cs`, `LiveCombatActionFixtures.cs`, `LiveCombatAssertionHelpers.cs`, `LiveCombatTestContexts.cs`, and `Suite12_MaterialCatalog.cs`.
+Suite 12 (`Debug/Tests/Suite12/Suite12_LivePhysicalCombatTests.cs`) runs **40 live combat checks** (`12A`–`12P`) against spawned `EnemyEntity` combatants and the live `PlayerEntity` without triggering DFU's death screen.
 
-### Section Breakdown (`12A`–`12N`)
+### Section Breakdown (`12A`–`12P`)
 * **12A — Player vs. Enemy Live Combat (`Suite12_PlayerVsEnemyLiveTests.cs`):** Live `Daedroth` tier penetration (`CanHitTargets = ["Daedra"]`), full `Knight` combat matrix (melee, bow, `Silver Warhammer` vulnerability, `Daedric Dagger` resistance, unarmed, `3x` backstab + `CombatToHitHudOverlay` telemetry, mid-fight `currentCondition = 0` DR suspension), `ConditionLossMultiplier` wear (`3.0x` vs `0.0x`), and `OnMaterialHit` + `OnMaterialKill` XP triggers.
 * **12B — Enemy vs. Player Live Combat (`Suite12_EnemyVsPlayerLiveTests.cs`):** `PerPiece`, `HighestOnly`, and `VanillaParity` DR stacking with `Tower_Shield` 7-part coverage, live `Knight` (`LongBlade`, `Warhammer`, `Long_Bow`) and 3-slot `SkeletalWarrior` attacks, broken armor DR suspension, and vanilla player fallback.
 * **12C — Enemy vs. Enemy Combat & Anti-Leak (`Suite12_EnemyVsEnemyLiveTests.cs`):** All-Custom, Mixed, and All-Vanilla enemy armor syncing (`CustomMaterialEntityArmorSync`) across live NPC-on-NPC melee/bow/monster fights with zero player HUD or `OnMaterialHit` XP leakage.
@@ -268,9 +268,11 @@ Suite 12 (`Debug/Tests/Suite12/Suite12_LivePhysicalCombatTests.cs`) executes **1
 * **12L — 42-Creature Matrix, Shop/Loot Stocking & Intra-Group Overlap (`Suite12_NamedCreatureAndStockingMatrixTests.cs`):** All 41 vanilla monsters (`Rat`..`Lamia`) + `Knight` standalone and combined with parent groups, `DaggerfallTradeWindow` & `LootTables.OnLootSpawned` stocking with `UID` deduplication, and overlapping intra-group named creatures (`Daedroth`, `FireDaedra`, `FrostDaedra`).
 * **12M — Dynamic Third-Party Material Probe (`Suite12_DynamicMaterialProbeTests.cs`):** Scans `CustomMaterialRegistry.DefinitionsById` at runtime for third-party registered materials and live-tests every weapon and armor material against your active load order.
 * **12N — Mortal, Vampire & Lycanthrope Target-Group Matrix (`Suite12_PlayerTransformationTargetTests.cs`):** Verifies `EntityTargetClassificationHelper.ResolvePlayerTargetGroupKey()` across Mortal (`"Humanoid"`), Vampiric (`HasVampirism() == true` -> `"Undead"`), and Lycanthropic (`HasLycanthropy() == true` in human and `MorphSelf` beast form -> stays `"Humanoid"`, while beast form enforces `MinMetalToHit = Silver`) states, testing single-group and dual-group (`Humanoid` + `Undead`) slayer weapons (`DamageVsTarget`, `ToHitVsTarget`) and ward armor (`DamageReductionVsTarget`, `DefenseToHitVsTarget`) back-and-forth across `P->E` and `E->P` without double-counting, plus full cure restoration.
+* **12O — Exhaustive 4-Shield Body-Part, AC, Evasion & Wear Matrix (`Suite12_ShieldCombatMatrixTests.cs`):** Tests all 4 DFU shield types (`Buckler`, `Round_Shield`, `Kite_Shield`, `Tower_Shield`) across all 7 body parts (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`), AC/evasion scaling, and condition wear.
+* **12P — Live Armor Durability Breakage & Custom `DamageTags` Combat (`Suite12_ArmorDurabilityAndDamageTagsLiveTests.cs`):** Verifies proportional `ConditionLossMultiplier` wear (`4.0x`, `0.5x`, `0.0x`) via `FormulaHelper.ApplyConditionDamageThroughPhysicalHit` through natural mid-combat breakage (`currentCondition == 0`, automatic AC/DR and `OnArmorMaterialHit` suspension on the broken piece while an indestructible shield stays active) and live weapon swings with custom `DamageTags` (`"Polearm"`, `"Piercing"`) against weapon-type resistant and vulnerable armors across Player, HUD, and Enemy-vs-Enemy paths.
 
 ### How a Player Can Test Suite 12 In-Game
-1. **Run Suite 12 via Console:** Open the console (`~`) and run `csf_run_all_tests 12` (or `csf_run_all_tests combat`).
+1. **Run Suite 12 via Console:** Open the console (`~`) and run `csf_run_all_tests 12` (or `csf_run_all_tests combat`) to execute all **40 live physical combat checks**.
 2. **In-Game Spot Checks:** Enable `csf_hit_hud`, equip custom weapons/armor with target-group bonuses, weapon-type resistances, or tier bypasses, and verify live damage, AC sync, backstabs, and `OnMaterialHit` / `OnMaterialKill` XP triggers.
 
 ---

@@ -31,6 +31,7 @@ namespace CustomSkillFramework
     /// 12M     | Live probe of third-party registered custom materials | Suite12_DynamicMaterialProbeTests.cs
     /// 12N     | Mortal / Vampire / Lycanthrope target-group matrix  | Suite12_PlayerTransformationTargetTests.cs
     /// 12O     | Exhaustive 4-shield body-part, AC, evasion &amp; wear matrix| Suite12_ShieldCombatMatrixTests.cs
+    /// 12P     | Live armor durability wear/breakage &amp; DamageTags combat| Suite12_ArmorDurabilityAndDamageTagsLiveTests.cs
     /// </code>
     /// </remarks>
     internal static class Suite12_LivePhysicalCombatTests
@@ -72,6 +73,7 @@ namespace CustomSkillFramework
                 RunSectionIsolated("Suite12.DynamicRegisteredMaterials", () => Suite12_DynamicMaterialProbeTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite12.PlayerTransformations", () => Suite12_PlayerTransformationTargetTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 RunSectionIsolated("Suite12.ShieldCombatMatrix", () => Suite12_ShieldCombatMatrixTests.Run(player, ref passed, ref total, failures), ref total, failures);
+                RunSectionIsolated("Suite12.ArmorDurabilityAndDamageTags", () => Suite12_ArmorDurabilityAndDamageTagsLiveTests.Run(player, ref passed, ref total, failures), ref total, failures);
                 CustomSkillFrameworkMod.LogTrace($"[Suite12] Completed ({passed}/{total} checks passed).");
             }
             catch (Exception ex)
