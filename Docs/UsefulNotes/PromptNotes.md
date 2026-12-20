@@ -62,25 +62,34 @@ Recent completed milestones:
 
 
 ## Current Queue (Updated)
-4. **SonarQube Cleanup:**
-   * Resolve remaining SonarQube findings across the codebase (including migrating `CombatHudTelemetryRecorder` and `LiveCombatActionFixtures` callers to request structs to eliminate `S107` parameter-count warnings, and replacing `513..526` integer range constants in `CustomMaterialRriClassifier.cs` with a centralized template lookup table).
-5. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
+## Current Queue (Updated)
+1. **Materials API Granular Multipliers & `ArmorEnchantmentMultiplier`:**
+   * *(Completed)* Pre-SonarQube `Suite 12` live tests (`ApplyConditionDamageThroughPhysicalHit` mid-combat armor breakage & custom `DamageTags` in live combat).
+   * Add **`ArmorEnchantmentMultiplier`** (`float`, default `1.0f`) alongside `WeaponEnchantmentMultiplier`.
+   * Add the 5 granular multiplier dictionaries to `CustomMaterialDefinition`:
+     * **`DamageMultiplierVsWeaponType`** (`Dictionary<string, float>`)
+     * **`ConditionLossMultiplierVsWeaponType`** (`Dictionary<string, float>`)
+     * **`DamageMultiplierVsTarget`** (`Dictionary<string, float>`)
+     * **`ElementalDamageMultiplier`** (`Dictionary<string, float>`, using slot-weighted full-set scaling `Cuirass 25%`, `Greaves 20%`, `Helm/Gauntlets/Boots/Pauldrons 11%` under `"VanillaParity"`)
+     * **`ConditionLossMultiplierVsElement`** (`Dictionary<string, float>`, per-item independent wear)
+2. **SphincterVision Attacks! (`SVA` v2.9) Direct Pipeline Compatibility (`SvaAttackPipeline.cs` + `Suite 15`):**
+   * Self-contained `Materials/Compat/` implementation (`SvaReflectionCache.cs`, `SvaAttackPipeline.cs`, `SvaCompatBridge.cs`) following `SVA_COMPAT_DESIGN.md` (fast-pathing pure vanilla combat straight to SVA; routing custom materials, custom weapon skills, and neutralized placeholder career skills through `SvaAttackPipeline`).
+   * Includes `SvaToHitModifier` inverted accuracy parity, `MinMetalToHit`, `"Silver"` & Spriggan parity, custom armor/shield absorption & dodge classification (with R&RI `515`–`526` Plate rule), direct durability (`ConditionLossMultiplier`), direct `SkilledPoison` + `OnHitPoison`, `PlayerDamage`/`EnemyDamage` + `AlwaysHit`, `PlaceholderSkillNeutralizer` baseline parity, and single VCEH event firing.
+3. **Special Cloth & Robe Armor Materials (`AllowClothing`, `TargetClothingTags` & `ExcludeClothingTags`):**
+   * Extend custom materials to support `ItemGroups.MensClothing` and `ItemGroups.WomensClothing` templates (Robes, Tunics, Cloaks, Hoods, Shoes, Gloves)—allowing modders to create enchanted silks, mage vestments, and shadow-weave garments that grant optional `ArmorRating`, `EquippedEffects`, and paperdoll tinting without violating class `ForbiddenArmors` restrictions (and retaining `100%` Dodging effectiveness under SVA).
+4. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
    * Support third-party mods that register or inject additional visual variants onto vanilla armor/weapon templates so `CustomMaterialArmorVisualHelper` and `CustomMaterialItemTintHelper` handle custom/extended variant ranges gracefully.
-7. **Materials API Native Custom Texture Override Fields (Future Extension):**
+5. **Materials API Native Custom Texture Override Fields (Future Extension):**
    * Add `CustomInventoryTextures`, `CustomPaperdollTextures`, and `CustomFpsWeaponTextures` (plus optional `SourceModTitle` for `.dfmod` asset loading) to `CustomMaterialDefinition` so modders can supply bespoke sprites for inventory icons, paperdoll armor layers, and first-person `FPSWeapon` animations with graceful fallback to procedural tinting.
-8. **Regional / Location-Based Loot, Enemy Drop & Shop Stock API (`RegionalLootAPI.md` + `Suite 15`):**
-   * Unified `ModMessage` API (`RegisterLootRule`, `UpdateLootRule`, `UnregisterLootRule`, `GetLootRules`, `EvaluateLootPool`) built on `DefinitionFieldMapper<CustomRegionalLootRule>` allowing mods to inject, filter, or weight custom materials, custom weapons, custom projectiles, custom skill books, or vanilla items into **shop shelves** (`DaggerfallTradeWindow` / `ShopShelves`), **dungeon/interior loot piles** (`LootTables.OnLootSpawned` / `HouseContainers`), and **enemy drops** (`EnemyDeath.OnEnemyDeath` / `LootTableKey`) based on:
-     * **Geography & Climate:** `Regions` (index/name), `Climates` (`PoliticIndex` / `ClimateBases` / `ClimateSeason`), and `LocationTypes` (`TownCity`, `DungeonLabyrinth`, `Graveyard`, `Coven`, `Temple`, `Tavern`, etc.).
-     * **Building, Shop & Faction Context:** `BuildingTypes` (`WeaponSmith`, `Armorer`, `Bookseller`, `Alchemist`, `GeneralStore`, `PawnShop`, `Library`, `GuildHall`, etc.), `MinShopQuality` / `MaxShopQuality` (`1..20`), and `FactionIds` / `Guilds`.
-     * **Enemy Context (Enemy Drops):** `EnemyGroups`, `MobileTypes` / `CareerIndices`, `MinEnemyLevel` / `MaxEnemyLevel`, and `LootTableKeys`.
-     * **Player & World Gates:** `MinPlayerLevel` / `MaxPlayerLevel`, `WhenVarSet` (Quest Machine `GlobalVars` slot/name), `DropWeight` / `SpawnChance`, `MinCount` / `MaxCount`, and `UniquePerVisit` / `UniquePerSave`.
-9. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
-   * Custom **ammunition** and **thrown weapons** built on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/`, paralleled by an exhaustive regression suite (`Suite16_ProjectileApiTests.cs`), console commands, debug panel integration, and `ProjectileAPI.md`.
-10. **Custom Weapon Skill API + Regression Suite:**
-    * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>` (cleanly decoupled from material-owned poison/on-hit-spell fields), plugging into both melee weapons and ranged/thrown weapons (`AmmoTypeId` / `ProjectileId`) backed by the **Projectile API**, plus exhaustive regression suite (`Suite17_WeaponSkillApiTests.cs`).
-11. **Custom Magic School / Spell Creation API + Regression Suite:**
-    * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite, and revisits Materials API equipped/on-hit effects to support custom spells/schools.
-12. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
+6. **Regional / Location-Based Loot, Enemy Drop & Shop Stock API (`RegionalLootAPI.md` + `Suite 16`):**
+   * Unified `ModMessage` API (`RegisterLootRule`, `UpdateLootRule`, `UnregisterLootRule`, `GetLootRules`, `EvaluateLootPool`) built on `DefinitionFieldMapper<CustomRegionalLootRule>` allowing mods to inject, filter, or weight custom materials, custom weapons, custom projectiles, custom skill books, or vanilla items into **shop shelves**, **dungeon/interior loot piles**, and **enemy drops** based on Regions, Climates, LocationTypes, BuildingTypes, ShopQuality, Factions/Guilds, EnemyGroups/Levels, PlayerLevel, and Quest `GlobalVars`.
+7. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
+   * Custom **ammunition** and **thrown weapons** built on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/`, paralleled by an exhaustive regression suite, console commands, debug panel integration, and `ProjectileAPI.md`.
+8. **Custom Weapon Skill API + Regression Suite:**
+   * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>` (cleanly decoupled from material-owned poison/on-hit-spell fields), plugging into both melee weapons and ranged/thrown weapons (`AmmoTypeId` / `ProjectileId`) backed by the **Projectile API**, plus exhaustive regression suite.
+9. **Custom Magic School / Spell Creation API + Regression Suite:**
+   * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite, and revisits Materials API equipped/on-hit effects to support custom spells/schools.
+10. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
     * Extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
 
 ## 2. Core Refactoring Pillars
