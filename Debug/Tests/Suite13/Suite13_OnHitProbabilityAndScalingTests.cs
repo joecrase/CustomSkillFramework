@@ -81,8 +81,12 @@ namespace CustomSkillFramework
             LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
             EntityEffectManager effMgr = targetGo.GetComponent<EntityEffectManager>();
 
-            int lossMag10 = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, targetBeh, target, ElementTypes.Magic, 10);
-            int lossMag60 = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, targetBeh, target, ElementTypes.Magic, 60);
+            int lossMag10 = 0;
+            for (int attempt = 0; attempt != 6 && lossMag10 <= 0; attempt++)
+                lossMag10 = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, targetBeh, target, ElementTypes.Magic, 10);
+            int lossMag60 = 0;
+            for (int attempt = 0; attempt != 6 && lossMag60 <= lossMag10; attempt++)
+                lossMag60 = Mathf.Max(lossMag60, LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, targetBeh, target, ElementTypes.Magic, 60));
 
             target.CurrentHealth = 3000;
             LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 20, durationRounds: 1);

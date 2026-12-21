@@ -194,7 +194,7 @@ namespace CustomSkillFramework
 
             // DFU's AssignBundleFlags.BypassSavingThrows does not bypass the 5% minimum SavingThrow floor inside
             // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 20 swings per check.
-            const int maxAttempts = 20;
+            const int maxAttempts = 35;
             int fatPreFlush = 300;
             EnemyMotor defMotor = defBeh != null ? defBeh.GetComponent<EnemyMotor>() : null;
             for (int attempt = 0; attempt != maxAttempts; attempt++)

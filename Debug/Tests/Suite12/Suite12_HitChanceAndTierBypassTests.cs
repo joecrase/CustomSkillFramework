@@ -74,6 +74,7 @@ namespace CustomSkillFramework
                 CustomMaterialEntityArmorSync.SyncEnemyArmorValues(knight);
 
                 int accHitsVsEvade = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, accSword, swings);
+                player.Skills.SetPermanentSkillValue(DFCareer.Skills.BluntWeapon, 55);
                 int silverHammerHitsVsEvade = LiveCombatAssertionHelpers.CountSimulatedHits(player, knight, vanillaSilverHammer, swings);
 
                 knight.ItemEquipTable.UnequipItem(evadeCuirass);

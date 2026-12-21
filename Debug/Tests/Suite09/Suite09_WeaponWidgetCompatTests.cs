@@ -51,19 +51,32 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[9J.1-Diag] IsWeaponWidgetActive override failed: inactiveOk={inactiveOk}, activeOk={activeOk}");
             CustomSkillTestHarness.Assert(inactiveOk && activeOk, $"9J.1 IsWeaponWidgetActive override honored (inactiveOk={inactiveOk}, activeOk={activeOk})", ref passed, ref total, failures);
 
-            DaggerfallUnityItem crossbow = new DaggerfallUnityItem(ItemGroups.Weapons, ModCompatKeys.TOBA_TEMPLATE_CROSSBOW);
-            DaggerfallUnityItem spear = new DaggerfallUnityItem(ItemGroups.Weapons, ModCompatKeys.TOBA_TEMPLATE_SPEAR);
-            DaggerfallUnityItem knuckles = new DaggerfallUnityItem(ItemGroups.Weapons, ModCompatKeys.TOBA_TEMPLATE_KNUCKLES);
+            DaggerfallUnityItem crossbow = Suite09_TomeOfBattleAddendumCompatTests.CreateTobaWeaponProbe(ModCompatKeys.TOBA_TEMPLATE_CROSSBOW, "Crossbow");
+            DaggerfallUnityItem spear = Suite09_TomeOfBattleAddendumCompatTests.CreateTobaWeaponProbe(ModCompatKeys.TOBA_TEMPLATE_SPEAR, "Spear");
+            DaggerfallUnityItem knuckles = Suite09_TomeOfBattleAddendumCompatTests.CreateTobaWeaponProbe(ModCompatKeys.TOBA_TEMPLATE_KNUCKLES, "Cesti");
             DaggerfallUnityItem vanillaSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
 
-            bool sKnuck = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(knuckles);
-            bool sXbow = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(crossbow);
-            bool sSpear = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(spear);
-            bool sSword = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(vanillaSword);
-            bool sNull = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(null);
+            CustomTomeOfBattleAddendumCompat.SetSelfTestOverrides(isActive: true, crossbowEnabled: true, spearEnabled: true, knucklesEnabled: true);
+            bool sKnuck, sXbow, sSpear, sSword, sNull;
+            try
+            {
+                sKnuck = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(knuckles);
+                sXbow = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(crossbow);
+                sSpear = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(spear);
+                sSword = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(vanillaSword);
+                sNull = CustomWeaponWidgetCompat.ShouldSuppressFirstPersonTint(null);
+            }
+            finally
+            {
+                CustomTomeOfBattleAddendumCompat.ClearSelfTestOverrides();
+            }
             bool suppressOk = sKnuck && !sXbow && !sSpear && !sSword && !sNull;
             if (!suppressOk)
-                Debug.LogWarning($"[9J.2-Diag] ShouldSuppressFirstPersonTint mismatch: knuckles={sKnuck}, crossbow={sXbow}, spear={sSpear}, sword={sSword}, null={sNull}");
+            {
+                var fields = typeof(DaggerfallUnityItem).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                string fieldNames = string.Join(",", System.Array.ConvertAll(fields, f => $"{f.Name}:{f.FieldType.Name}"));
+                Debug.LogWarning($"[9J.2-Diag] ShouldSuppressFirstPersonTint mismatch: knuckles={sKnuck}(idx={knuckles.TemplateIndex},grp={knuckles.ItemGroup}), crossbow={sXbow}(idx={crossbow.TemplateIndex}), spear={sSpear}(idx={spear.TemplateIndex}), sword={sSword}, null={sNull} | fields=[{fieldNames}]");
+            }
             CustomSkillTestHarness.Assert(suppressOk, "9J.2 ShouldSuppressFirstPersonTint suppresses ItemKnuckles (1309) only", ref passed, ref total, failures);
 
             VerifyFirstPersonVisualHookWithTobaTemplates(crossbow, spear, knuckles, vanillaSword, ref passed, ref total, failures);

@@ -264,6 +264,7 @@ namespace CustomSkillFramework
             short attackerSkill = PcaoCompatBridge.IsArmorHitFormulaActive ? (short)35 : (short)100;
             arena.Enemies[matchIdx].Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, attackerSkill);
             arena.Enemies[matchIdx].Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, attackerSkill);
+            LiveCombatTestFixtures.SetUniformArmorValues(player, 15);
             int matchingGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, attackerWep, swings);
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             int unwardedToHitMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, arena.Enemies[matchIdx], (int)BodyParts.Chest);

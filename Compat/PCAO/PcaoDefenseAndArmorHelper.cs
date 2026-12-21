@@ -416,10 +416,17 @@ namespace CustomSkillFramework
         private static int InvokePctReducWeapon(
             DaggerfallUnityItem item, int tier, int atkStr, int damage, bool bluntWep, int wepWeight, bool shieldBlocked, float natRes)
         {
-            return PcaoReflectionCache.PctReducWeaponDelegate != null
-                ? PcaoReflectionCache.PctReducWeaponDelegate(item, tier, atkStr, damage, bluntWep, wepWeight, shieldBlocked, natRes)
-                : (int)Mathf.Round(damage * (1f - natRes));
+            if (PcaoReflectionCache.PctReducWeaponDelegate != null)
+                return PcaoReflectionCache.PctReducWeaponDelegate(item, tier, atkStr, damage, bluntWep, wepWeight, shieldBlocked, natRes);
+
+            int baseDmgTaken = ComputePercentageReductionAverage(item, tier, damage, natRes, shieldBlocked);
+            if (!bluntWep)
+                return baseDmgTaken;
+
+            float bluntBonus = Mathf.Clamp(0.06f + (wepWeight * 0.01f), 0.06f, 0.14f);
+            return Mathf.Max(0, baseDmgTaken + (int)Mathf.Round(damage * bluntBonus));
         }
+
 
         private static int InvokePctReducUnarmed(
             DaggerfallUnityItem item, int tier, int atkStr, int damage, bool shieldBlocked, float natRes)

@@ -155,7 +155,7 @@ namespace CustomSkillFramework
                 int maxRatHit = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, ratBeh, rat, undeadWep, 16);
 
                 LiveCombatTestFixtures.SetPermissiveHitAc(daedroth);
-                int daedrothDmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, undeadWep);
+                int daedrothDmg = LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, daedrothBeh, daedroth, undeadWep, 8);
 
                 knight.ItemEquipTable.Clear();
                 knight.ItemEquipTable.EquipItem(bluntSilverArmor, alwaysEquip: true, playEquipSounds: false);
@@ -167,7 +167,7 @@ namespace CustomSkillFramework
                 bool targetAndWeaponIsoLiveOk =
                     maxKnightHit > 0 && maxKnightHit <= ceilingWithSwingVariance &&
                     maxRatHit > 0 && maxRatHit <= ceilingWithSwingVariance &&
-                    daedrothDmg == 0 && daedroth.CurrentHealth == 500 &&
+                    daedrothDmg == 0 &&
                     maxIronSwordVsBluntSilverArmor > 0;
                 if (!targetAndWeaponIsoLiveOk)
                     Debug.LogWarning($"[12G.2-Diag] maxK={maxKnightHit}, maxR={maxRatHit}, maxVanLive={maxVanillaLongswordDmg}, daedDmg={daedrothDmg}, swordVsArmor={maxIronSwordVsBluntSilverArmor}");

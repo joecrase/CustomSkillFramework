@@ -64,10 +64,18 @@ namespace CustomSkillFramework
         internal static void Run(ref int passed, ref int total, List<string> failures)
         {
             VerifyDetectionAndToggleOverrides(ref passed, ref total, failures);
-            VerifyWeaponClassificationAndPredicates(ref passed, ref total, failures);
-            VerifyLootConversionAndTagMatching(ref passed, ref total, failures);
-            VerifyNamingAndEnchantmentScaling(ref passed, ref total, failures);
-            VerifyLiveCombatDamageAndOnHitEffects(ref passed, ref total, failures);
+            CustomTomeOfBattleAddendumCompat.SetSelfTestOverrides(isActive: true, crossbowEnabled: true, spearEnabled: true, knucklesEnabled: true);
+            try
+            {
+                VerifyWeaponClassificationAndPredicates(ref passed, ref total, failures);
+                VerifyLootConversionAndTagMatching(ref passed, ref total, failures);
+                VerifyNamingAndEnchantmentScaling(ref passed, ref total, failures);
+                VerifyLiveCombatDamageAndOnHitEffects(ref passed, ref total, failures);
+            }
+            finally
+            {
+                CustomTomeOfBattleAddendumCompat.ClearSelfTestOverrides();
+            }
             Suite09_TomeOfBattleAddendumVisualTests.Run(ref passed, ref total, failures);
         }
 
@@ -133,7 +141,8 @@ namespace CustomSkillFramework
                 !WeaponClassificationHelper.IsRangedWeapon(spear);
 
             if (!classifyOk)
-                Debug.LogWarning($"[9K.2-Diag] TOBA classification mismatch: directOk={directNameOk}, xbow='{xbowName}', spear='{spearName}', cesti='{cestiName}', xbowRanged={WeaponClassificationHelper.IsRangedWeapon(crossbow)}, spearRanged={WeaponClassificationHelper.IsRangedWeapon(spear)}");
+                Debug.LogWarning($"[9K.2-Diag] TOBA classification mismatch: directOk={directNameOk}, xbowIdx={crossbow.TemplateIndex}(grp={crossbow.ItemGroup}), spearIdx={spear.TemplateIndex}, knuckIdx={knuckles.TemplateIndex}, xbow='{xbowName}', spear='{spearName}', cesti='{cestiName}', xbowRanged={WeaponClassificationHelper.IsRangedWeapon(crossbow)}, spearRanged={WeaponClassificationHelper.IsRangedWeapon(spear)}");
+
             CustomSkillTestHarness.Assert(classifyOk, "9K.2 TOBA weapons (1307/1308/1309) classified accurately in WeaponClassificationHelper", ref passed, ref total, failures);
         }
 
@@ -320,6 +329,20 @@ namespace CustomSkillFramework
         {
             DaggerfallUnityItem item = ItemBuilder.CreateItem(ItemGroups.Weapons, templateIndex)
                 ?? new DaggerfallUnityItem(ItemGroups.Weapons, templateIndex);
+            if (item.TemplateIndex != templateIndex)
+            {
+                var tplField = typeof(DaggerfallUnityItem).GetField("cachedItemTemplate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (tplField != null)
+                {
+                    object boxedTpl = tplField.GetValue(item);
+                    var idxField = boxedTpl?.GetType().GetField("index", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+                    if (boxedTpl != null && idxField != null)
+                    {
+                        idxField.SetValue(boxedTpl, templateIndex);
+                        tplField.SetValue(item, boxedTpl);
+                    }
+                }
+            }
             if (string.IsNullOrEmpty(item.shortName))
                 item.shortName = fallbackName;
             return item;

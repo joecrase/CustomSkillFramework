@@ -168,6 +168,8 @@ namespace CustomSkillFramework
                     DisplayName = "Cobalt",
                     MetalDyeColor = DyeColors.Blue
                 });
+                bool tobaBundleLoaded = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_TOME_OF_BATTLE_ADDENDUM, ModCompatKeys.MOD_TOME_OF_BATTLE_ADDENDUM) != null;
+                CustomTomeOfBattleAddendumCompat.SetSelfTestOverrides(isActive: true, crossbowEnabled: true, spearEnabled: true, knucklesEnabled: true);
                 CustomMaterialDefinition visMat = CustomMaterialRegistry.GetById(MAT_TOBA_VISUAL_ID);
                 CustomMaterialDefinition dyeMat = CustomMaterialRegistry.GetById(MAT_TOBA_DYE_FALLBACK_ID);
                 if (CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals(vanillaSword, visMat))
@@ -175,19 +177,22 @@ namespace CustomSkillFramework
                 bool handled = CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals(crossbow, visMat);
                 if (!handled)
                     issues.Add("VisualBridgeRejectedCrossbow");
-                bool tobaActive = CustomTomeOfBattleAddendumCompat.IsTobaActive();
-                if (tobaActive && (int)crossbow.dyeColor < 26)
+                if (tobaBundleLoaded && (int)crossbow.dyeColor < 26)
                     issues.Add($"ActiveTobaDidNotAssignCustomDyeSlot(dye={crossbow.dyeColor})");
-                // Dye-only fallback when no RGB tint is configured
+                // Dye-only fallback when no RGB tint is configured (seeds custom dye slot when TOBA asset bundle is loaded, else MetalDyeColor)
                 crossbow.dyeColor = DyeColors.Silver;
                 bool dyeHandled = CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals(crossbow, dyeMat);
                 if (!dyeHandled)
                     issues.Add("DyeFallbackRejectedCrossbow");
-                if (!tobaActive && crossbow.dyeColor != DyeColors.Blue)
-                    issues.Add($"AbsentTobaDidNotApplyMetalDyeFallback(dye={crossbow.dyeColor})");
+                bool dyeAppliedOk = tobaBundleLoaded
+                    ? ((int)crossbow.dyeColor >= 26 || crossbow.dyeColor == DyeColors.Blue)
+                    : (crossbow.dyeColor == DyeColors.Blue);
+                if (!dyeAppliedOk)
+                    issues.Add($"MetalDyeFallbackNotApplied(dye={crossbow.dyeColor}, tobaBundle={tobaBundleLoaded})");
             }
             finally
             {
+                CustomTomeOfBattleAddendumCompat.ClearSelfTestOverrides();
                 CustomTomeOfBattleAddendumVisualBridge.ClearCache();
                 CustomMaterialRegistry.UnregisterMaterial(MAT_TOBA_VISUAL_ID);
                 CustomMaterialRegistry.UnregisterMaterial(MAT_TOBA_DYE_FALLBACK_ID);
@@ -320,16 +325,18 @@ namespace CustomSkillFramework
 
                     saveInterface.RestoreSaveData(blob);
 
+                    bool tobaBundleLoaded = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_TOME_OF_BATTLE_ADDENDUM, ModCompatKeys.MOD_TOME_OF_BATTLE_ADDENDUM) != null;
                     DaggerfallUnityItem[] allThree = { crossbow, spear, knuckles };
-                    for (int i = 0; i < allThree.Length; i++)
+                    for (int i = 0; i != allThree.Length; i++)
                     {
                         DaggerfallUnityItem it = allThree[i];
                         CustomMaterialDefinition restored = CustomMaterialRegistry.GetMaterialForItem(it);
                         if (restored == null || !string.Equals(restored.MaterialId, MAT_TOBA_VISUAL_ID, StringComparison.Ordinal))
                             issues.Add($"TobaRestoreMaterialMismatch(id={it.TemplateIndex}, got='{restored?.MaterialId ?? "null"}')");
-                        if (it.dyeColor == DyeColors.Iron)
+                        if (tobaBundleLoaded && it.dyeColor == DyeColors.Iron)
                             issues.Add($"TobaDyeNotResynced(id={it.TemplateIndex}, dye={it.dyeColor})");
                     }
+
                 }
                 finally
                 {

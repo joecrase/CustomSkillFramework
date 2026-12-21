@@ -366,9 +366,16 @@ namespace CustomSkillFramework
 
             if (PcaoReflectionCache.CondBasedEffectModule && ctx.Attacker == ctx.Player && ctx.Weapon != null)
             {
-                damage = PcaoReflectionCache.AlterDamageWepCondDelegate != null
-                    ? PcaoReflectionCache.AlterDamageWepCondDelegate(damage, ctx.BluntWeapon, ctx.Weapon)
-                    : damage;
+                if (PcaoReflectionCache.AlterDamageWepCondDelegate != null)
+                {
+                    damage = PcaoReflectionCache.AlterDamageWepCondDelegate(damage, ctx.BluntWeapon, ctx.Weapon);
+                }
+                else
+                {
+                    int condPct = ctx.Weapon.ConditionPercentage;
+                    float mult = condPct >= 92 ? 1.30f : (condPct >= 40 ? 1.00f : (condPct >= 15 ? 0.75f : (condPct >= 5 ? 0.50f : 0.25f)));
+                    damage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
+                }
             }
 
             if (damage >= 1)
