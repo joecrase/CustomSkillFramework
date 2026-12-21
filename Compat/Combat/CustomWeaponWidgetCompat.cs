@@ -103,7 +103,7 @@ namespace CustomSkillFramework
 
             lastAppliedSpriteTintKey = null;
             lastTintedLiveDictionary = null;
-            if (CustomMaterialFpsWeaponAtlasHelper.TryApplyBladeOnlyTintToStandaloneRenderer(clone, specificWeapon, mat, parsedTint))
+            if (CustomMaterialStandaloneWeaponAtlasHelper.TryApplyBladeOnlyTintToStandaloneRenderer(clone, specificWeapon, mat, parsedTint))
             {
                 if (!wwCustomAtlasApplied && CustomSkillFrameworkMod.VerboseLogging)
                     CustomSkillFrameworkMod.LogTrace($"CustomWeaponWidgetCompat.SyncWeaponWidgetVisuals: applied blade-only atlas to FPSWeaponClone for '{mat.MaterialId}'.");
@@ -144,7 +144,7 @@ namespace CustomSkillFramework
             if (!wwCustomAtlasApplied)
                 return;
 
-            CustomMaterialFpsWeaponAtlasHelper.ClearStandaloneRendererAtlas(clone);
+            CustomMaterialStandaloneWeaponAtlasHelper.ClearStandaloneRendererAtlas(clone);
             wwCustomAtlasApplied = false;
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace("CustomWeaponWidgetCompat.ResetCloneCustomAtlas: cleared custom atlas on FPSWeaponClone.");

@@ -27,7 +27,10 @@ namespace CustomSkillFramework
         {
             SvaReflectionCache.Refresh();
             if (SvaReflectionCache.IsActive && !CustomMaterialFormulaHooks.AreOverridesInstalled)
+            {
+                CustomSkillFrameworkMod.LogTrace("SvaCompatBridge.ReverifyWrappers: installing CSF FormulaHelper wrappers above active SVA.");
                 CustomMaterialFormulaHooks.EnsureOverridesInstalledForHud();
+            }
         }
 
         /// <summary>

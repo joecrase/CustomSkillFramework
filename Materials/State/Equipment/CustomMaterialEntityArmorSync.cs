@@ -144,12 +144,12 @@ namespace CustomSkillFramework
             if (item == null || mat == null || !item.IsShield)
                 return false;
 
-            int effectiveTotalAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(item, mat);
+            int effectiveTotalAr = SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(item, mat);
             int netRatingDelta = effectiveTotalAr - item.GetShieldArmorValue();
             if (netRatingDelta == 0)
                 return false;
 
-            protectedParts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(item);
+            protectedParts = SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(item);
             if (protectedParts == null || protectedParts.Length == 0)
                 return false;
 

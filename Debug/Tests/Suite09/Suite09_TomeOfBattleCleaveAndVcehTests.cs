@@ -233,8 +233,8 @@ namespace CustomSkillFramework
                 int arrowsBefore = Suite09_TomeOfBattleTestHelpers.CountPlayerArrows(player);
                 try
                 {
-                    CustomMaterialFpsWeaponAtlasHelper.ClearStandaloneRendererAtlas(null);
-                    bool nullResult = CustomMaterialFpsWeaponAtlasHelper.TryApplyBladeOnlyTintToStandaloneRenderer(
+                    CustomMaterialStandaloneWeaponAtlasHelper.ClearStandaloneRendererAtlas(null);
+                    bool nullResult = CustomMaterialStandaloneWeaponAtlasHelper.TryApplyBladeOnlyTintToStandaloneRenderer(
                     null, null, null, Color.cyan);
                     if (nullResult)
                         issues.Add("NullStandaloneAtlasReturnedTrue");

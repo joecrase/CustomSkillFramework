@@ -13,21 +13,27 @@ using DaggerfallWorkshop.Utility;
 namespace CustomSkillFramework
 {
     /// <summary>
-    /// Sections <c>15I</c> and <c>15J</c> of Suite 15:
-    /// <list type="bullet">
-    ///   <item><description><c>15I.1–15I.4</c>: CSF material combat features inside <see cref="SvaAttackPipeline"/>
-    ///   (<c>Enemy -&gt; Player</c> mitigation &amp; <c>DamageMultiplierVsWeaponType</c>, <c>CanHitTargets</c> +
-    ///   <c>DamageVsTarget</c> + <c>DamageMultiplierVsTarget</c>, <c>AllowPoison = false</c> vs innate
-    ///   <c>ApplyPoisonOnHit</c>, and custom <c>ShieldArmorRating</c> + <c>ToHitVsTarget</c>).</description></item>
-    ///   <item><description><c>15J.1–15J.3</c>: Live and simulated SVA settings toggle matrix
-    ///   (<c>AlwaysHit</c>, <c>MaterialsAccuracy</c>, <c>MaxDmgCrit</c>, <c>SkilledPoison</c>,
-    ///   <c>PlayerDamage</c>, <c>EnemyDamage</c>, <c>EnemySkill</c>) verified across <b>both</b> the
-    ///   vanilla SVA fast path and the custom-material <see cref="SvaAttackPipeline"/>.</description></item>
-    ///   <item><description><c>15K.1–15K.2</c>: Optional companion modules (<c>SphincterVision Attacks! Short Bow</c>
-    ///   and <c>SphincterVision Improved Shields</c>) verifying dynamic short bow bounds, <c>EquivalentTier</c> +
-    ///   <c>ShieldArmorRating</c> scaling, 5-part <c>Tower_Shield</c> coverage, and SVA shield absorption.</description></item>
-    /// </list>
+    /// Sections <c>15I</c>, <c>15J</c>, and <c>15K</c> of Suite 15: verifies CSF material combat features inside
+    /// <see cref="SvaAttackPipeline"/>, live/simulated SVA settings toggles across both pipelines, and optional
+    /// SVA companion modules (<c>Short Bow</c> and <c>Improved Shields</c>).
     /// </summary>
+    /// <remarks>
+    /// <code>
+    /// +---------+--------------------------------------------+--------------------------------------------------+
+    /// | Test ID | Scenario / Input                           | Expected Behavior                                |
+    /// +---------+--------------------------------------------+--------------------------------------------------+
+    /// | 15I.1   | Enemy -> Player custom ward armor &amp; Mult   | Scales EnemyDamage &amp; DamageMultiplierVsWeaponType|
+    /// | 15I.2   | CanHitTargets + DamageVsTarget + Mult      | Penetrates Daedric-gated Daedroth with 1.5x dmg  |
+    /// | 15I.3   | AllowPoison=false vs innate ApplyPoisonHit | Strips blade poison; triggers innate poison      |
+    /// | 15I.4   | Custom ShieldArmorRating &amp; DefenseToHitVs  | Adds shield absorption &amp; target evasion delta    |
+    /// | 15J.1   | AlwaysHit=true toggle across pipelines     | Guarantees >= 1 dmg on both vanilla &amp; custom SVA |
+    /// | 15J.2   | PlayerDamage (0.5x vs 3.0x) &amp; EnemySkill   | Scales damage &amp; skill curves on both pipelines   |
+    /// | 15J.3   | MaterialsAccuracy, MaxDmgCrit &amp; SkilledPsn | Clamps negative hit mod &amp; toggles crit/poison    |
+    /// | 15K.1   | SphincterVision Attacks! Short Bow module  | Detects module &amp; honors 2..14 vs 1..6 bow bounds |
+    /// | 15K.2   | SphincterVision Improved Shields module    | 5-part Tower Shield, tier AR &amp; SVA absorption    |
+    /// +---------+--------------------------------------------+--------------------------------------------------+
+    /// </code>
+    /// </remarks>
     internal static class Suite15_SvaFeaturesAndTogglesTests
     {
         private const string MAT_15I_WARD_ARMOR = "csf_test_sva_15i_ward_armor";
@@ -273,7 +279,7 @@ namespace CustomSkillFramework
 
                 // Active Improved Shields: Daedric (+6) + 3 = 9 base AR + 4 ShieldArmorRating = 13 total AR; 5 protected body parts
                 SvaReflectionCache.TestImprovedShieldsOverride = true;
-                BodyParts[] activeParts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(towerShield);
+                BodyParts[] activeParts = SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(towerShield);
                 var activePartSet = new HashSet<BodyParts>(activeParts);
                 if (activeParts.Length != 5 || activePartSet.Contains(BodyParts.RightArm) || activePartSet.Contains(BodyParts.Feet) ||
                     !activePartSet.Contains(BodyParts.Head) || !activePartSet.Contains(BodyParts.Legs))
@@ -281,7 +287,7 @@ namespace CustomSkillFramework
                     shieldIssues.Add($"ActiveTowerPartsCount={activeParts.Length}/5 (RightArm={activePartSet.Contains(BodyParts.RightArm)}, Feet={activePartSet.Contains(BodyParts.Feet)})");
                 }
 
-                int activeEffectiveAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(towerShield, daedricShieldMat);
+                int activeEffectiveAr = SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(towerShield, daedricShieldMat);
                 int expectedActiveTowerAr = string.Equals(towerShield.GetType().Namespace, ModCompatKeys.SVA_IMPROVED_SHIELDS_NAMESPACE, StringComparison.Ordinal)
                     ? 13
                     : towerShield.GetShieldArmorValue() + 4;
@@ -307,9 +313,9 @@ namespace CustomSkillFramework
                 // Inactive Improved Shields: reverts cleanly to native Tower Shield parts (4) & native AR + bonus
                 Suite15_SvaCompatTests.RestorePlayerEquipment(player, origChest, origLeft);
                 SvaReflectionCache.TestImprovedShieldsOverride = false;
-                BodyParts[] vanillaParts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(towerShield);
+                BodyParts[] vanillaParts = SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(towerShield);
                 int nativePartCount = towerShield.GetShieldProtectedBodyParts().Length;
-                int vanillaEffectiveAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(towerShield, daedricShieldMat);
+                int vanillaEffectiveAr = SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(towerShield, daedricShieldMat);
                 if (vanillaParts.Length != nativePartCount || vanillaEffectiveAr != towerShield.GetShieldArmorValue() + 4)
                     shieldIssues.Add($"InactiveTowerFallback(parts={vanillaParts.Length}/{nativePartCount}, ar={vanillaEffectiveAr}/{towerShield.GetShieldArmorValue() + 4})");
 

@@ -57,12 +57,9 @@ namespace CustomSkillFramework
         {
             int agiDiff = (player.Stats.LiveAgility - target.Stats.LiveAgility) / 10;
             int luckDiff = (player.Stats.LiveLuck - target.Stats.LiveLuck) / 10;
-            int dodgePenalty = SvaCompatBridge.IsActive
-                ? SvaDefenseAndSkillHelper.EvaluateSkillsToHit(target, player, 0)
-                : -(target.Skills.GetLiveSkillValue(DFCareer.Skills.Dodging) / 4);
+            int dodgePenalty = -(target.Skills.GetLiveSkillValue(DFCareer.Skills.Dodging) / 4);
             int monsterAdj = (target.EntityType == EntityTypes.EnemyMonster ? 40 : 0) - 50;
-            if (SvaCompatBridge.IsActive)
-                monsterAdj += SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / 15;
+            SvaCombatHudTelemetry.ApplyCrosshairTargetModifiers(player, target, ref dodgePenalty, ref monsterAdj);
 
             int weaponVsTarget = (weapon != null && weaponMat != null)
                 ? CustomMaterialTargetResolver.ResolveTargetDictionaryValue(weaponMat.ToHitVsTarget, target)

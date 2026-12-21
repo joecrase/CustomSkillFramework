@@ -15,6 +15,11 @@
         internal const string RRI_ADDON_NAMESPACE = "RRIArmorAddMod";
         internal const int RRI_TEMPLATE_COIF = 7580;
         internal const int RRI_TEMPLATE_MITTS = 7581;
+        internal const string RRI_NAME_COIF = "Coif";
+        internal const string RRI_NAME_MITTS = "Mitts";
+        internal const string RRI_PREFIX_MAIL = "Mail ";
+        internal const string RRI_TAG_HELM = "Helm";
+        internal const string RRI_TAG_GLOVES = "Gloves";
         internal const string RRI_TAG_AXE = "Axe";
         internal const string RRI_TAG_SPAULDER = "Spaulder";
         internal const string RRI_TAG_VAMBRACE = "Vambrace";
@@ -124,5 +129,12 @@
         internal const string MOD_SVA_IMPROVED_SHIELDS = "SphincterVision Improved Shields";
         internal const string GUID_SVA_IMPROVED_SHIELDS = "9244054d-d7d9-4ef9-a61c-ef1967231648";
         internal const string SVA_IMPROVED_SHIELDS_NAMESPACE = "ShieldChangeMod.Items";
+        internal const string SVA_LOCALIZED_MATERIAL_INEFFECTIVE = "materialIneffective";
+        internal const string SVA_POPUP_CRITICAL_STRIKE = "Critical Strike!";
+        internal const string SVA_POPUP_SKELETON_LESS_EFFECTIVE = "The weapon you are using is less effective against the Skeletal Warrior.";
+        internal const string SVA_POPUP_SPRIGGAN_LESS_EFFECTIVE = "The weapon you are using is less effective against the Spriggan.";
+        internal const string SVA_POPUP_POISON_EXPIRED = "Your weapon is no longer poisoned.";
+        internal const string SVA_POPUP_POISON_STRIKE = "Successful poison strike!";
+        internal const string SVA_LABEL_MONSTER_NATURAL_ATTACK = "Monster Natural Attack";
     }
 }

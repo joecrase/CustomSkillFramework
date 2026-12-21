@@ -15,6 +15,20 @@ namespace CustomSkillFramework
     /// </summary>
     internal static class SvaCombatHudTelemetry
     {
+        /// <summary>Applies SVA's dodging weight scaling and Combat Prowess hit bonus to crosshair target preview values.</summary>
+        internal static void ApplyCrosshairTargetModifiers(
+            PlayerEntity player,
+            EnemyEntity target,
+            ref int dodgePenalty,
+            ref int monsterAdj)
+        {
+            if (!SvaCompatBridge.IsActive)
+                return;
+
+            dodgePenalty = SvaDefenseAndSkillHelper.EvaluateSkillsToHit(target, player, 0);
+            monsterAdj += SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / 15;
+        }
+
         internal struct SvaTelemetryCapture
         {
             public bool HasHitRoll;
@@ -146,7 +160,7 @@ namespace CustomSkillFramework
             {
                 HasAttack = true,
                 AttackerName = (attacker as EnemyEntity)?.Name ?? attacker.Name ?? CombatHudTelemetryRecorder.LABEL_DEFAULT_ENEMY,
-                AttackSourceName = weapon != null ? weapon.shortName : "Monster Natural Attack",
+                AttackSourceName = weapon != null ? weapon.shortName : ModCompatKeys.SVA_LABEL_MONSTER_NATURAL_ATTACK,
                 EnemyWeaponMatSource = weaponMat?.DisplayName,
                 IsMonsterMultiAttack = weapon == null && (attacker as EnemyEntity)?.EntityType == EntityTypes.EnemyMonster,
                 BodyPart = cap.StruckBodyPart,

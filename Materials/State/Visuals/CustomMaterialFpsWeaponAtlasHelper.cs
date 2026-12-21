@@ -26,32 +26,6 @@ namespace CustomSkillFramework
         private static Texture2D lastInjectedAtlasTexture;
         private static WeaponTypes lastInjectedWeaponType = WeaponTypes.None;
 
-        private sealed class StandaloneRendererReflectionCache
-        {
-            public FieldInfo AtlasField;
-            public FieldInfo CurrentWeaponTypeField;
-            public FieldInfo CurrentMetalTypeField;
-            public FieldInfo CurrentTemplateIndexField;
-            public FieldInfo WeaponAnimsField;
-            public FieldInfo ScreenWeaponField;
-            public Type NestedAtlasType;
-            public PropertyInfo FileNameProp;
-            public PropertyInfo MetalTypeProp;
-            public PropertyInfo AtlasTextureProp;
-            public PropertyInfo WeaponRectsProp;
-            public PropertyInfo WeaponIndicesProp;
-            public FieldInfo CustomTexturesField;
-            public MethodInfo UpdateWeaponMethod;
-        }
-        private static readonly Dictionary<Type, StandaloneRendererReflectionCache> standaloneReflectionCache =
-            new Dictionary<Type, StandaloneRendererReflectionCache>();
-
-        // Zero-reflection steady-state guard for third-party standalone renderers (e.g. TOB OffHandRenderer)
-        private static MonoBehaviour lastStandaloneRenderer;
-        private static Texture2D lastStandaloneAtlasTexture;
-        private static DaggerfallWorkshop.Game.Items.DaggerfallUnityItem lastStandaloneWeapon;
-        private static WeaponTypes lastStandaloneWeaponType = WeaponTypes.None;
-
         private static readonly FieldInfo weaponAtlasField =
             typeof(FPSWeapon).GetField("weaponAtlas", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo currentWeaponTypeField =
@@ -156,7 +130,7 @@ namespace CustomSkillFramework
         /// Retrieves an existing <see cref="CachedBladeTintedAtlas"/> from <see cref="atlasCache"/> or
         /// builds and caches a new one via <see cref="CustomMaterialFpsWeaponAtlasBuilder"/>.
         /// </summary>
-        private static CachedBladeTintedAtlas GetOrBuildCachedBladeAtlas(
+        internal static CachedBladeTintedAtlas GetOrBuildCachedBladeAtlas(
             string filename,
             string materialId,
             Color32 tint32)
@@ -228,15 +202,7 @@ namespace CustomSkillFramework
             lastInjectedScreenWeapon = null;
             lastInjectedAtlasTexture = null;
             lastInjectedWeaponType = WeaponTypes.None;
-            ResetStandaloneFastPathGuard();
-        }
-
-        private static void ResetStandaloneFastPathGuard()
-        {
-            lastStandaloneRenderer = null;
-            lastStandaloneAtlasTexture = null;
-            lastStandaloneWeapon = null;
-            lastStandaloneWeaponType = WeaponTypes.None;
+            CustomMaterialStandaloneWeaponAtlasHelper.ResetFastPathGuard();
         }
 
         /// <summary>
@@ -300,129 +266,6 @@ namespace CustomSkillFramework
                     UnityEngine.Object.Destroy(kvp.Value.AtlasTexture);
             }
             atlasCache.Clear();
-        }
-
-        private static StandaloneRendererReflectionCache GetOrCreateStandaloneReflection(Type rendererType)
-        {
-            if (standaloneReflectionCache.TryGetValue(rendererType, out StandaloneRendererReflectionCache cached))
-                return cached;
-
-            const BindingFlags instFlags = BindingFlags.Instance | BindingFlags.NonPublic;
-            const BindingFlags propFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            Type nestedAtlasType = rendererType.GetNestedType(ModCompatKeys.STANDALONE_NESTED_WEAPON_ATLAS, BindingFlags.NonPublic);
-            cached = new StandaloneRendererReflectionCache
-            {
-                AtlasField = rendererType.GetField(ModCompatKeys.TOB_FIELD_WEAPON_ATLAS, instFlags),
-                CurrentWeaponTypeField = rendererType.GetField("currentWeaponType", instFlags),
-                CurrentMetalTypeField = rendererType.GetField("currentMetalType", instFlags),
-                CurrentTemplateIndexField = rendererType.GetField("currentTemplateIndex", instFlags),
-                WeaponAnimsField = rendererType.GetField("weaponAnims", instFlags),
-                ScreenWeaponField = rendererType.GetField("ScreenWeapon", instFlags),
-                NestedAtlasType = nestedAtlasType,
-                FileNameProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_FILE_NAME, propFlags),
-                MetalTypeProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_METAL_TYPE, propFlags),
-                AtlasTextureProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_ATLAS_TEXTURE, propFlags),
-                WeaponRectsProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_WEAPON_RECTS, propFlags),
-                WeaponIndicesProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_WEAPON_INDICES, propFlags),
-                CustomTexturesField = rendererType.GetField(ModCompatKeys.TOB_FIELD_CUSTOM_TEXTURES, instFlags),
-                UpdateWeaponMethod = rendererType.GetMethod(ModCompatKeys.TOB_METHOD_UPDATE_WEAPON, instFlags)
-            };
-            standaloneReflectionCache[rendererType] = cached;
-            return cached;
-        }
-
-        /// <summary>
-        /// Applies a cached or newly built blade-tinted <c>WeaponAtlas</c> onto a third-party standalone
-        /// weapon renderer (such as Tome of Battle's off-hand <c>FPSWeaponStandalone</c>) for <paramref name="weapon"/>.
-        /// </summary>
-        internal static bool TryApplyBladeOnlyTintToStandaloneRenderer(
-            MonoBehaviour renderer,
-            DaggerfallWorkshop.Game.Items.DaggerfallUnityItem weapon,
-            CustomMaterialDefinition mat,
-            Color tintColor)
-        {
-            if (renderer == null || weapon == null || mat == null || DaggerfallUnity.Instance == null)
-                return false;
-
-            WeaponTypes weaponType = DaggerfallUnity.Instance.ItemHelper.ConvertItemToAPIWeaponType(weapon);
-            if (weaponType == WeaponTypes.None)
-                return false;
-
-            string filename = WeaponBasics.GetWeaponFilename(weaponType);
-            if (string.IsNullOrEmpty(filename))
-                return false;
-
-            CachedBladeTintedAtlas cached = GetOrBuildCachedBladeAtlas(filename, mat.MaterialId, tintColor);
-            if (cached == null || cached.AtlasTexture == null)
-                return false;
-
-            StandaloneRendererReflectionCache meta = GetOrCreateStandaloneReflection(renderer.GetType());
-            if (meta.AtlasField == null || meta.NestedAtlasType == null)
-                return false;
-
-            // Steady-state fast path: verify renderer.weaponAtlas still holds our custom AtlasTexture
-            if (ReferenceEquals(lastStandaloneRenderer, renderer) &&
-                ReferenceEquals(lastStandaloneAtlasTexture, cached.AtlasTexture) &&
-                ReferenceEquals(lastStandaloneWeapon, weapon) &&
-                lastStandaloneWeaponType == weaponType)
-            {
-                object currentAtlasObj = meta.AtlasField.GetValue(renderer);
-                Texture2D currentTex = currentAtlasObj != null
-                    ? meta.AtlasTextureProp?.GetValue(currentAtlasObj, null) as Texture2D
-                    : null;
-                if (ReferenceEquals(currentTex, cached.AtlasTexture))
-                    return true;
-            }
-
-            FPSWeapon linkedScreenWep = meta.ScreenWeaponField?.GetValue(renderer) as FPSWeapon;
-            MetalTypes targetMetal = linkedScreenWep != null
-                ? linkedScreenWep.MetalType
-                : (mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel);
-
-            object nativeAtlas = Activator.CreateInstance(meta.NestedAtlasType);
-            meta.FileNameProp?.SetValue(nativeAtlas, filename, null);
-            meta.MetalTypeProp?.SetValue(nativeAtlas, targetMetal, null);
-            meta.AtlasTextureProp?.SetValue(nativeAtlas, cached.AtlasTexture, null);
-            meta.WeaponRectsProp?.SetValue(nativeAtlas, cached.WeaponRects, null);
-            meta.WeaponIndicesProp?.SetValue(nativeAtlas, cached.WeaponIndices, null);
-
-            cached.AtlasTexture.filterMode = DaggerfallUnity.Instance.MaterialReader.MainFilterMode;
-            meta.AtlasField.SetValue(renderer, nativeAtlas);
-            meta.CurrentWeaponTypeField?.SetValue(renderer, weaponType);
-            meta.CurrentMetalTypeField?.SetValue(renderer, targetMetal);
-            meta.CurrentTemplateIndexField?.SetValue(renderer, weapon.TemplateIndex);
-            meta.WeaponAnimsField?.SetValue(renderer, (WeaponAnimation[])WeaponBasics.GetWeaponAnims(weaponType).Clone());
-
-            if (meta.CustomTexturesField?.GetValue(renderer) is Dictionary<int, Texture2D> customDict && customDict.Count > 0)
-                customDict.Clear();
-
-            meta.UpdateWeaponMethod?.Invoke(renderer, null);
-
-            lastStandaloneRenderer = renderer;
-            lastStandaloneAtlasTexture = cached.AtlasTexture;
-            lastStandaloneWeapon = weapon;
-            lastStandaloneWeaponType = weaponType;
-            return true;
-        }
-
-        /// <summary>
-        /// Clears any custom <c>WeaponAtlas</c> injected onto a third-party standalone weapon renderer
-        /// so it reloads its default atlas on the next frame.
-        /// </summary>
-        internal static void ClearStandaloneRendererAtlas(MonoBehaviour renderer)
-        {
-            ResetStandaloneFastPathGuard();
-            if (renderer == null)
-                return;
-
-            StandaloneRendererReflectionCache meta = GetOrCreateStandaloneReflection(renderer.GetType());
-            if (meta.AtlasField != null && meta.AtlasField.GetValue(renderer) != null)
-                meta.AtlasField.SetValue(renderer, null);
-        }
-
-        internal static bool IsCustomStandaloneAtlas(Texture2D tex)
-        {
-            return tex != null && ReferenceEquals(lastStandaloneAtlasTexture, tex);
         }
 
         private static string BuildCacheKey(string filename, string materialId, Color32 c)

@@ -182,7 +182,7 @@ namespace CustomSkillFramework
 
         internal static bool ShieldProtectsBodyPart(DaggerfallUnityItem shield, int struckBodyPart)
         {
-            BodyParts[] parts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(shield);
+            BodyParts[] parts = SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(shield);
             if (parts == null)
                 return false;
             for (int i = 0; i < parts.Length; i++)
@@ -203,7 +203,7 @@ namespace CustomSkillFramework
                     silverShieldMod = 3;
                 if (SvaCompatBridge.IsImprovedShieldsActive)
                 {
-                    int tierBonus = CustomMaterialDefenseResolver.MapEquivalentTierToImprovedShieldBonus(mat.EquivalentTier);
+                    int tierBonus = SvaImprovedShieldsHelper.MapEquivalentTierToImprovedShieldBonus(mat.EquivalentTier);
                     int customBonus = mat.ShieldArmorRating != 0
                         ? (shield.IsArtifact ? mat.ShieldArmorRating / 2 : mat.ShieldArmorRating)
                         : 0;

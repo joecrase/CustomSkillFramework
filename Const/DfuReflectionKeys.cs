@@ -18,5 +18,15 @@
         internal const string FIELD_SKILLS_ROLLOUT = "skillsRollout";
         internal const string FIELD_ON_USE_SELECTED_ITEM = "OnUseSelectedItem";
         internal const string METHOD_RAISE_ON_ITEM_HOVER_EVENT = "RaiseOnItemHoverEvent";
+
+        // FormulaHelper Override & FPSWeapon Reflection Members
+        internal const string FIELD_OVERRIDES = "overrides";
+        internal const string MEMBER_PROVIDER = "Provider";
+        internal const string MEMBER_FORMULA = "Formula";
+        internal const string FIELD_DAMAGE_MOD = "damageMod";
+        internal const string FIELD_TO_HIT_MOD = "toHitMod";
+        internal const string FIELD_CURRENT_WEAPON_TYPE = "currentWeaponType";
+        internal const string FIELD_WEAPON_ANIMS = "weaponAnims";
+        internal const string FIELD_SCREEN_WEAPON = "ScreenWeapon";
     }
 }

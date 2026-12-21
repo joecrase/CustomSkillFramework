@@ -117,7 +117,7 @@ namespace CustomSkillFramework
             DaggerfallUnityItem shield = target.ItemEquipTable.GetItem(EquipSlots.LeftHand);
             if (shield != null && shield.currentCondition > 0 && shield.IsShield)
             {
-                BodyParts[] protectedParts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(shield);
+                BodyParts[] protectedParts = SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(shield);
                 for (int i = 0; i < protectedParts.Length; i++)
                 {
                     if ((int)protectedParts[i] == struckBodyPart)

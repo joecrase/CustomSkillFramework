@@ -243,7 +243,7 @@ namespace CustomSkillFramework
                 return false;
 
             int baseShieldAr = item.IsShield ? item.GetShieldArmorValue() : 0;
-            int effectiveShieldAr = item.IsShield ? CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(item, mat) : 0;
+            int effectiveShieldAr = item.IsShield ? SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(item, mat) : 0;
             string expectedToken = item.IsShield
                 ? (effectiveShieldAr != baseShieldAr ? $"{baseShieldAr:+0;-0;0} to armor" : null)
                 : "0 to armor";
@@ -290,7 +290,7 @@ namespace CustomSkillFramework
             bool patched = false;
             int effectiveArmorAr = item.IsShield ? 0 : CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
             int baseShieldAr = item.IsShield ? item.GetShieldArmorValue() : 0;
-            int effectiveShieldAr = item.IsShield ? CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(item, mat) : 0;
+            int effectiveShieldAr = item.IsShield ? SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(item, mat) : 0;
 
             string oldSegment = null;
             string newSegment = null;

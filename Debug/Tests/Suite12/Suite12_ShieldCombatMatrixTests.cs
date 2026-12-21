@@ -118,7 +118,7 @@ namespace CustomSkillFramework
                     player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = shield;
                     CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
-                    var protectedSet = new HashSet<BodyParts>(CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(shield));
+                    var protectedSet = new HashSet<BodyParts>(SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(shield));
                     for (int p = 0; p < AllBodyParts.Length; p++)
                     {
                         BodyParts part = AllBodyParts[p];
@@ -164,8 +164,8 @@ namespace CustomSkillFramework
             // 1. Default ShieldArmorRating = 0 applies only Improved Shields tier scaling (0 delta in vanilla)
             mat.ShieldArmorRating = 0;
             DaggerfallUnityItem kiteShield = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Kite_Shield, MAT_SHIELD_MATRIX);
-            var protectedSet = new HashSet<BodyParts>(CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(kiteShield));
-            int expectedZeroDelta = (CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(kiteShield, mat) - kiteShield.GetShieldArmorValue()) * 5;
+            var protectedSet = new HashSet<BodyParts>(SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(kiteShield));
+            int expectedZeroDelta = (SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(kiteShield, mat) - kiteShield.GetShieldArmorValue()) * 5;
             player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             for (int p = 0; p < AllBodyParts.Length; p++)
@@ -181,7 +181,7 @@ namespace CustomSkillFramework
             // 2. Non-zero ShieldArmorRating = 4 adds net delta * 5 to covered parts and patches Info panel
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             mat.ShieldArmorRating = 4;
-            int expectedTotalShieldAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(kiteShield, mat);
+            int expectedTotalShieldAr = SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(kiteShield, mat);
             int expectedBonusDelta = (expectedTotalShieldAr - kiteShield.GetShieldArmorValue()) * 5;
             player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);

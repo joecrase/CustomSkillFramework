@@ -63,6 +63,12 @@ namespace CustomSkillFramework
     /// | 11AG.11 | Off-hand (513_1-0/514_1-0) dual-record seed,  | Off-hand GetItemImage succeeds, FPSWeapon     |
     /// |         | FPSWeapon ItemTintColor fallback & 7-pc AC    | falls back to ItemTintColor, 7-pc AC = +98    |
     /// +---------+-----------------------------------------------+-----------------------------------------------+
+    /// | 11AG.12 | Split TargetWeaponTags / TargetArmorTags &    | Scoped ":Vanilla" / ":RRI" tokens isolate     |
+    /// |         | inline VisualArmorTypes scope qualifiers      | sub-variants cleanly across vanilla & RRI     |
+    /// +---------+-----------------------------------------------+-----------------------------------------------+
+    /// | 11AG.13 | Two-tone LeatherTintColor & MetalTintColor    | Dyes leather/fur & metal studs independently  |
+    /// |         | dyeing across vanilla & RRI textures          | while isolating calf/boot skin regions        |
+    /// +---------+-----------------------------------------------+-----------------------------------------------+
     /// | 11AG.14 | Roleplay and Realism Items Armor Adds         | 7580 Coif & 7581 Mitts resolve -256 raw IDs,  |
     /// |         | (7580 Coif & 7581 Mitts) Mail compat          | 0.85x Mail AC, canonical names & archive cache|
     /// +---------+-----------------------------------------------+-----------------------------------------------+
@@ -777,8 +783,8 @@ namespace CustomSkillFramework
         private static void TestRriArmorAddsCoifAndMittsCompat(ref int passed, ref int total, List<string> failures)
         {
             var issues = new List<string>();
-            var coif = new SimulatedRriAddonMailItem(ModCompatKeys.RRI_TEMPLATE_COIF, EquipSlots.Head) { shortName = "Coif" };
-            var mitts = new SimulatedRriAddonMailItem(ModCompatKeys.RRI_TEMPLATE_MITTS, EquipSlots.Gloves) { shortName = "Mitts" };
+            var coif = new SimulatedRriAddonMailItem(ModCompatKeys.RRI_TEMPLATE_COIF, EquipSlots.Head) { shortName = ModCompatKeys.RRI_NAME_COIF };
+            var mitts = new SimulatedRriAddonMailItem(ModCompatKeys.RRI_TEMPLATE_MITTS, EquipSlots.Gloves) { shortName = ModCompatKeys.RRI_NAME_MITTS };
 
             if (!CustomMaterialRriClassifier.TryGetRriTemplate(coif, out RriTemplateSpec coifSpec) || coifSpec.ArmorTier != RriArmorTier.Mail)
                 issues.Add("Coif7580NotClassifiedAsMail");
@@ -921,6 +927,11 @@ namespace CustomSkillFramework
             public override int InventoryTextureRecord => SimulatedInventoryRecord;
         }
 
+        /// <summary>
+        /// Simulates <c>RRIArmor0</c> (<c>7580</c> Coif) and <c>RRIArmor1</c> (<c>7581</c> Mitts) from
+        /// <c>Roleplay and Realism Items Armor Adds</c>, including their <c>-256</c> <c>NativeMaterialValue</c>
+        /// getter offset and <c>"Mail "</c> <c>CurrentVariant</c> prefix behavior.
+        /// </summary>
         private sealed class SimulatedRriAddonMailItem : DaggerfallUnityItem
         {
             private readonly EquipSlots slot;
@@ -934,7 +945,7 @@ namespace CustomSkillFramework
                 {
                     base.CurrentVariant = value;
                     if (nativeMaterialValue >= 512)
-                        shortName = "Mail " + shortName;
+                        shortName = ModCompatKeys.RRI_PREFIX_MAIL + shortName;
                 }
             }
             public override int InventoryTextureArchive => TemplateIndex;

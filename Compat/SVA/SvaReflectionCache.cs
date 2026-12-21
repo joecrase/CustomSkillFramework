@@ -38,10 +38,7 @@ namespace CustomSkillFramework
         internal static Func<DaggerfallEntity, DaggerfallEntity, int> AdrenalineToHitDelegate { get; private set; }
         internal static Func<DaggerfallEntity, DaggerfallEntity, int> StatsToHitDelegate { get; private set; }
         internal static Func<DaggerfallEntity, DaggerfallEntity, int> AdjustmentsToHitDelegate { get; private set; }
-        internal static Func<int, int> HandToHandMinDmgDelegate { get; private set; }
-        internal static Func<int, int> HandToHandMaxDmgDelegate { get; private set; }
         internal static Func<DaggerfallEntity, DaggerfallEntity, int> EnemyTypeBonusDelegate { get; private set; }
-        internal static Func<PlayerEntity, DaggerfallEntity, bool, int> BackstabChanceDelegate { get; private set; }
         internal static Func<int, int, short, int> BackstabDamageDelegate { get; private set; }
         internal static Action<DaggerfallEntity, DaggerfallEntity, Poisons, bool> InflictPoisonDelegate { get; private set; }
         internal static Func<DaggerfallUnityItem, bool> IsRingOfNamiraDelegate { get; private set; }
@@ -168,10 +165,7 @@ namespace CustomSkillFramework
             AdrenalineToHitDelegate = BindStaticDelegate<Func<DaggerfallEntity, DaggerfallEntity, int>>(ModCompatKeys.SVA_METHOD_ADRENALINE_TO_HIT);
             StatsToHitDelegate = BindStaticDelegate<Func<DaggerfallEntity, DaggerfallEntity, int>>(ModCompatKeys.SVA_METHOD_STATS_TO_HIT);
             AdjustmentsToHitDelegate = BindStaticDelegate<Func<DaggerfallEntity, DaggerfallEntity, int>>(ModCompatKeys.SVA_METHOD_ADJUSTMENTS_TO_HIT);
-            HandToHandMinDmgDelegate = BindStaticDelegate<Func<int, int>>(ModCompatKeys.SVA_METHOD_H2H_MIN_DMG);
-            HandToHandMaxDmgDelegate = BindStaticDelegate<Func<int, int>>(ModCompatKeys.SVA_METHOD_H2H_MAX_DMG);
             EnemyTypeBonusDelegate = BindStaticDelegate<Func<DaggerfallEntity, DaggerfallEntity, int>>(ModCompatKeys.SVA_METHOD_ENEMY_TYPE_BONUS);
-            BackstabChanceDelegate = BindStaticDelegate<Func<PlayerEntity, DaggerfallEntity, bool, int>>(ModCompatKeys.SVA_METHOD_BACKSTAB_CHANCE);
             BackstabDamageDelegate = BindStaticDelegate<Func<int, int, short, int>>(ModCompatKeys.SVA_METHOD_BACKSTAB_DAMAGE);
             InflictPoisonDelegate = BindStaticDelegate<Action<DaggerfallEntity, DaggerfallEntity, Poisons, bool>>(ModCompatKeys.SVA_METHOD_INFLICT_POISON);
             IsRingOfNamiraDelegate = BindStaticDelegate<Func<DaggerfallUnityItem, bool>>(ModCompatKeys.SVA_METHOD_IS_RING_OF_NAMIRA);
@@ -189,7 +183,7 @@ namespace CustomSkillFramework
         /// </summary>
         private static void AdaptSvaToHitAndDamageOverrides(Mod svaMod)
         {
-            FieldInfo overridesField = typeof(FormulaHelper).GetField("overrides", BindingFlags.Static | BindingFlags.NonPublic);
+            FieldInfo overridesField = typeof(FormulaHelper).GetField(DfuReflectionKeys.FIELD_OVERRIDES, BindingFlags.Static | BindingFlags.NonPublic);
             if (!(overridesField?.GetValue(null) is System.Collections.IDictionary dict))
                 return;
 
@@ -212,14 +206,14 @@ namespace CustomSkillFramework
 
             Type entryType = entry.GetType();
             const BindingFlags instFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.IgnoreCase;
-            object rawProvider = entryType.GetField("Provider", instFlags)?.GetValue(entry)
-                ?? entryType.GetProperty("Provider", instFlags)?.GetValue(entry, null);
+            object rawProvider = entryType.GetField(DfuReflectionKeys.MEMBER_PROVIDER, instFlags)?.GetValue(entry)
+                ?? entryType.GetProperty(DfuReflectionKeys.MEMBER_PROVIDER, instFlags)?.GetValue(entry, null);
             var provider = rawProvider as Mod;
             if (provider == null || !string.Equals(provider.Title, svaMod.Title, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            object rawFormula = entryType.GetField("Formula", instFlags)?.GetValue(entry)
-                ?? entryType.GetProperty("Formula", instFlags)?.GetValue(entry, null);
+            object rawFormula = entryType.GetField(DfuReflectionKeys.MEMBER_FORMULA, instFlags)?.GetValue(entry)
+                ?? entryType.GetProperty(DfuReflectionKeys.MEMBER_FORMULA, instFlags)?.GetValue(entry, null);
             if (!(rawFormula is Delegate rawDel))
                 return;
 
@@ -227,8 +221,8 @@ namespace CustomSkillFramework
             if (retType == typeof(FormulaHelper.ToHitAndDamageMods))
                 return;
 
-            FieldInfo dmgField = retType.GetField("damageMod", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            FieldInfo hitField = retType.GetField("toHitMod", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            FieldInfo dmgField = retType.GetField(DfuReflectionKeys.FIELD_DAMAGE_MOD, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            FieldInfo hitField = retType.GetField(DfuReflectionKeys.FIELD_TO_HIT_MOD, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             if (dmgField == null || hitField == null)
                 return;
 

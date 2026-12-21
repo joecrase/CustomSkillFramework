@@ -86,7 +86,7 @@ namespace CustomSkillFramework
                 : mat.MetalTintColor;
 
             if (CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(effectiveTintHex, out Color parsedTint) &&
-                CustomMaterialFpsWeaponAtlasHelper.TryApplyBladeOnlyTintToStandaloneRenderer(offHandRenderer, offHandWeapon, mat, parsedTint))
+                CustomMaterialStandaloneWeaponAtlasHelper.TryApplyBladeOnlyTintToStandaloneRenderer(offHandRenderer, offHandWeapon, mat, parsedTint))
             {
                 if (!offHandCustomAtlasApplied && CustomSkillFrameworkMod.VerboseLogging)
                     CustomSkillFrameworkMod.LogTrace($"TomeOfBattleOffHandVisualSync.ApplyCustomVisualsToOffHandRenderer: applied custom atlas for '{mat.MaterialId}'.");
@@ -105,7 +105,7 @@ namespace CustomSkillFramework
             if (!offHandCustomAtlasApplied)
                 return;
 
-            CustomMaterialFpsWeaponAtlasHelper.ClearStandaloneRendererAtlas(offHandRenderer);
+            CustomMaterialStandaloneWeaponAtlasHelper.ClearStandaloneRendererAtlas(offHandRenderer);
             offHandCustomAtlasApplied = false;
             if (CustomSkillFrameworkMod.VerboseLogging)
                 CustomSkillFrameworkMod.LogTrace("TomeOfBattleOffHandVisualSync.ResetOffHandRendererState: cleared off-hand custom atlas.");

@@ -188,8 +188,8 @@ namespace CustomSkillFramework
         private const string NAME_GLOVES = "Gloves";
         private const string NAME_LEFT_VAMBRACE = "Left Vambrace";
         private const string NAME_RIGHT_VAMBRACE = "Right Vambrace";
-        private const string NAME_COIF = "Coif";
-        private const string NAME_MITTS = "Mitts";
+        private const string NAME_COIF = ModCompatKeys.RRI_NAME_COIF;
+        private const string NAME_MITTS = ModCompatKeys.RRI_NAME_MITTS;
 
         private static readonly Dictionary<int, RriTemplateSpec> templateTable = new Dictionary<int, RriTemplateSpec>
         {
@@ -214,8 +214,8 @@ namespace CustomSkillFramework
             { 526, RriTemplateSpec.CreateBrigandineArmor(526, EquipSlots.RightArm, NAME_RIGHT_VAMBRACE, new[] { "rightvambrace" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_RIGHT_VAMBRACE, ModCompatKeys.RRI_TAG_VAMBRACE }, "armRight") },
 
             // Roleplay and Realism Items Armor Adds (7580..7581)
-            { ModCompatKeys.RRI_TEMPLATE_COIF, RriTemplateSpec.CreateMailArmor(ModCompatKeys.RRI_TEMPLATE_COIF, EquipSlots.Head, NAME_COIF, new[] { "coif", "mailcoif", "mailhelm" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_COIF, "Helm" }, RriTextureSource.CustomModArchive, hasMaterialVariantTextures: true, hasMaskTextures: true) },
-            { ModCompatKeys.RRI_TEMPLATE_MITTS, RriTemplateSpec.CreateMailArmor(ModCompatKeys.RRI_TEMPLATE_MITTS, EquipSlots.Gloves, NAME_MITTS, new[] { "mitts", "mailgloves", "mailgauntlets" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_MITTS, "Gloves" }, RriTextureSource.CustomModArchive, hasMaterialVariantTextures: true) }
+            { ModCompatKeys.RRI_TEMPLATE_COIF, RriTemplateSpec.CreateMailArmor(ModCompatKeys.RRI_TEMPLATE_COIF, EquipSlots.Head, NAME_COIF, new[] { "coif", "mailcoif", "mailhelm" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_COIF, ModCompatKeys.RRI_TAG_HELM }, RriTextureSource.CustomModArchive, hasMaterialVariantTextures: true, hasMaskTextures: true) },
+            { ModCompatKeys.RRI_TEMPLATE_MITTS, RriTemplateSpec.CreateMailArmor(ModCompatKeys.RRI_TEMPLATE_MITTS, EquipSlots.Gloves, NAME_MITTS, new[] { "mitts", "mailgloves", "mailgauntlets" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_MITTS, ModCompatKeys.RRI_TAG_GLOVES }, RriTextureSource.CustomModArchive, hasMaterialVariantTextures: true) }
         };
 
 

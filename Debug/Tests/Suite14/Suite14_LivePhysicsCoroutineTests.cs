@@ -405,7 +405,7 @@ namespace CustomSkillFramework
                         object cloneAtlas = cloneAtlasField?.GetValue(cloneObj);
                         PropertyInfo texProp = cloneAtlas?.GetType().GetProperty(ModCompatKeys.STANDALONE_PROP_ATLAS_TEXTURE, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                         var cloneTex = texProp?.GetValue(cloneAtlas, null) as Texture2D;
-                        cloneOk = CustomMaterialFpsWeaponAtlasHelper.IsCustomStandaloneAtlas(cloneTex);
+                        cloneOk = CustomMaterialStandaloneWeaponAtlasHelper.IsCustomStandaloneAtlas(cloneTex);
                     }
                 }
 
