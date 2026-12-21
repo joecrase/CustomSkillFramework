@@ -15,18 +15,89 @@ namespace CustomSkillFramework
     /// </summary>
     internal static class SvaCombatHudTelemetry
     {
-        /// <summary>Applies SVA's dodging weight scaling and Combat Prowess hit bonus to crosshair target preview values.</summary>
+        /// <summary>
+        /// Formats Line 1's base skill segment when SVA is active, separating and labeling Career Multiplier,
+        /// Two-Handed/Unarmed Agility, Forbidden Proficiencies, Weapon Attribute, and Combat Prowess bonuses.
+        /// </summary>
+        internal static string FormatOutgoingBaseSkillDisplay(
+            PlayerEntity player,
+            DaggerfallUnityItem activeWeapon,
+            short weaponSkillId,
+            string skillName,
+            int liveSkill,
+            out int effectiveSkill)
+        {
+            effectiveSkill = liveSkill;
+            if (!SvaCompatBridge.IsActive || player == null)
+                return $"{skillName} {liveSkill}%";
+
+            DFCareer.Skills dfSkill = (DFCareer.Skills)weaponSkillId;
+            int careerScaled = (int)(liveSkill * SvaDefenseAndSkillHelper.GetTrueCareerSkillMultiplier(player, dfSkill));
+            int careerDelta = careerScaled - liveSkill;
+            int twoHandOrH2h = activeWeapon != null
+                ? (ItemEquipTable.GetItemHands(activeWeapon) == ItemHands.Both ? 6 : 0)
+                : Mathf.Clamp(player.Stats.LiveAgility / 5 - 10, 0, 10);
+            int totalWithProfAndAttr = SvaAttackHitEvaluator.ComputeAttackerSkillAndOffenseBonuses(
+                player, activeWeapon, dfSkill, liveSkill, useCareerMult: true, out _);
+            int wepAttrBonus = SvaAttackHitEvaluator.ComputeWeaponSkillAttributeBonuses(player, dfSkill, liveSkill, out _);
+            int forbProfBonus = totalWithProfAndAttr - careerScaled - twoHandOrH2h - wepAttrBonus;
+            int prowessBonus = SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / 15;
+
+            effectiveSkill = totalWithProfAndAttr + prowessBonus;
+            return $"{skillName} {liveSkill}%";
+        }
+
+        /// <summary>Formats SVA's flat pipe-separated player offense terms for Line 1 (<c>Base</c>).</summary>
+        internal static string FormatOutgoingExtraTerms(
+            PlayerEntity player,
+            DaggerfallUnityItem activeWeapon,
+            short weaponSkillId,
+            int liveSkill)
+        {
+            if (!SvaCompatBridge.IsActive || player == null)
+                return string.Empty;
+
+            DFCareer.Skills dfSkill = (DFCareer.Skills)weaponSkillId;
+            int careerScaled = (int)(liveSkill * SvaDefenseAndSkillHelper.GetTrueCareerSkillMultiplier(player, dfSkill));
+            int careerDelta = careerScaled - liveSkill;
+            int twoHandOrH2h = activeWeapon != null
+                ? (ItemEquipTable.GetItemHands(activeWeapon) == ItemHands.Both ? 6 : 0)
+                : Mathf.Clamp(player.Stats.LiveAgility / 5 - 10, 0, 10);
+            int totalWithProfAndAttr = SvaAttackHitEvaluator.ComputeAttackerSkillAndOffenseBonuses(
+                player, activeWeapon, dfSkill, liveSkill, useCareerMult: true, out _);
+            int wepAttrBonus = SvaAttackHitEvaluator.ComputeWeaponSkillAttributeBonuses(player, dfSkill, liveSkill, out _);
+            int forbProfBonus = totalWithProfAndAttr - careerScaled - twoHandOrH2h - wepAttrBonus;
+            int prowessBonus = SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / 15;
+
+            string badge = CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA);
+            string handLabel = activeWeapon != null ? $"2H {twoHandOrH2h:+#;-#;0}%{badge}" : $"H2H {twoHandOrH2h:+#;-#;0}%{badge}";
+            return $"Career {careerDelta:+#;-#;0}%{badge} | {handLabel} | ForbProf {forbProfBonus:+#;-#;0}%{badge} | WepAttr {wepAttrBonus:+#;-#;0}%{badge} | Prowess {prowessBonus:+#;-#;0}%{badge}";
+        }
+
+        /// <summary>Applies SVA's dodging weight scaling, stat differentials, monster/base adjustments, and adrenaline delegates to crosshair target preview values.</summary>
         internal static void ApplyCrosshairTargetModifiers(
             PlayerEntity player,
             EnemyEntity target,
+            ref int agiDiff,
+            ref int luckDiff,
             ref int dodgePenalty,
-            ref int monsterAdj)
+            ref int monsterAdj,
+            ref int adrenaline)
         {
             if (!SvaCompatBridge.IsActive)
                 return;
 
             dodgePenalty = SvaDefenseAndSkillHelper.EvaluateSkillsToHit(target, player, 0);
-            monsterAdj += SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / 15;
+            if (SvaReflectionCache.AdjustmentsToHitDelegate != null)
+                monsterAdj = SvaReflectionCache.AdjustmentsToHitDelegate(player, target);
+            if (SvaReflectionCache.StatsToHitDelegate != null)
+            {
+                int svaStatsHit = SvaReflectionCache.StatsToHitDelegate(player, target);
+                int statDelta = svaStatsHit - (agiDiff + luckDiff);
+                monsterAdj += statDelta;
+            }
+            if (SvaReflectionCache.AdrenalineToHitDelegate != null)
+                adrenaline = SvaReflectionCache.AdrenalineToHitDelegate(player, target);
         }
 
         internal struct SvaTelemetryCapture

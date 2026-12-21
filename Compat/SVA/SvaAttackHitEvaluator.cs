@@ -39,7 +39,6 @@ namespace CustomSkillFramework
                 }
             }
 
-            int h2hAgilBonus = 0;
             if (s.Weapon != null)
             {
                 s.SkillId = s.Weapon.GetWeaponSkillIDAsShort();
@@ -49,7 +48,6 @@ namespace CustomSkillFramework
             else
             {
                 s.SkillId = (short)DFCareer.Skills.HandToHand;
-                h2hAgilBonus = Mathf.Clamp(s.Attacker.Stats.LiveAgility / 5 - 10, 0, 10);
             }
 
             DFCareer.Skills dfSkill = (DFCareer.Skills)s.SkillId;
@@ -58,12 +56,9 @@ namespace CustomSkillFramework
                 : s.AttackerLevelSkill;
 
             bool useCareerMult = s.Attacker == s.Player || s.EnemyAttacker?.EntityType == EntityTypes.EnemyClass;
-            int effectiveSkill = useCareerMult
-                ? (int)(rawSkill * SvaDefenseAndSkillHelper.GetTrueCareerSkillMultiplier(s.Attacker, dfSkill))
-                : rawSkill;
-
-            effectiveSkill += s.TwoHandBonus + h2hAgilBonus + CountForbiddenProficiencies(s.Attacker) * 3;
-            ApplyWeaponSkillAttributeBonuses(ref s, rawSkill, ref effectiveSkill);
+            int effectiveSkill = ComputeAttackerSkillAndOffenseBonuses(
+                s.Attacker, s.Weapon, dfSkill, rawSkill, useCareerMult, out int maxDmgDelta);
+            s.MaxDmgMod += maxDmgDelta;
             s.ChanceToHitMod = effectiveSkill;
 
             if (s.Attacker == s.Player)
@@ -95,7 +90,9 @@ namespace CustomSkillFramework
             int statsHit = SvaReflectionCache.StatsToHitDelegate != null
                 ? SvaReflectionCache.StatsToHitDelegate(s.Attacker, s.Target)
                 : FormulaHelper.CalculateStatsToHit(s.Attacker, s.Target);
+            int baseSkillsHit = SvaDefenseAndSkillHelper.EvaluateSkillsToHit(s.Target, s.Player, 0);
             int skillsHit = SvaDefenseAndSkillHelper.EvaluateSkillsToHit(s.Target, s.Player, s.ArmorHit.ArmorTypeMod);
+            int armorTypeSkillsDelta = skillsHit - baseSkillsHit;
             int adjHit = SvaReflectionCache.AdjustmentsToHitDelegate != null
                 ? SvaReflectionCache.AdjustmentsToHitDelegate(s.Attacker, s.Target)
                 : FormulaHelper.CalculateAdjustmentsToHit(s.Attacker, s.Target);
@@ -106,9 +103,9 @@ namespace CustomSkillFramework
             int roll = UnityEngine.Random.Range(1, 101);
             bool hit = roll <= clamped;
             s.Telemetry.HasHitRoll = true;
-            s.Telemetry.TargetArmorMod = s.ArmorHit.ArmorToHitDelta;
+            s.Telemetry.TargetArmorMod = s.ArmorHit.ArmorToHitDelta + armorTypeSkillsDelta;
             s.Telemetry.AdrenalineMod = adren;
-            s.Telemetry.PreSwingPreAcChance = hitMod - s.ArmorHit.ArmorToHitDelta - s.Telemetry.SwingToHitMod -
+            s.Telemetry.PreSwingPreAcChance = hitMod - s.Telemetry.TargetArmorMod - s.Telemetry.SwingToHitMod -
                 (s.Telemetry.WeaponVsTargetHitMod + s.CustomDef.TotalToHitMod + s.Telemetry.WeaponAdjHitDelta +
                  (s.BackstabChance > 0 ? s.BackstabChance : 0) + adren + s.Telemetry.CritStrikeMod);
             s.Telemetry.FinalClampedChance = clamped;
@@ -187,23 +184,51 @@ namespace CustomSkillFramework
                     s.CritDmgMod /= 2;
             }
         }
-        private static void ApplyWeaponSkillAttributeBonuses(ref SvaAttackPipeline.SvaAttackState s, int rawSkill, ref int effectiveSkill)
+        /// <summary>
+        /// Computes SVA's career-scaled skill plus 2H/unarmed, forbidden-proficiency, and weapon-attribute hit/damage bonuses.
+        /// </summary>
+        internal static int ComputeAttackerSkillAndOffenseBonuses(
+            DaggerfallEntity attacker,
+            DaggerfallUnityItem weapon,
+            DFCareer.Skills dfSkill,
+            int rawSkill,
+            bool useCareerMult,
+            out int maxDmgDelta)
         {
-            switch ((DFCareer.Skills)s.SkillId)
+            maxDmgDelta = 0;
+            int careerScaledSkill = useCareerMult
+                ? (int)(rawSkill * SvaDefenseAndSkillHelper.GetTrueCareerSkillMultiplier(attacker, dfSkill))
+                : rawSkill;
+            int twoHandOrH2hBonus = weapon != null
+                ? (ItemEquipTable.GetItemHands(weapon) == ItemHands.Both ? 6 : 0)
+                : Mathf.Clamp(attacker.Stats.LiveAgility / 5 - 10, 0, 10);
+            int forbiddenProfBonus = CountForbiddenProficiencies(attacker) * 3;
+            int wepAttrHitBonus = ComputeWeaponSkillAttributeBonuses(attacker, dfSkill, rawSkill, out maxDmgDelta);
+            return careerScaledSkill + twoHandOrH2hBonus + forbiddenProfBonus + wepAttrHitBonus;
+        }
+
+        internal static int ComputeWeaponSkillAttributeBonuses(
+            DaggerfallEntity attacker,
+            DFCareer.Skills dfSkill,
+            int rawSkill,
+            out int maxDmgDelta)
+        {
+            maxDmgDelta = 0;
+            switch (dfSkill)
             {
                 case DFCareer.Skills.ShortBlade:
                 case DFCareer.Skills.LongBlade:
                 case DFCareer.Skills.Archery:
-                    effectiveSkill += Mathf.Clamp(s.Attacker.Stats.LiveAgility / 5 - 10, -10, 10);
-                    s.MaxDmgMod += Mathf.Clamp(s.Attacker.Stats.LiveAgility / 10 - 5, 0, 5) + Mathf.Clamp(rawSkill / 10 - 5, 0, 5);
-                    break;
+                    maxDmgDelta = Mathf.Clamp(attacker.Stats.LiveAgility / 10 - 5, 0, 5) + Mathf.Clamp(rawSkill / 10 - 5, 0, 5);
+                    return Mathf.Clamp(attacker.Stats.LiveAgility / 5 - 10, -10, 10);
                 case DFCareer.Skills.BluntWeapon:
-                    s.MaxDmgMod += Mathf.Clamp(s.Attacker.Stats.LiveStrength / 5 - 10, 0, 10) + Mathf.Clamp(rawSkill / 10 - 5, 0, 5);
-                    break;
+                    maxDmgDelta = Mathf.Clamp(attacker.Stats.LiveStrength / 5 - 10, 0, 10) + Mathf.Clamp(rawSkill / 10 - 5, 0, 5);
+                    return 0;
                 case DFCareer.Skills.Axe:
-                    effectiveSkill += 5;
-                    s.MaxDmgMod += Mathf.Clamp(s.Attacker.Stats.LiveStrength / 10 - 5, 0, 5);
-                    break;
+                    maxDmgDelta = Mathf.Clamp(attacker.Stats.LiveStrength / 10 - 5, 0, 5);
+                    return 5;
+                default:
+                    return 0;
             }
         }
         private static int CountForbiddenProficiencies(DaggerfallEntity e)

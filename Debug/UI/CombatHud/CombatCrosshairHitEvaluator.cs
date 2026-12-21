@@ -59,23 +59,30 @@ namespace CustomSkillFramework
             int luckDiff = (player.Stats.LiveLuck - target.Stats.LiveLuck) / 10;
             int dodgePenalty = -(target.Skills.GetLiveSkillValue(DFCareer.Skills.Dodging) / 4);
             int monsterAdj = (target.EntityType == EntityTypes.EnemyMonster ? 40 : 0) - 50;
-            SvaCombatHudTelemetry.ApplyCrosshairTargetModifiers(player, target, ref dodgePenalty, ref monsterAdj);
+            int adrenaline = FormulaHelper.CalculateAdrenalineRushToHit(player, target);
+            SvaCombatHudTelemetry.ApplyCrosshairTargetModifiers(
+                player, target, ref agiDiff, ref luckDiff, ref dodgePenalty, ref monsterAdj, ref adrenaline);
             PcaoCombatHudTelemetry.ApplyCrosshairTargetModifiers(player, target, ref dodgePenalty, ref monsterAdj);
 
             int weaponVsTarget = (weapon != null && weaponMat != null)
                 ? CustomMaterialTargetResolver.ResolveTargetDictionaryValue(weaponMat.ToHitVsTarget, target)
                 : 0;
 
-            int adrenaline = FormulaHelper.CalculateAdrenalineRushToHit(player, target);
-
             int targetOnlyPreAdj = agiDiff + luckDiff + dodgePenalty + monsterAdj + weaponVsTarget + adrenaline;
+
+            string targetOverhaulBadge = SvaCompatBridge.IsActive
+                ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA)
+                : (PcaoCompatBridge.IsArmorHitFormulaActive ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO) : string.Empty);
+            string statOverhaulBadge = (SvaCompatBridge.IsActive && SvaReflectionCache.StatsToHitDelegate != null)
+                ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA)
+                : string.Empty;
 
             var parts = new List<string>(7)
             {
-                $"AgiDiff {agiDiff:+#;-#;0}%",
-                $"LuckDiff {luckDiff:+#;-#;0}%",
-                $"Dodge {dodgePenalty:+#;-#;0}%",
-                $"Base/Monster {monsterAdj:+#;-#;0}%"
+                $"AgiDiff {agiDiff:+#;-#;0}%{statOverhaulBadge}",
+                $"LuckDiff {luckDiff:+#;-#;0}%{statOverhaulBadge}",
+                $"Dodge {dodgePenalty:+#;-#;0}%{targetOverhaulBadge}",
+                $"Base/Monster {monsterAdj:+#;-#;0}%{targetOverhaulBadge}"
             };
             AppendOptionalCrosshairTerms(parts, adrenaline, weaponVsTarget, weaponMat);
 

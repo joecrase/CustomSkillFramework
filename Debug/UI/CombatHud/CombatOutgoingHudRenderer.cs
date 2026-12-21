@@ -54,7 +54,10 @@ namespace CustomSkillFramework
 
             string skillName = DaggerfallUnity.Instance.TextProvider.GetSkillName((DFCareer.Skills)weaponSkillId);
             int liveSkill = player.Skills.GetLiveSkillValue(weaponSkillId);
-            string skillDisplay = PcaoCombatHudTelemetry.FormatOutgoingBaseSkillDisplay(skillName, liveSkill, out int effectiveSkill);
+            int effectiveSkill;
+            string skillDisplay = SvaCompatBridge.IsActive
+                ? SvaCombatHudTelemetry.FormatOutgoingBaseSkillDisplay(player, activeWeapon, weaponSkillId, skillName, liveSkill, out effectiveSkill)
+                : PcaoCombatHudTelemetry.FormatOutgoingBaseSkillDisplay(skillName, liveSkill, out effectiveSkill);
 
             weaponCustomMat = activeWeapon != null
                 ? CustomMaterialRegistry.GetMaterialForItem(activeWeapon)
@@ -91,12 +94,17 @@ namespace CustomSkillFramework
                 RacialToHit = racialMods.toHitMod,
                 EnchantToHit = enchantToHit
             };
-            string matTag = weaponCustomMat != null ? $" <color=#77CCFF>[{weaponCustomMat.DisplayName}]</color>" : string.Empty;
-            GUILayout.Label(
-                $"<b>Base:</b> {skillDisplay} | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | " +
-                $"Race {racialMods.toHitMod:+#;-#;0}% | Ench {enchantToHit:+#;-#;0}% => " +
-                $"<color=#88FF88><b>{baseMods.Total:+#;-#;0}%</b></color>",
-                CreateRichStyle(13));
+            string overhaulMatBadge = SvaCompatBridge.IsActive
+                ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA)
+                : (PcaoCompatBridge.IsArmorHitFormulaActive ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO) : string.Empty);
+            string matTag = weaponCustomMat != null
+                ? $" <color=#77CCFF>[{weaponCustomMat.DisplayName}]</color>{overhaulMatBadge}"
+                : overhaulMatBadge;
+            string basePrefix = $"{skillName} {liveSkill}% | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | Race {racialMods.toHitMod:+#;-#;0}% | Ench {enchantToHit:+#;-#;0}%";
+            string baseLine = SvaCompatBridge.IsActive
+                ? $"<b>Base:</b> {basePrefix} | {SvaCombatHudTelemetry.FormatOutgoingExtraTerms(player, activeWeapon, weaponSkillId, liveSkill)} => <color=#88FF88><b>{baseMods.Total:+#;-#;0}%</b></color>"
+                : $"<b>Base:</b> {skillDisplay} | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | Race {racialMods.toHitMod:+#;-#;0}% | Ench {enchantToHit:+#;-#;0}% => <color=#88FF88><b>{baseMods.Total:+#;-#;0}%</b></color>";
+            GUILayout.Label(baseLine, CreateRichStyle(13));
 
             return baseMods;
         }
@@ -187,7 +195,7 @@ namespace CustomSkillFramework
             string swingLabel = !string.IsNullOrEmpty(snap.SwingDirection) ? snap.SwingDirection : "None";
 
             GUILayout.Label(
-                $"<b>Last Swing vs {snap.TargetName}:</b> Pre-Armor {snap.PreSwingPreAcChance}% | " +
+                $"<b>Last Swing vs {snap.TargetName}:</b> Pre-Swing {snap.PreSwingPreAcChance}% | " +
                 $"{partName} Armor {snap.TargetArmorMod:+#;-#;0}%{armorSrc} | " +
                 $"Swing {swingLabel} ({snap.SwingToHitMod:+#;-#;0}%) | " +
                 $"Special {specialAccTotal:+#;-#;0}% => " +

@@ -150,7 +150,11 @@ namespace CustomSkillFramework
             return 1f;
         }
 
-        /// <summary>Computes SVA's Combat Prowess sum across the top 6 weapon skills using true un-neutralized baselines.</summary>
+        /// <summary>
+        /// Computes SVA's Combat Prowess sum across the 6 vanilla weapon skills (<c>28..33</c>) using true un-neutralized baselines.
+        /// Note: Currently only sums the 6 vanilla weapon skills; if third-party mods register custom weapon skills,
+        /// this helper will need to be extended to include custom weapon skill contributions.
+        /// </summary>
         internal static int ComputeCombatProwessSum(PlayerEntity player)
         {
             for (int i = 0; i < vanillaWeaponSkillIds.Length; i++)
