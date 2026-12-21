@@ -23,6 +23,9 @@ namespace CustomSkillFramework
     ///   (<c>AlwaysHit</c>, <c>MaterialsAccuracy</c>, <c>MaxDmgCrit</c>, <c>SkilledPoison</c>,
     ///   <c>PlayerDamage</c>, <c>EnemyDamage</c>, <c>EnemySkill</c>) verified across <b>both</b> the
     ///   vanilla SVA fast path and the custom-material <see cref="SvaAttackPipeline"/>.</description></item>
+    ///   <item><description><c>15K.1–15K.2</c>: Optional companion modules (<c>SphincterVision Attacks! Short Bow</c>
+    ///   and <c>SphincterVision Improved Shields</c>) verifying dynamic short bow bounds, <c>EquivalentTier</c> +
+    ///   <c>ShieldArmorRating</c> scaling, 5-part <c>Tower_Shield</c> coverage, and SVA shield absorption.</description></item>
     /// </list>
     /// </summary>
     internal static class Suite15_SvaFeaturesAndTogglesTests
@@ -31,10 +34,11 @@ namespace CustomSkillFramework
         private const string MAT_15I_DAEDRA_SLAYER = "csf_test_sva_15i_daedra_slayer";
         private const string MAT_15I_INNATE_VENOM = "csf_test_sva_15i_innate_venom";
         private const string MAT_15I_AEGIS_SHIELD = "csf_test_sva_15i_aegis_shield";
+        private const string MAT_15K_DAEDRIC_SHIELD = "csf_test_sva_15k_daedric_shield";
 
         private static readonly string[] sectionMaterialIds =
         {
-            MAT_15I_WARD_ARMOR, MAT_15I_DAEDRA_SLAYER, MAT_15I_INNATE_VENOM, MAT_15I_AEGIS_SHIELD
+            MAT_15I_WARD_ARMOR, MAT_15I_DAEDRA_SLAYER, MAT_15I_INNATE_VENOM, MAT_15I_AEGIS_SHIELD, MAT_15K_DAEDRIC_SHIELD
         };
 
         internal static void Run(
@@ -51,6 +55,7 @@ namespace CustomSkillFramework
             {
                 VerifyCsfFeaturesInsideSvaPipeline(player, origChest, origLeft, ref passed, ref total, failures);
                 VerifySvaSettingsToggleMatrix(player, ref passed, ref total, failures);
+                VerifyOptionalSvaCompanionModules(player, origChest, origLeft, ref passed, ref total, failures);
             }
             finally
             {
@@ -58,7 +63,6 @@ namespace CustomSkillFramework
                 CleanupSectionMaterials();
             }
         }
-
         private static void VerifyCsfFeaturesInsideSvaPipeline(
             PlayerEntity player,
             DaggerfallUnityItem origChest,
@@ -141,9 +145,10 @@ namespace CustomSkillFramework
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             var shieldHit = SvaDefenseAndSkillHelper.EvaluateArmorAndShield(player, (int)BodyParts.Chest, player);
             int defEvadeMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, daedroth, (int)BodyParts.Chest, slayerSword);
-            bool shieldOk = shieldHit.ArmorDmgMod >= 1 && defEvadeMod == -25;
+            int expectedEvadeMod = SvaCompatBridge.IsImprovedShieldsActive ? -50 : -25;
+            bool shieldOk = shieldHit.ArmorDmgMod >= 1 && defEvadeMod == expectedEvadeMod;
             if (!shieldOk)
-                Debug.LogWarning($"[15I.4-Diag] Shield/evasion check failed: armorDmgMod={shieldHit.ArmorDmgMod} (expected >= 1), defEvadeMod={defEvadeMod}/-25.");
+                Debug.LogWarning($"[15I.4-Diag] Shield/evasion check failed: armorDmgMod={shieldHit.ArmorDmgMod} (expected >= 1), defEvadeMod={defEvadeMod}/{expectedEvadeMod}.");
             CustomSkillTestHarness.Assert(shieldOk,
                 "15I.4: Custom ShieldArmorRating & DefenseToHitVsTarget inside SVA pipeline", ref passed, ref total, failures);
 
@@ -219,6 +224,109 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(togglesOk,
             "15J.3: SVA MaterialsAccuracy, MaxDmgCrit, MonsterCriticals & SkilledPoison toggles", ref passed, ref total, failures);
         }
+        private static void VerifyOptionalSvaCompanionModules(
+            PlayerEntity player,
+            DaggerfallUnityItem origChest,
+            DaggerfallUnityItem origLeft,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            bool? prevBowOverride = SvaReflectionCache.TestShortBowModuleOverride;
+            bool? prevShieldOverride = SvaReflectionCache.TestImprovedShieldsOverride;
+            try
+            {
+                // 15K.1: SphincterVision Attacks! Short Bow detection & dynamic min/max bounds
+                var bowIssues = new List<string>();
+                SvaReflectionCache.TestShortBowModuleOverride = true;
+                if (!SvaCompatBridge.IsShortBowModuleActive)
+                    bowIssues.Add("BridgeIsShortBowModuleActive=false when override=true");
+                SvaReflectionCache.TestShortBowModuleOverride = false;
+                if (SvaCompatBridge.IsShortBowModuleActive)
+                    bowIssues.Add("BridgeIsShortBowModuleActive=true when override=false");
+                SvaReflectionCache.TestShortBowModuleOverride = prevBowOverride;
+
+                DaggerfallUnityItem customShortBow = ItemBuilder.CreateWeapon(Weapons.Short_Bow, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(customShortBow, MAT_15I_DAEDRA_SLAYER);
+                int bowMin = customShortBow.GetBaseDamageMin();
+                int bowMax = customShortBow.GetBaseDamageMax();
+                if (SvaCompatBridge.IsShortBowModuleActive)
+                {
+                    if (bowMin < 2 || bowMax < 14)
+                        bowIssues.Add($"ActiveShortBowBounds=({bowMin}..{bowMax}, expected >= 2..14)");
+                }
+                else if (bowMin != 1 || bowMax != 6)
+                {
+                    bowIssues.Add($"VanillaShortBowBounds=({bowMin}..{bowMax}, expected 1..6)");
+                }
+                bool bowOk = bowIssues.Count == 0;
+                if (!bowOk)
+                    Debug.LogWarning($"[15K.1-Diag] Short Bow module check failed: [{string.Join(", ", bowIssues)}]");
+                CustomSkillTestHarness.Assert(bowOk,
+                    "15K.1: SphincterVision Attacks! Short Bow detection & dynamic base damage bounds", ref passed, ref total, failures);
+
+                // 15K.2: SphincterVision Improved Shields coverage (5-part Tower Shield) & EquivalentTier AR scaling
+                var shieldIssues = new List<string>();
+                DaggerfallUnityItem towerShield = ItemBuilder.CreateArmor(player.Gender, player.Race, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(towerShield, MAT_15K_DAEDRIC_SHIELD);
+                CustomMaterialDefinition daedricShieldMat = CustomMaterialRegistry.GetById(MAT_15K_DAEDRIC_SHIELD);
+
+                // Active Improved Shields: Daedric (+6) + 3 = 9 base AR + 4 ShieldArmorRating = 13 total AR; 5 protected body parts
+                SvaReflectionCache.TestImprovedShieldsOverride = true;
+                BodyParts[] activeParts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(towerShield);
+                var activePartSet = new HashSet<BodyParts>(activeParts);
+                if (activeParts.Length != 5 || activePartSet.Contains(BodyParts.RightArm) || activePartSet.Contains(BodyParts.Feet) ||
+                    !activePartSet.Contains(BodyParts.Head) || !activePartSet.Contains(BodyParts.Legs))
+                {
+                    shieldIssues.Add($"ActiveTowerPartsCount={activeParts.Length}/5 (RightArm={activePartSet.Contains(BodyParts.RightArm)}, Feet={activePartSet.Contains(BodyParts.Feet)})");
+                }
+
+                int activeEffectiveAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(towerShield, daedricShieldMat);
+                int expectedActiveTowerAr = string.Equals(towerShield.GetType().Namespace, ModCompatKeys.SVA_IMPROVED_SHIELDS_NAMESPACE, StringComparison.Ordinal)
+                    ? 13
+                    : towerShield.GetShieldArmorValue() + 4;
+                if (activeEffectiveAr != expectedActiveTowerAr)
+                    shieldIssues.Add($"ActiveDaedricTowerAr={activeEffectiveAr}/{expectedActiveTowerAr}");
+
+                Suite15_SvaCompatTests.RestorePlayerEquipment(player, origChest, origLeft);
+                sbyte[] baselineAc = (sbyte[])player.ArmorValues.Clone();
+                player.ItemEquipTable.EquipItem(towerShield, alwaysEquip: true);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+                int expectedAcDelta = (activeEffectiveAr - towerShield.GetShieldArmorValue()) * 5;
+                int chestAcDelta = baselineAc[(int)BodyParts.Chest] - player.ArmorValues[(int)BodyParts.Chest];
+                int rightArmAcDelta = baselineAc[(int)BodyParts.RightArm] - player.ArmorValues[(int)BodyParts.RightArm];
+                if (chestAcDelta != expectedAcDelta || rightArmAcDelta != 0)
+                    shieldIssues.Add($"ActiveAcSync(Chest={chestAcDelta}/{expectedAcDelta}, RightArm={rightArmAcDelta}/0)");
+
+                SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
+                var svaChestHit = SvaDefenseAndSkillHelper.EvaluateArmorAndShield(player, (int)BodyParts.Chest, player);
+                var svaRightArmHit = SvaDefenseAndSkillHelper.EvaluateArmorAndShield(player, (int)BodyParts.RightArm, player);
+                if (svaChestHit.ArmorToHitDelta != 40 || svaRightArmHit.ArmorToHitDelta != 50)
+                    shieldIssues.Add($"SvaShieldHitThreshold(Chest={svaChestHit.ArmorToHitDelta}/40, RightArm={svaRightArmHit.ArmorToHitDelta}/50)");
+
+                // Inactive Improved Shields: reverts cleanly to native Tower Shield parts (4) & native AR + bonus
+                Suite15_SvaCompatTests.RestorePlayerEquipment(player, origChest, origLeft);
+                SvaReflectionCache.TestImprovedShieldsOverride = false;
+                BodyParts[] vanillaParts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(towerShield);
+                int nativePartCount = towerShield.GetShieldProtectedBodyParts().Length;
+                int vanillaEffectiveAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(towerShield, daedricShieldMat);
+                if (vanillaParts.Length != nativePartCount || vanillaEffectiveAr != towerShield.GetShieldArmorValue() + 4)
+                    shieldIssues.Add($"InactiveTowerFallback(parts={vanillaParts.Length}/{nativePartCount}, ar={vanillaEffectiveAr}/{towerShield.GetShieldArmorValue() + 4})");
+
+                bool shieldOk = shieldIssues.Count == 0;
+                if (!shieldOk)
+                    Debug.LogWarning($"[15K.2-Diag] Improved Shields module check failed: [{string.Join(", ", shieldIssues)}]");
+                CustomSkillTestHarness.Assert(shieldOk,
+                    "15K.2: SphincterVision Improved Shields 5-part Tower Shield coverage, EquivalentTier AR scaling & SVA absorption", ref passed, ref total, failures);
+            }
+            finally
+            {
+                SvaReflectionCache.TestShortBowModuleOverride = prevBowOverride;
+                SvaReflectionCache.TestImprovedShieldsOverride = prevShieldOverride;
+                Suite15_SvaCompatTests.RestorePlayerEquipment(player, origChest, origLeft);
+            }
+        }
+
         private static void RegisterSectionMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -259,6 +367,14 @@ namespace CustomSkillFramework
                 ArmorRating = 8,
                 ShieldArmorRating = 12,
                 DefenseToHitVsTarget = new Dictionary<string, int> { { "Daedra", 25 } }
+            });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_15K_DAEDRIC_SHIELD,
+                DisplayName = "SVA Daedric Bulwark",
+                EquivalentTier = WeaponMaterialTypes.Daedric,
+                ArmorRating = 10,
+                ShieldArmorRating = 4
             });
         }
         private static void CleanupSectionMaterials()

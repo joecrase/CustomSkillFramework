@@ -141,18 +141,19 @@ namespace CustomSkillFramework
             protectedParts = null;
             armorValueDelta = 0;
 
-            if (item == null || mat == null || !item.IsShield || mat.ShieldArmorRating == 0)
+            if (item == null || mat == null || !item.IsShield)
                 return false;
 
-            int effectiveRating = item.IsArtifact ? mat.ShieldArmorRating / 2 : mat.ShieldArmorRating;
-            if (effectiveRating == 0)
+            int effectiveTotalAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(item, mat);
+            int netRatingDelta = effectiveTotalAr - item.GetShieldArmorValue();
+            if (netRatingDelta == 0)
                 return false;
 
-            protectedParts = item.GetShieldProtectedBodyParts();
+            protectedParts = CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(item);
             if (protectedParts == null || protectedParts.Length == 0)
                 return false;
 
-            armorValueDelta = effectiveRating * 5;
+            armorValueDelta = netRatingDelta * 5;
             return true;
         }
 

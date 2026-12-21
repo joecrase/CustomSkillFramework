@@ -242,8 +242,10 @@ namespace CustomSkillFramework
             if (labels == null)
                 return false;
 
+            int baseShieldAr = item.IsShield ? item.GetShieldArmorValue() : 0;
+            int effectiveShieldAr = item.IsShield ? CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(item, mat) : 0;
             string expectedToken = item.IsShield
-                ? (mat.ShieldArmorRating != 0 ? $"{item.GetShieldArmorValue():+0;-0;0} to armor" : null)
+                ? (effectiveShieldAr != baseShieldAr ? $"{baseShieldAr:+0;-0;0} to armor" : null)
                 : "0 to armor";
             if (string.IsNullOrEmpty(expectedToken))
                 return false;
@@ -287,15 +289,15 @@ namespace CustomSkillFramework
         {
             bool patched = false;
             int effectiveArmorAr = item.IsShield ? 0 : CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
-            int effectiveShieldBonus = item.IsShield ? (item.IsArtifact ? mat.ShieldArmorRating / 2 : mat.ShieldArmorRating) : 0;
             int baseShieldAr = item.IsShield ? item.GetShieldArmorValue() : 0;
+            int effectiveShieldAr = item.IsShield ? CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(item, mat) : 0;
 
             string oldSegment = null;
             string newSegment = null;
-            if (item.IsShield && effectiveShieldBonus != 0)
+            if (item.IsShield && effectiveShieldAr != baseShieldAr)
             {
                 oldSegment = $"{baseShieldAr:+0;-0;0} to armor";
-                newSegment = $"{(baseShieldAr + effectiveShieldBonus):+0;-0;0} to armor";
+                newSegment = $"{effectiveShieldAr:+0;-0;0} to armor";
             }
             else if (!item.IsShield && item.ItemGroup == ItemGroups.Armor && effectiveArmorAr != 0)
             {

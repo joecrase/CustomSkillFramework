@@ -467,20 +467,20 @@ namespace CustomSkillFramework
                     var svaSnap = SvaLiveSettingsSnapshot.Capture();
                     SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
                     int hpBefore = orc.CurrentHealth;
+                    bool hit;
                     try
                     {
                         CustomTomeOfBattleCompat.EvaluateOffHandAttackEdge(true);
+                        hit = wm.WeaponDamage(poleStaff, arrowHit: false, arrowSummoned: false, orcGo.transform, orcGo.transform.position, Vector3.forward);
+                        if (hit)
+                            player.TallySkill(DFCareer.Skills.CriticalStrike, 1);
+                        ProgressionAndInventoryTicker.TickFixedUpdate();
+                        CustomTomeOfBattleCompat.EvaluateOffHandAttackEdge(false);
                     }
                     finally
                     {
                         svaSnap.Restore();
                     }
-
-                    bool hit = wm.WeaponDamage(poleStaff, arrowHit: false, arrowSummoned: false, orcGo.transform, orcGo.transform.position, Vector3.forward);
-                    if (hit)
-                        player.TallySkill(DFCareer.Skills.CriticalStrike, 1);
-                    ProgressionAndInventoryTicker.TickFixedUpdate();
-                    CustomTomeOfBattleCompat.EvaluateOffHandAttackEdge(false);
                     if (!hit || orc.CurrentHealth >= hpBefore)
                         issues.Add($"PoleFollowUpWeaponDamageFailed(hit={hit}, hpBefore={hpBefore}, hpAfter={orc.CurrentHealth})");
                     if (!CustomMaterialHitEffects.lastRolledEffectSucceeded)

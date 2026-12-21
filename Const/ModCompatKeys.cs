@@ -112,5 +112,12 @@
         internal const string SVA_METHOD_BACKSTAB_DAMAGE = "svCalculateBackstabDamage";
         internal const string SVA_METHOD_INFLICT_POISON = "svInflictPoison";
         internal const string SVA_METHOD_IS_RING_OF_NAMIRA = "IsRingOfNamira";
+
+        // SphincterVision Attacks! Optional Companion Modules
+        internal const string MOD_SVA_SHORT_BOW = "SphincterVision Attacks! Short Bow";
+        internal const string GUID_SVA_SHORT_BOW = "a735f9fc-54de-4a9e-83a7-605298b02b64";
+        internal const string MOD_SVA_IMPROVED_SHIELDS = "SphincterVision Improved Shields";
+        internal const string GUID_SVA_IMPROVED_SHIELDS = "9244054d-d7d9-4ef9-a61c-ef1967231648";
+        internal const string SVA_IMPROVED_SHIELDS_NAMESPACE = "ShieldChangeMod.Items";
     }
 }

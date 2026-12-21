@@ -141,9 +141,10 @@ namespace CustomSkillFramework
                     if (player.Career != null)
                         player.Career.Fire = savedFireTol;
                 }
-                if (physChestDr != 14 || physLegsDr != 24 || fireElemDr != 23 || liveFireLoss < 28 || liveFireLoss > 42)
+                int expectedChestDr = SvaCompatBridge.IsImprovedShieldsActive ? 24 : 14;
+                if (physChestDr != expectedChestDr || physLegsDr != 24 || fireElemDr != 23 || liveFireLoss < 28 || liveFireLoss > 42)
                 {
-                    detail = $"Multi-material mixed stack mismatch (physChestDr={physChestDr}/14, physLegsDr={physLegsDr}/24, fireElemDr={fireElemDr}/23, liveFireLoss={liveFireLoss}/28..42)";
+                    detail = $"Multi-material mixed stack mismatch (physChestDr={physChestDr}/{expectedChestDr}, physLegsDr={physLegsDr}/24, fireElemDr={fireElemDr}/23, liveFireLoss={liveFireLoss}/28..42)";
                     return false;
                 }
                 return true;

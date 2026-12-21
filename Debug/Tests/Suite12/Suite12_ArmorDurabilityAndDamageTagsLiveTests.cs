@@ -137,8 +137,9 @@ namespace CustomSkillFramework
                 int postBreakChestDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, knight, (int)BodyParts.Chest, knightSword);
                 int postBreakLeftArmDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, knight, (int)BodyParts.LeftArm, knightSword);
                 int expectedShieldProtectedAc = Mathf.Clamp(unarmoredChestAc - (6 * 5), sbyte.MinValue, sbyte.MaxValue);
-                if (postBreakChestDr != 4 || postBreakChestAc != unarmoredChestAc || postBreakLeftArmDr != 4 || postBreakLeftArmAc != expectedShieldProtectedAc)
-                    issues.Add($"PostBreakDefenseMismatch(chestDr={postBreakChestDr}/4, chestAc={postBreakChestAc}/{unarmoredChestAc}, leftArmDr={postBreakLeftArmDr}/4, leftArmAc={postBreakLeftArmAc}/{expectedShieldProtectedAc})");
+                int expectedPostBreakChestAc = SvaCompatBridge.IsImprovedShieldsActive ? expectedShieldProtectedAc : unarmoredChestAc;
+                if (postBreakChestDr != 4 || postBreakChestAc != expectedPostBreakChestAc || postBreakLeftArmDr != 4 || postBreakLeftArmAc != expectedShieldProtectedAc)
+                    issues.Add($"PostBreakDefenseMismatch(chestDr={postBreakChestDr}/4, chestAc={postBreakChestAc}/{expectedPostBreakChestAc}, leftArmDr={postBreakLeftArmDr}/4, leftArmAc={postBreakLeftArmAc}/{expectedShieldProtectedAc})");
 
                 // 5. Subsequent Chest strike after breakage must NOT fire OnArmorMaterialHit for broken cuirass,
                 //    and a LeftArm strike MUST fire OnArmorMaterialHit for the intact indestructible Tower_Shield
@@ -148,8 +149,9 @@ namespace CustomSkillFramework
                 PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, knight, knightSword, (int)BodyParts.LeftArm, finalDamageTaken: 9);
                 short cuirassUsesAfterPostHit = CustomSkillRegistry.ActiveStates[SKILL_12P_BROKEN_CUIRASS_HIT].Uses;
                 short shieldUsesAfterPostHit = CustomSkillRegistry.ActiveStates[SKILL_12P_INTACT_SHIELD_HIT].Uses;
-                if (cuirassUsesAfterPostHit != 0 || shieldUsesAfterPostHit != 1)
-                    issues.Add($"PostBreakEventGateMismatch(cuirassUses={cuirassUsesAfterPostHit}/0, shieldUses={shieldUsesAfterPostHit}/1)");
+                short expectedShieldPostHits = (short)(SvaCompatBridge.IsImprovedShieldsActive ? 2 : 1);
+                if (cuirassUsesAfterPostHit != 0 || shieldUsesAfterPostHit != expectedShieldPostHits)
+                    issues.Add($"PostBreakEventGateMismatch(cuirassUses={cuirassUsesAfterPostHit}/0, shieldUses={shieldUsesAfterPostHit}/{expectedShieldPostHits})");
             }
             finally
             {

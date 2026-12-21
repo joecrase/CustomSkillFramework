@@ -155,8 +155,9 @@ namespace CustomSkillFramework
             player.ItemEquipTable.EquipItem(towerShield, alwaysEquip: true);
             PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Chest, finalDamageTaken: 8);
             PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.LeftArm, finalDamageTaken: 8);
-            if (GetRecordedSkillUses(SKILL_EVT_RRI_TYPE) != 3 || GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE) != 4)
-                issues.Add($"RriMailOrShieldTypeMismatch(mail={GetRecordedSkillUses(SKILL_EVT_RRI_TYPE)}/3, shield={GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE)}/4)");
+            short expectedShieldUses = (short)(SvaCompatBridge.IsImprovedShieldsActive ? 8 : 4);
+            if (GetRecordedSkillUses(SKILL_EVT_RRI_TYPE) != 3 || GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE) != expectedShieldUses)
+                issues.Add($"RriMailOrShieldTypeMismatch(mail={GetRecordedSkillUses(SKILL_EVT_RRI_TYPE)}/3, shield={GetRecordedSkillUses(SKILL_EVT_SHIELD_TYPE)}/{expectedShieldUses})");
             // Vanilla Steel plate hit & mitigation (must fire OnArmorMaterialHit:Steel / OnArmorMaterialMitigated:Steel,
             // while keeping un-suffixed custom-material counters unchanged)
             Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);

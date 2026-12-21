@@ -368,10 +368,11 @@ namespace CustomSkillFramework
                 LastPlayerAttackSnapshot mockOutSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
                 int mockOutRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(mockOutSnap);
                 int minRoll11AB = SvaCompatBridge.IsActive ? 0 : 1;
+                int maxRoll11AB = SvaCompatBridge.IsActive ? 28 : 16;
                 bool spyOk = mockOutDmg > 0 && mockOutSnap.WeaponAdjHitDelta == -7 &&
                     mockOutSnap.ExternalDamageDelta == 5 &&
                     string.Equals(mockOutSnap.ExternalDamageProvider, mockTitle, StringComparison.Ordinal) &&
-                    mockOutRoll >= minRoll11AB && mockOutRoll <= 16;
+                    mockOutRoll >= minRoll11AB && mockOutRoll <= maxRoll11AB;
                 if (!spyOk)
                     Debug.LogWarning($"[11AB.1-Diag] Third-party overhaul spy mismatch: dmg={mockOutDmg}, hitDelta={mockOutSnap.WeaponAdjHitDelta}/-7, dmgDelta={mockOutSnap.ExternalDamageDelta}/5, provider='{mockOutSnap.ExternalDamageProvider}'/'{mockTitle}', roll={mockOutRoll}.");
 

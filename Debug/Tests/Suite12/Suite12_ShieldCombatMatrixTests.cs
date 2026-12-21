@@ -118,7 +118,7 @@ namespace CustomSkillFramework
                     player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = shield;
                     CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
-                    var protectedSet = new HashSet<BodyParts>(shield.GetShieldProtectedBodyParts());
+                    var protectedSet = new HashSet<BodyParts>(CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(shield));
                     for (int p = 0; p < AllBodyParts.Length; p++)
                     {
                         BodyParts part = AllBodyParts[p];
@@ -161,31 +161,37 @@ namespace CustomSkillFramework
             sbyte[] baselineAc = (sbyte[])player.ArmorValues.Clone();
             CustomMaterialDefinition mat = CustomMaterialRegistry.GetById(MAT_SHIELD_MATRIX);
 
-            // 1. Default ShieldArmorRating = 0 must leave custom ArmorValues delta at 0 (vanilla shield bonus only)
+            // 1. Default ShieldArmorRating = 0 applies only Improved Shields tier scaling (0 delta in vanilla)
             mat.ShieldArmorRating = 0;
             DaggerfallUnityItem kiteShield = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Kite_Shield, MAT_SHIELD_MATRIX);
+            var protectedSet = new HashSet<BodyParts>(CustomMaterialDefenseResolver.ResolveEffectiveShieldBodyParts(kiteShield));
+            int expectedZeroDelta = (CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(kiteShield, mat) - kiteShield.GetShieldArmorValue()) * 5;
             player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-            for (int p = 0; p < AllBodyParts.Length; p++)
-            {
-                int idx = (int)AllBodyParts[p];
-                if (player.ArmorValues[idx] != baselineAc[idx])
-                    issues.Add($"DefaultZeroShieldChangedAc({AllBodyParts[p]}:{player.ArmorValues[idx]}/{baselineAc[idx]})");
-            }
-
-            // 2. Non-zero ShieldArmorRating = 4 adds +20 (4 * 5) to covered parts and patches Info panel (+3 -> +7)
-            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
-            mat.ShieldArmorRating = 4;
-            player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
-            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-            var protectedSet = new HashSet<BodyParts>(kiteShield.GetShieldProtectedBodyParts());
             for (int p = 0; p < AllBodyParts.Length; p++)
             {
                 BodyParts part = AllBodyParts[p];
                 int idx = (int)part;
                 int delta = baselineAc[idx] - player.ArmorValues[idx];
-                if (protectedSet.Contains(part) && delta != 20)
-                    issues.Add($"CoveredSlotAcDelta({part}, delta={delta}/20)");
+                int expected = protectedSet.Contains(part) ? expectedZeroDelta : 0;
+                if (delta != expected)
+                    issues.Add($"DefaultZeroShieldAcMismatch({part}:{delta}/{expected})");
+            }
+
+            // 2. Non-zero ShieldArmorRating = 4 adds net delta * 5 to covered parts and patches Info panel
+            LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+            mat.ShieldArmorRating = 4;
+            int expectedTotalShieldAr = CustomMaterialDefenseResolver.ResolveEffectiveShieldArmorValue(kiteShield, mat);
+            int expectedBonusDelta = (expectedTotalShieldAr - kiteShield.GetShieldArmorValue()) * 5;
+            player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
+            for (int p = 0; p < AllBodyParts.Length; p++)
+            {
+                BodyParts part = AllBodyParts[p];
+                int idx = (int)part;
+                int delta = baselineAc[idx] - player.ArmorValues[idx];
+                if (protectedSet.Contains(part) && delta != expectedBonusDelta)
+                    issues.Add($"CoveredSlotAcDelta({part}, delta={delta}/{expectedBonusDelta})");
                 else if (!protectedSet.Contains(part) && delta != 0)
                     issues.Add($"UncoveredSlotAcChanged({part}, delta={delta}/0)");
             }
@@ -194,19 +200,21 @@ namespace CustomSkillFramework
             {
                 var testLabel = new DaggerfallWorkshop.Game.UserInterface.MultiFormatTextLabel();
                 CustomMaterialInventoryUiHook.ApplyCustomMaterialInfoPanelTokens(testLabel, kiteShield, mat);
+                string expectedBonusText = $"{expectedTotalShieldAr:+0;-0;0} to armor";
                 bool foundCombinedBonus = false;
                 if (testLabel.TextLabels != null)
                 {
                     for (int i = 0; i < testLabel.TextLabels.Count; i++)
                     {
                         string row = testLabel.TextLabels[i]?.Text;
-                        if (row != null && row.IndexOf("+7 to armor", StringComparison.Ordinal) >= 0)
+                        if (row != null && row.IndexOf(expectedBonusText, StringComparison.Ordinal) >= 0)
                             foundCombinedBonus = true;
                     }
                 }
                 if (!foundCombinedBonus)
-                    issues.Add("InfoPanelMissingCombinedShieldBonus(+7 to armor)");
+                    issues.Add($"InfoPanelMissingCombinedShieldBonus({expectedBonusText})");
             }
+
 
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             for (int p = 0; p < AllBodyParts.Length; p++)

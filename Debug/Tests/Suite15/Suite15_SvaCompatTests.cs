@@ -31,8 +31,13 @@ namespace CustomSkillFramework
     /// | 15F.1   | Custom Leather/Plate armor &amp; shield math   | Leather=1 (93.75% dodge), Plate=3 (50% dodge)    |
     /// | 15G.1   | Direct SVA durability &amp; ConditionLossMult  | 0.0x loses 0 HP; 2.0x loses 2x SVA wear          |
     /// | 15H.1   | PlayerDamage, AlwaysHit, Poison, Skills &amp; VCEH| Scales dmg, enforces >=1, true placeholder &amp; 1 VCEH|
+    /// | 15I.1-4 | CSF material features inside SVA pipeline  | Ward mult, CanHitTargets, AllowPoison &amp; Shield AR|
+    /// | 15J.1-3 | SVA live &amp; simulated setting toggle matrix | AlwaysHit, PlayerDamage, EnemySkill &amp; MatAcc     |
+    /// | 15K.1-2 | Optional Short Bow &amp; Improved Shields mods | Bow bounds, 5-part Tower Shield &amp; tier AR scaling|
     /// +---------+--------------------------------------------+--------------------------------------------------+
     /// </code>
+
+
     /// </remarks>
     internal static class Suite15_SvaCompatTests
     {

@@ -16,6 +16,12 @@ namespace CustomSkillFramework
         /// <summary>Gets whether SVA is active (installed or simulated in <c>Suite 15</c>).</summary>
         internal static bool IsActive => SvaReflectionCache.IsActive;
 
+        /// <summary>Gets whether <c>SphincterVision Attacks! Short Bow</c> is active or simulated in <c>Suite 15</c>.</summary>
+        internal static bool IsShortBowModuleActive => SvaReflectionCache.IsShortBowModuleActive;
+
+        /// <summary>Gets whether <c>SphincterVision Improved Shields</c> is active or simulated in <c>Suite 15</c>.</summary>
+        internal static bool IsImprovedShieldsActive => SvaReflectionCache.IsImprovedShieldsActive;
+
         /// <summary>Refreshes SVA reflection handles and ensures CSF's formula overrides wrap SVA.</summary>
         internal static void ReverifyWrappers()
         {

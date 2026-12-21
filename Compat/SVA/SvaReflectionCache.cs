@@ -17,6 +17,8 @@ namespace CustomSkillFramework
     {
         private static bool initialized;
         private static bool modPresent;
+        private static bool shortBowModulePresent;
+        private static bool improvedShieldsPresent;
         private static Type combatTweaksType;
 
         private static FieldInfo instanceField;
@@ -55,6 +57,34 @@ namespace CustomSkillFramework
         internal static bool TestMaterialsAccuracy { get; set; }
         internal static bool TestSkilledPoison { get; set; } = true;
         internal static bool TestEnemyExpansion { get; set; }
+        internal static bool? TestShortBowModuleOverride { get; set; }
+        internal static bool? TestImprovedShieldsOverride { get; set; }
+
+        /// <summary>Gets whether <c>SphincterVision Attacks! Short Bow</c> is installed or simulated in tests.</summary>
+        internal static bool IsShortBowModuleActive
+        {
+            get
+            {
+                if (TestShortBowModuleOverride.HasValue)
+                    return TestShortBowModuleOverride.Value;
+                if (!initialized)
+                    Refresh();
+                return shortBowModulePresent;
+            }
+        }
+
+        /// <summary>Gets whether <c>SphincterVision Improved Shields</c> is installed or simulated in tests.</summary>
+        internal static bool IsImprovedShieldsActive
+        {
+            get
+            {
+                if (TestImprovedShieldsOverride.HasValue)
+                    return TestImprovedShieldsOverride.Value;
+                if (!initialized)
+                    Refresh();
+                return improvedShieldsPresent;
+            }
+        }
 
         /// <summary>Gets whether SVA is installed and enabled (or simulated via <see cref="TestOverrideActive"/>).</summary>
         internal static bool IsActive
@@ -89,10 +119,19 @@ namespace CustomSkillFramework
         internal static bool SkilledPoison => TestOverrideActive ? TestSkilledPoison : ReadBool(skilledPoisonField, true);
         internal static bool EnemyExpansion => TestOverrideActive ? TestEnemyExpansion : ReadBool(enemyExpansionField, false);
 
-        /// <summary>Detects SVA and caches all <c>CombatTweaks</c> field handles and static helper delegates.</summary>
+        /// <summary>
+        /// Detects <c>SphincterVision Attacks!</c> and its optional companion modules
+        /// (<c>Short Bow</c> and <c>Improved Shields</c>), caching all <c>CombatTweaks</c>
+        /// field handles and static helper delegates.
+        /// </summary>
         internal static void Refresh()
         {
             initialized = true;
+            shortBowModulePresent = ModCompatHelper.FindEnabledMod(
+                ModCompatKeys.GUID_SVA_SHORT_BOW, ModCompatKeys.MOD_SVA_SHORT_BOW) != null;
+            improvedShieldsPresent = ModCompatHelper.FindEnabledMod(
+                ModCompatKeys.GUID_SVA_IMPROVED_SHIELDS, ModCompatKeys.MOD_SVA_IMPROVED_SHIELDS) != null;
+
             Mod svaMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_SVA, ModCompatKeys.MOD_SVA);
             if (svaMod == null)
             {
