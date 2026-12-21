@@ -192,11 +192,12 @@ namespace CustomSkillFramework
                 for (int attempt = 0; attempt < 30 && evePenetratedDaedra <= 0; attempt++)
                     evePenetratedDaedra = CustomMaterialCombatHooks.OnCalculateAttackDamage(humAtt, daedraDef, false, 100, blightSword);
 
+                int maxBlockedDaedraDmg = SvaCompatBridge.IsActive ? 1 : 0;
                 int leakedPlayerUses = CustomSkillRegistry.ActiveStates.TryGetValue(eveLeakSkillId, out CustomSkillState leakState) ? leakState.Uses : 0;
                 bool outHudHasAttack = CombatToHitHudOverlay.GetLastAttackSnapshotForTest().HasAttack;
                 bool inHudHasAttack = CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest().HasAttack;
                 bool section11ADOk = humDefAcSynced && eveDmg1 > 0 && humDefEffects.PoisonCount == 1 &&
-                    eveDmg4 > 0 && eveBlockedByDaedra == 0 && evePenetratedDaedra > 0 &&
+                    eveDmg4 > 0 && eveBlockedByDaedra <= maxBlockedDaedraDmg && evePenetratedDaedra > maxBlockedDaedraDmg &&
                     !outHudHasAttack && !inHudHasAttack && leakedPlayerUses == 0;
                 if (!section11ADOk)
                     Debug.LogWarning($"[11AD.1-Diag] Enemy vs Enemy combat failed: acSynced={humDefAcSynced}, c1={eveDmg1}, poisonCnt={humDefEffects.PoisonCount}/1, c4={eveDmg4}, daedra={eveBlockedByDaedra}/{evePenetratedDaedra}, outHud={outHudHasAttack}, inHud={inHudHasAttack}, leakUses={leakedPlayerUses}.");

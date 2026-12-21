@@ -10,6 +10,11 @@
         internal const string MOD_ROLEPLAY_REALISM_ITEMS = "RoleplayRealism-Items";
         internal const string GUID_ROLEPLAY_REALISM_ITEMS = "68589945-3fbb-4d58-81a3-3066f3f08539";
         internal const string RRI_NAMESPACE = "RoleplayRealism";
+        internal const string MOD_ROLEPLAY_REALISM_ITEMS_ADDON = "Roleplay and Realism Items Armor Adds";
+        internal const string GUID_ROLEPLAY_REALISM_ITEMS_ADDON = "7f966a92-95ed-44ad-b3b9-5fca9a7b6b65";
+        internal const string RRI_ADDON_NAMESPACE = "RRIArmorAddMod";
+        internal const int RRI_TEMPLATE_COIF = 7580;
+        internal const int RRI_TEMPLATE_MITTS = 7581;
         internal const string RRI_TAG_AXE = "Axe";
         internal const string RRI_TAG_SPAULDER = "Spaulder";
         internal const string RRI_TAG_VAMBRACE = "Vambrace";

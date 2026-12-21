@@ -81,13 +81,19 @@ namespace CustomSkillFramework
             };
         }
 
-        /// <summary>Creates a specification descriptor for an R&amp;R-Items Mail armor template (<c>515..519</c>).</summary>
+        /// <summary>
+        /// Creates a specification descriptor for an R&amp;R-Items Mail armor template (<c>515..519</c>,
+        /// plus <c>7580..7581</c> from <c>Roleplay and Realism Items Armor Adds</c>).
+        /// </summary>
         public static RriTemplateSpec CreateMailArmor(
             int templateIndex,
             EquipSlots equipSlot,
             string canonicalName,
             string[] consoleAliases,
-            string[] itemTagKeywords)
+            string[] itemTagKeywords,
+            RriTextureSource textureSource = RriTextureSource.VanillaPaperdoll,
+            bool hasMaterialVariantTextures = false,
+            bool hasMaskTextures = false)
         {
             return new RriTemplateSpec
             {
@@ -99,7 +105,9 @@ namespace CustomSkillFramework
                 CanonicalName = canonicalName,
                 ConsoleAliases = consoleAliases ?? Array.Empty<string>(),
                 ItemTagKeywords = itemTagKeywords ?? Array.Empty<string>(),
-                TextureSource = RriTextureSource.VanillaPaperdoll
+                TextureSource = textureSource,
+                HasMaterialVariantTextures = hasMaterialVariantTextures,
+                HasMaskTextures = hasMaskTextures
             };
         }
 
@@ -133,7 +141,8 @@ namespace CustomSkillFramework
     }
     /// <summary>
     /// Classifies custom weapons and armor registered by <c>RoleplayRealism-Items</c>
-    /// (<c>TemplateIndex 513..526</c>) using one single-source-of-truth lookup table.
+    /// (<c>TemplateIndex 513..526</c>) and <c>Roleplay and Realism Items Armor Adds</c>
+    /// (<c>TemplateIndex 7580..7581</c>) using one single-source-of-truth lookup table.
     /// </summary>
     /// <remarks>
     /// <code>
@@ -154,6 +163,8 @@ namespace CustomSkillFramework
     /// | 524   | Armor     | Gloves     | Brigandine | Gloves         | CustomModArchive | Yes    | Yes     | briggloves, rrigloves    | Brigandine, Leather, Gloves        |
     /// | 525   | Armor     | LeftArm    | Brigandine | Left Vambrace  | CustomModArchive | Yes    | Yes     | leftvambrace, vambrace   | Brigandine, Leather, Left Vambrace |
     /// | 526   | Armor     | RightArm   | Brigandine | Right Vambrace | CustomModArchive | Yes    | Yes     | rightvambrace            | Brigandine, Leather, Right Vambrace|
+    /// | 7580  | Armor     | Head       | Mail       | Coif           | CustomModArchive | Yes    | No      | coif, mailcoif, mailhelm | Mail, Chain, Coif, Helm            |
+    /// | 7581  | Armor     | Gloves     | Mail       | Mitts          | CustomModArchive | Yes    | No      | mitts, mailgloves, ...   | Mail, Chain, Mitts, Gloves         |
     /// +-------+-----------+------------+------------+----------------+------------------+--------+---------+--------------------------+------------------------------------+
     /// </code>
     /// </remarks>
@@ -177,6 +188,8 @@ namespace CustomSkillFramework
         private const string NAME_GLOVES = "Gloves";
         private const string NAME_LEFT_VAMBRACE = "Left Vambrace";
         private const string NAME_RIGHT_VAMBRACE = "Right Vambrace";
+        private const string NAME_COIF = "Coif";
+        private const string NAME_MITTS = "Mitts";
 
         private static readonly Dictionary<int, RriTemplateSpec> templateTable = new Dictionary<int, RriTemplateSpec>
         {
@@ -198,7 +211,11 @@ namespace CustomSkillFramework
             { 523, RriTemplateSpec.CreateBrigandineArmor(523, EquipSlots.Feet, NAME_BOOTS, new[] { "brigboots", "rriboots" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_BOOTS }, "feet") },
             { 524, RriTemplateSpec.CreateBrigandineArmor(524, EquipSlots.Gloves, NAME_GLOVES, new[] { "briggloves", "rrigloves" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_GLOVES }, "hands") },
             { 525, RriTemplateSpec.CreateBrigandineArmor(525, EquipSlots.LeftArm, NAME_LEFT_VAMBRACE, new[] { "leftvambrace", "vambrace" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_LEFT_VAMBRACE, ModCompatKeys.RRI_TAG_VAMBRACE }, "armLeft") },
-            { 526, RriTemplateSpec.CreateBrigandineArmor(526, EquipSlots.RightArm, NAME_RIGHT_VAMBRACE, new[] { "rightvambrace" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_RIGHT_VAMBRACE, ModCompatKeys.RRI_TAG_VAMBRACE }, "armRight") }
+            { 526, RriTemplateSpec.CreateBrigandineArmor(526, EquipSlots.RightArm, NAME_RIGHT_VAMBRACE, new[] { "rightvambrace" }, new[] { CombatDomainKeys.ARMOR_VISUAL_BRIGANDINE, CombatDomainKeys.ARMOR_VISUAL_LEATHER, NAME_RIGHT_VAMBRACE, ModCompatKeys.RRI_TAG_VAMBRACE }, "armRight") },
+
+            // Roleplay and Realism Items Armor Adds (7580..7581)
+            { ModCompatKeys.RRI_TEMPLATE_COIF, RriTemplateSpec.CreateMailArmor(ModCompatKeys.RRI_TEMPLATE_COIF, EquipSlots.Head, NAME_COIF, new[] { "coif", "mailcoif", "mailhelm" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_COIF, "Helm" }, RriTextureSource.CustomModArchive, hasMaterialVariantTextures: true, hasMaskTextures: true) },
+            { ModCompatKeys.RRI_TEMPLATE_MITTS, RriTemplateSpec.CreateMailArmor(ModCompatKeys.RRI_TEMPLATE_MITTS, EquipSlots.Gloves, NAME_MITTS, new[] { "mitts", "mailgloves", "mailgauntlets" }, new[] { CombatDomainKeys.ARMOR_VISUAL_MAIL, CombatDomainKeys.ARMOR_VISUAL_CHAIN, NAME_MITTS, "Gloves" }, RriTextureSource.CustomModArchive, hasMaterialVariantTextures: true) }
         };
 
 
@@ -212,7 +229,7 @@ namespace CustomSkillFramework
         public static bool TryGetRriTemplate(DaggerfallUnityItem item, out RriTemplateSpec spec)
         {
             spec = null;
-            if (item == null || !IsRoleplayRealismItemsItem(item))
+            if (item == null)
                 return false;
 
             if (!templateTable.TryGetValue(item.TemplateIndex, out RriTemplateSpec candidate))
@@ -220,6 +237,18 @@ namespace CustomSkillFramework
 
             if (candidate.ItemGroup != item.ItemGroup)
                 return false;
+
+            bool isAddonTemplate = item.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_COIF ||
+                                   item.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_MITTS;
+            if (isAddonTemplate)
+            {
+                if (!IsRoleplayRealismItemsAddonItem(item))
+                    return false;
+            }
+            else if (!IsRoleplayRealismItemsItem(item))
+            {
+                return false;
+            }
 
             spec = candidate;
             return true;
@@ -231,6 +260,14 @@ namespace CustomSkillFramework
         public static bool IsRoleplayRealismItemsActive()
         {
             return ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_ROLEPLAY_REALISM_ITEMS, ModCompatKeys.MOD_ROLEPLAY_REALISM_ITEMS) != null;
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> when the <c>Roleplay and Realism Items Armor Adds</c> addon mod is enabled in <see cref="ModManager"/>.
+        /// </summary>
+        public static bool IsRoleplayRealismItemsAddonActive()
+        {
+            return ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_ROLEPLAY_REALISM_ITEMS_ADDON, ModCompatKeys.MOD_ROLEPLAY_REALISM_ITEMS_ADDON) != null;
         }
 
         /// <summary>
@@ -246,6 +283,21 @@ namespace CustomSkillFramework
                 return true;
 
             return IsRoleplayRealismItemsActive();
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> when <paramref name="item"/> originates from <c>RRIArmorAddMod</c>
+        /// or when the <c>Roleplay and Realism Items Armor Adds</c> addon mod is active.
+        /// </summary>
+        public static bool IsRoleplayRealismItemsAddonItem(DaggerfallUnityItem item)
+        {
+            if (item == null)
+                return false;
+
+            if (string.Equals(item.GetType().Namespace, ModCompatKeys.RRI_ADDON_NAMESPACE, StringComparison.Ordinal))
+                return true;
+
+            return IsRoleplayRealismItemsAddonActive();
         }
 
         /// <summary>

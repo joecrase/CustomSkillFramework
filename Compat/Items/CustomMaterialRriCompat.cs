@@ -132,7 +132,12 @@ namespace CustomSkillFramework
             out DaggerfallUnityItem item)
         {
             item = null;
-            if (!CustomMaterialRriClassifier.IsRoleplayRealismItemsActive())
+            bool isAddonTemplate = templateIndex == ModCompatKeys.RRI_TEMPLATE_COIF ||
+                                   templateIndex == ModCompatKeys.RRI_TEMPLATE_MITTS;
+            bool modReady = isAddonTemplate
+                ? CustomMaterialRriClassifier.IsRoleplayRealismItemsAddonActive()
+                : CustomMaterialRriClassifier.IsRoleplayRealismItemsActive();
+            if (!modReady)
                 return false;
 
             if (!CustomMaterialRriClassifier.RriTemplateTable.TryGetValue(templateIndex, out RriTemplateSpec spec) ||

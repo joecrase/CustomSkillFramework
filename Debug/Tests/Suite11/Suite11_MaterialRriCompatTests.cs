@@ -18,8 +18,9 @@ namespace CustomSkillFramework
 {
 
     /// <summary>
-    /// Regression tests for <c>RoleplayRealism-Items</c> compatibility (<c>Section 11AG</c>),
-    /// covering the single-source-of-truth template lookup table (<c>513..526</c>), raw
+    /// Regression tests for <c>RoleplayRealism-Items</c> (<c>513..526</c>) and
+    /// <c>Roleplay and Realism Items Armor Adds</c> (<c>7580..7581</c>) compatibility (<c>Section 11AG</c>),
+    /// covering the single-source-of-truth template lookup table, raw
     /// <see cref="DaggerfallUnityItem.nativeMaterialValue"/> lookup, proportional Mail (<c>0.85x</c>)
     /// and Brigandine (<c>0.70x</c>) AC scaling, canonical naming without <c>CurrentVariant</c>
     /// prefix duplication, enchantment multipliers, and loot deduplication.
@@ -29,8 +30,8 @@ namespace CustomSkillFramework
     /// +---------+-----------------------------------------------+-----------------------------------------------+
     /// | Test ID | Scenario / Input                              | Expected Behavior                             |
     /// +---------+-----------------------------------------------+-----------------------------------------------+
-    /// | 11AG.1  | RriTemplateTable completeness & raw lookup   | All 14 IDs (513..526) classify & resolve      |
-    /// |         | on Mail (-0x0100) & Brigandine (-0x0200) items| custom material despite overridden getter     |
+    /// | 11AG.1  | RriTemplateTable completeness & raw lookup   | All 16 IDs (513..526, 7580..7581) classify &  |
+    /// |         | on Mail (-0x0100) & Brigandine (-0x0200) items| resolve custom material despite getter        |
     /// +---------+-----------------------------------------------+-----------------------------------------------+
     /// | 11AG.2  | Equip custom-material R&R Mail & Brigandine   | Player & Enemy ArmorValues scale by 0.85x     |
     /// |         | armors on PlayerEntity and EnemyEntity        | (Mail) and 0.70x (Brigandine) vs 1.0x Plate   |
@@ -62,6 +63,9 @@ namespace CustomSkillFramework
     /// | 11AG.11 | Off-hand (513_1-0/514_1-0) dual-record seed,  | Off-hand GetItemImage succeeds, FPSWeapon     |
     /// |         | FPSWeapon ItemTintColor fallback & 7-pc AC    | falls back to ItemTintColor, 7-pc AC = +98    |
     /// +---------+-----------------------------------------------+-----------------------------------------------+
+    /// | 11AG.14 | Roleplay and Realism Items Armor Adds         | 7580 Coif & 7581 Mitts resolve -256 raw IDs,  |
+    /// |         | (7580 Coif & 7581 Mitts) Mail compat          | 0.85x Mail AC, canonical names & archive cache|
+    /// +---------+-----------------------------------------------+-----------------------------------------------+
     /// </code>
     /// </remarks>
     internal static class Suite11_MaterialRriCompatTests
@@ -89,6 +93,7 @@ namespace CustomSkillFramework
                 TestRriGenderAndRaceArchiveSync(ref passed, ref total, failures);
                 TestExhaustiveGenderRaceVariantTierAndArmorValueMatrix(ref passed, ref total, failures);
                 TestRriOffhandSeedingFpsFallbackAndFullSetAc(ref passed, ref total, failures);
+                TestRriArmorAddsCoifAndMittsCompat(ref passed, ref total, failures);
             }
             finally
 
@@ -96,18 +101,22 @@ namespace CustomSkillFramework
                 Suite11_MaterialCatalog.UnregisterRriCompatMaterials();
             }
         }
-        /// <summary>11AG.1: Verifies RriTemplateTable completeness (513..526) and raw nativeMaterialValue resolution.</summary>
+        /// <summary>11AG.1: Verifies RriTemplateTable completeness (513..526 &amp; 7580..7581) and raw nativeMaterialValue resolution.</summary>
         private static void TestTemplateTableAndRawMaterialLookup(ref int passed, ref int total, List<string> failures)
         {
             var issues = new List<string>();
-            if (CustomMaterialRriClassifier.RriTemplateTable.Count != 14)
-                issues.Add($"TableCount={CustomMaterialRriClassifier.RriTemplateTable.Count} (expected 14)");
+            if (CustomMaterialRriClassifier.RriTemplateTable.Count != 16)
+                issues.Add($"TableCount={CustomMaterialRriClassifier.RriTemplateTable.Count} (expected 16)");
 
             for (int id = 513; id <= 526; id++)
             {
                 if (!CustomMaterialRriClassifier.RriTemplateTable.TryGetValue(id, out RriTemplateSpec spec) || string.IsNullOrEmpty(spec.CanonicalName))
                     issues.Add($"MissingOrInvalidSpec(id={id})");
             }
+            if (!CustomMaterialRriClassifier.RriTemplateTable.TryGetValue(ModCompatKeys.RRI_TEMPLATE_COIF, out RriTemplateSpec coifSpec) || string.IsNullOrEmpty(coifSpec.CanonicalName))
+                issues.Add($"MissingOrInvalidSpec(id={ModCompatKeys.RRI_TEMPLATE_COIF})");
+            if (!CustomMaterialRriClassifier.RriTemplateTable.TryGetValue(ModCompatKeys.RRI_TEMPLATE_MITTS, out RriTemplateSpec mittsSpec) || string.IsNullOrEmpty(mittsSpec.CanonicalName))
+                issues.Add($"MissingOrInvalidSpec(id={ModCompatKeys.RRI_TEMPLATE_MITTS})");
 
             var mailItem = new SimulatedRriMailItem(515);
             var brigItem = new SimulatedRriBrigandineItem(520);
@@ -759,6 +768,100 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// 11AG.14: Verifies <c>Roleplay and Realism Items Armor Adds</c> (<c>7580</c> Coif &amp; <c>7581</c> Mitts)
+        /// classification, <c>-256</c> <see cref="DaggerfallUnityItem.NativeMaterialValue"/> bypass, canonical naming
+        /// without <c>"Mail "</c> prefix compounding, <c>0.85x</c> Mail AC scaling on <c>Head</c> &amp; <c>Gloves</c>,
+        /// tag keyword matching, and live asset/archive seeding when the addon is enabled.
+        /// </summary>
+        private static void TestRriArmorAddsCoifAndMittsCompat(ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+            var coif = new SimulatedRriAddonMailItem(ModCompatKeys.RRI_TEMPLATE_COIF, EquipSlots.Head) { shortName = "Coif" };
+            var mitts = new SimulatedRriAddonMailItem(ModCompatKeys.RRI_TEMPLATE_MITTS, EquipSlots.Gloves) { shortName = "Mitts" };
+
+            if (!CustomMaterialRriClassifier.TryGetRriTemplate(coif, out RriTemplateSpec coifSpec) || coifSpec.ArmorTier != RriArmorTier.Mail)
+                issues.Add("Coif7580NotClassifiedAsMail");
+            if (!CustomMaterialRriClassifier.TryGetRriTemplate(mitts, out RriTemplateSpec mittsSpec) || mittsSpec.ArmorTier != RriArmorTier.Mail)
+                issues.Add("Mitts7581NotClassifiedAsMail");
+
+            if (!CustomMaterialLootHook.ItemMatchesTargetTags(coif, new List<string> { "Coif" }))
+                issues.Add("TagMatchFailed('Coif' on 7580)");
+            if (!CustomMaterialLootHook.ItemMatchesTargetTags(mitts, new List<string> { "Mitts" }))
+                issues.Add("TagMatchFailed('Mitts' on 7581)");
+
+            CustomMaterialRegistry.ApplyMaterial(coif, MAT_RRI_TEST_ID);
+            CustomMaterialRegistry.ApplyMaterial(coif, MAT_RRI_TEST_ID);
+            CustomMaterialRegistry.ApplyMaterial(mitts, MAT_RRI_TEST_ID);
+            CustomMaterialRegistry.ApplyMaterial(mitts, MAT_RRI_TEST_ID);
+
+            if (CustomMaterialRegistry.GetMaterialForItem(coif)?.MaterialId != MAT_RRI_TEST_ID)
+                issues.Add($"CoifRawMaterialLookupFailed(raw={coif.nativeMaterialValue}, getter={coif.NativeMaterialValue})");
+            if (CustomMaterialRegistry.GetMaterialForItem(mitts)?.MaterialId != MAT_RRI_TEST_ID)
+                issues.Add($"MittsRawMaterialLookupFailed(raw={mitts.nativeMaterialValue}, getter={mitts.NativeMaterialValue})");
+
+            if (coif.shortName != "Coif")
+                issues.Add($"CoifShortName='{coif.shortName}' (expected 'Coif')");
+            if (mitts.shortName != "Mitts")
+                issues.Add($"MittsShortName='{mitts.shortName}' (expected 'Mitts')");
+
+            int scaledCoifAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(coif, 20);
+            int scaledMittsAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(mitts, 20);
+            if (scaledCoifAr != 17 || scaledMittsAr != 17)
+                issues.Add($"MailScaledArMismatch(coif={scaledCoifAr}/17, mitts={scaledMittsAr}/17)");
+
+            var dummyPlayer = new PlayerEntity(null);
+            sbyte baseHeadAc = dummyPlayer.ArmorValues[(int)BodyParts.Head];
+            sbyte baseHandsAc = dummyPlayer.ArmorValues[(int)BodyParts.Hands];
+            dummyPlayer.ItemEquipTable.EquipItem(coif, alwaysEquip: true);
+            dummyPlayer.ItemEquipTable.EquipItem(mitts, alwaysEquip: true);
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: dummyPlayer);
+
+            int headDelta = baseHeadAc - dummyPlayer.ArmorValues[(int)BodyParts.Head];
+            int handsDelta = baseHandsAc - dummyPlayer.ArmorValues[(int)BodyParts.Hands];
+            if (headDelta != 85)
+                issues.Add($"PlayerCoifHeadDelta={headDelta}/85");
+            if (handsDelta != 85)
+                issues.Add($"PlayerMittsHandsDelta={handsDelta}/85");
+
+            if (CustomMaterialRriClassifier.IsRoleplayRealismItemsAddonActive() && DaggerfallUnity.Instance?.ItemHelper != null)
+            {
+                DaggerfallUnityItem liveCoif = null;
+                ModManager.Instance.SendModMessage(
+                    CustomSkillFrameworkMod.ModTitle,
+                    ModMessageNames.CREATE_CUSTOM_MATERIAL_ITEM,
+                    new Dictionary<string, object>
+                    {
+                        { ModPayloadKeys.ITEM_GROUP, ItemGroups.Armor },
+                        { ModPayloadKeys.TEMPLATE_INDEX, ModCompatKeys.RRI_TEMPLATE_COIF },
+                        { ModPayloadKeys.MATERIAL_ID, MAT_RRI_TEST_ID }
+                    },
+                    (_, data) => { liveCoif = data as DaggerfallUnityItem; });
+
+                if (liveCoif == null || liveCoif.shortName != "Coif")
+                    issues.Add($"LiveCreateCoifFailed(item={liveCoif?.shortName ?? "null"})");
+                else
+                {
+                    try
+                    {
+                        ImageData img = DaggerfallUnity.Instance.ItemHelper.GetItemImage(liveCoif, true, true);
+                        if (img.texture == null)
+                            issues.Add("LiveCoifGetItemImageNullTexture");
+                    }
+                    finally
+                    {
+                        CustomMaterialItemTintHelper.EvictItemFromItemHelperCacheForTest(liveCoif);
+                    }
+                }
+            }
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[11AG.14-Diag] R&R Armor Adds (Coif 7580 / Mitts 7581) failures: [{string.Join(", ", issues)}]");
+
+            CustomSkillTestHarness.Assert(ok, "11AG.14: Roleplay and Realism Items Armor Adds (7580 Coif & 7581 Mitts) raw material lookup, 0.85x Mail AC scaling, canonical naming & texture seeding pass", ref passed, ref total, failures);
+        }
+
         private static string JoinMultiFormatText(MultiFormatTextLabel label)
         {
             if (label?.TextLabels == null)
@@ -816,6 +919,30 @@ namespace CustomSkillFramework
             public SimulatedRriWeaponItem(int templateIndex) : base(ItemGroups.Weapons, templateIndex) { }
             public override int InventoryTextureArchive => TemplateIndex;
             public override int InventoryTextureRecord => SimulatedInventoryRecord;
+        }
+
+        private sealed class SimulatedRriAddonMailItem : DaggerfallUnityItem
+        {
+            private readonly EquipSlots slot;
+            public SimulatedRriAddonMailItem(int templateIndex, EquipSlots equipSlot) : base(ItemGroups.Armor, templateIndex)
+            {
+                slot = equipSlot;
+            }
+            public override int CurrentVariant
+            {
+                set
+                {
+                    base.CurrentVariant = value;
+                    if (nativeMaterialValue >= 512)
+                        shortName = "Mail " + shortName;
+                }
+            }
+            public override int InventoryTextureArchive => TemplateIndex;
+            public override int InventoryTextureRecord => nativeMaterialValue >= 512 ? 0 : 8;
+            public override int NativeMaterialValue => nativeMaterialValue < 512 ? nativeMaterialValue : nativeMaterialValue - 256;
+            public override EquipSlots GetEquipSlot() => slot;
+            public override int GetMaterialArmorValue() => 0;
+            public override int GetEnchantmentPower() => Mathf.Max(0, enchantmentPoints + Mathf.FloorToInt(enchantmentPoints * FormulaHelper.GetArmorEnchantmentMultiplier((ArmorMaterialTypes)nativeMaterialValue)));
         }
     }
 }

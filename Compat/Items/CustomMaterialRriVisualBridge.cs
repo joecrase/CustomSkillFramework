@@ -85,6 +85,14 @@ namespace CustomSkillFramework
             int returnedRecord = item.InventoryTextureRecord;
             int sourceRecord = ResolveSourceRecordForSubVariant(item, spec, subVariant, returnedRecord);
 
+            // RRI Armor Adds (7580 Coif -> records 0..3; 7581 Mitts -> records 0..1) maps MaterialValue < 512
+            // to Leather (+4/+2) or Chain (+8/+4) records; modulo onto the metal record band so custom
+            // materials with MaterialValue 10..511 still resolve the metallic/tintable base sprites.
+            if (spec.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_COIF)
+                sourceRecord = returnedRecord % 4;
+            else if (spec.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_MITTS)
+                sourceRecord = returnedRecord % 2;
+
             if (!TryBuildRriImageData(archive, sourceRecord, metalSuffix, metalTint, leatherTint, out ImageData builtData))
                 return;
 
@@ -230,6 +238,11 @@ namespace CustomSkillFramework
             {
                 TextureReplacement.TryImportTexture($"{targetAssetName}_Mask", true, out maskTex);
             }
+            if (maskTex == null && (archive == ModCompatKeys.RRI_TEMPLATE_COIF || archive == 522))
+            {
+                maskTex = (!string.IsNullOrEmpty(metalSuffix) ? LoadRawRriOrAddonAsset($"{targetAssetName}_Mask") : null)
+                          ?? LoadRawRriOrAddonAsset($"{baseAssetName}_Mask");
+            }
 
             result = new ImageData
             {
@@ -323,11 +336,7 @@ namespace CustomSkillFramework
             if (rriTextureCache.TryGetValue(assetName, out Texture2D cached) && cached != null)
                 return cached;
 
-            Mod rriMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_ROLEPLAY_REALISM_ITEMS, ModCompatKeys.MOD_ROLEPLAY_REALISM_ITEMS);
-            if (rriMod == null || !rriMod.HasAsset(assetName))
-                return null;
-
-            Texture2D rawTex = rriMod.GetAsset<Texture2D>(assetName);
+            Texture2D rawTex = LoadRawRriOrAddonAsset(assetName);
             if (rawTex == null)
                 return null;
 
@@ -346,5 +355,21 @@ namespace CustomSkillFramework
             rriTextureCache[assetName] = readable;
             return readable;
         }
+        private static Texture2D LoadRawRriOrAddonAsset(string assetName)
+        {
+            if (string.IsNullOrEmpty(assetName))
+                return null;
+
+            Mod rriMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_ROLEPLAY_REALISM_ITEMS, ModCompatKeys.MOD_ROLEPLAY_REALISM_ITEMS);
+            if (rriMod != null && rriMod.HasAsset(assetName))
+                return rriMod.GetAsset<Texture2D>(assetName);
+
+            Mod addonMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_ROLEPLAY_REALISM_ITEMS_ADDON, ModCompatKeys.MOD_ROLEPLAY_REALISM_ITEMS_ADDON);
+            if (addonMod != null && addonMod.HasAsset(assetName))
+                return addonMod.GetAsset<Texture2D>(assetName);
+
+            return null;
+        }
+
     }
 }
