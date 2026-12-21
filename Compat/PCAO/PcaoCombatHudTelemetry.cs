@@ -44,6 +44,54 @@ namespace CustomSkillFramework
             public int PostArmorMitigationDelta;
         }
 
+        /// <summary>Resolves effective player weapon skill (<c>Ceil(liveSkill * 1.5)</c>) and formatted HUD label when PCAO is active.</summary>
+        internal static string FormatOutgoingBaseSkillDisplay(string skillName, int liveSkill, out int effectiveSkill)
+        {
+            if (!PcaoCompatBridge.IsArmorHitFormulaActive)
+            {
+                effectiveSkill = liveSkill;
+                return $"{skillName} {liveSkill}%";
+            }
+
+            effectiveSkill = Mathf.CeilToInt(liveSkill * 1.5f);
+            return $"{skillName} {effectiveSkill}% ({liveSkill}%×1.5){CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO)}";
+        }
+
+        /// <summary>Returns the <c>[PCAO Inlined]</c> badge for <see cref="CombatFormulaPanelRenderer"/> when PCAO is active.</summary>
+        internal static string GetFormulaInlinedTag()
+            => PcaoCompatBridge.IsArmorHitFormulaActive ? " <color=#FFAA55>[PCAO Inlined]</color>" : string.Empty;
+
+        /// <summary>Extracts and formats PCAO percentage armor mitigation on an enemy target for outgoing HUD breakdowns.</summary>
+        internal static int ExtractDefenderPcaoMitigation(
+            LastPlayerAttackSnapshot snap,
+            int matDrTotal,
+            int csfDrSum,
+            System.Collections.Generic.List<string> effects)
+        {
+            if (!string.Equals(snap.ArmorFormulaProvider, ModCompatKeys.MOD_PCAO, System.StringComparison.OrdinalIgnoreCase) || matDrTotal <= csfDrSum)
+                return 0;
+
+            int pcaoDr = matDrTotal - csfDrSum;
+            effects.Add($"TargetArmor {-pcaoDr:+#;-#;0} <color=#FFAA55>[PCAO]</color>");
+            return pcaoDr;
+        }
+
+        /// <summary>Extracts and formats PCAO percentage armor mitigation on the player for incoming HUD breakdowns.</summary>
+        internal static int ExtractPlayerPcaoMitigation(
+            LastEnemyAttackSnapshot snap,
+            int matDrTotal,
+            int csfDrSum,
+            string src,
+            System.Collections.Generic.List<string> effects)
+        {
+            if (!string.Equals(snap.ArmorFormulaProvider, ModCompatKeys.MOD_PCAO, System.StringComparison.OrdinalIgnoreCase) || matDrTotal <= csfDrSum)
+                return 0;
+
+            int pcaoDr = matDrTotal - csfDrSum;
+            effects.Add($"YourArmorMit {-pcaoDr:+#;-#;0} <color=#FFAA55>[PCAO]</color>{src}");
+            return pcaoDr;
+        }
+
         /// <summary>Applies PCAO's dodging (`/2`), monster adjustment (`0` vs `-50`), and stat diffs to crosshair target preview.</summary>
         internal static void ApplyCrosshairTargetModifiers(
             PlayerEntity player,

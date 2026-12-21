@@ -101,14 +101,14 @@ namespace CustomSkillFramework
             FieldInfo cachedProviderField = null;
 
             bool svaActive = SvaCompatBridge.IsActive;
-            bool pcaoActive = PcaoCompatBridge.IsArmorHitFormulaActive;
+            string pcaoInlinedTag = PcaoCombatHudTelemetry.GetFormulaInlinedTag();
             for (int i = 0; i < CombatFormulaKeys.Length; i++)
             {
                 string key = CombatFormulaKeys[i];
                 string title = ResolveProviderTitleFromDict(dict, key, ref cachedProviderField);
                 string compatTag = (svaActive && IsSvaInlinedSubFormula(key))
                     ? " <color=#4EC9B0>[SVA Inlined]</color>"
-                    : (pcaoActive ? " <color=#FFAA55>[PCAO Inlined]</color>" : string.Empty);
+                    : pcaoInlinedTag;
                 if (string.IsNullOrEmpty(title))
                 {
                     cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>Vanilla (DFU)</color>{compatTag}");

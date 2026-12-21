@@ -140,13 +140,8 @@ namespace CustomSkillFramework
             int csfDrSum = snap.PlayerFlatDamageReduction + snap.PlayerTargetDamageReduction +
                            snap.PlayerWeaponTypeDamageReduction + snap.PlayerWeaponMatDamageReduction;
             int matDrTotal = snap.PlayerDamageReduction - snap.SvaArmorAbsorption;
-            int pcaoDr = (string.Equals(snap.ArmorFormulaProvider, ModCompatKeys.MOD_PCAO, System.StringComparison.OrdinalIgnoreCase) && matDrTotal > csfDrSum)
-                ? (matDrTotal - csfDrSum)
-                : 0;
-
             string src = !string.IsNullOrEmpty(snap.PlayerArmorSourceDamage) ? $" <color=#77CCFF>[{snap.PlayerArmorSourceDamage}]</color>" : string.Empty;
-            if (pcaoDr > 0)
-                effects.Add($"YourArmorMit {-pcaoDr:+#;-#;0} <color=#FFAA55>[PCAO]</color>{src}");
+            PcaoCombatHudTelemetry.ExtractPlayerPcaoMitigation(snap, matDrTotal, csfDrSum, src, effects);
             if (snap.PlayerFlatDamageReduction != 0)
                 effects.Add($"YourFlatDR {-snap.PlayerFlatDamageReduction:+#;-#;0}{src}");
             if (snap.PlayerTargetDamageReduction != 0)

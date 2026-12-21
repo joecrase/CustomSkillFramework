@@ -54,8 +54,7 @@ namespace CustomSkillFramework
 
             string skillName = DaggerfallUnity.Instance.TextProvider.GetSkillName((DFCareer.Skills)weaponSkillId);
             int liveSkill = player.Skills.GetLiveSkillValue(weaponSkillId);
-            bool pcaoSkillScaled = PcaoCompatBridge.IsArmorHitFormulaActive;
-            int effectiveSkill = pcaoSkillScaled ? Mathf.CeilToInt(liveSkill * 1.5f) : liveSkill;
+            string skillDisplay = PcaoCombatHudTelemetry.FormatOutgoingBaseSkillDisplay(skillName, liveSkill, out int effectiveSkill);
 
             weaponCustomMat = activeWeapon != null
                 ? CustomMaterialRegistry.GetMaterialForItem(activeWeapon)
@@ -68,7 +67,7 @@ namespace CustomSkillFramework
                 {
                     matToHit = SvaAttackPipeline.ComputeSvaWeaponMaterialToHit(activeWeapon, weaponCustomMat);
                 }
-                else if (pcaoSkillScaled)
+                else if (PcaoCompatBridge.IsArmorHitFormulaActive)
                 {
                     matToHit = PcaoAttackPipeline.ComputePcaoWeaponMaterialToHit(activeWeapon, weaponCustomMat);
                 }
@@ -92,10 +91,6 @@ namespace CustomSkillFramework
                 RacialToHit = racialMods.toHitMod,
                 EnchantToHit = enchantToHit
             };
-
-            string skillDisplay = pcaoSkillScaled
-                ? $"{skillName} {effectiveSkill}% ({liveSkill}%×1.5){CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO)}"
-                : $"{skillName} {liveSkill}%";
             string matTag = weaponCustomMat != null ? $" <color=#77CCFF>[{weaponCustomMat.DisplayName}]</color>" : string.Empty;
             GUILayout.Label(
                 $"<b>Base:</b> {skillDisplay} | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | " +

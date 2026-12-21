@@ -17,6 +17,25 @@ namespace CustomSkillFramework
     /// </summary>
     internal static class PcaoDefenseAndArmorHelper
     {
+        /// <summary>
+        /// Estimates AC-equivalent points (<c>10..100</c>) from equipped custom armor/shields on
+        /// <paramref name="struckBodyPart"/> when PCAO skips writing <c>PlayerEntity.ArmorValues</c>.
+        /// </summary>
+        internal static int EstimateAcEquivalentPoints(PlayerEntity player, int struckBodyPart)
+        {
+            if (player == null || !PcaoCompatBridge.IsArmorHitFormulaActive)
+                return 0;
+
+            var items = CustomMaterialDefenseResolver.GetPhysicalDefenseItemsForBodyPart(player, struckBodyPart);
+            int maxTier = 0;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (CustomMaterialRegistry.GetMaterialForItem(items[i]) != null)
+                    maxTier = Mathf.Max(maxTier, ResolvePcaoArmorTier(items[i]));
+            }
+            return Mathf.Clamp(maxTier * 10, 0, 100);
+        }
+
         /// <summary>Computes PCAO's clamped <c>[-0.2, 0.2]</c> natural resistance from Endurance, Strength, and Willpower.</summary>
         internal static float ComputeNaturalDamageResist(DaggerfallEntity target)
         {
