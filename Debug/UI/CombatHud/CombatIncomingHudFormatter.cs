@@ -134,7 +134,11 @@ namespace CustomSkillFramework
         /// </summary>
         private static void AppendPlayerDamageReductionEffects(LastEnemyAttackSnapshot snap, List<string> effects)
         {
-            if (snap.PlayerDamageReduction == 0)
+            if (snap.SvaArmorAbsorption != 0)
+                effects.Add($"ArmorAbsorb {-snap.SvaArmorAbsorption:+#;-#;0} <color=#FFD27F>[SVA]</color>");
+
+            int matDrTotal = snap.PlayerDamageReduction - snap.SvaArmorAbsorption;
+            if (matDrTotal == 0)
                 return;
 
             string src = !string.IsNullOrEmpty(snap.PlayerArmorSourceDamage) ? $" <color=#77CCFF>[{snap.PlayerArmorSourceDamage}]</color>" : string.Empty;

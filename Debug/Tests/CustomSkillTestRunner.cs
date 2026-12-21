@@ -130,9 +130,11 @@ namespace CustomSkillFramework
                 new NamedSuite { Number = 9, Key = "compat", Runner = Suite09_ThirdPartyCompatibilitiesTests.Run },
                 new NamedSuite { Number = 11, Key = "material", Runner = Suite11_MaterialApiTests.Run },
                 new NamedSuite { Number = 12, Key = "combat", Runner = Suite12_LivePhysicalCombatTests.Run },
-                new NamedSuite { Number = 13, Key = "magic", Runner = Suite13_LiveMagicTests.Run }
+                new NamedSuite { Number = 13, Key = "magic", Runner = Suite13_LiveMagicTests.Run },
+                new NamedSuite { Number = 15, Key = "sva", Runner = Suite15_SvaCompatTests.Run }
             };
         }
+
 
         /// <summary>
         /// Executes all synchronous suites matching <paramref name="filter"/>, appends formatted

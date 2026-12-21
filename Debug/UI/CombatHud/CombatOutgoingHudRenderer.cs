@@ -62,9 +62,16 @@ namespace CustomSkillFramework
             int matToHit = 0;
             if (activeWeapon != null)
             {
-                matToHit = weaponCustomMat != null
-                    ? weaponCustomMat.EffectiveToHitModifier
-                    : FormulaHelper.CalculateWeaponToHit(activeWeapon);
+                if (SvaCompatBridge.IsActive)
+                {
+                    matToHit = SvaAttackPipeline.ComputeSvaWeaponMaterialToHit(activeWeapon, weaponCustomMat);
+                }
+                else
+                {
+                    matToHit = weaponCustomMat != null
+                        ? weaponCustomMat.EffectiveToHitModifier
+                        : FormulaHelper.CalculateWeaponToHit(activeWeapon);
+                }
             }
 
             var profMods = FormulaHelper.CalculateProficiencyModifiers(player, activeWeapon);
@@ -139,7 +146,7 @@ namespace CustomSkillFramework
         {
             GUILayout.Label("<b>Last Swing:</b> <color=#AAAAAA>No attacks recorded yet</color>", CreateRichStyle(13));
             GUILayout.Label("<b>Accuracy Special Effects:</b> <color=#AAAAAA>—</color>", CreateRichStyle(13));
-            GUILayout.Label("<b>Weapon &amp; Damage:</b> <color=#AAAAAA>—</color>", CreateRichStyle(13));
+            GUILayout.Label("<b>Weapon & Damage:</b> <color=#AAAAAA>—</color>", CreateRichStyle(13));
             GUILayout.Label("<b>Damage Special Effects:</b> <color=#AAAAAA>—</color>", CreateRichStyle(13));
         }
 
@@ -202,7 +209,7 @@ namespace CustomSkillFramework
             if (!snap.IsHit || snap.DamageDealt <= 0)
             {
                 string reason = snap.IsIneffectiveMaterial ? "Ineffective material" : "No damage dealt";
-                GUILayout.Label($"<b>Weapon &amp; Damage ({wepLabel}):</b> <color=#AAAAAA>{reason} (0)</color>", CreateRichStyle(13));
+                GUILayout.Label($"<b>Weapon & Damage ({wepLabel}):</b> <color=#AAAAAA>{reason} (0)</color>", CreateRichStyle(13));
                 GUILayout.Label("<b>Damage Special Effects:</b> <color=#AAAAAA>None</color>", CreateRichStyle(13));
                 return;
             }
@@ -214,7 +221,7 @@ namespace CustomSkillFramework
                                  snap.ExternalDamageDelta - snap.DefenderDamageReduction;
 
             GUILayout.Label(
-                $"<b>Weapon &amp; Damage ({wepLabel}):</b> Roll ~{impliedRoll} | STR {snap.StrengthDamageMod:+#;-#;0} | " +
+                $"<b>Weapon & Damage ({wepLabel}):</b> Roll ~{impliedRoll} | STR {snap.StrengthDamageMod:+#;-#;0} | " +
                 $"Mat {snap.MaterialDamageMod:+#;-#;0} | Swing {dmgSwingLabel} ({snap.SwingDamageMod:+#;-#;0}) | " +
                 $"Prof/Race {snap.ProfAndRaceDamageMod:+#;-#;0} | Special {flatSpecialDmg:+#;-#;0} => " +
                 $"<color=#88FF88><b>Total Damage: {snap.DamageDealt}</b></color>",

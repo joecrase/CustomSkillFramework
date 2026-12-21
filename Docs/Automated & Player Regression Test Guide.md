@@ -1,6 +1,6 @@
 # CustomSkillFramework (v1.3) — Automated & Player Regression Test Guide
 
-This guide documents all **14 test suites** in `Debug/Tests/CustomSkillTestRunner.cs` (`csf_run_all_tests`), backed by shared combat/magic fixtures in `Debug/Tests/Shared/`, covering both:
+This guide documents all **15 test suites** in `Debug/Tests/CustomSkillTestRunner.cs` (`csf_run_all_tests`), backed by shared combat/magic fixtures in `Debug/Tests/Shared/`, covering both:
 1. **Technical Verification:** What internal APIs, `ModMessage` endpoints, reflection bindings, live combat/magic/physics engines, and state assertions each suite runs programmatically.
 2. **Player-Focused In-Game Testing:** Step-by-step instructions to manually verify each part and sub-part during live gameplay.
 
@@ -12,10 +12,10 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 | Command | Behavior |
 | :--- | :--- |
-| **`csf_run_all_tests`** | Runs all **12 synchronous suites** (`1`–`9`, `11`, `12`, and `13`) plus the **Suite 14** 3D physics coroutine without opening any UI windows. |
+| **`csf_run_all_tests`** | Runs all **13 synchronous suites** (`1`–`9`, `11`, `12`, `13`, and `15`) plus the **Suite 14** 3D physics coroutine without opening any UI windows. |
 | **`csf_run_all_tests ui`** | Runs all synchronous suites and launches **Suite 10** (multi-frame UI coroutine). |
 | **`csf_run_all_tests all`** | Runs all synchronous suites, then chains **Suite 14** (3D physics coroutine) and **Suite 10** (multi-frame UI coroutine) sequentially so UI window transitions never race with active 3D projectiles. |
-| **`csf_run_all_tests [1..14 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`). |
+| **`csf_run_all_tests [1..15 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`, `sva`). |
 
 
 > **Zero-Pollution Guarantee:** Every automated test uses isolated `CSF.SelfTest.*` identifiers, isolates synthetic combat/advancement tests from third-party gameplay coroutines (`CustomCombatEventHandlerCompat.BeginTestSuiteIsolation()`, `CustomTomeOfBattleCompat.BeginTestSuiteIsolation()`, and detached `PlayerEntity` advancement checks), snapshots and restores player vitals/equipment (`Health`, `Magicka`, `Fatigue`, `SkillUses`, `ItemEquipTable`, `CurrentLevelUpSkillSum`, `ReadyToLevelUp`), sweeps active `DaggerfallMissile` instances and non-HUD UI windows, and scrubs all test skills, triggers, modifiers, enchantments, and guild bindings inside a `finally` block.
@@ -312,7 +312,29 @@ Suite 14 (`Debug/Tests/Suite14/Suite14_LivePhysicsCoroutineTests.cs`) runs a **6
 * **14A.4 — Live `EnemyAttack.MeleeDamage()`:** Positions an adjacent `EnemyA` (`0.2m` in front of player) with active `EnemySenses` and invokes `EnemyAttack.MeleeDamage()` to damage `PlayerEntity`.
 * **14A.5 — Live `3D ByTouch & AreaAroundCaster Missiles`:** Launches both `TargetTypes.ByTouch` and `TargetTypes.AreaAroundCaster` `DaggerfallMissile` instances across frames against `EnemyB`.
 * **14A.6 — Live 3D `SpellReflection` Projectile Bounce (`Suite14_LiveMissileReflectionTests.cs`):** Launches a hostile `SingleTargetAtRange` Shock `DaggerfallMissile` from `EnemyA` into a custom-warded `PlayerEntity` (`SpellReflection +100`), verifying the missile bounces in 3D back onto `EnemyA` and damages the original caster.
+* **14A.7 — Unarmed-to-Single-Weapon First-Person Tint Persistence:** Transitions from completely unarmed fists (`WeaponTypes.Melee`, `MetalTypes.None`) directly to equipping a single custom-tinted `Claymore` and stepping through stow/draw cycles across live Unity frames (`Update`, `LateUpdate`, `OnGUI`), verifying both `FPSWeapon` and Weapon Widget's `FPSWeaponClone` preserve the blade-only custom atlas without reverting to vanilla Iron.
 
 
 ### How a Player Can Test Suite 14 In-Game
-1. **Run Suite 14 via Console:** Open the console (`~`) and run `csf_run_all_tests 14` (or `csf_run_all_tests physics`) to execute all **6 live 3D projectile, reflection, and enemy melee coroutine checks** (`~1–2` seconds).
+1. **Run Suite 14 via Console:** Open the console (`~`) and run `csf_run_all_tests 14` (or `csf_run_all_tests physics`) to execute all **7 live 3D projectile, reflection, enemy melee, and first-person weapon tinting coroutine checks** (`~1–2` seconds).
+
+---
+
+## Suite 15: SphincterVision Attacks! (SVA v2.9) Compatibility (`sva`)
+
+Suite 15 (`Debug/Tests/Suite15/Suite15_SvaCompatTests.cs` and `Suite15_SvaFeaturesAndTogglesTests.cs`) executes **14 live checks** (`15A`–`15J`) verifying full combat formula parity, placeholder career skill handling, CSF material features, and SVA mod-setting toggles across both the vanilla SVA fast path and the custom-material `SvaAttackPipeline`.
+
+### Section Breakdown (`15A`–`15J`)
+* **15A & 15B — Fast-Path Involvement Gate, Formula Overrides & `ToHitAndDamageMods` Adaptation:** Verifies pure vanilla weapons + vanilla targets with no placeholder career skills bypass `SvaAttackPipeline` (`HasCustomInvolvement == false`) while custom materials or neutralized placeholder skills enter `SvaAttackPipeline`, and confirms SVA's `CalculateProficiencyModifiers` / `CalculateRacialModifiers` overrides adapt cleanly to `FormulaHelper.ToHitAndDamageMods` without DFU signature-mismatch errors.
+* **15C — SVA Inverted Accuracy Curve & `SvaToHitModifier` Override:** Verifies SVA's `(DamageModifier - 1) * -2` accuracy curve (including Iron's `+5` bump and `MaterialsAccuracy` negative clamping) alongside explicit `SvaToHitModifier` overrides.
+* **15D — Material Tier Penetration (`MinMetalToHit`) Penalty:** Verifies low-tier custom weapons suffer SVA's `damage / 2 - (requiredTier - weaponTier) * 3` penalty against high-tier targets (`Mithril` gate) while matching-tier custom weapons deal full damage.
+* **15E — Silver & Spriggan Special Creature Rules:** Verifies custom materials tagged `"Silver"` (or `EquivalentTier = Silver`) receive SVA's `+3` bonus against Undead/Daedra/Werebeasts and `2x` damage against Skeletal Warriors, while Spriggans divide non-Axe damage by `3` and take full damage from custom Axes.
+* **15F — Custom Armor Weight Class (`Leather` vs `Plate`) & Dodge Retention:** Verifies `VisualArmorTypes` (`"Leather"` `armorTypeMod = 1` vs `"Plate"` `armorTypeMod = 3`) preserves player Dodging effectiveness (`1.0x` vs `0.5x`) and applies SVA's armor type damage reduction (`1 - armorTypeMod / 10`).
+* **15G — Equipment Durability (`ConditionLossMultiplier`) Scaling:** Verifies `ConditionLossMultiplier` (`0.0f` indestructible vs `2.0f` brittle) scales SVA's weapon wear (`unmodifiedDmg / 10`) cleanly inside `ApplySvaEquipmentDurability`.
+* **15H — Global Multipliers, `AlwaysHit`, Placeholder Career Skills & Single VCEH Broadcast:** Verifies `PlayerDamage` scaling (`0.5x` vs `3.0x`), `AlwaysHit` (`1` minimum damage), true career skill multiplier lookup (`GetOriginalPlaceholderBaseValue`) for neutralized placeholder skills, and single `OnAttackDamageCalculated` event firing per swing.
+* **15I — CSF Material Features Inside `SvaAttackPipeline` (`15I.1`–`15I.4`):** Verifies `Enemy -> Player` custom armor mitigation + `DamageMultiplierVsWeaponType` + `EnemyDamage` scaling (`15I.1`); `CanHitTargets` + `DamageVsTarget` + `DamageMultiplierVsTarget` tier bypass on a `Daedric`-gated `Daedroth` (`15I.2`); `AllowPoison = false` blade-poison stripping alongside innate `ApplyPoisonOnHit` infliction (`15I.3`); and custom `ShieldArmorRating` + `DefenseToHitVsTarget` (`15I.4`).
+* **15J — Live & Simulated SVA Settings Toggle Matrix (`15J.1`–`15J.3`):** Snapshots and restores live `CombatTweaks` settings (and `SvaReflectionCache` test overrides) while toggling `AlwaysHit`, `PlayerDamage`, `EnemySkill`, `MaterialsAccuracy`, `MaxDmgCrit`, `MonsterCriticals`, and `SkilledPoison` across **both** the vanilla SVA fast path and the custom-material `SvaAttackPipeline`.
+
+### How a Player Can Test Suite 15 In-Game
+1. **Run Suite 15 via Console:** Open the console (`~`) and run `csf_run_all_tests 15` (or `csf_run_all_tests sva`) to execute all **14 SVA compatibility checks** (works whether **SphincterVision Attacks!** is active in your load order or tested via CSF's simulation snapshot).
+2. **In-Game SVA + HUD Spot Checks:** With **SphincterVision Attacks!** loaded after **RoleplayRealism** and before **RoleplayRealism-Items** (and **CustomSkillFramework** below all of them), open `csf_combat_hud` and equip custom-material weapons/armor to inspect `[SVA Inlined]` formula status, inverted material accuracy (`Mat -8%`), `ArmorAbsorb -N [SVA]`, and `FlatDR` / `YourFlatDR` breakdowns in real time.

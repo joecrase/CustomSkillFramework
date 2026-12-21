@@ -271,14 +271,47 @@ namespace CustomSkillFramework
             MetalTypes syncedMetal = screenWeapon.MetalType;
             Color syncedTint = screenWeapon.Tint;
 
-            screenWeapon.SpecificWeapon = prevSpecific;
-            screenWeapon.WeaponType = prevWeaponType;
-            screenWeapon.MetalType = prevMetal;
-            CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+            // Regression: single-weapon tint with VisualMetalType=None must keep MetalType=Iron
+            // (not fight WeaponManager.Update) and re-inject weaponAtlas if cleared externally.
+            const string singleTintMatId = "csf_test_s11_single_wep_tint";
+            bool singleTintSurvives = false;
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = singleTintMatId,
+                DisplayName = "Single Tint Glass",
+                WeaponTintColor = "#33CC99",
+                VisualMetalType = MetalTypes.None
+            });
+            try
+            {
+                DaggerfallUnityItem singleDagger = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(singleDagger, singleTintMatId);
+                screenWeapon.SpecificWeapon = singleDagger;
+                screenWeapon.WeaponType = WeaponTypes.Dagger;
+                screenWeapon.MetalType = MetalTypes.Iron;
+                CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+                bool metalAligned = screenWeapon.MetalType == MetalTypes.Iron;
+
+                // Simulate DFU / third-party mod overwriting weaponAtlas on the next frame
+                var atlasField = typeof(FPSWeapon).GetField("weaponAtlas", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                atlasField?.SetValue(screenWeapon, null);
+                CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+                bool reInjectedAfterClear = atlasField?.GetValue(screenWeapon) != null && screenWeapon.MetalType == MetalTypes.Iron;
+                singleTintSurvives = metalAligned && reInjectedAfterClear;
+            }
+            finally
+            {
+                CustomMaterialRegistry.UnregisterMaterial(singleTintMatId);
+                screenWeapon.SpecificWeapon = prevSpecific;
+                screenWeapon.WeaponType = prevWeaponType;
+                screenWeapon.MetalType = prevMetal;
+                CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+            }
+
             Color restoredTint = screenWeapon.Tint;
             screenWeapon.Tint = prevTint;
 
-            return syncedMetal == MetalTypes.Orcish &&
+            return singleTintSurvives && syncedMetal == MetalTypes.Orcish &&
                 (syncedTint == Color.white || Mathf.Approximately(syncedTint.r, 0x40 / 255f)) &&
                 restoredTint == Color.white;
         }

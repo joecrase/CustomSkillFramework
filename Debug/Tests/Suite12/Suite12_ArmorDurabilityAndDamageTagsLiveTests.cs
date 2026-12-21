@@ -227,7 +227,9 @@ namespace CustomSkillFramework
                 int drUntaggedVsVuln = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knight, player, (int)BodyParts.Chest, untaggedStaff);
                 if (drPolearmVsVuln != -6 || hitPolearmVsVuln != 15 || drUntaggedVsVuln != 8)
                     issues.Add($"CavalryTagMathMismatch(poleDr={drPolearmVsVuln}/-6, poleHit={hitPolearmVsVuln}/15, untaggedDr={drUntaggedVsVuln}/8)");
-                int dmgPolearmVsVuln = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, polearmStaff);
+                int dmgPolearmVsVuln = SvaCompatBridge.IsActive
+                    ? LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, knightBeh, knight, polearmStaff, 6)
+                    : LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, polearmStaff);
                 if (dmgPolearmVsVuln <= dmgPolearmVsWard)
                     issues.Add($"LivePolearmDamageScalingFailed(vsVuln={dmgPolearmVsVuln} <= vsWard={dmgPolearmVsWard})");
                 // 3. Enemy-vs-Enemy swing with Polearm Staff must apply tag vulnerability without leaking into player HUD

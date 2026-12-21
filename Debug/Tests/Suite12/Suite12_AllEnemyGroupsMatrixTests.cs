@@ -179,9 +179,12 @@ namespace CustomSkillFramework
             }
 
             int matchingPeak = groupPeaks[matchIdx];
+            int rawExpectedPeak = 1 + strMod - 5 + 50;
             int minExpectedPeak = arena.GroupMobiles[matchIdx] == MobileTypes.SkeletalWarrior
-                ? Mathf.Max(1, (1 + strMod - 5 + 50) / 2)
-                : 1 + strMod - 5 + 50;
+                ? Mathf.Max(1, rawExpectedPeak / 2)
+                : (SvaCompatBridge.IsActive && arena.GroupMobiles[matchIdx] == MobileTypes.Spriggan
+                    ? Mathf.Max(1, rawExpectedPeak / 3)
+                    : rawExpectedPeak);
 
             if (matchingPeak < minExpectedPeak)
             {
@@ -191,15 +194,18 @@ namespace CustomSkillFramework
                 return false;
             }
 
+            int effectiveMatchPeak = (SvaCompatBridge.IsActive && arena.GroupMobiles[matchIdx] == MobileTypes.Spriggan)
+                ? matchingPeak * 3
+                : matchingPeak;
             CustomMaterialDefinition wepDef = CustomMaterialRegistry.GetMaterialForItem(groupSword);
             for (int t = 0; t != arena.GroupNames.Length; t++)
             {
                 if (IsSameTargetGroupFamily(targetGroup, arena.GroupNames[t]))
                     continue;
                 int resolvedBleed = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(wepDef?.DamageVsTarget, arena.Enemies[t]);
-                if (resolvedBleed != 0 || groupPeaks[t] >= matchingPeak)
+                if (resolvedBleed != 0 || groupPeaks[t] >= effectiveMatchPeak)
                 {
-                    detail = $"{targetGroup} weapon bled onto {arena.GroupNames[t]} (resolved={resolvedBleed}, nonMatchPeak={groupPeaks[t]} vs matchingPeak={matchingPeak})";
+                    detail = $"{targetGroup} weapon bled onto {arena.GroupNames[t]} (resolved={resolvedBleed}, nonMatchPeak={groupPeaks[t]} vs matchingPeak={effectiveMatchPeak})";
                     return false;
                 }
             }

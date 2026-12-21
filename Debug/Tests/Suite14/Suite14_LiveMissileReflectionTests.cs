@@ -127,7 +127,8 @@ namespace CustomSkillFramework
                         for (int frame = 0; frame != 90 && context.EnemyA.CurrentHealth == 500; frame++)
                             yield return null;
 
-                        UnityEngine.Object.Destroy(missile.gameObject);
+                        if (missile != null)
+                            UnityEngine.Object.Destroy(missile.gameObject);
                         missile = null;
                     }
                 }

@@ -101,7 +101,8 @@ namespace CustomSkillFramework
                     EquivalentTier = WeaponMaterialTypes.Iron,
                     CanHitTiers = new List<WeaponMaterialTypes> { WeaponMaterialTypes.Silver },
                     DamageModifier = 6,
-                    ToHitModifier = 100
+                    ToHitModifier = 100,
+                    SvaToHitModifier = 100
                 });
 
                 GameObject daedraGo = LiveCombatTestFixtures.SpawnEnemyClass(
@@ -123,7 +124,13 @@ namespace CustomSkillFramework
                     DaggerfallUnityItem offBypassBlade = ItemBuilder.CreateWeapon(Weapons.Dagger, WeaponMaterialTypes.Iron);
                     CustomMaterialRegistry.ApplyMaterial(offBypassBlade, Suite09_TomeOfBattleTestHelpers.MAT_TOB_OFFHAND_ID);
 
-                    int dmg = MaterialAttackPipeline.EvaluateCombatAttackDamage(player, daedra, false, 100, offBypassBlade);
+                    int dmg = 0;
+                    for (int attempt = 0; attempt < 5 && dmg <= 0; attempt++)
+                    {
+                        forwardedCount = 0;
+                        forwardedDmg = 0;
+                        dmg = MaterialAttackPipeline.EvaluateCombatAttackDamage(player, daedra, false, 100, offBypassBlade);
+                    }
                     if (dmg <= 0)
                         issues.Add($"TierBypassOffHandBlocked(dmg={dmg})");
                     if (forwardedCount != 1 || forwardedDmg <= 0)

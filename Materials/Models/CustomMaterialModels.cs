@@ -87,6 +87,9 @@ namespace CustomSkillFramework
         public bool HasExplicitToHitModifier = false;
 
         [DefinitionField(SaveFallback = true)]
+        public int? SvaToHitModifier = null;
+
+        [DefinitionField(SaveFallback = true)]
         public int ArmorRating = 0;
 
         [DefinitionField(SaveFallback = true)]

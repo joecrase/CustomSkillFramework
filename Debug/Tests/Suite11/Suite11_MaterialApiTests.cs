@@ -70,19 +70,24 @@ namespace CustomSkillFramework
                 return new SuiteOutcome { Name = "11. Custom Material API & Combat Formulas", Passed = 0, Total = 1, Failures = failures };
             }
 
+            DaggerfallUnityItem[] origEquipTable = player.ItemEquipTable.EquipTable != null
+                ? (DaggerfallUnityItem[])player.ItemEquipTable.EquipTable.Clone()
+                : Array.Empty<DaggerfallUnityItem>();
             DaggerfallUnityItem origChest = player.ItemEquipTable.GetItem(EquipSlots.ChestArmor);
             DaggerfallUnityItem origLegs = player.ItemEquipTable.GetItem(EquipSlots.LegsArmor);
             DaggerfallUnityItem origRightHand = player.ItemEquipTable.GetItem(EquipSlots.RightHand);
             CleanupTestMaterials();
+            player.ItemEquipTable.Clear();
+            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
             try
             {
-                Suite11_MaterialRegistryAndSchemaTests.Run(player, origChest, ref passed, ref total, failures);
-                Suite11_MaterialCombatDefenseTests.Run(player, origChest, origLegs, origRightHand, ref passed, ref total, failures);
+                Suite11_MaterialRegistryAndSchemaTests.Run(player, null, ref passed, ref total, failures);
+                Suite11_MaterialCombatDefenseTests.Run(player, null, null, null, ref passed, ref total, failures);
                 Suite11_MaterialItemsAndLootTests.Run(player, ref passed, ref total, failures);
                 Suite11_MaterialVisualsAndShopTests.Run(player, ref passed, ref total, failures);
-                Suite11_MaterialCombatHudAndOnHitTests.Run(player, origChest, origLegs, ref passed, ref total, failures);
-                Suite11_MaterialPersistenceAndMatrixTests.Run(player, origChest, ref passed, ref total, failures);
+                Suite11_MaterialCombatHudAndOnHitTests.Run(player, null, null, ref passed, ref total, failures);
+                Suite11_MaterialPersistenceAndMatrixTests.Run(player, null, ref passed, ref total, failures);
                 Suite11_MaterialRriCompatTests.Run(ref passed, ref total, failures);
                 Suite11_MaterialTagsAndDyeingTests.Run(ref passed, ref total, failures);
                 Suite11_ArmorAndUnarmoredHitEventTests.Run(ref passed, ref total, failures);
@@ -93,9 +98,12 @@ namespace CustomSkillFramework
             }
             finally
             {
-                if (origRightHand != null) player.ItemEquipTable.EquipItem(origRightHand, alwaysEquip: true);
-                if (origChest != null) player.ItemEquipTable.EquipItem(origChest, alwaysEquip: true);
-                if (origLegs != null) player.ItemEquipTable.EquipItem(origLegs, alwaysEquip: true);
+                player.ItemEquipTable.Clear();
+                for (int i = 0; i < origEquipTable.Length; i++)
+                {
+                    if (origEquipTable[i] != null)
+                        player.ItemEquipTable.EquipItem(origEquipTable[i], alwaysEquip: true, playEquipSounds: false);
+                }
                 CleanupTestMaterials();
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 CustomSkillFrameworkMod.LogTrace($"[Suite11] Completed ({passed}/{total} checks passed).");

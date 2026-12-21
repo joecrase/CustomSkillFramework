@@ -24,6 +24,7 @@
         internal const string DAMAGE_MODIFIER = "DamageModifier";
         internal const string TO_HIT_MODIFIER = "ToHitModifier";
         internal const string EFFECTIVE_TO_HIT_MODIFIER = "EffectiveToHitModifier";
+        internal const string SVA_TO_HIT_MODIFIER = "SvaToHitModifier";
         internal const string IGNORE_MATERIAL_CHECK = "IgnoreMaterialCheck";
         internal const string CAN_HIT_TIERS = "CanHitTiers";
         internal const string CAN_HIT_TARGETS = "CanHitTargets";

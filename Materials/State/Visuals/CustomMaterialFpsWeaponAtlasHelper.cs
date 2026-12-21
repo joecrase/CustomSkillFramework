@@ -29,6 +29,11 @@ namespace CustomSkillFramework
         private sealed class StandaloneRendererReflectionCache
         {
             public FieldInfo AtlasField;
+            public FieldInfo CurrentWeaponTypeField;
+            public FieldInfo CurrentMetalTypeField;
+            public FieldInfo CurrentTemplateIndexField;
+            public FieldInfo WeaponAnimsField;
+            public FieldInfo ScreenWeaponField;
             public Type NestedAtlasType;
             public PropertyInfo FileNameProp;
             public PropertyInfo MetalTypeProp;
@@ -38,7 +43,6 @@ namespace CustomSkillFramework
             public FieldInfo CustomTexturesField;
             public MethodInfo UpdateWeaponMethod;
         }
-
         private static readonly Dictionary<Type, StandaloneRendererReflectionCache> standaloneReflectionCache =
             new Dictionary<Type, StandaloneRendererReflectionCache>();
 
@@ -118,14 +122,21 @@ namespace CustomSkillFramework
             if (cached == null || cached.AtlasTexture == null)
                 return false;
 
-            // Steady-state fast path: zero reflection or boxing when the same weapon & atlas are active
+            // Steady-state fast path: verify DFU/third-party mods haven't replaced weaponAtlas underneath us
             if (ReferenceEquals(lastInjectedScreenWeapon, screenWeapon) &&
                 ReferenceEquals(lastInjectedAtlasTexture, cached.AtlasTexture) &&
                 lastInjectedWeaponType == screenWeapon.WeaponType)
             {
-                if (screenWeapon.Tint != Color.white)
-                    screenWeapon.Tint = Color.white;
-                return true;
+                object currentAtlasObj = weaponAtlasField.GetValue(screenWeapon);
+                Texture2D currentTex = currentAtlasObj != null
+                    ? nestedAtlasTextureProp?.GetValue(currentAtlasObj, null) as Texture2D
+                    : null;
+                if (ReferenceEquals(currentTex, cached.AtlasTexture))
+                {
+                    if (screenWeapon.Tint != Color.white)
+                        screenWeapon.Tint = Color.white;
+                    return true;
+                }
             }
 
             InjectNativeWeaponAtlas(screenWeapon, filename, cached);
@@ -302,6 +313,11 @@ namespace CustomSkillFramework
             cached = new StandaloneRendererReflectionCache
             {
                 AtlasField = rendererType.GetField(ModCompatKeys.TOB_FIELD_WEAPON_ATLAS, instFlags),
+                CurrentWeaponTypeField = rendererType.GetField("currentWeaponType", instFlags),
+                CurrentMetalTypeField = rendererType.GetField("currentMetalType", instFlags),
+                CurrentTemplateIndexField = rendererType.GetField("currentTemplateIndex", instFlags),
+                WeaponAnimsField = rendererType.GetField("weaponAnims", instFlags),
+                ScreenWeaponField = rendererType.GetField("ScreenWeapon", instFlags),
                 NestedAtlasType = nestedAtlasType,
                 FileNameProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_FILE_NAME, propFlags),
                 MetalTypeProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_METAL_TYPE, propFlags),
@@ -340,20 +356,29 @@ namespace CustomSkillFramework
             if (cached == null || cached.AtlasTexture == null)
                 return false;
 
-            // Steady-state fast path: zero reflection or boxing when the same off-hand weapon & atlas are active
+            StandaloneRendererReflectionCache meta = GetOrCreateStandaloneReflection(renderer.GetType());
+            if (meta.AtlasField == null || meta.NestedAtlasType == null)
+                return false;
+
+            // Steady-state fast path: verify renderer.weaponAtlas still holds our custom AtlasTexture
             if (ReferenceEquals(lastStandaloneRenderer, renderer) &&
                 ReferenceEquals(lastStandaloneAtlasTexture, cached.AtlasTexture) &&
                 ReferenceEquals(lastStandaloneWeapon, weapon) &&
                 lastStandaloneWeaponType == weaponType)
             {
-                return true;
+                object currentAtlasObj = meta.AtlasField.GetValue(renderer);
+                Texture2D currentTex = currentAtlasObj != null
+                    ? meta.AtlasTextureProp?.GetValue(currentAtlasObj, null) as Texture2D
+                    : null;
+                if (ReferenceEquals(currentTex, cached.AtlasTexture))
+                    return true;
             }
 
-            StandaloneRendererReflectionCache meta = GetOrCreateStandaloneReflection(renderer.GetType());
-            if (meta.AtlasField == null || meta.NestedAtlasType == null)
-                return false;
+            FPSWeapon linkedScreenWep = meta.ScreenWeaponField?.GetValue(renderer) as FPSWeapon;
+            MetalTypes targetMetal = linkedScreenWep != null
+                ? linkedScreenWep.MetalType
+                : (mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel);
 
-            MetalTypes targetMetal = mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel;
             object nativeAtlas = Activator.CreateInstance(meta.NestedAtlasType);
             meta.FileNameProp?.SetValue(nativeAtlas, filename, null);
             meta.MetalTypeProp?.SetValue(nativeAtlas, targetMetal, null);
@@ -363,6 +388,10 @@ namespace CustomSkillFramework
 
             cached.AtlasTexture.filterMode = DaggerfallUnity.Instance.MaterialReader.MainFilterMode;
             meta.AtlasField.SetValue(renderer, nativeAtlas);
+            meta.CurrentWeaponTypeField?.SetValue(renderer, weaponType);
+            meta.CurrentMetalTypeField?.SetValue(renderer, targetMetal);
+            meta.CurrentTemplateIndexField?.SetValue(renderer, weapon.TemplateIndex);
+            meta.WeaponAnimsField?.SetValue(renderer, (WeaponAnimation[])WeaponBasics.GetWeaponAnims(weaponType).Clone());
 
             if (meta.CustomTexturesField?.GetValue(renderer) is Dictionary<int, Texture2D> customDict && customDict.Count > 0)
                 customDict.Clear();
@@ -389,6 +418,11 @@ namespace CustomSkillFramework
             StandaloneRendererReflectionCache meta = GetOrCreateStandaloneReflection(renderer.GetType());
             if (meta.AtlasField != null && meta.AtlasField.GetValue(renderer) != null)
                 meta.AtlasField.SetValue(renderer, null);
+        }
+
+        internal static bool IsCustomStandaloneAtlas(Texture2D tex)
+        {
+            return tex != null && ReferenceEquals(lastStandaloneAtlasTexture, tex);
         }
 
         private static string BuildCacheKey(string filename, string materialId, Color32 c)

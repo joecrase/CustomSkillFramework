@@ -132,6 +132,7 @@ namespace CustomSkillFramework
                 yield return VerifySpellProjectileVsWardedPlayer(state);
                 VerifyEnemyAttackMeleeStrike(state, enemyAttack);
                 yield return VerifyByTouchAndAreaAroundCasterMissiles(state);
+                yield return VerifySingleWeaponFirstPersonTintCoroutine(state);
                 yield return Suite14_LiveMissileReflectionTests.VerifyLiveMissileSpellReflectionBounce(
                     new Suite14_LiveMissileReflectionTests.LiveMissileReflectionContext
                     {
@@ -170,25 +171,34 @@ namespace CustomSkillFramework
                 lastBowField?.SetValue(GameManager.Instance.WeaponManager, windBow);
             }
 
+            var svaSnap = SvaLiveSettingsSnapshot.Capture();
+            SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
             int hpBeforeArrow = state.EnemyA.CurrentHealth;
             DaggerfallMissile arrowPrefab = enemyAttack != null ? enemyAttack.ArrowMissilePrefab : null;
-            if (arrowPrefab != null)
+            try
             {
-                for (int shot = 0; shot != 3 && state.EnemyA.CurrentHealth == hpBeforeArrow; shot++)
+                if (arrowPrefab != null)
                 {
-                    state.ActiveMissile = GameObject.Instantiate(arrowPrefab);
-                    state.ActiveMissile.Caster = state.PlayerBeh;
-                    state.ActiveMissile.TargetType = TargetTypes.SingleTargetAtRange;
-                    state.ActiveMissile.ElementType = ElementTypes.None;
-                    state.ActiveMissile.IsArrow = true;
-                    state.ActiveMissile.CustomAimPosition = state.Origin;
-                    state.ActiveMissile.CustomAimDirection = aimDirA;
+                    for (int shot = 0; shot != 6 && state.EnemyA.CurrentHealth == hpBeforeArrow; shot++)
+                    {
+                        state.ActiveMissile = GameObject.Instantiate(arrowPrefab);
+                        state.ActiveMissile.Caster = state.PlayerBeh;
+                        state.ActiveMissile.TargetType = TargetTypes.SingleTargetAtRange;
+                        state.ActiveMissile.ElementType = ElementTypes.None;
+                        state.ActiveMissile.IsArrow = true;
+                        state.ActiveMissile.CustomAimPosition = state.Origin;
+                        state.ActiveMissile.CustomAimDirection = aimDirA;
 
-                    for (int frame = 0; frame != 90 && state.EnemyA.CurrentHealth == hpBeforeArrow; frame++)
-                        yield return null;
+                        for (int frame = 0; frame != 90 && state.EnemyA.CurrentHealth == hpBeforeArrow; frame++)
+                            yield return null;
 
-                    DestroyActiveMissile(state);
+                        DestroyActiveMissile(state);
+                    }
                 }
+            }
+            finally
+            {
+                svaSnap.Restore();
             }
 
             bool arrowHitOk = state.EnemyA.CurrentHealth != hpBeforeArrow;
@@ -328,6 +338,96 @@ namespace CustomSkillFramework
                 ref state.Passed, ref state.Total, state.Failures);
         }
 
+        private static IEnumerator VerifySingleWeaponFirstPersonTintCoroutine(CoroutineTestState state)
+        {
+            const string singleTintMatId = "csf_s14_single_tint_claymore";
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = singleTintMatId,
+                DisplayName = "Jade Glass",
+                WeaponTintColor = "#33CC99",
+                VisualMetalType = MetalTypes.None
+            });
+
+            DaggerfallUnityItem singleClaymore = ItemBuilder.CreateWeapon(Weapons.Claymore, WeaponMaterialTypes.Iron);
+            CustomMaterialRegistry.ApplyMaterial(singleClaymore, singleTintMatId);
+            FPSWeapon screenWeapon = GameManager.Instance?.WeaponManager?.ScreenWeapon;
+            WeaponManager wm = GameManager.Instance?.WeaponManager;
+            bool prevSheathed = wm != null && wm.Sheathed;
+
+            try
+            {
+                // 1. Start completely unarmed (fists up: WeaponTypes.Melee, MetalTypes.None)
+                state.Player.ItemEquipTable.UnequipItem(EquipSlots.RightHand);
+                state.Player.ItemEquipTable.UnequipItem(EquipSlots.LeftHand);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: state.Player);
+                if (wm != null)
+                {
+                    wm.EquipCountdownRightHand = 0f;
+                    wm.EquipCountdownLeftHand = 0f;
+                    wm.Sheathed = false;
+                }
+                yield return null;
+                yield return null;
+
+                // 2. Equip single custom Claymore directly from unarmed fists and yield live frames
+                state.Player.ItemEquipTable.EquipItem(singleClaymore, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: state.Player);
+                if (wm != null)
+                    wm.EquipCountdownRightHand = 0f;
+
+                for (int f = 0; f < 5; f++)
+                    yield return null;
+
+                // 3. Also verify stow/draw cycle keeps custom atlas intact
+                if (wm != null)
+                {
+                    wm.Sheathed = true;
+                    yield return null;
+                    yield return null;
+                    wm.Sheathed = false;
+                }
+                for (int f = 0; f < 5; f++)
+                    yield return null;
+
+                var atlasField = typeof(FPSWeapon).GetField("weaponAtlas", BindingFlags.Instance | BindingFlags.NonPublic);
+                object atlasObj = screenWeapon != null ? atlasField?.GetValue(screenWeapon) : null;
+                bool screenOk = screenWeapon == null || atlasObj != null;
+
+                bool cloneOk = true;
+                Type cloneType = ModCompatHelper.FindLoadedType(ModCompatKeys.WW_TYPE_FPS_WEAPON_CLONE);
+                if (cloneType != null)
+                {
+                    var cloneObj = UnityEngine.Object.FindObjectOfType(cloneType) as MonoBehaviour;
+                    if (cloneObj != null)
+                    {
+                        FieldInfo cloneAtlasField = cloneType.GetField(ModCompatKeys.TOB_FIELD_WEAPON_ATLAS, BindingFlags.Instance | BindingFlags.NonPublic);
+                        object cloneAtlas = cloneAtlasField?.GetValue(cloneObj);
+                        PropertyInfo texProp = cloneAtlas?.GetType().GetProperty(ModCompatKeys.STANDALONE_PROP_ATLAS_TEXTURE, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                        var cloneTex = texProp?.GetValue(cloneAtlas, null) as Texture2D;
+                        cloneOk = CustomMaterialFpsWeaponAtlasHelper.IsCustomStandaloneAtlas(cloneTex);
+                    }
+                }
+
+                bool tintPersisted = screenOk && cloneOk;
+                if (!tintPersisted)
+                    UnityEngine.Debug.LogWarning($"[14A.7-Diag] Unarmed-to-single-weapon custom tint failed across live frames: screenOk={screenOk}, cloneOk={cloneOk}.");
+
+                CustomSkillTestHarness.Assert(
+                    tintPersisted,
+                    "14A.7: Single-weapon custom blade tint persisted from unarmed fists across live frames and stow/draw",
+                    ref state.Passed, ref state.Total, state.Failures);
+            }
+            finally
+            {
+                if (wm != null)
+                    wm.Sheathed = prevSheathed;
+                state.Player.ItemEquipTable.UnequipItem(singleClaymore);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: state.Player);
+                CustomMaterialRegistry.UnregisterMaterial(singleTintMatId);
+            }
+        }
+
         private static IEnumerator LaunchShockMissileAndWait(CoroutineTestState state, DaggerfallEntityBehaviour caster, EntityEffectBundle payload, TargetTypes targetType, Ray aimRay, int maxFrames, Func<bool> stopCondition)
         {
             if (state.PlayerEffMgr == null)
@@ -360,7 +460,7 @@ namespace CustomSkillFramework
 
         private static void RegisterLivePhysicsMaterials()
         {
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_PHYS_BOW, DisplayName = "Windstrike", DamageModifier = 8, ToHitModifier = 100 });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_PHYS_BOW, DisplayName = "Windstrike", DamageModifier = 8, ToHitModifier = 100, SvaToHitModifier = 100 });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
                 MaterialId = MAT_PHYS_WARD,

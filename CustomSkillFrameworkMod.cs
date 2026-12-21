@@ -74,6 +74,11 @@ namespace CustomSkillFramework
             }
         }
 
+        private void LateUpdate()
+        {
+            CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
+        }
+
         private void OnDestroy()
         {
             DaggerfallWorkshop.Game.Utility.StartGameBehaviour.OnNewGame -= OnNewGameStarted;
@@ -109,7 +114,8 @@ namespace CustomSkillFramework
             CustomCharacterSheetWindow.ForceRegisterWindow();
 
             // Re-verify custom material FormulaHelper and TextProvider wrappers so they
-            // wrap any third-party overrides registered during or after Start() (e.g., Language Skills Overhaul).
+            // wrap any third-party overrides registered during or after Start() (e.g., Language Skills Overhaul, SVA).
+            SvaCompatBridge.ReverifyWrappers();
             CustomMaterialFormulaHooks.ReverifyOverrides();
             CustomMaterialTextProviderWrapper.EnsureInstalled();
             CustomTomeOfBattleCompat.EnsureSubscribed();

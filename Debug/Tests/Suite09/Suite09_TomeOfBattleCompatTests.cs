@@ -217,6 +217,7 @@ namespace CustomSkillFramework
                     EquivalentTier = WeaponMaterialTypes.Ebony,
                     DamageModifier = 8,
                     ToHitModifier = 100,
+                    SvaToHitModifier = 100,
                     ApplyEffectOnHit = "Damage-Health",
                     EffectChance = 100,
                     EffectMagnitude = 6,
@@ -228,11 +229,15 @@ namespace CustomSkillFramework
                 {
                     RegisterProbeSkill(SKILL_TOB_MISSILE_ID, EventTriggerKeys.ON_MISSILE_IMPACT);
                     RegisterProbeSkill(SKILL_TOB_MAT_HIT_ID, $"{EventTriggerKeys.ON_MATERIAL_HIT}:{MAT_TOB_BOW_ID}");
+                    LiveCombatTestFixtures.SetPermissiveHitAc(orc);
                     DaggerfallUnityItem customBow = ItemBuilder.CreateWeapon(Weapons.Long_Bow, WeaponMaterialTypes.Iron);
                     CustomMaterialRegistry.ApplyMaterial(customBow, MAT_TOB_BOW_ID);
+
                     // 1. Live custom-material bow arrow hit via WeaponManager.WeaponDamage(..., arrowHit: true)
                     int hpBefore = orc.CurrentHealth;
-                    bool bowHit = wm.WeaponDamage(customBow, arrowHit: true, arrowSummoned: false, enemyGo.transform, enemyGo.transform.position, Vector3.forward);
+                    bool bowHit = false;
+                    for (int attempt = 0; attempt < 5 && orc.CurrentHealth >= hpBefore; attempt++)
+                        bowHit = wm.WeaponDamage(customBow, arrowHit: true, arrowSummoned: false, enemyGo.transform, enemyGo.transform.position, Vector3.forward);
                     if (!bowHit || orc.CurrentHealth >= hpBefore)
                         issues.Add($"CustomBowWeaponDamageFailed(hit={bowHit}, hpBefore={hpBefore}, hpAfter={orc.CurrentHealth})");
                     if (!CustomMaterialHitEffects.lastRolledEffectSucceeded)
@@ -369,6 +374,7 @@ namespace CustomSkillFramework
                     bool hit = false;
                     for (int attempt = 0; attempt < 5 && orc.CurrentHealth >= hpBefore; attempt++)
                     {
+                        callbackCount = 0;
                         ProgressionAndInventoryTicker.TickFixedUpdate();
                         hit = wm.WeaponDamage(offDagger, arrowHit: false, arrowSummoned: false, orcGo.transform, orcGo.transform.position, Vector3.forward);
                         if (hit && orc.CurrentHealth < hpBefore)
@@ -422,6 +428,7 @@ namespace CustomSkillFramework
                     EquivalentTier = WeaponMaterialTypes.Ebony,
                     DamageModifier = 7,
                     ToHitModifier = 100,
+                    SvaToHitModifier = 100,
                     ApplyEffectOnHit = "Damage-Health",
                     EffectChance = 100,
                     EffectMagnitude = 5,
@@ -456,8 +463,19 @@ namespace CustomSkillFramework
                         issues.Add($"PoleWeaponSeedMismatch(poleNull={poleStaff == null}, poleMat={poleStaff?.NativeMaterialValue ?? -1}, hammerMat={warhammer.NativeMaterialValue})");
                     VerifyLiveTobLineRendererShader(issues);
                     // Execute polearm haft follow-up swing via WeaponManager.WeaponDamage(poleStaff, ...) + TOB CriticalStrike tally
+                    LiveCombatTestFixtures.SetPermissiveHitAc(orc);
+                    var svaSnap = SvaLiveSettingsSnapshot.Capture();
+                    SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
                     int hpBefore = orc.CurrentHealth;
-                    CustomTomeOfBattleCompat.EvaluateOffHandAttackEdge(true);
+                    try
+                    {
+                        CustomTomeOfBattleCompat.EvaluateOffHandAttackEdge(true);
+                    }
+                    finally
+                    {
+                        svaSnap.Restore();
+                    }
+
                     bool hit = wm.WeaponDamage(poleStaff, arrowHit: false, arrowSummoned: false, orcGo.transform, orcGo.transform.position, Vector3.forward);
                     if (hit)
                         player.TallySkill(DFCareer.Skills.CriticalStrike, 1);

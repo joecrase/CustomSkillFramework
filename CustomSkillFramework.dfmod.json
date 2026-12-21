@@ -67,6 +67,12 @@
         "Assets/Game/Mods/CustomSkillFramework/Compat/TomeOfBattle/TomeOfBattleOffHandVisualSync.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/TomeOfBattle/TomeOfBattlePoleWeaponSeeder.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/TomeOfBattle/TomeOfBattleLiveTestKit.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaReflectionCache.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaLiveSettingsSnapshot.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaDefenseAndSkillHelper.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaCombatHudTelemetry.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaAttackPipeline.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaCompatBridge.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomMaterialConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillLootAndBookConsoleCommands.cs",
@@ -301,6 +307,8 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite13/Suite13_EquippedAndMultiEffectsLiveTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite14/Suite14_LivePhysicsCoroutineTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite14/Suite14_LiveMissileReflectionTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite15/Suite15_SvaCompatTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite15/Suite15_SvaFeaturesAndTogglesTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/CustomSkillTestRunner.cs"
     ],
     "Dependencies": []

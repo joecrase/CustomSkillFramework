@@ -60,6 +60,7 @@
         public bool OnHitPoisonSucceeded;
         public string OnHitEffectName;
         public bool OnHitEffectSucceeded;
+        public int SvaArmorAbsorption;
         public int ExternalDamageDelta;
         public string ExternalDamageProvider;
         public int DamageDealt;
@@ -138,6 +139,7 @@
         public int PlayerWeaponTypeDamageReduction;
         public int PlayerWeaponMatDamageReduction;
         public string PlayerArmorSourceDamage;
+        public int SvaArmorAbsorption;
         public string CustomPropsAwareness;
         public int ExternalDamageDelta;
         public string ExternalDamageProvider;

@@ -212,7 +212,11 @@ namespace CustomSkillFramework
         /// </summary>
         private static void AppendDefenderDamageReductionEffects(LastPlayerAttackSnapshot snap, List<string> effects)
         {
-            if (snap.DefenderDamageReduction == 0)
+            if (snap.SvaArmorAbsorption != 0)
+                effects.Add($"ArmorAbsorb {-snap.SvaArmorAbsorption:+#;-#;0} <color=#FFD27F>[SVA]</color>");
+
+            int matDrTotal = snap.DefenderDamageReduction - snap.SvaArmorAbsorption;
+            if (matDrTotal == 0)
                 return;
 
             string src = !string.IsNullOrEmpty(snap.DefenderArmorSourceDamage) ? $" <color=#77CCFF>[{snap.DefenderArmorSourceDamage}]</color>" : string.Empty;
@@ -220,7 +224,7 @@ namespace CustomSkillFramework
                                    snap.DefenderWeaponTypeDamageReduction != 0 || snap.DefenderWeaponMatDamageReduction != 0;
             if (!hasSubBreakdown)
             {
-                effects.Add($"TargetDR {-snap.DefenderDamageReduction:+#;-#;0}{src}");
+                effects.Add($"TargetDR {-matDrTotal:+#;-#;0}{src}");
                 return;
             }
             if (snap.DefenderFlatDamageReduction != 0)

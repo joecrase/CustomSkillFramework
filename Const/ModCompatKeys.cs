@@ -84,5 +84,33 @@
         internal const string TOBA_TAGS_CROSSBOW = "Crossbow Bow Ranged TwoHanded";
         internal const string TOBA_TAGS_SPEAR = "Spear Polearm LongBlade TwoHanded";
         internal const string TOBA_TAGS_KNUCKLES = "Cesti Cestus Knuckles Fist HandToHand Unarmed Blunt Warhammer";
+
+        // SphincterVision Attacks! (SVA v2.9)
+        internal const string MOD_SVA = "SphincterVision Attacks!";
+        internal const string GUID_SVA = "28faf48c-9fe1-46a9-b155-fefc71547e26";
+        internal const string SVA_TYPE_COMBAT_TWEAKS = "CombatTweaksMod.CombatTweaks";
+        internal const string SVA_FIELD_INSTANCE = "Instance";
+        internal const string SVA_FIELD_PLAYER_DAMAGE = "playerDamage";
+        internal const string SVA_FIELD_ENEMY_DAMAGE = "enemyDamage";
+        internal const string SVA_FIELD_ENEMY_SKILL = "enemySkill";
+        internal const string SVA_FIELD_MONSTER_CRITICALS = "monsterCriticals";
+        internal const string SVA_FIELD_ALWAYS_HIT = "alwaysHit";
+        internal const string SVA_FIELD_MAX_DMG_CRIT = "maxDmgCrit";
+        internal const string SVA_FIELD_MATERIALS_ACCURACY = "materialsAccuracy";
+        internal const string SVA_FIELD_SKILLED_POISON = "skilledPoison";
+        internal const string SVA_FIELD_COMBAT_HANDLER = "combatHandler";
+        internal const string SVA_FIELD_ENEMY_EXPANSION = "enemyExpansion";
+        internal const string SVA_EVENT_ON_ATTACK_DAMAGE_CALCULATED = "OnAttackDamageCalculated";
+        internal const string SVA_METHOD_STRUCK_BODY_PART = "svCalculateStruckBodyPart";
+        internal const string SVA_METHOD_ADRENALINE_TO_HIT = "svCalculateAdrenalineRushToHit";
+        internal const string SVA_METHOD_STATS_TO_HIT = "svCalculateStatsToHit";
+        internal const string SVA_METHOD_ADJUSTMENTS_TO_HIT = "svCalculateAdjustmentsToHit";
+        internal const string SVA_METHOD_H2H_MIN_DMG = "CalculateHandToHandMinDamage";
+        internal const string SVA_METHOD_H2H_MAX_DMG = "CalculateHandToHandMaxDamage";
+        internal const string SVA_METHOD_ENEMY_TYPE_BONUS = "GetBonusOrPenaltyByEnemyType";
+        internal const string SVA_METHOD_BACKSTAB_CHANCE = "svCalculateBackstabChance";
+        internal const string SVA_METHOD_BACKSTAB_DAMAGE = "svCalculateBackstabDamage";
+        internal const string SVA_METHOD_INFLICT_POISON = "svInflictPoison";
+        internal const string SVA_METHOD_IS_RING_OF_NAMIRA = "IsRingOfNamira";
     }
 }

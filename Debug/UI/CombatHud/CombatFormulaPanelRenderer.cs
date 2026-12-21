@@ -21,6 +21,7 @@ namespace CustomSkillFramework
         private static readonly List<string> cachedFormulaLines = new List<string>(12);
         private static float nextFormulaRefreshTime = 0f;
         private static bool lastKnownHasAnyMaterials = false;
+        private static bool lastKnownSvaActive = false;
         private static bool loggedMissingOverridesField = false;
 
         private static readonly string[] CombatFormulaKeys =
@@ -98,21 +99,25 @@ namespace CustomSkillFramework
             IDictionary dict = formulaOverridesField?.GetValue(null) as IDictionary;
             FieldInfo cachedProviderField = null;
 
+            bool svaActive = SvaCompatBridge.IsActive;
             for (int i = 0; i < CombatFormulaKeys.Length; i++)
             {
                 string key = CombatFormulaKeys[i];
                 string title = ResolveProviderTitleFromDict(dict, key, ref cachedProviderField);
+                string svaTag = (svaActive && IsSvaInlinedSubFormula(key))
+                    ? " <color=#FFD27F>[SVA Inlined]</color>"
+                    : string.Empty;
                 if (string.IsNullOrEmpty(title))
                 {
-                    cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>Vanilla (DFU)</color>");
+                    cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>Vanilla (DFU)</color>{svaTag}");
                 }
                 else if (string.Equals(title, CustomSkillFrameworkMod.ModTitle, StringComparison.OrdinalIgnoreCase))
                 {
-                    cachedFormulaLines.Add(ResolveChainedCsfProviderLabel(key, title));
+                    cachedFormulaLines.Add(ResolveChainedCsfProviderLabel(key, title) + svaTag);
                 }
                 else
                 {
-                    cachedFormulaLines.Add($"<color=#FFD27F>{key}:</color> {title}");
+                    cachedFormulaLines.Add($"<color=#FFD27F>{key}:</color> {title}{svaTag}");
                 }
             }
 
@@ -128,9 +133,12 @@ namespace CustomSkillFramework
         {
             float now = Time.unscaledTime;
             bool hasAnyMats = CustomMaterialRegistry.HasAnyMaterials;
-            if (cachedFormulaLines.Count == 0 || now >= nextFormulaRefreshTime || hasAnyMats != lastKnownHasAnyMaterials)
+            bool svaActive = SvaCompatBridge.IsActive;
+            if (cachedFormulaLines.Count == 0 || now >= nextFormulaRefreshTime ||
+                hasAnyMats != lastKnownHasAnyMaterials || svaActive != lastKnownSvaActive)
             {
                 lastKnownHasAnyMaterials = hasAnyMats;
+                lastKnownSvaActive = svaActive;
                 nextFormulaRefreshTime = now + 1.0f;
                 RefreshFormulaPanelCache();
             }
@@ -197,6 +205,16 @@ namespace CustomSkillFramework
         /// <summary>
         /// Returns the chained third-party provider title wrapped beneath CSF for <paramref name="key"/>, if any.
         /// </summary>
+        private static bool IsSvaInlinedSubFormula(string key)
+        {
+            return key == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT ||
+                   key == FormulaHookNames.CALCULATE_WEAPON_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_ARMOR_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_STAT_DIFFS_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_SKILLS_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_ADJUSTMENTS_TO_HIT;
+        }
+
         private static string GetUnderlyingChainedProviderTitle(string key)
         {
             if (key == FormulaHookNames.CALCULATE_ATTACK_DAMAGE)

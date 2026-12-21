@@ -57,8 +57,12 @@ namespace CustomSkillFramework
         /// </summary>
         public static void ReverifyOverrides()
         {
-            if (!CustomMaterialRegistry.HasAnyMaterials && !CustomCombatEventHandlerCompat.IsVanillaCombatEventHandlerActive())
+            if (!CustomMaterialRegistry.HasAnyMaterials &&
+                !CustomCombatEventHandlerCompat.IsVanillaCombatEventHandlerActive() &&
+                !SvaCompatBridge.IsActive)
+            {
                 return;
+            }
 
             InstallOrWrapAll();
             CombatToHitHudOverlay.InvalidateFormulaCache();

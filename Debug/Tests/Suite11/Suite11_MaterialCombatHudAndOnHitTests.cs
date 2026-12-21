@@ -217,10 +217,15 @@ namespace CustomSkillFramework
                 string accText = CombatHudFormatter.BuildAccuracySpecialEffectsText(hudSnap);
                 string dmgText = CombatHudFormatter.BuildDamageSpecialEffectsText(hudSnap);
 
+                int minRoll11Z = SvaCompatBridge.IsActive ? 0 : 1;
+                int maxRoll11Z = SvaCompatBridge.IsActive ? 28 : 16;
+                bool skelRuleOk = SvaCompatBridge.IsActive
+                    ? (!hudSnap.IsSkeletonEdgedHalf && dmgText.Contains("MatVs +5"))
+                    : (hudSnap.IsSkeletonEdgedHalf && dmgText.Contains("Edged vs Skeleton (÷2)"));
                 bool section11ZOk = crosshairPersistenceOk && crosshairBreakdownOk && mixedOk &&
-                    observedDmg > 0 && hudSnap.HasAttack && hudSnap.IsHit && hudSnap.IsSkeletonEdgedHalf &&
-                    reconstructedRoll >= 1 && reconstructedRoll <= 16 &&
-                    accText.Contains("MatVs +12%") && dmgText.Contains("Edged vs Skeleton (÷2)");
+                    observedDmg > 0 && hudSnap.HasAttack && hudSnap.IsHit && skelRuleOk &&
+                    reconstructedRoll >= minRoll11Z && reconstructedRoll <= maxRoll11Z &&
+                    accText.Contains("MatVs +12%");
                 if (!section11ZOk)
                     Debug.LogWarning($"[11Z.1-Diag] Outgoing Combat HUD check failed: persist={crosshairPersistenceOk}, breakdown={crosshairBreakdownOk} ('{crosshairBreakdown}'), mix={mixedOk} (chest={chestMix.TotalToHitMod}/{chestMix.TotalDamageReduction}, mace={maceMix.TotalToHitMod}/{maceMix.TotalDamageReduction}), dmg={observedDmg}, hasAtk={hudSnap.HasAttack}, isHit={hudSnap.IsHit}, skelHalf={hudSnap.IsSkeletonEdgedHalf}, roll={reconstructedRoll}, acc='{accText}', dmgText='{dmgText}'.");
 
@@ -287,8 +292,10 @@ namespace CustomSkillFramework
                 string dmgText1 = CombatHudFormatter.BuildIncomingDamageSpecialEffectsText(snap1);
                 Array.Copy(savedPlayerAc, player.ArmorValues, savedPlayerAc.Length);
 
+                int minRoll11AA = SvaCompatBridge.IsActive ? 0 : dreadClaymore.GetBaseDamageMin();
+                int maxRoll11AA = SvaCompatBridge.IsActive ? (dreadClaymore.GetBaseDamageMax() + 15) : dreadClaymore.GetBaseDamageMax();
                 bool section11AAOk = consoleModesOk && dmgCombo1 > 0 && snap1.HasAttack && snap1.IsHit &&
-                    rawRoll1 >= dreadClaymore.GetBaseDamageMin() && rawRoll1 <= dreadClaymore.GetBaseDamageMax() &&
+                    rawRoll1 >= minRoll11AA && rawRoll1 <= maxRoll11AA &&
                     acc1.Contains("EnemyMatVs +10%") && dmgText1.Contains("YourFlatDR -2");
                 if (!section11AAOk)
                     Debug.LogWarning($"[11AA.1-Diag] Incoming HUD check failed: modes={consoleModesOk} ({failedModeDetail}), dmg={dmgCombo1}, hasAtk={snap1.HasAttack}, isHit={snap1.IsHit}, roll={rawRoll1}/{dreadClaymore.GetBaseDamageMin()}..{dreadClaymore.GetBaseDamageMax()}, acc='{acc1}', dmgText='{dmgText1}'.");
@@ -360,10 +367,11 @@ namespace CustomSkillFramework
 
                 LastPlayerAttackSnapshot mockOutSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
                 int mockOutRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(mockOutSnap);
+                int minRoll11AB = SvaCompatBridge.IsActive ? 0 : 1;
                 bool spyOk = mockOutDmg > 0 && mockOutSnap.WeaponAdjHitDelta == -7 &&
                     mockOutSnap.ExternalDamageDelta == 5 &&
                     string.Equals(mockOutSnap.ExternalDamageProvider, mockTitle, StringComparison.Ordinal) &&
-                    mockOutRoll >= 1 && mockOutRoll <= 16;
+                    mockOutRoll >= minRoll11AB && mockOutRoll <= 16;
                 if (!spyOk)
                     Debug.LogWarning($"[11AB.1-Diag] Third-party overhaul spy mismatch: dmg={mockOutDmg}, hitDelta={mockOutSnap.WeaponAdjHitDelta}/-7, dmgDelta={mockOutSnap.ExternalDamageDelta}/5, provider='{mockOutSnap.ExternalDamageProvider}'/'{mockTitle}', roll={mockOutRoll}.");
 

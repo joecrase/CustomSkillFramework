@@ -202,7 +202,7 @@ namespace CustomSkillFramework
                 EntityEffectManager enemyMgr = knightBeh.GetComponent<EntityEffectManager>();
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(knight, enemyMgr, 500);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(knight);
-                int enemyBaseStr = knight.Stats.LiveStrength;
+                int enemyBaseStr = knight.Stats.GetPermanentStatValue(DFCareer.Stats.Strength);
                 DaggerfallUnityItem enemyTitanCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, MAT_13L_EQUIP_ARMOR);
                 knight.Items.AddItem(enemyTitanCuirass);
                 knight.ItemEquipTable.Clear();

@@ -48,6 +48,18 @@ namespace CustomSkillFramework
             GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
                 "CSF_S12_HitKnight", MobileTypes.Knight, 5000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity knight);
 
+            DFCareer.Skills[] wepSkills =
+            {
+                DFCareer.Skills.LongBlade, DFCareer.Skills.ShortBlade, DFCareer.Skills.BluntWeapon,
+                DFCareer.Skills.Axe, DFCareer.Skills.Archery, DFCareer.Skills.HandToHand
+            };
+            int[] savedSkills = new int[wepSkills.Length];
+            for (int i = 0; i < wepSkills.Length; i++)
+            {
+                savedSkills[i] = player.Skills.GetPermanentSkillValue(wepSkills[i]);
+                player.Skills.SetPermanentSkillValue(wepSkills[i], 5);
+            }
+
             try
             {
                 // Use 200 simulated swings per comparison (>5 sigma separation across DFU's 5%..95% hit clamp)
@@ -81,6 +93,8 @@ namespace CustomSkillFramework
             }
             finally
             {
+                for (int i = 0; i < wepSkills.Length; i++)
+                    player.Skills.SetPermanentSkillValue(wepSkills[i], (short)savedSkills[i]);
                 UnityEngine.Object.DestroyImmediate(knightGo);
             }
         }

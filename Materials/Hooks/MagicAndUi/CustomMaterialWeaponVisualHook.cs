@@ -89,13 +89,14 @@ namespace CustomSkillFramework
                     return;
                 }
 
-                MetalTypes targetMetal = mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel;
-                if (screenWeapon.MetalType != targetMetal)
-                    screenWeapon.MetalType = targetMetal;
+                if (mat.VisualMetalType != MetalTypes.None && screenWeapon.MetalType != mat.VisualMetalType)
+                    screenWeapon.MetalType = mat.VisualMetalType;
 
-                screenWeapon.Tint = CustomMaterialFpsWeaponAtlasHelper.TryApplyBladeOnlyTintToFpsWeapon(screenWeapon, mat, parsedTint)
-                    ? Color.white
-                    : parsedTint;
+                bool appliedBladeAtlas = CustomMaterialFpsWeaponAtlasHelper.TryApplyBladeOnlyTintToFpsWeapon(screenWeapon, mat, parsedTint);
+                if (!appliedBladeAtlas && mat.VisualMetalType == MetalTypes.None && screenWeapon.MetalType != MetalTypes.Steel)
+                    screenWeapon.MetalType = MetalTypes.Steel;
+
+                screenWeapon.Tint = appliedBladeAtlas ? Color.white : parsedTint;
                 appliedCustomTintLastFrame = true;
                 return;
             }

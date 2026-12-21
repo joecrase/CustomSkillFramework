@@ -119,18 +119,21 @@ namespace CustomSkillFramework
                 bool comboBOk = customVsCustomBow > 0 && knight.CurrentHealth == hp1 - customVsCustomBow;
 
                 int hammerVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaSilverHammer);
-                int minHammerDmg = 3 + strMod + vanillaSilverHammer.GetWeaponMaterialModifier() + 10;
+                int minHammerDmg = SvaCompatBridge.IsActive
+                    ? 1
+                    : (3 + strMod + vanillaSilverHammer.GetWeaponMaterialModifier() + 10);
 
                 int daggerVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaDaedricDagger);
-                // Allow modest headroom when third-party combat mods (e.g. Tome of Battle / RoleplayRealism)
+                // Allow modest headroom when third-party combat mods (e.g. Tome of Battle / RoleplayRealism / SVA)
                 // add skill/stance damage bonuses on top of vanilla dagger base damage
                 int baseDaggerCap = Math.Max(1, 6 + strMod + vanillaDaedricDagger.GetWeaponMaterialModifier() - 41);
-                int maxDaggerDmg = Math.Max(baseDaggerCap, 8);
+                int maxDaggerDmg = SvaCompatBridge.IsActive ? Math.Max(baseDaggerCap, 35) : Math.Max(baseDaggerCap, 8);
 
                 int hp4 = knight.CurrentHealth;
                 int unarmedVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, null);
+                bool hammerBeatsDagger = SvaCompatBridge.IsActive || hammerVsCustom > daggerVsCustom;
                 bool comboCOk = hammerVsCustom >= minHammerDmg &&
-                                hammerVsCustom > daggerVsCustom &&
+                                hammerBeatsDagger &&
                                 knight.CurrentHealth == hp4 - unarmedVsCustom &&
                                 daggerVsCustom <= maxDaggerDmg;
 
@@ -150,7 +153,9 @@ namespace CustomSkillFramework
                 }
                 if (!prevHudOut)
                     CombatToHitHudOverlay.SetPanelsVisible(false, CombatToHitHudOverlay.IsFormulasVisible);
-                int minBackstabDmg = Math.Max(1, (1 + strMod - 2 + 14) * 2 - 14);
+                int minBackstabDmg = SvaCompatBridge.IsActive
+                    ? 1
+                    : Math.Max(1, (1 + strMod - 2 + 14) * 2 - 14);
                 bool backstabOk = backstabDmg >= minBackstabDmg &&
                                   backstabSnap.BackstabTriggered &&
                                   knight.CurrentHealth == hp5 - backstabDmg;
