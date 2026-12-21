@@ -24,7 +24,7 @@ An extensible, zero-dependency skill and material framework for **Daggerfall Uni
 * **[`EventKeysReference.md`](Docs/EventKeysReference.md)** — Complete catalog of all **190+ built-in gameplay event keys** (including all 29 composite contextual events and incoming armor/unarmored hit events) and the XP calculation formula.
 * **[`CustomEventsGuide.md`](Docs/CustomEventsGuide.md)** — How to emit your own custom event keys via `FireEvent`, hook vanilla skills with `RegisterVanillaTrigger`, unlock hidden skills, and dynamically unbind triggers at runtime.
 * **[`ConsoleCommand.md`](Docs/ConsoleCommand.md)** — Full reference for all `csf_*` developer, material, HUD, and regression runner console commands.
-* **[`Automated & Player Regression Test Guide.md`](Docs/Automated%20&%20Player%20Regression%20Test%20Guide.md)** — Technical and player-focused verification guide for all **15 automated test suites** (`csf_run_all_tests`).
+* **[`Automated & Player Regression Test Guide.md`](Docs/Automated%20&%20Player%20Regression%20Test%20Guide.md)** — Technical and player-focused verification guide for all **16 automated test suites** (`csf_run_all_tests`).
 * **[`ExampleCustomSkillMod.cs`](Docs/ExampleCustomSkillMod.cs)** — Complete zero-dependency C# custom skill integration template.
 * **[`ExampleCustomMaterialMod.cs`](Docs/ExampleCustomMaterialMod.cs)** — Complete zero-dependency C# custom weapon & armor material integration template.
 
@@ -123,10 +123,10 @@ Target mod title: **`"CustomSkillFramework"`**
 ## Mod Load Order & Compatibility
 
 * **Zero Harmony Dependencies:** Built entirely on Daggerfall Unity's public `UIWindowFactory`, `OnWindowChange`, `IHasModSaveData`, and native gameplay event hooks for maximum cross-platform and mod-list stability.
-* **Built-In Compatibility Bridges:** Automatically detects and integrates with **SphincterVision Attacks! (SVA v2.9)** (including **SphincterVision Attacks! Short Bow** and **SphincterVision Improved Shields**), **Viewable Skill Progress**, **The Penwick Papers**, **Training Service Overhaul**, **RoleplayRealism (Refined Training)**, **RoleplayRealism-Items**, **Tome of Battle**, **Tome of Battle Addendum**, **Vanilla Combat Event Handler**, and **Skill Books**.
+* **Built-In Compatibility Bridges:** Automatically detects and integrates with **SphincterVision Attacks! (SVA v2.9)** (including **SphincterVision Attacks! Short Bow** and **SphincterVision Improved Shields**), **Physical Combat and Armor Overhaul (PCAO v1.44)**, **Viewable Skill Progress**, **The Penwick Papers**, **Training Service Overhaul**, **RoleplayRealism (Refined Training)**, **RoleplayRealism-Items**, **Tome of Battle**, **Tome of Battle Addendum**, **Vanilla Combat Event Handler**, and **Skill Books**.
 * **Recommended Load Order:**
-  1. **Vanilla Combat Event Handler (VCEH)** (required above TOB and Weapon Widget)
-  2. Core gameplay, combat & item expansion mods in dependency order: **RoleplayRealism** -> **SphincterVision Attacks!** -> **SphincterVision Attacks! Short Bow** / **SphincterVision Improved Shields** -> **RoleplayRealism-Items** -> **Tome of Battle** -> **Weapon Widget** -> **Tome of Battle Addendum** (SVA must load after **RoleplayRealism** and before **RoleplayRealism-Items**; **Weapon Widget** and **Tome of Battle Addendum** must load after **Tome of Battle**)
+  1. **Vanilla Combat Event Handler (VCEH)** (required above PCAO, TOB, and Weapon Widget)
+  2. Core gameplay, combat & item expansion mods in dependency order: **RoleplayRealism** -> **Meaner Monsters** / **SphincterVision Attacks!** / **PhysicalCombatAndArmorOverhaul** -> **SphincterVision Attacks! Short Bow** / **SphincterVision Improved Shields** -> **RoleplayRealism-Items** -> **Tome of Battle** -> **Weapon Widget** -> **Tome of Battle Addendum** (SVA/PCAO must load after **RoleplayRealism** and before **RoleplayRealism-Items**; **Weapon Widget** and **Tome of Battle Addendum** must load after **Tome of Battle**)
   3. UI, progression & book mods (**Skill Books**, **The Penwick Papers**, **Viewable Skill Progress**, **Training Service Overhaul**)
   4. **CustomSkillFramework** (below all combat, item, and weapon-visual mods so CSF wraps their `FormulaHelper` overrides cleanly)
   5. Individual custom skill and custom material mods (e.g., *Mounted Combat & Horsemanship*, *Animal Taming*, *Necromancy*, *Exotic Materials*)
@@ -166,4 +166,4 @@ See **[`ConsoleCommand.md`](Docs/ConsoleCommand.md)** for complete syntax and ex
 * `csf_material_ui` — Opens the interactive Debug Inspector directly onto the **Materials** tab.
 * `csf_equipped_ui` — Opens the interactive Debug Inspector directly onto the **Equipped Gear & Combat Modifiers** tab.
 * `csf_combat_hud [all|outgoing|incoming|formulas|off]` (alias: `csf_hit_hud`) — Toggles the live **Combat HUD Overlays** showing real-time outgoing/incoming hit & damage breakdowns and active formula overrides.
-* `csf_run_all_tests [optionalFilter]` — Runs the automated regression test runner (`1`–`9`, `11`–`13`, & `15` synchronously, `ui` to include Suite 10 UI coroutine tests, `all` to include both Suite 10 and Suite 14 3D physics coroutine tests, or `1`..`15` / suite keyword).
+* `csf_run_all_tests [optionalFilter]` — Runs the automated regression test runner (`1`–`9`, `11`–`13`, `15`, & `16` synchronously, `ui` to include Suite 10 UI coroutine tests, `all` to include both Suite 10 and Suite 14 3D physics coroutine tests, or `1`..`16` / suite keyword).

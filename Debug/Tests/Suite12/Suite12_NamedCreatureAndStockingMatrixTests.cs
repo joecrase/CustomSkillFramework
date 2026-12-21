@@ -587,55 +587,72 @@ namespace CustomSkillFramework
             detail = "OK";
             CustomMaterialDefinition stackPieceDef = CustomMaterialRegistry.GetById(Suite12_MaterialCatalog.MAT_M6_STACK_PIECE);
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
-            player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M6_STACK_PIECE), alwaysEquip: true, playEquipSounds: false);
-            player.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite12_MaterialCatalog.MAT_M6_STACK_PIECE), alwaysEquip: true, playEquipSounds: false);
-            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
-
-            stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-            int ppDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.Daedroth, (int)BodyParts.Chest);
-            int ppFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FireDaedra, (int)BodyParts.Chest);
-            int ppFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FrostDaedra, (int)BodyParts.Chest);
-
-            stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
-            int hoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.Daedroth, (int)BodyParts.Chest);
-            int hoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FireDaedra, (int)BodyParts.Chest);
-            int hoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FrostDaedra, (int)BodyParts.Chest);
-
-            if (ppDaedroth != 44 || ppFireDaedra != -12 || ppFrostDaedra != 20 || hoDaedroth != 22 || hoFireDaedra != -6 || hoFrostDaedra != 10)
+            DaggerfallUnityItem stackCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M6_STACK_PIECE);
+            DaggerfallUnityItem stackHelm = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite12_MaterialCatalog.MAT_M6_STACK_PIECE);
+            player.Items.AddItem(stackCuirass);
+            player.Items.AddItem(stackHelm);
+            try
             {
-                detail = $"Multi-piece E->P group+named stacking failed (pp=[{ppDaedroth}/44,{ppFireDaedra}/-12,{ppFrostDaedra}/20], ho=[{hoDaedroth}/22,{hoFireDaedra}/-6,{hoFrostDaedra}/10])";
-                return false;
-            }
+                player.ItemEquipTable.EquipItem(stackCuirass, alwaysEquip: true, playEquipSounds: false);
+                player.ItemEquipTable.EquipItem(stackHelm, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 
-            stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-            LiveCombatTestFixtures.SetPermissiveHitAc(player);
-            int maxFromDaedroth = 0;
-            int maxFromFireDaedra = 0;
-            for (int s = 0; s != 25; s++)
-            {
-                player.MaxHealth = 2000;
-                player.CurrentHealth = 2000;
-                int d1 = LiveCombatTestFixtures.ExecuteLiveSwing(sib.Daedroth, player.EntityBehaviour, null);
-                if (d1 > maxFromDaedroth) maxFromDaedroth = d1;
+                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                int ppDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.Daedroth, (int)BodyParts.Chest);
+                int ppFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FireDaedra, (int)BodyParts.Chest);
+                int ppFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FrostDaedra, (int)BodyParts.Chest);
 
-                player.MaxHealth = 2000;
-                player.CurrentHealth = 2000;
-                int d2 = LiveCombatTestFixtures.ExecuteLiveSwing(sib.FireDaedra, player.EntityBehaviour, null);
-                if (d2 > maxFromFireDaedra) maxFromFireDaedra = d2;
-            }
-            if (maxFromFireDaedra <= maxFromDaedroth + 20)
-            {
-                detail = $"Live E->P swings under PerPiece group+named armor failed ({maxFromFireDaedra} vs {maxFromDaedroth})";
-                return false;
-            }
+                stackPieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+                int hoDaedroth = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.Daedroth, (int)BodyParts.Chest);
+                int hoFireDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FireDaedra, (int)BodyParts.Chest);
+                int hoFrostDaedra = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, sib.FrostDaedra, (int)BodyParts.Chest);
 
-            CustomMaterialDefinition humComboDef = CustomMaterialRegistry.GetById(Suite12_MaterialCatalog.MAT_M6_HUM_COMBO_WEP);
-            if (CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, sib.Daedroth) != 0)
-            {
-                detail = "Humanoid+Knight combo dict bled onto Daedroth";
-                return false;
+                if (ppDaedroth != 44 || ppFireDaedra != -12 || ppFrostDaedra != 20 || hoDaedroth != 22 || hoFireDaedra != -6 || hoFrostDaedra != 10)
+                {
+                    detail = $"Multi-piece E->P group+named stacking failed (pp=[{ppDaedroth}/44,{ppFireDaedra}/-12,{ppFrostDaedra}/20], ho=[{hoDaedroth}/22,{hoFireDaedra}/-6,{hoFrostDaedra}/10])";
+                    return false;
+                }
+
+                stackPieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                LiveCombatTestFixtures.SetPermissiveHitAc(player);
+                int maxFromDaedroth = 0;
+                int maxFromFireDaedra = 0;
+                for (int s = 0; s != 25; s++)
+                {
+                    stackCuirass.currentCondition = stackCuirass.maxCondition;
+                    stackHelm.currentCondition = stackHelm.maxCondition;
+                    player.MaxHealth = 2000;
+                    player.CurrentHealth = 2000;
+                    int d1 = LiveCombatTestFixtures.ExecuteLiveSwing(sib.Daedroth, player.EntityBehaviour, null);
+                    if (d1 > maxFromDaedroth) maxFromDaedroth = d1;
+
+                    stackCuirass.currentCondition = stackCuirass.maxCondition;
+                    stackHelm.currentCondition = stackHelm.maxCondition;
+                    player.MaxHealth = 2000;
+                    player.CurrentHealth = 2000;
+                    int d2 = LiveCombatTestFixtures.ExecuteLiveSwing(sib.FireDaedra, player.EntityBehaviour, null);
+                    if (d2 > maxFromFireDaedra) maxFromFireDaedra = d2;
+                }
+                if (maxFromFireDaedra <= maxFromDaedroth + 20)
+                {
+                    detail = $"Live E->P swings under PerPiece group+named armor failed (fireMax={maxFromFireDaedra} vs daedMax={maxFromDaedroth}, ppDr=[{ppDaedroth},{ppFireDaedra}], cuirassCond={stackCuirass.currentCondition}/{stackCuirass.maxCondition}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive})";
+                    return false;
+                }
+
+                CustomMaterialDefinition humComboDef = CustomMaterialRegistry.GetById(Suite12_MaterialCatalog.MAT_M6_HUM_COMBO_WEP);
+                if (CustomMaterialTargetResolver.ResolveTargetDictionaryValue(humComboDef.DamageVsTarget, sib.Daedroth) != 0)
+                {
+                    detail = "Humanoid+Knight combo dict bled onto Daedroth";
+                    return false;
+                }
+                return true;
             }
-            return true;
+            finally
+            {
+                LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                player.Items.RemoveItem(stackCuirass);
+                player.Items.RemoveItem(stackHelm);
+            }
         }
 
         private static bool SharesAnyTargetGroup(EnemyEntity a, string groupA, EnemyEntity b, string groupB)

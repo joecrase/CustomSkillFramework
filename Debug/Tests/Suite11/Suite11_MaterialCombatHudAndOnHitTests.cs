@@ -217,8 +217,9 @@ namespace CustomSkillFramework
                 string accText = CombatHudFormatter.BuildAccuracySpecialEffectsText(hudSnap);
                 string dmgText = CombatHudFormatter.BuildDamageSpecialEffectsText(hudSnap);
 
-                int minRoll11Z = SvaCompatBridge.IsActive ? 0 : 1;
-                int maxRoll11Z = SvaCompatBridge.IsActive ? 28 : 16;
+                bool overhaul11Z = SvaCompatBridge.IsActive || PcaoCompatBridge.IsArmorHitFormulaActive;
+                int minRoll11Z = overhaul11Z ? 0 : 1;
+                int maxRoll11Z = overhaul11Z ? 32 : 16;
                 bool skelRuleOk = SvaCompatBridge.IsActive
                     ? (!hudSnap.IsSkeletonEdgedHalf && dmgText.Contains("MatVs +5"))
                     : (hudSnap.IsSkeletonEdgedHalf && dmgText.Contains("Edged vs Skeleton (÷2)"));
@@ -292,8 +293,9 @@ namespace CustomSkillFramework
                 string dmgText1 = CombatHudFormatter.BuildIncomingDamageSpecialEffectsText(snap1);
                 Array.Copy(savedPlayerAc, player.ArmorValues, savedPlayerAc.Length);
 
-                int minRoll11AA = SvaCompatBridge.IsActive ? 0 : dreadClaymore.GetBaseDamageMin();
-                int maxRoll11AA = SvaCompatBridge.IsActive ? (dreadClaymore.GetBaseDamageMax() + 15) : dreadClaymore.GetBaseDamageMax();
+                bool overhaul11AA = SvaCompatBridge.IsActive || PcaoCompatBridge.IsArmorHitFormulaActive;
+                int minRoll11AA = overhaul11AA ? 0 : dreadClaymore.GetBaseDamageMin();
+                int maxRoll11AA = overhaul11AA ? (dreadClaymore.GetBaseDamageMax() + 25) : dreadClaymore.GetBaseDamageMax();
                 bool section11AAOk = consoleModesOk && dmgCombo1 > 0 && snap1.HasAttack && snap1.IsHit &&
                     rawRoll1 >= minRoll11AA && rawRoll1 <= maxRoll11AA &&
                     acc1.Contains("EnemyMatVs +10%") && dmgText1.Contains("YourFlatDR -2");
@@ -367,8 +369,9 @@ namespace CustomSkillFramework
 
                 LastPlayerAttackSnapshot mockOutSnap = CombatToHitHudOverlay.GetLastAttackSnapshotForTest();
                 int mockOutRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(mockOutSnap);
-                int minRoll11AB = SvaCompatBridge.IsActive ? 0 : 1;
-                int maxRoll11AB = SvaCompatBridge.IsActive ? 28 : 16;
+                bool overhaul11AB = SvaCompatBridge.IsActive || PcaoCompatBridge.IsArmorHitFormulaActive;
+                int minRoll11AB = overhaul11AB ? 0 : 1;
+                int maxRoll11AB = overhaul11AB ? 28 : 16;
                 bool spyOk = mockOutDmg > 0 && mockOutSnap.WeaponAdjHitDelta == -7 &&
                     mockOutSnap.ExternalDamageDelta == 5 &&
                     string.Equals(mockOutSnap.ExternalDamageProvider, mockTitle, StringComparison.Ordinal) &&

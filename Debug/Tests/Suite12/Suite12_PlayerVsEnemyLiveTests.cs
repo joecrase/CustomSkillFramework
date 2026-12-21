@@ -67,10 +67,13 @@ namespace CustomSkillFramework
                 LiveCombatTestFixtures.SetPermissiveHitAc(daedroth);
                 int ironBlocked = LiveCombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, vanillaIronSword);
                 int customPenetrated = LiveCombatTestFixtures.ExecuteLiveSwing(player, daedrothBeh, customSword);
-                bool tierBypassOk = ironBlocked == 0 && customPenetrated > 0 && daedroth.CurrentHealth == 400 - customPenetrated;
+                bool softMatActive = PcaoCompatBridge.IsArmorHitFormulaActive && PcaoReflectionCache.SoftMatRequireModule;
+                bool ironExpectedOk = softMatActive ? (ironBlocked < customPenetrated / 3) : (ironBlocked == 0);
+                int expectedHp = 400 - ironBlocked - customPenetrated;
+                bool tierBypassOk = ironExpectedOk && customPenetrated > 0 && daedroth.CurrentHealth == expectedHp;
 
                 if (!tierBypassOk)
-                    Debug.LogWarning($"[12A.1-Diag] Daedroth tier penetration failed: ironBlocked={ironBlocked}, customPenetrated={customPenetrated}, hp={daedroth.CurrentHealth}");
+                    Debug.LogWarning($"[12A.1-Diag] Daedroth tier penetration failed: ironBlocked={ironBlocked}, customPenetrated={customPenetrated}, hp={daedroth.CurrentHealth}/{expectedHp}, softMat={softMatActive}");
 
                 CustomSkillTestHarness.Assert(
                     tierBypassOk,
@@ -118,20 +121,21 @@ namespace CustomSkillFramework
                 int customVsCustomBow = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, customBow);
                 bool comboBOk = customVsCustomBow > 0 && knight.CurrentHealth == hp1 - customVsCustomBow;
 
+                bool overhaulActive = SvaCompatBridge.IsActive || PcaoCompatBridge.IsArmorHitFormulaActive;
                 int hammerVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaSilverHammer);
-                int minHammerDmg = SvaCompatBridge.IsActive
+                int minHammerDmg = overhaulActive
                     ? 1
                     : (3 + strMod + vanillaSilverHammer.GetWeaponMaterialModifier() + 10);
 
                 int daggerVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, vanillaDaedricDagger);
-                // Allow modest headroom when third-party combat mods (e.g. Tome of Battle / RoleplayRealism / SVA)
+                // Allow modest headroom when third-party combat mods (e.g. Tome of Battle / RoleplayRealism / SVA / PCAO)
                 // add skill/stance damage bonuses on top of vanilla dagger base damage
                 int baseDaggerCap = Math.Max(1, 6 + strMod + vanillaDaedricDagger.GetWeaponMaterialModifier() - 41);
-                int maxDaggerDmg = SvaCompatBridge.IsActive ? Math.Max(baseDaggerCap, 35) : Math.Max(baseDaggerCap, 8);
+                int maxDaggerDmg = overhaulActive ? Math.Max(baseDaggerCap, 35) : Math.Max(baseDaggerCap, 8);
 
                 int hp4 = knight.CurrentHealth;
                 int unarmedVsCustom = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, null);
-                bool hammerBeatsDagger = SvaCompatBridge.IsActive || hammerVsCustom > daggerVsCustom;
+                bool hammerBeatsDagger = overhaulActive || hammerVsCustom > daggerVsCustom;
                 bool comboCOk = hammerVsCustom >= minHammerDmg &&
                                 hammerBeatsDagger &&
                                 knight.CurrentHealth == hp4 - unarmedVsCustom &&

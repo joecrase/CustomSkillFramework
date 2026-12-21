@@ -170,10 +170,21 @@ namespace CustomSkillFramework
 
             try
             {
-                if (mat.ArmorRating > 0 && player.ArmorValues[(int)BodyParts.Chest] >= unarmoredAc)
+                if (mat.ArmorRating > 0)
                 {
-                    detail = $"ArmorRating={mat.ArmorRating} did not improve Chest AC ({unarmoredAc} -> {player.ArmorValues[(int)BodyParts.Chest]})";
-                    return false;
+                    if (PcaoCompatBridge.IsArmorHitFormulaActive)
+                    {
+                        if (player.ArmorValues[(int)BodyParts.Chest] != unarmoredAc)
+                        {
+                            detail = $"PCAO active: ArmorRating={mat.ArmorRating} should not modify Chest AC ({unarmoredAc} -> {player.ArmorValues[(int)BodyParts.Chest]})";
+                            return false;
+                        }
+                    }
+                    else if (player.ArmorValues[(int)BodyParts.Chest] >= unarmoredAc)
+                    {
+                        detail = $"ArmorRating={mat.ArmorRating} did not improve Chest AC ({unarmoredAc} -> {player.ArmorValues[(int)BodyParts.Chest]})";
+                        return false;
+                    }
                 }
 
                 DaggerfallUnityItem testHammer = ItemBuilder.CreateWeapon(Weapons.Warhammer, WeaponMaterialTypes.Iron);

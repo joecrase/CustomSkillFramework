@@ -273,7 +273,7 @@ namespace CustomSkillFramework
         /// </summary>
         private static int[] ApplyCustomArmorRating(PlayerEntity player, DaggerfallUnityItem item, CustomMaterialDefinition mat)
         {
-            if (player?.ArmorValues == null || item == null)
+            if (player?.ArmorValues == null || item == null || PcaoCompatBridge.IsArmorHitFormulaActive)
                 return null;
 
             if (item.IsShield)

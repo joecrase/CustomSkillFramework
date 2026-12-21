@@ -71,6 +71,7 @@ namespace CustomSkillFramework
             DaggerfallUnityItem origChest = player.ItemEquipTable.GetItem(EquipSlots.ChestArmor);
             DaggerfallUnityItem origLeft = player.ItemEquipTable.GetItem(EquipSlots.LeftHand);
 
+            bool prevSuppressPcao = PcaoReflectionCache.TestSuppressLiveMod;
             bool prevOverride = SvaReflectionCache.TestOverrideActive;
             float prevPlayerDmg = SvaReflectionCache.TestPlayerDamage;
             float prevEnemyDmg = SvaReflectionCache.TestEnemyDamage;
@@ -80,6 +81,7 @@ namespace CustomSkillFramework
 
             try
             {
+                PcaoReflectionCache.TestSuppressLiveMod = true;
                 player.MaxHealth = Mathf.Max(origMaxHp, 5000);
                 player.CurrentHealth = player.MaxHealth;
                 if (player.Level < 2)
@@ -104,6 +106,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                PcaoReflectionCache.TestSuppressLiveMod = prevSuppressPcao;
                 SvaReflectionCache.TestOverrideActive = prevOverride;
                 SvaReflectionCache.TestPlayerDamage = prevPlayerDmg;
                 SvaReflectionCache.TestEnemyDamage = prevEnemyDmg;

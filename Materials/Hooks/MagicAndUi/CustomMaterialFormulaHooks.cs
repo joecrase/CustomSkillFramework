@@ -59,7 +59,8 @@ namespace CustomSkillFramework
         {
             if (!CustomMaterialRegistry.HasAnyMaterials &&
                 !CustomCombatEventHandlerCompat.IsVanillaCombatEventHandlerActive() &&
-                !SvaCompatBridge.IsActive)
+                !SvaCompatBridge.IsActive &&
+                !PcaoCompatBridge.IsActive)
             {
                 return;
             }
@@ -88,6 +89,9 @@ namespace CustomSkillFramework
 
             CustomMaterialItemHooks.prevApplyConditionDamage = InstallOrChainFormula(
                 mod, FormulaHookNames.APPLY_CONDITION_DAMAGE_THROUGH_PHYSICAL_HIT, CustomMaterialItemHooks.OnApplyConditionDamageThroughPhysicalHit, CustomMaterialItemHooks.prevApplyConditionDamage);
+
+            CustomMaterialItemHooks.prevDamageEquipment = InstallOrChainFormula(
+                mod, FormulaHookNames.DAMAGE_EQUIPMENT, CustomMaterialItemHooks.OnDamageEquipment, CustomMaterialItemHooks.prevDamageEquipment);
 
             CustomMaterialMagicHooks.prevSavingThrow = InstallOrChainFormula(
                 mod, FormulaHookNames.SAVING_THROW, CustomMaterialMagicHooks.OnSavingThrow, CustomMaterialMagicHooks.prevSavingThrow);

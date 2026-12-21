@@ -41,7 +41,7 @@ namespace CustomSkillFramework
 
             if (snap.WeaponAdjHitDelta != 0)
             {
-                string src = !string.IsNullOrEmpty(snap.WeaponAdjHitProvider) ? $" <color=#FFD27F>[{snap.WeaponAdjHitProvider}]</color>" : string.Empty;
+                string src = CombatFormulaPanelRenderer.FormatModBadge(snap.WeaponAdjHitProvider);
                 effects.Add($"WeaponHitAdj {snap.WeaponAdjHitDelta:+#;-#;0}%{src}");
             }
             if (snap.TierBypassedByMaterial)
@@ -127,7 +127,7 @@ namespace CustomSkillFramework
 
             if (snap.ExternalDamageDelta != 0 || !string.IsNullOrEmpty(snap.ExternalDamageProvider))
             {
-                string src = !string.IsNullOrEmpty(snap.ExternalDamageProvider) ? $" <color=#FFD27F>[{snap.ExternalDamageProvider}]</color>" : string.Empty;
+                string src = CombatFormulaPanelRenderer.FormatModBadge(snap.ExternalDamageProvider);
                 effects.Add($"DmgHook {snap.ExternalDamageDelta:+#;-#;0}{src}");
             }
             if (!string.IsNullOrEmpty(snap.CustomPropsAwareness))
@@ -213,18 +213,26 @@ namespace CustomSkillFramework
         private static void AppendDefenderDamageReductionEffects(LastPlayerAttackSnapshot snap, List<string> effects)
         {
             if (snap.SvaArmorAbsorption != 0)
-                effects.Add($"ArmorAbsorb {-snap.SvaArmorAbsorption:+#;-#;0} <color=#FFD27F>[SVA]</color>");
+                effects.Add($"ArmorAbsorb {-snap.SvaArmorAbsorption:+#;-#;0} <color=#4EC9B0>[SVA]</color>");
 
+            int csfDrSum = snap.DefenderFlatDamageReduction + snap.DefenderTargetDamageReduction +
+                           snap.DefenderWeaponTypeDamageReduction + snap.DefenderWeaponMatDamageReduction;
             int matDrTotal = snap.DefenderDamageReduction - snap.SvaArmorAbsorption;
-            if (matDrTotal == 0)
+            int pcaoDr = (string.Equals(snap.ArmorFormulaProvider, ModCompatKeys.MOD_PCAO, StringComparison.OrdinalIgnoreCase) && matDrTotal > csfDrSum)
+                ? (matDrTotal - csfDrSum)
+                : 0;
+            if (pcaoDr > 0)
+                effects.Add($"TargetArmor {-pcaoDr:+#;-#;0} <color=#FFAA55>[PCAO]</color>");
+
+            int remainingDr = matDrTotal - pcaoDr;
+            if (remainingDr == 0)
                 return;
 
             string src = !string.IsNullOrEmpty(snap.DefenderArmorSourceDamage) ? $" <color=#77CCFF>[{snap.DefenderArmorSourceDamage}]</color>" : string.Empty;
-            bool hasSubBreakdown = snap.DefenderFlatDamageReduction != 0 || snap.DefenderTargetDamageReduction != 0 ||
-                                   snap.DefenderWeaponTypeDamageReduction != 0 || snap.DefenderWeaponMatDamageReduction != 0;
+            bool hasSubBreakdown = csfDrSum != 0;
             if (!hasSubBreakdown)
             {
-                effects.Add($"TargetDR {-matDrTotal:+#;-#;0}{src}");
+                effects.Add($"TargetDR {-remainingDr:+#;-#;0}{src}");
                 return;
             }
             if (snap.DefenderFlatDamageReduction != 0)

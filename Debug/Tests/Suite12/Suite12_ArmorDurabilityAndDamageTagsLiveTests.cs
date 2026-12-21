@@ -105,8 +105,9 @@ namespace CustomSkillFramework
 
                 int preBreakChestAc = player.ArmorValues[(int)BodyParts.Chest];
                 int preBreakDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, knight, (int)BodyParts.Chest, knightSword);
-                if (preBreakDr != 10 || preBreakChestAc >= unarmoredChestAc)
-                    issues.Add($"PreBreakDefenseMismatch(dr={preBreakDr}/10, ac={preBreakChestAc}/{unarmoredChestAc})");
+                bool preBreakAcOk = PcaoCompatBridge.IsArmorHitFormulaActive ? (preBreakChestAc == unarmoredChestAc) : (preBreakChestAc < unarmoredChestAc);
+                if (preBreakDr != 10 || !preBreakAcOk)
+                    issues.Add($"PreBreakDefenseMismatch(dr={preBreakDr}/10, ac={preBreakChestAc}/{unarmoredChestAc}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive})");
 
                 // 3. Drive live swings + condition hits until fragile cuirass naturally breaks (currentCondition == 0)
                 LiveCombatTestFixtures.SetPermissiveHitAc(player);
@@ -136,10 +137,12 @@ namespace CustomSkillFramework
                 int postBreakLeftArmAc = player.ArmorValues[(int)BodyParts.LeftArm];
                 int postBreakChestDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, knight, (int)BodyParts.Chest, knightSword);
                 int postBreakLeftArmDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, knight, (int)BodyParts.LeftArm, knightSword);
-                int expectedShieldProtectedAc = Mathf.Clamp(unarmoredChestAc - (6 * 5), sbyte.MinValue, sbyte.MaxValue);
+                int expectedShieldProtectedAc = PcaoCompatBridge.IsArmorHitFormulaActive
+                    ? unarmoredChestAc
+                    : Mathf.Clamp(unarmoredChestAc - (6 * 5), sbyte.MinValue, sbyte.MaxValue);
                 int expectedPostBreakChestAc = SvaCompatBridge.IsImprovedShieldsActive ? expectedShieldProtectedAc : unarmoredChestAc;
                 if (postBreakChestDr != 4 || postBreakChestAc != expectedPostBreakChestAc || postBreakLeftArmDr != 4 || postBreakLeftArmAc != expectedShieldProtectedAc)
-                    issues.Add($"PostBreakDefenseMismatch(chestDr={postBreakChestDr}/4, chestAc={postBreakChestAc}/{expectedPostBreakChestAc}, leftArmDr={postBreakLeftArmDr}/4, leftArmAc={postBreakLeftArmAc}/{expectedShieldProtectedAc})");
+                    issues.Add($"PostBreakDefenseMismatch(chestDr={postBreakChestDr}/4, chestAc={postBreakChestAc}/{expectedPostBreakChestAc}, leftArmDr={postBreakLeftArmDr}/4, leftArmAc={postBreakLeftArmAc}/{expectedShieldProtectedAc}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive})");
 
                 // 5. Subsequent Chest strike after breakage must NOT fire OnArmorMaterialHit for broken cuirass,
                 //    and a LeftArm strike MUST fire OnArmorMaterialHit for the intact indestructible Tower_Shield
@@ -229,11 +232,11 @@ namespace CustomSkillFramework
                 int drUntaggedVsVuln = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(knight, player, (int)BodyParts.Chest, untaggedStaff);
                 if (drPolearmVsVuln != -6 || hitPolearmVsVuln != 15 || drUntaggedVsVuln != 8)
                     issues.Add($"CavalryTagMathMismatch(poleDr={drPolearmVsVuln}/-6, poleHit={hitPolearmVsVuln}/15, untaggedDr={drUntaggedVsVuln}/8)");
-                int dmgPolearmVsVuln = SvaCompatBridge.IsActive
-                    ? LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, knightBeh, knight, polearmStaff, 6)
+                int dmgPolearmVsVuln = (SvaCompatBridge.IsActive || PcaoCompatBridge.IsArmorHitFormulaActive)
+                    ? LiveCombatAssertionHelpers.MeasurePeakLiveSwing(player, knightBeh, knight, polearmStaff, 10)
                     : LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, polearmStaff);
                 if (dmgPolearmVsVuln <= dmgPolearmVsWard)
-                    issues.Add($"LivePolearmDamageScalingFailed(vsVuln={dmgPolearmVsVuln} <= vsWard={dmgPolearmVsWard})");
+                    issues.Add($"LivePolearmDamageScalingFailed(vsVuln={dmgPolearmVsVuln} <= vsWard={dmgPolearmVsWard}, drWard={drPolearmVsWard}, drVuln={drPolearmVsVuln}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive})");
                 // 3. Enemy-vs-Enemy swing with Polearm Staff must apply tag vulnerability without leaking into player HUD
                 CombatToHitHudOverlay.ResetLastAttackForTest();
                 attackerNpc.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 80);

@@ -99,6 +99,9 @@ namespace CustomSkillFramework
                 if (SvaCompatBridge.IsActive && SvaCompatBridge.HasCustomInvolvement(attacker, target, weapon))
                     return SvaCompatBridge.CalculateAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon);
 
+                if (PcaoCompatBridge.IsArmorHitFormulaActive && PcaoCompatBridge.HasCustomInvolvement(attacker, target, weapon))
+                    return PcaoCompatBridge.CalculateAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon);
+
                 CustomMaterialDefinition weaponMat = weapon != null ? CustomMaterialRegistry.GetMaterialForItem(weapon) : null;
                 bool defenderHasCustomArmor = MaterialAttackPipeline.EntityHasEquippedCustomMaterialArmor(target);
 

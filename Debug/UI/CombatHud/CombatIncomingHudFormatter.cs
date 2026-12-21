@@ -43,7 +43,7 @@ namespace CustomSkillFramework
 
             if (snap.WeaponAdjHitDelta != 0)
             {
-                string src = !string.IsNullOrEmpty(snap.WeaponAdjHitProvider) ? $" <color=#FFD27F>[{snap.WeaponAdjHitProvider}]</color>" : string.Empty;
+                string src = CombatFormulaPanelRenderer.FormatModBadge(snap.WeaponAdjHitProvider);
                 effects.Add($"WeaponHitAdj {snap.WeaponAdjHitDelta:+#;-#;0}%{src}");
             }
 
@@ -101,7 +101,7 @@ namespace CustomSkillFramework
 
             if (snap.ExternalDamageDelta != 0 || !string.IsNullOrEmpty(snap.ExternalDamageProvider))
             {
-                string src = !string.IsNullOrEmpty(snap.ExternalDamageProvider) ? $" <color=#FFD27F>[{snap.ExternalDamageProvider}]</color>" : string.Empty;
+                string src = CombatFormulaPanelRenderer.FormatModBadge(snap.ExternalDamageProvider);
                 effects.Add($"DmgHook {snap.ExternalDamageDelta:+#;-#;0}{src}");
             }
             if (!string.IsNullOrEmpty(snap.CustomPropsAwareness))
@@ -135,13 +135,18 @@ namespace CustomSkillFramework
         private static void AppendPlayerDamageReductionEffects(LastEnemyAttackSnapshot snap, List<string> effects)
         {
             if (snap.SvaArmorAbsorption != 0)
-                effects.Add($"ArmorAbsorb {-snap.SvaArmorAbsorption:+#;-#;0} <color=#FFD27F>[SVA]</color>");
+                effects.Add($"ArmorAbsorb {-snap.SvaArmorAbsorption:+#;-#;0} <color=#4EC9B0>[SVA]</color>");
 
+            int csfDrSum = snap.PlayerFlatDamageReduction + snap.PlayerTargetDamageReduction +
+                           snap.PlayerWeaponTypeDamageReduction + snap.PlayerWeaponMatDamageReduction;
             int matDrTotal = snap.PlayerDamageReduction - snap.SvaArmorAbsorption;
-            if (matDrTotal == 0)
-                return;
+            int pcaoDr = (string.Equals(snap.ArmorFormulaProvider, ModCompatKeys.MOD_PCAO, System.StringComparison.OrdinalIgnoreCase) && matDrTotal > csfDrSum)
+                ? (matDrTotal - csfDrSum)
+                : 0;
 
             string src = !string.IsNullOrEmpty(snap.PlayerArmorSourceDamage) ? $" <color=#77CCFF>[{snap.PlayerArmorSourceDamage}]</color>" : string.Empty;
+            if (pcaoDr > 0)
+                effects.Add($"YourArmorMit {-pcaoDr:+#;-#;0} <color=#FFAA55>[PCAO]</color>{src}");
             if (snap.PlayerFlatDamageReduction != 0)
                 effects.Add($"YourFlatDR {-snap.PlayerFlatDamageReduction:+#;-#;0}{src}");
             if (snap.PlayerTargetDamageReduction != 0)

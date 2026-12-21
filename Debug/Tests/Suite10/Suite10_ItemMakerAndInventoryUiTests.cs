@@ -297,16 +297,19 @@ namespace CustomSkillFramework
                     bool parsedBefore = int.TryParse(chestBeforeEquip, out int chestValBefore);
                     bool parsedAfterEquip = int.TryParse(chestAfterEquip, out int chestValAfterEquip);
                     bool parsedAfterUnequip = int.TryParse(chestAfterUnequip, out int chestValAfterUnequip);
+                    bool pcaoAcSkipped = PcaoCompatBridge.IsArmorHitFormulaActive;
+                    bool chestAcBehaviorOk = pcaoAcSkipped
+                        ? (chestValAfterEquip == chestValBefore && chestValAfterUnequip == chestValBefore)
+                        : (chestValAfterEquip != chestValBefore && chestValAfterUnequip == chestValBefore);
 
                     bool uiPaperDollOk =
                         parsedBefore && parsedAfterEquip && parsedAfterUnequip &&
-                        chestValAfterEquip != chestValBefore &&
-                        chestValAfterUnequip == chestValBefore &&
+                        chestAcBehaviorOk &&
                         infoPanelText.IndexOf("+14 to armor", StringComparison.Ordinal) >= 0 &&
                         infoPanelText.IndexOf("Astral Steel Cuirass", StringComparison.Ordinal) >= 0 &&
                         weaponInfoPanelText.IndexOf("Astral Steel Longsword", StringComparison.Ordinal) >= 0;
                     if (!uiPaperDollOk)
-                        Debug.LogWarning($"[10G.1-Diag] chest={chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, armorInfo='{infoPanelText.Trim()}', weaponInfo='{weaponInfoPanelText.Trim()}'.");
+                        Debug.LogWarning($"[10G.1-Diag] chest={chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, pcaoAcSkipped={pcaoAcSkipped}, armorInfo='{infoPanelText.Trim()}', weaponInfo='{weaponInfoPanelText.Trim()}'.");
                     CustomSkillTestHarness.Assert(
                     uiPaperDollOk,
                     $"10G.1: PaperDoll or InfoPanel custom armor/weapon UI mismatch (chest: {chestBeforeEquip}->{chestAfterEquip}->{chestAfterUnequip}, armorInfo='{infoPanelText.Trim()}', weaponInfo='{weaponInfoPanelText.Trim()}')",

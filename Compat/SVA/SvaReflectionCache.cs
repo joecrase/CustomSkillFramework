@@ -43,7 +43,8 @@ namespace CustomSkillFramework
         internal static Action<DaggerfallEntity, DaggerfallEntity, Poisons, bool> InflictPoisonDelegate { get; private set; }
         internal static Func<DaggerfallUnityItem, bool> IsRingOfNamiraDelegate { get; private set; }
 
-        // Test override state so Suite 15 can deterministically exercise SVA rules even when SVA is disabled
+        // Test override state so Suite 15 can deterministically exercise SVA rules even without SVA installed
+        internal static bool TestSuppressLiveMod { get; set; }
         internal static bool TestOverrideActive { get; set; }
         internal static float TestPlayerDamage { get; set; } = 1f;
         internal static float TestEnemyDamage { get; set; } = 1f;
@@ -88,6 +89,8 @@ namespace CustomSkillFramework
         {
             get
             {
+                if (TestSuppressLiveMod)
+                    return false;
                 if (TestOverrideActive)
                     return true;
                 if (!initialized)

@@ -60,6 +60,7 @@ namespace CustomSkillFramework
             int dodgePenalty = -(target.Skills.GetLiveSkillValue(DFCareer.Skills.Dodging) / 4);
             int monsterAdj = (target.EntityType == EntityTypes.EnemyMonster ? 40 : 0) - 50;
             SvaCombatHudTelemetry.ApplyCrosshairTargetModifiers(player, target, ref dodgePenalty, ref monsterAdj);
+            PcaoCombatHudTelemetry.ApplyCrosshairTargetModifiers(player, target, ref dodgePenalty, ref monsterAdj);
 
             int weaponVsTarget = (weapon != null && weaponMat != null)
                 ? CustomMaterialTargetResolver.ResolveTargetDictionaryValue(weaponMat.ToHitVsTarget, target)
@@ -67,42 +68,30 @@ namespace CustomSkillFramework
 
             int adrenaline = FormulaHelper.CalculateAdrenalineRushToHit(player, target);
 
-            int playerBaseSum = baseMods.Total;
             int targetOnlyPreAdj = agiDiff + luckDiff + dodgePenalty + monsterAdj + weaponVsTarget + adrenaline;
 
-            // Probe FormulaHelper.AdjustWeaponHitChanceMod so third-party weapon hit hooks appear live
-            int postAdjFull = weapon != null
-                ? FormulaHelper.AdjustWeaponHitChanceMod(player, target, playerBaseSum + targetOnlyPreAdj, 0, weapon)
-                : (playerBaseSum + targetOnlyPreAdj);
-            int wepAdjDelta = postAdjFull - (playerBaseSum + targetOnlyPreAdj);
-            string wepAdjProvider = wepAdjDelta != 0
-                ? CombatFormulaPanelRenderer.GetFormulaOverrideProviderTitle(FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD)
-                : null;
-
-            var parts = new List<string>(9)
+            var parts = new List<string>(7)
             {
                 $"AgiDiff {agiDiff:+#;-#;0}%",
                 $"LuckDiff {luckDiff:+#;-#;0}%",
                 $"Dodge {dodgePenalty:+#;-#;0}%",
                 $"Base/Monster {monsterAdj:+#;-#;0}%"
             };
-            AppendOptionalCrosshairTerms(parts, adrenaline, weaponVsTarget, weaponMat, wepAdjDelta, wepAdjProvider);
+            AppendOptionalCrosshairTerms(parts, adrenaline, weaponVsTarget, weaponMat);
 
             breakdown = string.Join(", ", parts);
-            return targetOnlyPreAdj + wepAdjDelta;
+            return targetOnlyPreAdj;
         }
 
         /// <summary>
-        /// Appends non-zero conditional terms (adrenaline rush, custom material vs-target accuracy,
-        /// and third-party weapon hit hook adjustments) to <paramref name="parts"/>.
+        /// Appends non-zero conditional target matchup terms (adrenaline rush and custom material
+        /// vs-target accuracy) to <paramref name="parts"/>.
         /// </summary>
         private static void AppendOptionalCrosshairTerms(
             List<string> parts,
             int adrenaline,
             int weaponVsTarget,
-            CustomMaterialDefinition weaponMat,
-            int wepAdjDelta,
-            string wepAdjProvider)
+            CustomMaterialDefinition weaponMat)
         {
             if (adrenaline != 0)
                 parts.Add($"Adren {adrenaline:+#;-#;0}%");
@@ -111,12 +100,6 @@ namespace CustomSkillFramework
             {
                 string src = !string.IsNullOrEmpty(weaponMat?.DisplayName) ? $" [{weaponMat.DisplayName}]" : string.Empty;
                 parts.Add($"MatVs {weaponVsTarget:+#;-#;0}%{src}");
-            }
-
-            if (wepAdjDelta != 0)
-            {
-                string src = !string.IsNullOrEmpty(wepAdjProvider) ? $" [{wepAdjProvider}]" : string.Empty;
-                parts.Add($"WepAdj {wepAdjDelta:+#;-#;0}%{src}");
             }
         }
     }

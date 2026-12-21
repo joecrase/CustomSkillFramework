@@ -79,10 +79,14 @@ namespace CustomSkillFramework
             CustomMaterialInventoryUiHook.TickEquipChangeSync(player);
             int afterUnequipChestAc = player.ArmorValues[(int)BodyParts.Chest];
 
-            bool syncOk = afterEquipChestAc == Mathf.Clamp(baselineChestAc - (14 * 5), sbyte.MinValue, sbyte.MaxValue) &&
+            int expectedEquippedChestAc = PcaoCompatBridge.IsArmorHitFormulaActive
+                ? baselineChestAc
+                : Mathf.Clamp(baselineChestAc - (14 * 5), sbyte.MinValue, sbyte.MaxValue);
+            bool syncOk = afterEquipChestAc == expectedEquippedChestAc &&
                 afterUnequipChestAc == baselineChestAc;
             if (!syncOk)
-                Debug.LogWarning($"[11S.1-Diag] Immediate equip/unequip sync mismatch: {baselineChestAc}->{afterEquipChestAc}->{afterUnequipChestAc}.");
+                Debug.LogWarning($"[11S.1-Diag] Immediate equip/unequip sync mismatch: {baselineChestAc}->{afterEquipChestAc}->{afterUnequipChestAc}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive}.");
+
             CustomSkillTestHarness.Assert(syncOk,
                 $"11S.1: Immediate equip/unequip sync mismatch (base={baselineChestAc}, equipped={afterEquipChestAc}, unequipped={afterUnequipChestAc})",
                 ref passed, ref total, failures);

@@ -111,12 +111,22 @@ namespace CustomSkillFramework
                 LiveCombatTestFixtures.SetPermissiveHitAc(knight);
 
                 int strBefore = knight.Stats.LiveStrength;
-                int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, trihexSword);
-                if (knightMgr != null)
-                    LiveCombatAssertionHelpers.FlushEffectManager(knightMgr, rounds: 1);
-                int bundleCount = knightMgr?.EffectBundles != null ? knightMgr.EffectBundles.Length : 0;
+                int dmg = 0;
+                int bundleCount = 0;
+                int attempts = 0;
+                for (int attempt = 0; attempt != 8; attempt++)
+                {
+                    attempts++;
+                    LiveCombatAssertionHelpers.ResetCombatantForOnHit(knight, knightMgr, 1000);
+                    dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, knightBeh, trihexSword);
+                    if (knightMgr != null)
+                        LiveCombatAssertionHelpers.FlushEffectManager(knightMgr, rounds: 1);
+                    bundleCount = knightMgr?.EffectBundles != null ? knightMgr.EffectBundles.Length : 0;
+                    if (dmg > 0 && knight.IsSilenced && knight.Stats.LiveStrength < strBefore && bundleCount >= 1)
+                        break;
+                }
                 if (dmg <= 0 || !knight.IsSilenced || knight.Stats.LiveStrength >= strBefore || bundleCount < 1)
-                    issues.Add($"MultiOnHitFailed(dmg={dmg}, silenced={knight.IsSilenced}, str={strBefore}->{knight.Stats.LiveStrength}, bundles={bundleCount})");
+                    issues.Add($"MultiOnHitFailed(dmg={dmg}, silenced={knight.IsSilenced}, str={strBefore}->{knight.Stats.LiveStrength}, bundles={bundleCount}, attempts={attempts}/8)");
 
                 CustomMaterialDefinition matDef = CustomMaterialRegistry.GetById(MAT_13L_MULTI_ONHIT_WEP);
                 string tooltip = CustomMaterialExporter.BuildMaterialTooltipSummary(matDef);

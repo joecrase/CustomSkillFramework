@@ -212,6 +212,17 @@ namespace CustomSkillFramework
                 return 0;
 
             int acPoints = Mathf.Clamp(100 - armorValues[struckBodyPart], 0, 120);
+            if (acPoints <= 0 && PcaoCompatBridge.IsArmorHitFormulaActive)
+            {
+                List<DaggerfallUnityItem> items = CustomMaterialDefenseResolver.GetPhysicalDefenseItemsForBodyPart(player, struckBodyPart);
+                int maxTier = 0;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (CustomMaterialRegistry.GetMaterialForItem(items[i]) != null)
+                        maxTier = Mathf.Max(maxTier, PcaoDefenseAndArmorHelper.ResolvePcaoArmorTier(items[i]));
+                }
+                acPoints = Mathf.Clamp(maxTier * 10, 0, 100);
+            }
             if (acPoints <= 0)
                 return 0;
 

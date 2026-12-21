@@ -1,6 +1,6 @@
 # CustomSkillFramework (v1.3) — Automated & Player Regression Test Guide
 
-This guide documents all **15 test suites** in `Debug/Tests/CustomSkillTestRunner.cs` (`csf_run_all_tests`), backed by shared combat/magic fixtures in `Debug/Tests/Shared/`, covering both:
+This guide documents all **16 test suites** in `Debug/Tests/CustomSkillTestRunner.cs` (`csf_run_all_tests`), backed by shared combat/magic fixtures in `Debug/Tests/Shared/`, covering both:
 1. **Technical Verification:** What internal APIs, `ModMessage` endpoints, reflection bindings, live combat/magic/physics engines, and state assertions each suite runs programmatically.
 2. **Player-Focused In-Game Testing:** Step-by-step instructions to manually verify each part and sub-part during live gameplay.
 
@@ -12,10 +12,10 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 
 | Command | Behavior |
 | :--- | :--- |
-| **`csf_run_all_tests`** | Runs all **13 synchronous suites** (`1`–`9`, `11`, `12`, `13`, and `15`) plus the **Suite 14** 3D physics coroutine without opening any UI windows. |
+| **`csf_run_all_tests`** | Runs all **14 synchronous suites** (`1`–`9`, `11`, `12`, `13`, `15`, and `16`) plus the **Suite 14** 3D physics coroutine without opening any UI windows. |
 | **`csf_run_all_tests ui`** | Runs all synchronous suites and launches **Suite 10** (multi-frame UI coroutine). |
 | **`csf_run_all_tests all`** | Runs all synchronous suites, then chains **Suite 14** (3D physics coroutine) and **Suite 10** (multi-frame UI coroutine) sequentially so UI window transitions never race with active 3D projectiles. |
-| **`csf_run_all_tests [1..15 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`, `sva`). |
+| **`csf_run_all_tests [1..16 \| keyword]`** | Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`, `sva`, `pcao`). |
 
 
 > **Zero-Pollution Guarantee:** Every automated test uses isolated `CSF.SelfTest.*` identifiers, isolates synthetic combat/advancement tests from third-party gameplay coroutines (`CustomCombatEventHandlerCompat.BeginTestSuiteIsolation()`, `CustomTomeOfBattleCompat.BeginTestSuiteIsolation()`, and detached `PlayerEntity` advancement checks), snapshots and restores player vitals/equipment (`Health`, `Magicka`, `Fatigue`, `SkillUses`, `ItemEquipTable`, `CurrentLevelUpSkillSum`, `ReadyToLevelUp`), sweeps active `DaggerfallMissile` instances and non-HUD UI windows, and scrubs all test skills, triggers, modifiers, enchantments, and guild bindings inside a `finally` block.
@@ -339,3 +339,17 @@ Suite 15 (`Debug/Tests/Suite15/Suite15_SvaCompatTests.cs` and `Suite15_SvaFeatur
 ### How a Player Can Test Suite 15 In-Game
 1. **Run Suite 15 via Console:** Open the console (`~`) and run `csf_run_all_tests 15` (or `csf_run_all_tests sva`) to execute all **16 SVA compatibility checks** (works whether **SphincterVision Attacks!** and its optional **Short Bow** / **Improved Shields** modules are active in your load order or tested via CSF's simulation snapshot).
 2. **In-Game SVA + HUD Spot Checks:** With **SphincterVision Attacks!** loaded after **RoleplayRealism** and before **RoleplayRealism-Items** (and **CustomSkillFramework** below all of them), open `csf_combat_hud` and equip custom-material weapons/armor to inspect `[SVA Inlined]` formula status, inverted material accuracy (`Mat -8%`), `ArmorAbsorb -N [SVA]`, and `FlatDR` / `YourFlatDR` breakdowns in real time.
+
+---
+
+## Suite 16: Physical Combat and Armor Overhaul (PCAO v1.44) Compatibility (`pcao`)
+
+Suite 16 (`Debug/Tests/Suite16/Suite16_PcaoCompatTests.cs`, `Suite16_PcaoArmorAndShieldTests.cs`, and `Suite16_PcaoCombatAndHudTests.cs`) executes **10 live checks** (`16.1.1`–`16.2.5`) verifying direct-pipe PCAO compatibility across both active PCAO installations and CSF's simulation snapshot.
+
+### Section Breakdown (`16.1`–`16.2`)
+* **16.1 — Involvement Gate, `1..10` Tiers, Under-Armor Shields & Wear (`Suite16_PcaoArmorAndShieldTests.cs`):** Verifies pure vanilla fast-path routing (`HasCustomInvolvement == false`), `FormulaHelper` override wiring and `ToHitAndDamageMods` struct adaptation (`16.1.1`), custom Glass armor (`Tier 9`) and shield (`Tier 10`) mapping plus `PlayerEntity.ArmorValues` AC non-double-dipping (`16.1.2`), `CompareShieldToUnderArmor` tier comparison (`16.1.3`), PCAO percentage mitigation composing with CSF `FlatDamageReduction` and `DamageMultiplierVsWeaponType` (`16.1.4`), and `ConditionLossMultiplier` (`0.0x` vs `3.0x`) + `fadingEnchantedItems` enchanted item destruction (`16.1.5`).
+* **16.2 — Weapon To-Hit, `softMaterialRequirements`, Condition, Silver, Skills & HUD (`Suite16_PcaoCombatAndHudTests.cs`):** Verifies `DamageModifier * 2 + 2` (`+12%` for Glass) and `SvaToHitModifier` (`16.2.1`), `softMaterialRequirements` scaling vs hard-blocking when `false` and `CanHitTargets` bypass (`16.2.2`), `conditionBasedEffectiveness` pristine vs worn weapon scaling (`16.2.3`), Silver `2x` Undead multiplier + `AllowPoison = false` poison stripping + single VCEH event broadcast (`16.2.4`), and neutralized placeholder career skill baselines + PCAO crosshair target modifiers + Combat HUD (`[PCAO Inlined]`) telemetry (`16.2.5`).
+
+### How a Player Can Test Suite 16 In-Game
+1. **Run Suite 16 via Console:** Open the console (`~`) and run `csf_run_all_tests 16` (or `csf_run_all_tests pcao`) to execute all **10 PCAO compatibility checks**.
+2. **In-Game PCAO + HUD Spot Checks:** With **PhysicalCombatAndArmorOverhaul** loaded after **Vanilla Combat Event Handler** and **RoleplayRealism** (and **CustomSkillFramework** below it), open `csf_combat_hud` and equip custom-material weapons, shields, or armor to inspect `[PCAO Inlined]` formula tags, `+2..+14` weapon accuracy scaling, percentage mitigation, and zero phantom Character Sheet AC changes.

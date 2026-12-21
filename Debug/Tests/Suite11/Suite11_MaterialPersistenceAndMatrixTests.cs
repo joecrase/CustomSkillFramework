@@ -192,7 +192,9 @@ namespace CustomSkillFramework
                 for (int attempt = 0; attempt < 30 && evePenetratedDaedra <= 0; attempt++)
                     evePenetratedDaedra = CustomMaterialCombatHooks.OnCalculateAttackDamage(humAtt, daedraDef, false, 100, blightSword);
 
-                int maxBlockedDaedraDmg = SvaCompatBridge.IsActive ? 1 : 0;
+                int maxBlockedDaedraDmg = (PcaoCompatBridge.IsArmorHitFormulaActive && PcaoReflectionCache.SoftMatRequireModule)
+                    ? 2
+                    : (SvaCompatBridge.IsActive ? 1 : 0);
                 int leakedPlayerUses = CustomSkillRegistry.ActiveStates.TryGetValue(eveLeakSkillId, out CustomSkillState leakState) ? leakState.Uses : 0;
                 bool outHudHasAttack = CombatToHitHudOverlay.GetLastAttackSnapshotForTest().HasAttack;
                 bool inHudHasAttack = CombatIncomingHudOverlay.GetLastEnemyAttackSnapshotForTest().HasAttack;

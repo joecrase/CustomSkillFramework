@@ -178,11 +178,13 @@ namespace CustomSkillFramework
                     issues.Add($"DefaultZeroShieldAcMismatch({part}:{delta}/{expected})");
             }
 
-            // 2. Non-zero ShieldArmorRating = 4 adds net delta * 5 to covered parts and patches Info panel
+            // 2. Non-zero ShieldArmorRating = 4 adds net delta * 5 to covered parts (0 when PCAO AC sync skipped) and patches Info panel
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             mat.ShieldArmorRating = 4;
             int expectedTotalShieldAr = SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(kiteShield, mat);
-            int expectedBonusDelta = (expectedTotalShieldAr - kiteShield.GetShieldArmorValue()) * 5;
+            int expectedBonusDelta = PcaoCompatBridge.IsArmorHitFormulaActive
+                ? 0
+                : (expectedTotalShieldAr - kiteShield.GetShieldArmorValue()) * 5;
             player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = kiteShield;
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
             for (int p = 0; p < AllBodyParts.Length; p++)

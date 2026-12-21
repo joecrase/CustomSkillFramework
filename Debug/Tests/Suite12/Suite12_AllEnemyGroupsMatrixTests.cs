@@ -180,9 +180,11 @@ namespace CustomSkillFramework
 
             int matchingPeak = groupPeaks[matchIdx];
             int rawExpectedPeak = 1 + strMod - 5 + 50;
+            bool isSprigganWithOverhaulDr = (SvaCompatBridge.IsActive || PcaoCompatBridge.IsArmorHitFormulaActive) &&
+                                            arena.GroupMobiles[matchIdx] == MobileTypes.Spriggan;
             int minExpectedPeak = arena.GroupMobiles[matchIdx] == MobileTypes.SkeletalWarrior
                 ? Mathf.Max(1, rawExpectedPeak / 2)
-                : (SvaCompatBridge.IsActive && arena.GroupMobiles[matchIdx] == MobileTypes.Spriggan
+                : (isSprigganWithOverhaulDr
                     ? Mathf.Max(1, rawExpectedPeak / 3)
                     : rawExpectedPeak);
 
@@ -194,7 +196,7 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            int effectiveMatchPeak = (SvaCompatBridge.IsActive && arena.GroupMobiles[matchIdx] == MobileTypes.Spriggan)
+            int effectiveMatchPeak = isSprigganWithOverhaulDr
                 ? matchingPeak * 3
                 : matchingPeak;
             CustomMaterialDefinition wepDef = CustomMaterialRegistry.GetMaterialForItem(groupSword);
@@ -257,18 +259,22 @@ namespace CustomSkillFramework
             int nonMatchToHitMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, arena.Enemies[nonMatchIdx], (int)BodyParts.Chest);
             int nonMatchDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, arena.Enemies[nonMatchIdx], (int)BodyParts.Chest);
             const int swings = 200;
-            arena.Enemies[matchIdx].Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
-            LiveCombatTestFixtures.SetUniformArmorValues(player, 15);
-            int matchingGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, swings);
+            bool isEnemyClass = arena.GroupEntityTypes[matchIdx] == EntityTypes.EnemyClass;
+            DaggerfallUnityItem attackerWep = isEnemyClass ? ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron) : null;
+            short attackerSkill = PcaoCompatBridge.IsArmorHitFormulaActive ? (short)35 : (short)100;
+            arena.Enemies[matchIdx].Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, attackerSkill);
+            arena.Enemies[matchIdx].Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, attackerSkill);
+            int matchingGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, attackerWep, swings);
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
             int unwardedToHitMod = CustomMaterialDefenseResolver.ComputeDefenderPhysicalToHitMod(player, arena.Enemies[matchIdx], (int)BodyParts.Chest);
             LiveCombatTestFixtures.SetUniformArmorValues(player, 15);
-            int unwardedGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, null, swings);
+            int unwardedGroupHits = LiveCombatAssertionHelpers.CountSimulatedHits(arena.Enemies[matchIdx], player, attackerWep, swings);
             if (wardedToHitMod != -50 || wardedDr != 15 || nonMatchToHitMod != 0 || nonMatchDr != 0 || unwardedToHitMod != 0 || matchingGroupHits >= unwardedGroupHits)
             {
-                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) armor ward check failed (toHit={wardedToHitMod}/{unwardedToHitMod}, dr={wardedDr}/15, nonMatch=[{nonMatchToHitMod},{nonMatchDr}], hits={matchingGroupHits}/{swings} vs {unwardedGroupHits}/{swings})";
+                detail = $"{targetGroup} ({arena.GroupMobiles[matchIdx]}) armor ward check failed (toHit={wardedToHitMod}/{unwardedToHitMod}, dr={wardedDr}/15, nonMatch=[{nonMatchToHitMod},{nonMatchDr}], hits={matchingGroupHits}/{swings} vs {unwardedGroupHits}/{swings}, wep='{attackerWep?.shortName ?? "null"}', pcao={PcaoCompatBridge.IsArmorHitFormulaActive})";
                 return false;
             }
+
 
             return true;
         }

@@ -136,5 +136,45 @@
         internal const string SVA_POPUP_POISON_EXPIRED = "Your weapon is no longer poisoned.";
         internal const string SVA_POPUP_POISON_STRIKE = "Successful poison strike!";
         internal const string SVA_LABEL_MONSTER_NATURAL_ATTACK = "Monster Natural Attack";
+
+        // Physical Combat and Armor Overhaul (PCAO v1.44)
+        internal const string MOD_PCAO = "PhysicalCombatAndArmorOverhaul";
+        internal const string GUID_PCAO = "5a0317fc-6006-44f3-b269-09c77398ca70";
+        internal const string PCAO_TYPE_MAIN = "PhysicalCombatAndArmorOverhaul.PhysicalCombatAndArmorOverhaul";
+        internal const string PCAO_FIELD_INSTANCE = "Instance";
+        internal const string PCAO_EVENT_ON_ATTACK_DAMAGE_CALCULATED = "OnAttackDamageCalculated";
+        internal const string PCAO_PROP_ARCHERY_MODULE = "archeryModuleCheck";
+        internal const string PCAO_PROP_CRIT_STRIKE_MODULE = "critStrikeModuleCheck";
+        internal const string PCAO_PROP_FADING_ENCHANTED_MODULE = "fadingEnchantedItemsModuleCheck";
+        internal const string PCAO_PROP_ARMOR_HIT_FORMULA_MODULE = "armorHitFormulaModuleCheck";
+        internal const string PCAO_PROP_COND_BASED_EFFECT_MODULE = "condBasedEffectModuleCheck";
+        internal const string PCAO_PROP_SOFT_MAT_REQUIRE_MODULE = "softMatRequireModuleCheck";
+        internal const string PCAO_PROP_SHIELD_BLOCK_SUCCESS = "shieldBlockSuccess";
+        internal const string PCAO_METHOD_WEAPON_TO_HIT = "CalculateWeaponToHit";
+        internal const string PCAO_METHOD_ARMOR_TO_HIT = "CalculateArmorToHit";
+        internal const string PCAO_METHOD_ADRENALINE_TO_HIT = "CalculateAdrenalineRushToHit";
+        internal const string PCAO_METHOD_STAT_DIFFS_TO_HIT = "CalculateStatDiffsToHit";
+        internal const string PCAO_METHOD_SKILLS_TO_HIT = "CalculateSkillsToHit";
+        internal const string PCAO_METHOD_ADJUSTMENTS_TO_HIT = "CalculateAdjustmentsToHit";
+        internal const string PCAO_METHOD_STRUCK_BODY_PART = "CalculateStruckBodyPart";
+        internal const string PCAO_METHOD_BACKSTAB_CHANCE = "CalculateBackstabChance";
+        internal const string PCAO_METHOD_BACKSTAB_DAMAGE = "CalculateBackstabDamage";
+        internal const string PCAO_METHOD_CRIT_STRIKE_HANDLER = "CriticalStrikeHandler";
+        internal const string PCAO_METHOD_ALTER_DMG_WEP_COND = "AlterDamageBasedOnWepCondition";
+        internal const string PCAO_METHOD_PCT_REDUC_WEAPON = "PercentageReductionCalculationWithWeapon";
+        internal const string PCAO_METHOD_PCT_REDUC_UNARMED = "PercentageReductionCalculationWithUnarmed";
+        internal const string PCAO_METHOD_PCT_REDUC_MONSTERS = "PercentageReductionCalculationForMonsters";
+        internal const string PCAO_METHOD_SHIELD_BLOCK_CHANCE = "ShieldBlockChanceCalculation";
+        internal const string PCAO_METHOD_SPECIAL_WEP_MONSTERS = "SpecialWeaponCheckForMonsters";
+        internal const string PCAO_METHOD_MONSTER_WEP_ASSIGN = "MonsterWeaponAssign";
+        internal const string PCAO_METHOD_ENEMY_TYPE_BONUS = "GetBonusOrPenaltyByEnemyType";
+        internal const string PCAO_METHOD_ARMOR_MAT_MOD_FINDER = "ArmorMaterialModifierFinder";
+        internal const string PCAO_METHOD_EQUALIZE_MAT_COND = "EqualizeMaterialConditions";
+        internal const string PCAO_METHOD_MAT_DIFF_DMG_CALC = "MaterialDifferenceDamageCalculation";
+        internal const string PCAO_METHOD_WARN_PLAYER_EQUIP_COND = "WarningMessagePlayerEquipmentCondition";
+        internal const string PCAO_METHOD_SPEC_WEP_COND_DMG = "SpecificWeaponConditionDamage";
+        internal const string PCAO_METHOD_APPLY_COND_DMG_WEP = "ApplyConditionDamageThroughWeaponDamage";
+        internal const string PCAO_METHOD_APPLY_COND_DMG_UNARMED = "ApplyConditionDamageThroughUnarmedDamage";
+        internal const string PCAO_HUD_WEP_NOT_EFFECTIVE = "This Weapon Is Not Very Effective Against This Creature.";
     }
 }

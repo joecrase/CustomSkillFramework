@@ -279,15 +279,18 @@ namespace CustomSkillFramework
         private static void VerifyEnemyAttackMeleeStrike(CoroutineTestState state, EnemyAttack enemyAttack)
         {
             LiveCombatTestFixtures.SetPermissiveHitAc(state.Player);
+            DaggerfallUnityItem knightSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Steel);
+            state.EnemyA.ItemEquipTable.EquipItem(knightSword, alwaysEquip: true, playEquipSounds: false);
             state.EnemyA.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
             state.EnemyA.Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
             int playerHpBeforeEnemyMelee = state.Player.CurrentHealth;
+            EnemySenses sensesA = enemyAttack != null ? (EnemySenses)state.EnemyAGo.GetComponent(typeof(EnemySenses)) : null;
+            MethodInfo meleeDamageMethod = enemyAttack != null ? typeof(EnemyAttack).GetMethod("MeleeDamage", BindingFlags.Instance | BindingFlags.NonPublic) : null;
 
             if (enemyAttack != null)
             {
                 state.EnemyAGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 0.2f;
                 state.EnemyAGo.transform.LookAt(state.PlayerBeh.transform.position);
-                EnemySenses sensesA = (EnemySenses)state.EnemyAGo.GetComponent(typeof(EnemySenses));
                 if (sensesA != null)
                 {
                     sensesA.Target = state.PlayerBeh;
@@ -296,14 +299,16 @@ namespace CustomSkillFramework
                     FieldInfo distField = typeof(EnemySenses).GetField("distanceToTarget", BindingFlags.Instance | BindingFlags.NonPublic);
                     distField?.SetValue(sensesA, 0.2f);
                 }
-                MethodInfo meleeDamageMethod = typeof(EnemyAttack).GetMethod("MeleeDamage", BindingFlags.Instance | BindingFlags.NonPublic);
                 for (int swing = 0; swing != 25 && state.Player.CurrentHealth == playerHpBeforeEnemyMelee; swing++)
                     meleeDamageMethod?.Invoke(enemyAttack, null);
             }
 
             bool enemyMeleeOk = state.Player.CurrentHealth != playerHpBeforeEnemyMelee;
             if (!enemyMeleeOk)
-                UnityEngine.Debug.LogWarning($"[14A.4-Diag] EnemyAttack.MeleeDamage failed: hp={state.Player.CurrentHealth}/{playerHpBeforeEnemyMelee}");
+            {
+                DaggerfallUnityItem equippedWep = state.EnemyA.ItemEquipTable.GetItem(EquipSlots.RightHand);
+                UnityEngine.Debug.LogWarning($"[14A.4-Diag] EnemyAttack.MeleeDamage failed: hp={state.Player.CurrentHealth}/{playerHpBeforeEnemyMelee}, enemyAttackNull={enemyAttack == null}, sensesNull={sensesA == null}, methodNull={meleeDamageMethod == null}, wep='{equippedWep?.shortName ?? "null"}', pcaoActive={PcaoCompatBridge.IsArmorHitFormulaActive}, svaActive={SvaCompatBridge.IsActive}.");
+            }
 
             CustomSkillTestHarness.Assert(
                 enemyMeleeOk,

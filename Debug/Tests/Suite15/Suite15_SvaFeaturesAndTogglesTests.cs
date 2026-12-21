@@ -88,16 +88,23 @@ namespace CustomSkillFramework
             SvaLiveSettingsSnapshot.Apply(1f, 0.5f, 18, false, true, false, false, false);
             player.ItemEquipTable.EquipItem(wardCuirass, alwaysEquip: true);
             int lowEnemyMultDmg = 0;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 15; i++)
+            {
+                wardCuirass.currentCondition = wardCuirass.maxCondition;
                 lowEnemyMultDmg = Mathf.Max(lowEnemyMultDmg, FormulaHelper.CalculateAttackDamage(knightAttacker, player, false, 0, enemySword));
+            }
             SvaLiveSettingsSnapshot.Apply(1f, 2.5f, 18, false, true, false, false, false);
             int highEnemyMultDmg = 0;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 15; i++)
+            {
+                wardCuirass.currentCondition = wardCuirass.maxCondition;
                 highEnemyMultDmg = Mathf.Max(highEnemyMultDmg, FormulaHelper.CalculateAttackDamage(knightAttacker, player, false, 0, enemySword));
+            }
 
             bool epOk = lowEnemyMultDmg >= 1 && highEnemyMultDmg >= lowEnemyMultDmg;
             if (!epOk)
-                Debug.LogWarning($"[15I.1-Diag] Enemy->Player mitigation/EnemyDamage mismatch: lowDmg={lowEnemyMultDmg}, highDmg={highEnemyMultDmg}.");
+                Debug.LogWarning($"[15I.1-Diag] Enemy->Player mitigation/EnemyDamage mismatch: lowDmg={lowEnemyMultDmg}, highDmg={highEnemyMultDmg}, svaActive={SvaCompatBridge.IsActive}, pcaoActive={PcaoCompatBridge.IsArmorHitFormulaActive}, alwaysHit={SvaReflectionCache.AlwaysHit}, enemyMult={SvaReflectionCache.EnemyDamage}.");
+
             CustomSkillTestHarness.Assert(epOk,
                 "15I.1: Enemy->Player custom armor mitigation, DamageMultiplierVsWeaponType & EnemyDamage scaling", ref passed, ref total, failures);
 
@@ -256,18 +263,20 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.ApplyMaterial(customShortBow, MAT_15I_DAEDRA_SLAYER);
                 int bowMin = customShortBow.GetBaseDamageMin();
                 int bowMax = customShortBow.GetBaseDamageMax();
+                bool isVanillaBowBounds = bowMin == 1 && bowMax == 6;
+                bool isPcaoBowBounds = bowMin == 4 && bowMax == 16;
                 if (SvaCompatBridge.IsShortBowModuleActive)
                 {
                     if (bowMin < 2 || bowMax < 14)
                         bowIssues.Add($"ActiveShortBowBounds=({bowMin}..{bowMax}, expected >= 2..14)");
                 }
-                else if (bowMin != 1 || bowMax != 6)
+                else if (!isVanillaBowBounds && !isPcaoBowBounds)
                 {
-                    bowIssues.Add($"VanillaShortBowBounds=({bowMin}..{bowMax}, expected 1..6)");
+                    bowIssues.Add($"InactiveShortBowBounds=({bowMin}..{bowMax}, expected 1..6 vanilla or 4..16 PCAO)");
                 }
                 bool bowOk = bowIssues.Count == 0;
                 if (!bowOk)
-                    Debug.LogWarning($"[15K.1-Diag] Short Bow module check failed: [{string.Join(", ", bowIssues)}]");
+                    Debug.LogWarning($"[15K.1-Diag] Short Bow module check failed: [{string.Join(", ", bowIssues)}], bowMin={bowMin}, bowMax={bowMax}, svaShortBow={SvaCompatBridge.IsShortBowModuleActive}, pcaoSuppressed={PcaoReflectionCache.TestSuppressLiveMod}.");
                 CustomSkillTestHarness.Assert(bowOk,
                     "15K.1: SphincterVision Attacks! Short Bow detection & dynamic base damage bounds", ref passed, ref total, failures);
 

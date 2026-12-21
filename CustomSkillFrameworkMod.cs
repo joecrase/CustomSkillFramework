@@ -114,8 +114,9 @@ namespace CustomSkillFramework
             CustomCharacterSheetWindow.ForceRegisterWindow();
 
             // Re-verify custom material FormulaHelper and TextProvider wrappers so they
-            // wrap any third-party overrides registered during or after Start() (e.g., Language Skills Overhaul, SVA).
+            // wrap any third-party overrides registered during or after Start() (e.g., Language Skills Overhaul, SVA, PCAO).
             SvaCompatBridge.ReverifyWrappers();
+            PcaoCompatBridge.ReverifyWrappers();
             CustomMaterialFormulaHooks.ReverifyOverrides();
             CustomMaterialTextProviderWrapper.EnsureInstalled();
             CustomTomeOfBattleCompat.EnsureSubscribed();

@@ -78,6 +78,13 @@
         "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaAttackPostProcessor.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaAttackPipeline.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/SVA/SvaCompatBridge.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoReflectionCache.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoLiveSettingsSnapshot.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoDefenseAndArmorHelper.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoCombatHudTelemetry.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoAttackPostProcessor.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoAttackPipeline.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoCompatBridge.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomMaterialConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillLootAndBookConsoleCommands.cs",
@@ -314,6 +321,9 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite14/Suite14_LiveMissileReflectionTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite15/Suite15_SvaCompatTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite15/Suite15_SvaFeaturesAndTogglesTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite16/Suite16_PcaoCompatTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite16/Suite16_PcaoArmorAndShieldTests.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/Suite16/Suite16_PcaoCombatAndHudTests.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Tests/CustomSkillTestRunner.cs"
     ],
     "Dependencies": []

@@ -62,7 +62,7 @@ namespace CustomSkillFramework
             if (ranCount == 0 && !runUi && !runPhysicsCoroutine)
             {
                 CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: early exit (no suite matched filter='{filter}').");
-                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..14, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat, magic, physics.";
+                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..16, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat, magic, physics, sva, pcao.";
             }
 
             if (ranCount > 0)
@@ -131,7 +131,8 @@ namespace CustomSkillFramework
                 new NamedSuite { Number = 11, Key = "material", Runner = Suite11_MaterialApiTests.Run },
                 new NamedSuite { Number = 12, Key = "combat", Runner = Suite12_LivePhysicalCombatTests.Run },
                 new NamedSuite { Number = 13, Key = "magic", Runner = Suite13_LiveMagicTests.Run },
-                new NamedSuite { Number = 15, Key = "sva", Runner = Suite15_SvaCompatTests.Run }
+                new NamedSuite { Number = 15, Key = "sva", Runner = Suite15_SvaCompatTests.Run },
+                new NamedSuite { Number = 16, Key = "pcao", Runner = Suite16_PcaoCompatTests.Run }
             };
         }
 

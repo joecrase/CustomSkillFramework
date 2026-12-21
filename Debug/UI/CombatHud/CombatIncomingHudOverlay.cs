@@ -103,9 +103,9 @@ namespace CustomSkillFramework
             if (!isVisible || GameManager.Instance?.PlayerEntity == null)
                 return;
 
-            float hudWidth = Mathf.Min(980f, Screen.width * 0.72f);
+            float hudWidth = Mathf.Min(920f, Screen.width * 0.60f);
             float hudHeight = 186f;
-            float x = (Screen.width - hudWidth) * 0.5f;
+            float x = Mathf.Max(14f, (Screen.width - hudWidth) * 0.16f);
             float y = 12f;
 
             GUI.Box(new Rect(x - 6f, y - 4f, hudWidth + 12f, hudHeight + 8f), GUIContent.none);
@@ -216,12 +216,8 @@ namespace CustomSkillFramework
         /// </summary>
         private static void RenderIncomingHitRollLine(string attackerLabel, string partName, int incomingPreArmor)
         {
-            string armorSrc = !string.IsNullOrEmpty(lastIncomingAttack.ArmorFormulaProvider)
-                ? $" <color=#FFD27F>[{lastIncomingAttack.ArmorFormulaProvider}]</color>"
-                : string.Empty;
-            string hitResolverTag = !string.IsNullOrEmpty(lastIncomingAttack.SuccessfulHitProvider)
-                ? $" <color=#FFD27F>[{lastIncomingAttack.SuccessfulHitProvider}]</color>"
-                : string.Empty;
+            string armorSrc = CombatFormulaPanelRenderer.FormatModBadge(lastIncomingAttack.ArmorFormulaProvider);
+            string hitResolverTag = CombatFormulaPanelRenderer.FormatModBadge(lastIncomingAttack.SuccessfulHitProvider);
 
             int incomingSpecialTotal = lastIncomingAttack.EnemyWeaponVsTargetHitMod +
                                        lastIncomingAttack.PlayerEvadeHitMod +

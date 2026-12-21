@@ -169,10 +169,12 @@ namespace CustomSkillFramework
 
             int chestDelta = basePlayerChest - dummyPlayer.ArmorValues[(int)BodyParts.Chest];
             int legsDelta = basePlayerLegs - dummyPlayer.ArmorValues[(int)BodyParts.Legs];
-            if (chestDelta != 85)
-                issues.Add($"PlayerMailChestDelta={chestDelta} (expected 85)");
-            if (legsDelta != 70)
-                issues.Add($"PlayerBrigLegsDelta={legsDelta} (expected 70)");
+            int expectedPlayerMailDelta = PcaoCompatBridge.IsArmorHitFormulaActive ? 0 : 85;
+            int expectedPlayerBrigDelta = PcaoCompatBridge.IsArmorHitFormulaActive ? 0 : 70;
+            if (chestDelta != expectedPlayerMailDelta)
+                issues.Add($"PlayerMailChestDelta={chestDelta} (expected {expectedPlayerMailDelta})");
+            if (legsDelta != expectedPlayerBrigDelta)
+                issues.Add($"PlayerBrigLegsDelta={legsDelta} (expected {expectedPlayerBrigDelta})");
 
             EnemyEntity dummyEnemy = Suite11_MaterialApiTests.CreateTestMonsterEntity(MobileTypes.SkeletalWarrior, DFCareer.EnemyGroups.Undead, WeaponMaterialTypes.Iron);
             sbyte baseEnemyChest = dummyEnemy.ArmorValues[(int)BodyParts.Chest];
@@ -639,9 +641,10 @@ namespace CustomSkillFramework
 
                 int slotIdx = (int)MapEquipSlotToBodyPart(spec.EquipSlot);
                 int expectedScaledAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(piece, 10);
+                int expectedSlotDelta = PcaoCompatBridge.IsArmorHitFormulaActive ? 0 : (expectedScaledAr * 5);
                 int actualAcDelta = baselineAc[slotIdx] - dummyPlayer.ArmorValues[slotIdx];
-                if (actualAcDelta != expectedScaledAr * 5)
-                    issues.Add($"SlotAcDeltaMismatch(id={templateId}, slot={spec.EquipSlot}, delta={actualAcDelta}, expected={expectedScaledAr * 5})");
+                if (actualAcDelta != expectedSlotDelta)
+                    issues.Add($"SlotAcDeltaMismatch(id={templateId}, slot={spec.EquipSlot}, delta={actualAcDelta}, expected={expectedSlotDelta})");
 
                 dummyPlayer.ItemEquipTable.UnequipItem(piece);
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: dummyPlayer);
@@ -764,13 +767,14 @@ namespace CustomSkillFramework
             if (totalScaledAr != 98)
                 issues.Add($"Combined7PieceAr={totalScaledAr} (expected 98)");
 
+            int expectedFullSetDelta = PcaoCompatBridge.IsArmorHitFormulaActive ? 0 : 70;
             for (int tplId = 520; tplId <= 526; tplId++)
             {
                 RriTemplateSpec spec = CustomMaterialRriClassifier.RriTemplateTable[tplId];
                 int slotIdx = (int)MapEquipSlotToBodyPart(spec.EquipSlot);
                 int acDelta = baselineAc[slotIdx] - dummyPlayer.ArmorValues[slotIdx];
-                if (acDelta != 70)
-                    issues.Add($"FullSetSlotAcDelta(id={tplId}, slot={spec.EquipSlot}, delta={acDelta}, expected=70)");
+                if (acDelta != expectedFullSetDelta)
+                    issues.Add($"FullSetSlotAcDelta(id={tplId}, slot={spec.EquipSlot}, delta={acDelta}, expected={expectedFullSetDelta})");
             }
         }
 
@@ -823,12 +827,13 @@ namespace CustomSkillFramework
             dummyPlayer.ItemEquipTable.EquipItem(mitts, alwaysEquip: true);
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: dummyPlayer);
 
+            int expectedAddonDelta = PcaoCompatBridge.IsArmorHitFormulaActive ? 0 : 85;
             int headDelta = baseHeadAc - dummyPlayer.ArmorValues[(int)BodyParts.Head];
             int handsDelta = baseHandsAc - dummyPlayer.ArmorValues[(int)BodyParts.Hands];
-            if (headDelta != 85)
-                issues.Add($"PlayerCoifHeadDelta={headDelta}/85");
-            if (handsDelta != 85)
-                issues.Add($"PlayerMittsHandsDelta={handsDelta}/85");
+            if (headDelta != expectedAddonDelta)
+                issues.Add($"PlayerCoifHeadDelta={headDelta}/{expectedAddonDelta}");
+            if (handsDelta != expectedAddonDelta)
+                issues.Add($"PlayerMittsHandsDelta={handsDelta}/{expectedAddonDelta}");
 
             if (CustomMaterialRriClassifier.IsRoleplayRealismItemsAddonActive() && DaggerfallUnity.Instance?.ItemHelper != null)
             {

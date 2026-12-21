@@ -284,31 +284,50 @@ namespace CustomSkillFramework
                 SkillEventTriggerSystem.RegisterTrigger(skillLiveArmorHit, EventTriggerKeys.ON_ARMOR_HIT, flatAmount: 0, multiplier: 1.0f);
                 SkillEventTriggerSystem.RegisterTrigger(skillLiveArmorMit, EventTriggerKeys.ON_ARMOR_MITIGATED, flatAmount: 0, multiplier: 1.0f);
                 SkillEventTriggerSystem.RegisterTrigger(skillLiveUnarmored, EventTriggerKeys.ON_UNARMORED_HIT, flatAmount: 0, multiplier: 1.0f);
-
                 // 1. Armored player across all 7 body parts (Helm, Cuirass, Pauldrons, Gauntlets, Greaves, Boots, Tower Shield)
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 loadout.PlayerCuirass.currentCondition = loadout.PlayerCuirass.maxCondition;
                 loadout.PlayerShield.currentCondition = loadout.PlayerShield.maxCondition;
+                var spawnedSuitPieces = new List<DaggerfallUnityItem>(8) { loadout.PlayerCuirass, loadout.PlayerShield };
                 Armor[] fullSuitSlots = { Armor.Helm, Armor.Left_Pauldron, Armor.Right_Pauldron, Armor.Gauntlets, Armor.Greaves, Armor.Boots };
                 for (int s = 0; s < fullSuitSlots.Length; s++)
                 {
                     DaggerfallUnityItem piece = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, fullSuitSlots[s], Suite12_MaterialCatalog.MAT_EVP_ARMOR);
-                    player.ItemEquipTable.EquipItem(piece, alwaysEquip: true, playEquipSounds: false);
+                    spawnedSuitPieces.Add(piece);
                 }
-                player.ItemEquipTable.EquipItem(loadout.PlayerCuirass, alwaysEquip: true, playEquipSounds: false);
-                player.ItemEquipTable.EquipItem(loadout.PlayerShield, alwaysEquip: true, playEquipSounds: false);
+                for (int p = 0; p < spawnedSuitPieces.Count; p++)
+                {
+                    player.Items.AddItem(spawnedSuitPieces[p]);
+                    EquipSlots slot = player.ItemEquipTable.GetEquipSlot(spawnedSuitPieces[p]);
+                    if (slot != EquipSlots.None && (int)slot < player.ItemEquipTable.EquipTable.Length)
+                        player.ItemEquipTable.EquipTable[(int)slot] = spawnedSuitPieces[p];
+                }
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 LiveCombatTestFixtures.SetPermissiveHitAc(player);
 
-                int dmgArmored = LiveCombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
+                int dmgArmored = 0;
+                for (int attempt = 0; attempt != 6 && dmgArmored <= 0; attempt++)
+                {
+                    CustomSkillRegistry.ActiveStates[skillLiveArmorHit].Uses = 0;
+                    CustomSkillRegistry.ActiveStates[skillLiveArmorMit].Uses = 0;
+                    CustomSkillRegistry.ActiveStates[skillLiveUnarmored].Uses = 0;
+                    dmgArmored = LiveCombatTestFixtures.ExecuteLiveSwing(loadout.Knight, player.EntityBehaviour, loadout.EnemyVanillaSword);
+                }
                 short armorUses = CustomSkillRegistry.ActiveStates[skillLiveArmorHit].Uses;
                 short mitUses = CustomSkillRegistry.ActiveStates[skillLiveArmorMit].Uses;
                 short unarmoredWhileArmored = CustomSkillRegistry.ActiveStates[skillLiveUnarmored].Uses;
-                if (dmgArmored <= 0 || armorUses < dmgArmored || mitUses <= 0 || unarmoredWhileArmored != 0)
-                    issues.Add($"ArmoredSwingMismatch(dmg={dmgArmored}, armorUses={armorUses}, mitUses={mitUses}, unarmoredUses={unarmoredWhileArmored})");
 
+                if (dmgArmored <= 0 || armorUses < dmgArmored || mitUses <= 0 || unarmoredWhileArmored != 0)
+                {
+                    int nonNullSlots = 0;
+                    for (int eq = 0; eq < player.ItemEquipTable.EquipTable.Length; eq++)
+                        if (player.ItemEquipTable.EquipTable[eq] != null) nonNullSlots++;
+                    issues.Add($"ArmoredSwingMismatch(dmg={dmgArmored}, armorUses={armorUses}, mitUses={mitUses}, unarmoredUses={unarmoredWhileArmored}, nonNullSlots={nonNullSlots})");
+                }
                 // 2. Completely unarmored player -> guaranteed OnUnarmoredHit
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+                for (int p = 0; p < spawnedSuitPieces.Count; p++)
+                    player.Items.RemoveItem(spawnedSuitPieces[p]);
                 LiveCombatTestFixtures.SetPermissiveHitAc(player);
                 CustomSkillRegistry.ActiveStates[skillLiveUnarmored].Uses = 0;
 

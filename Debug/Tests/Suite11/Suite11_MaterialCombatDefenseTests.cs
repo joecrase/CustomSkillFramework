@@ -139,9 +139,10 @@ namespace CustomSkillFramework
             int eqCount = 0;
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.GET_EQUIPPED_CUSTOM_MATERIALS, null, out Dictionary<string, int> equippedCounts);
             bool hasWardplateCount = equippedCounts != null && equippedCounts.TryGetValue(CustomSkillTestConstants.MAT_WARDPLATE, out eqCount) && eqCount == 1;
-            if (!equipFired || equippedChestAc >= unarmoredChestAc || !hasWardplateCount)
-                Debug.LogWarning($"[11F.1-Diag] Equip sync failed: fired={equipFired}, ac={unarmoredChestAc}->{equippedChestAc}, count={eqCount}.");
-            CustomSkillTestHarness.Assert(equipFired && equippedChestAc < unarmoredChestAc && hasWardplateCount,
+            bool chestAcSyncOk = PcaoCompatBridge.IsArmorHitFormulaActive ? (equippedChestAc == unarmoredChestAc) : (equippedChestAc < unarmoredChestAc);
+            if (!equipFired || !chestAcSyncOk || !hasWardplateCount)
+                Debug.LogWarning($"[11F.1-Diag] Equip sync failed: fired={equipFired}, ac={unarmoredChestAc}->{equippedChestAc}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive}, count={eqCount}.");
+            CustomSkillTestHarness.Assert(equipFired && chestAcSyncOk && hasWardplateCount,
                 $"11F.1: Equip sync failed (equipFired={equipFired}, ac={unarmoredChestAc}->{equippedChestAc}, count={eqCount})",
                 ref passed, ref total, failures);
 
@@ -172,8 +173,9 @@ namespace CustomSkillFramework
             int leftArmAfterShield = player.ArmorValues[(int)BodyParts.LeftArm];
             wardMat.ShieldArmorRating = 0;
 
+            int expectedLeftArmBonusShield = PcaoCompatBridge.IsArmorHitFormulaActive ? leftArmBeforeShield : (leftArmBeforeShield - 20);
             bool shieldRatingOk = leftArmDefaultShield == leftArmBeforeShield &&
-                leftArmBonusShield == leftArmBeforeShield - 20 &&
+                leftArmBonusShield == expectedLeftArmBonusShield &&
                 leftArmAfterShield == leftArmBeforeShield &&
                 shieldArtDeltaOk && normalShieldDelta == 20 && artifactShieldDelta == 10;
             if (!shieldRatingOk)

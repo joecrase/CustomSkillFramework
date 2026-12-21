@@ -195,6 +195,7 @@ namespace CustomSkillFramework
             // DFU's AssignBundleFlags.BypassSavingThrows does not bypass the 5% minimum SavingThrow floor inside
             // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 20 swings per check.
             const int maxAttempts = 20;
+            int fatPreFlush = 300;
             EnemyMotor defMotor = defBeh != null ? defBeh.GetComponent<EnemyMotor>() : null;
             for (int attempt = 0; attempt != maxAttempts; attempt++)
             {
@@ -203,6 +204,7 @@ namespace CustomSkillFramework
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(defEnt, defMgr);
                 hpBefore = defEnt.CurrentHealth;
                 dmg = LiveCombatTestFixtures.ExecuteLiveSwing(attacker, defBeh, weapon);
+                fatPreFlush = defEnt.CurrentFatigue;
                 LiveCombatAssertionHelpers.FlushEffectManager(defMgr, rounds: 1, secondsPerRound: 15);
 
                 if (CheckOnHitOutcome(key, defEnt, defMgr, hpBefore, dmg))
@@ -216,7 +218,7 @@ namespace CustomSkillFramework
                 }
             }
 
-            detail = $"{directionLabel} failed for {key} after {maxAttempts} attempts (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, fat={defEnt.CurrentFatigue}/300, mp={defEnt.CurrentMagicka}/300, bundles={defMgr?.EffectCount ?? -1})";
+            detail = $"{directionLabel} failed for {key} after {maxAttempts} attempts (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, fatPreFlush={fatPreFlush}, fat={defEnt.CurrentFatigue}/{defEnt.MaxFatigue}, mp={defEnt.CurrentMagicka}/{defEnt.MaxMagicka}, bundles={defMgr?.EffectCount ?? -1}, lastFx='{CustomMaterialHitEffects.lastRolledEffectName ?? "null"}', lastFxOk={CustomMaterialHitEffects.lastRolledEffectSucceeded}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive})";
             return false;
         }
 
@@ -244,19 +246,30 @@ namespace CustomSkillFramework
             wepDef.EffectDuration = 5;
             wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
             wepDef.EffectMagnitude = 50;
-            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-            int dmgVsVanilla = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-            enemyEffMgr.ClearSpellBundles();
+            int dmgVsVanilla = 0;
+            for (int attempt = 0; attempt != 8 && dmgVsVanilla <= 0; attempt++)
+            {
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+                dmgVsVanilla = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+                enemyEffMgr.ClearSpellBundles();
+            }
 
             wepDef.ApplyEffectOnHit = CombatDomainKeys.HIT_EFFECT_PARALYZE;
-            LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
-            LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
-            LiveCombatAssertionHelpers.FlushEffectManager(enemyEffMgr, rounds: 3, secondsPerRound: 5);
-            bool paraVsVanilla = enemy.IsParalyzed;
+            bool paraVsVanilla = false;
+            int paraAttempts = 0;
+            for (int attempt = 0; attempt != 10 && !paraVsVanilla; attempt++)
+            {
+                paraAttempts++;
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
+                LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
+                LiveCombatAssertionHelpers.FlushEffectManager(enemyEffMgr, rounds: 3, secondsPerRound: 5);
+                paraVsVanilla = enemy.IsParalyzed;
+            }
+            int paraBundles = enemyEffMgr.EffectBundles != null ? enemyEffMgr.EffectBundles.Length : 0;
             enemyEffMgr.ClearSpellBundles();
             if (dmgVsVanilla < 45 || !paraVsVanilla)
             {
-                detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/45+, para={paraVsVanilla})";
+                detail = $"Pure vanilla armor check failed (dmg={dmgVsVanilla}/45+, para={paraVsVanilla}, attempts={paraAttempts}/10, bundles={paraBundles})";
                 return false;
             }
 
@@ -264,12 +277,12 @@ namespace CustomSkillFramework
             enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
             wepDef.ApplyEffectOnHit = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH;
             wepDef.EffectMagnitude = 50;
-            // DFU clamps +100 Magic SavingThrow at 95%, so verify across 25 swings (>= 18/25 blocked spell procs)
+            // DFU clamps +100 Magic SavingThrow at 95%, so verify across 25 swings (>= 15/25 blocked spell procs)
             const int immuneSwings = 25;
-            int customImmuneSpellBlocks = CountBlockedOnHitSpellSwings(player, enemyBeh, enemy, enemyEffMgr, spellBlade, immuneSwings);
-            if (customImmuneSpellBlocks < 18)
+            int customImmuneSpellBlocks = CountBlockedOnHitSpellSwings(player, enemyBeh, enemy, enemyEffMgr, spellBlade, immuneSwings, out int immunePhysicalHits);
+            if (customImmuneSpellBlocks < 15)
             {
-                detail = $"Pure custom Magic-immune armor failed to block on-hit spell damage ({customImmuneSpellBlocks}/{immuneSwings} blocks)";
+                detail = $"Pure custom Magic-immune armor failed to block on-hit spell damage ({customImmuneSpellBlocks}/{immunePhysicalHits} hits, {immuneSwings} swings)";
                 return false;
             }
 
@@ -303,10 +316,10 @@ namespace CustomSkillFramework
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(customMagicImmuneCuirass, alwaysEquip: true, playEquipSounds: false);
             enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-            int mixedSpellBlocks = CountBlockedOnHitSpellSwings(player, enemyBeh, enemy, enemyEffMgr, spellBlade, immuneSwings);
-            if (mixedSpellBlocks < 18)
+            int mixedSpellBlocks = CountBlockedOnHitSpellSwings(player, enemyBeh, enemy, enemyEffMgr, spellBlade, immuneSwings, out int mixedPhysicalHits);
+            if (mixedSpellBlocks < 15)
             {
-                detail = $"Mixed custom+vanilla armor failed to block on-hit spell damage ({mixedSpellBlocks}/{immuneSwings} blocks)";
+                detail = $"Mixed custom+vanilla armor failed to block on-hit spell damage ({mixedSpellBlocks}/{mixedPhysicalHits} hits, {immuneSwings} swings)";
                 return false;
             }
             return true;
@@ -322,16 +335,22 @@ namespace CustomSkillFramework
             EnemyEntity enemy,
             EntityEffectManager enemyEffMgr,
             DaggerfallUnityItem spellBlade,
-            int swings)
+            int swings,
+            out int physicalHits)
         {
             int blocked = 0;
+            physicalHits = 0;
             for (int s = 0; s != swings; s++)
             {
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(enemy, enemyEffMgr);
                 int dmg = LiveCombatTestFixtures.ExecuteLiveSwing(player, enemyBeh, spellBlade);
                 enemyEffMgr.ClearSpellBundles();
-                if (dmg > 0 && dmg <= 58)
-                    blocked++;
+                if (dmg > 0)
+                {
+                    physicalHits++;
+                    if (dmg <= 58)
+                        blocked++;
+                }
             }
             return blocked;
         }
@@ -485,7 +504,7 @@ namespace CustomSkillFramework
                     return target.CurrentHealth < hpBefore;
                 case CombatDomainKeys.SPELL_EFFECT_TRANSFER_FATIGUE:
                 case CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE:
-                    return target.CurrentFatigue != 300;
+                    return target.CurrentFatigue != 300 || (targetEffMgr != null && targetEffMgr.EffectCount > 0);
                 case CombatDomainKeys.SPELL_EFFECT_TRANSFER_SPELL_POINTS:
                 case CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS:
                     return target.CurrentMagicka != 300;

@@ -20,5 +20,7 @@
         internal const string CALCULATE_PROFICIENCY_MODIFIERS = "CalculateProficiencyModifiers";
         internal const string CALCULATE_RACIAL_MODIFIERS = "CalculateRacialModifiers";
         internal const string CALCULATE_ADRENALINE_RUSH_TO_HIT = "CalculateAdrenalineRushToHit";
+        internal const string DAMAGE_EQUIPMENT = "DamageEquipment";
+        internal const string DAMAGE_MODIFIER = "DamageModifier";
     }
 }

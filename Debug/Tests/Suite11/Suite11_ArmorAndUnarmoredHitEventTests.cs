@@ -122,7 +122,11 @@ namespace CustomSkillFramework
 
             PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents(player, null, null, (int)BodyParts.Head, finalDamageTaken: 10);
             if (GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE) != 10 || GetRecordedSkillUses(SKILL_EVT_UNARMORED_SLOT) != 10)
-                issues.Add($"UnarmoredHeadMismatch(base={GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE)}/10, slot={GetRecordedSkillUses(SKILL_EVT_UNARMORED_SLOT)}/10)");
+            {
+                bool hasState = CustomSkillRegistry.ActiveStates.TryGetValue(SKILL_EVT_UNARMORED_BASE, out CustomSkillState st);
+                int defCount = CustomMaterialDefenseResolver.GetPhysicalDefenseItemsForBodyPart(player, (int)BodyParts.Head)?.Count ?? -1;
+                issues.Add($"UnarmoredHeadMismatch(base={GetRecordedSkillUses(SKILL_EVT_UNARMORED_BASE)}/10, slot={GetRecordedSkillUses(SKILL_EVT_UNARMORED_SLOT)}/10, hasState={hasState}, unlocked={st?.IsUnlocked ?? false}, headDefItems={defCount})");
+            }
             if (GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE) != 0 || GetRecordedSkillUses(SKILL_EVT_ARMOR_SLOT) != 0)
                 issues.Add($"ArmorHitFiredOnUnarmoredHead(base={GetRecordedSkillUses(SKILL_EVT_ARMOR_BASE)}, slot={GetRecordedSkillUses(SKILL_EVT_ARMOR_SLOT)})");
 

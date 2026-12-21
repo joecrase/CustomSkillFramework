@@ -54,6 +54,8 @@ namespace CustomSkillFramework
 
             string skillName = DaggerfallUnity.Instance.TextProvider.GetSkillName((DFCareer.Skills)weaponSkillId);
             int liveSkill = player.Skills.GetLiveSkillValue(weaponSkillId);
+            bool pcaoSkillScaled = PcaoCompatBridge.IsArmorHitFormulaActive;
+            int effectiveSkill = pcaoSkillScaled ? Mathf.CeilToInt(liveSkill * 1.5f) : liveSkill;
 
             weaponCustomMat = activeWeapon != null
                 ? CustomMaterialRegistry.GetMaterialForItem(activeWeapon)
@@ -65,6 +67,10 @@ namespace CustomSkillFramework
                 if (SvaCompatBridge.IsActive)
                 {
                     matToHit = SvaAttackPipeline.ComputeSvaWeaponMaterialToHit(activeWeapon, weaponCustomMat);
+                }
+                else if (pcaoSkillScaled)
+                {
+                    matToHit = PcaoAttackPipeline.ComputePcaoWeaponMaterialToHit(activeWeapon, weaponCustomMat);
                 }
                 else
                 {
@@ -80,16 +86,19 @@ namespace CustomSkillFramework
 
             var baseMods = new CrosshairBaseModifiers
             {
-                LiveSkill = liveSkill,
+                LiveSkill = effectiveSkill,
                 MaterialToHit = matToHit,
                 ProficiencyToHit = profMods.toHitMod,
                 RacialToHit = racialMods.toHitMod,
                 EnchantToHit = enchantToHit
             };
 
+            string skillDisplay = pcaoSkillScaled
+                ? $"{skillName} {effectiveSkill}% ({liveSkill}%×1.5){CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO)}"
+                : $"{skillName} {liveSkill}%";
             string matTag = weaponCustomMat != null ? $" <color=#77CCFF>[{weaponCustomMat.DisplayName}]</color>" : string.Empty;
             GUILayout.Label(
-                $"<b>Base:</b> {skillName} {liveSkill}% | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | " +
+                $"<b>Base:</b> {skillDisplay} | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | " +
                 $"Race {racialMods.toHitMod:+#;-#;0}% | Ench {enchantToHit:+#;-#;0}% => " +
                 $"<color=#88FF88><b>{baseMods.Total:+#;-#;0}%</b></color>",
                 CreateRichStyle(13));
@@ -171,12 +180,8 @@ namespace CustomSkillFramework
             string partName = snap.BodyPart >= 0 && snap.BodyPart <= (int)BodyParts.Feet
                 ? ((BodyParts)snap.BodyPart).ToString()
                 : "Body";
-            string armorSrc = !string.IsNullOrEmpty(snap.ArmorFormulaProvider)
-                ? $" <color=#FFD27F>[{snap.ArmorFormulaProvider}]</color>"
-                : string.Empty;
-            string hitResolverTag = !string.IsNullOrEmpty(snap.SuccessfulHitProvider)
-                ? $" <color=#FFD27F>[{snap.SuccessfulHitProvider}]</color>"
-                : string.Empty;
+            string armorSrc = CombatFormulaPanelRenderer.FormatModBadge(snap.ArmorFormulaProvider);
+            string hitResolverTag = CombatFormulaPanelRenderer.FormatModBadge(snap.SuccessfulHitProvider);
 
             int specialAccTotal = snap.WeaponVsTargetHitMod + snap.DefenderEvadeHitMod +
                                   snap.WeaponAdjHitDelta + snap.BackstabMod +

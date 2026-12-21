@@ -1,5 +1,6 @@
 ﻿using System;
 using UnityEngine;
+using DaggerfallConnect;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Guilds;
@@ -25,6 +26,8 @@ namespace CustomSkillFramework
         /// <summary>Gets or sets the previously registered <c>ApplyConditionDamageThroughPhysicalHit</c> formula delegate.</summary>
         internal static Func<DaggerfallUnityItem, DaggerfallEntity, int, bool> prevApplyConditionDamage { get; set; }
 
+        /// <summary>Gets or sets the previously registered <c>DamageEquipment</c> formula delegate.</summary>
+        internal static Action<DaggerfallEntity, DaggerfallEntity, int, DaggerfallUnityItem, int> prevDamageEquipment { get; set; }
 
         /// <summary>Gets or sets the previously registered <c>CalculateItemRepairCost</c> formula delegate.</summary>
         internal static Func<int, int, int, int, IGuild, int> prevCalculateItemRepairCost
@@ -122,6 +125,41 @@ namespace CustomSkillFramework
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: brokenOwner);
 
             return true;
+        }
+
+        /// <summary>
+        /// Formula override entry point for <c>DamageEquipment</c>, guarding null weapons against
+        /// PCAO's unguarded <c>EqualizeMaterialConditions</c> lookup while preserving PCAO wear
+        /// and <see cref="CustomMaterialDefinition.ConditionLossMultiplier"/>.
+        /// </summary>
+        internal static void OnDamageEquipment(
+            DaggerfallEntity attacker,
+            DaggerfallEntity target,
+            int damage,
+            DaggerfallUnityItem weapon,
+            int struckBodyPart)
+        {
+            if (attacker == null || target == null || damage <= 0)
+                return;
+
+            if (PcaoCompatBridge.IsEquipmentDamageEnhancedActive)
+            {
+                PcaoDefenseAndArmorHelper.ApplyEquipmentWear(attacker, target, damage, weapon, struckBodyPart, shieldBlocked: false);
+                return;
+            }
+
+            if (prevDamageEquipment != null)
+            {
+                prevDamageEquipment(attacker, target, damage, weapon, struckBodyPart);
+                return;
+            }
+
+            if (weapon != null)
+                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(weapon, attacker, damage);
+
+            DaggerfallUnityItem struckArmor = target.ItemEquipTable?.GetItem(DaggerfallUnityItem.GetEquipSlotForBodyPart((BodyParts)struckBodyPart));
+            if (struckArmor != null)
+                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(struckArmor, target, damage);
         }
 
         /// <summary>

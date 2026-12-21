@@ -276,8 +276,11 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.SendModMessageSync(ModMessageNames.REGISTER_MATERIAL, Suite11_MaterialCatalog.BuildAliasAlloyPayload(), out bool aliasRegOk);
             CustomMaterialDefinition aliasDef = CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_ALIASES_ALL);
 
+            int expectedArtAc = PcaoCompatBridge.IsArmorHitFormulaActive
+                ? acBeforeArtifact
+                : Mathf.Clamp(acBeforeArtifact - (8 * 5), sbyte.MinValue, sbyte.MaxValue);
             bool section11YOk = aegisRegOk && scaledArmorEnchPower == expectedArmorEnchPower &&
-                acWithArtifact == Mathf.Clamp(acBeforeArtifact - (8 * 5), sbyte.MinValue, sbyte.MaxValue) &&
+                acWithArtifact == expectedArtAc &&
                 resolvedFireBonus == 100 && resolvedPoisonBonus == -100 &&
                 fireFullSaves >= 30 && poisonScaledCount == 40 && swapOk &&
                 customArrows != null && customArrows.stackCount == 25 &&

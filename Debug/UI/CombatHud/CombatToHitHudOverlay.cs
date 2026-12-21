@@ -184,9 +184,9 @@ namespace CustomSkillFramework
                 return;
             }
 
-            float hudWidth = Mathf.Min(980f, Screen.width * 0.72f);
+            float hudWidth = Mathf.Min(920f, Screen.width * 0.60f);
             float hudHeight = 186f;
-            float x = (Screen.width - hudWidth) * 0.5f;
+            float x = Mathf.Max(14f, (Screen.width - hudWidth) * 0.16f);
             float y = Screen.height - (hudHeight * 1.38f) - 16f;
 
             GUI.Box(new Rect(x - 6f, y - 4f, hudWidth + 12f, hudHeight + 8f), GUIContent.none);
