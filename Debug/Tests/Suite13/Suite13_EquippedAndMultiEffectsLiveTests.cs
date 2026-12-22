@@ -161,6 +161,10 @@ namespace CustomSkillFramework
         {
             var issues = new List<string>();
             LiveCombatTestFixtures.UnequipAllPlayerGear(player);
+            EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
+            playerEffMgr?.CureAllAttributes();
+            playerEffMgr?.ClearSpellBundles();
+            playerEffMgr?.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
             CustomMaterialEquipmentTracker.ClearCache();
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
 

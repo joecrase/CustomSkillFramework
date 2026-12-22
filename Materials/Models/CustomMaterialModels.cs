@@ -164,6 +164,9 @@ namespace CustomSkillFramework
         [DefinitionField(SaveFallback = true, MinFloat = 0f)]
         public float RepairCostMultiplier = 1.0f;
 
+        [DefinitionField(SaveFallback = true, MinFloat = 0f)]
+        public float SpellCostPenaltyMultiplier = 1.0f;
+
         [DefinitionField(SaveFallback = true)]
         public bool CanBeRepaired = true;
 

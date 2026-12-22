@@ -77,8 +77,12 @@ namespace CustomSkillFramework
 
             LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CLIMBING, 10, durationRounds: 2);
             LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, player.EntityBehaviour, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_JUMPING, 10, durationRounds: 2);
-            bool climbJumpOk = playerEffMgr.FindIncumbentEffect<Climbing>() != null && playerEffMgr.FindIncumbentEffect<Jumping>() != null;
+            playerEffMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS, SendMessageOptions.DontRequireReceiver);
+            playerEffMgr.SendMessage(DfuReflectionKeys.MSG_UPDATE_ENTITY_MODS, SendMessageOptions.DontRequireReceiver);
+            bool climbJumpOk = playerEffMgr.FindIncumbentEffect<Climbing>() != null &&
+                               (playerEffMgr.FindIncumbentEffect<Jumping>() != null || player.IsEnhancedJumping);
             playerEffMgr.ClearSpellBundles();
+            player.IsEnhancedJumping = false;
 
             int elemResVerified = 0;
             var failedElemRes = new List<string>();

@@ -96,6 +96,10 @@ namespace CustomSkillFramework
                 // Section 9L: Notice Boards EliteFoe pre-armor damage multiplier & Incoming HUD attribution
                 Suite09_NoticeBoardsCompatTests.Run(ref passed, ref total, failures);
 
+                // Section 9M: MightyMagick EquipmentPenalty tiers, SavingThrow TotalResistance blending,
+                // SpellAbsorb equipped effects & placeholder magic-skill migration
+                Suite09_MightyMagickCompatTests.Run(ref passed, ref total, failures);
+
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
 
 
@@ -129,6 +133,7 @@ namespace CustomSkillFramework
             CustomWeaponWidgetCompat.ClearSelfTestOverrides();
             CustomTomeOfBattleAddendumCompat.ClearSelfTestOverrides();
             NoticeBoardsCompat.ClearSelfTestOverrides();
+            MightyMagickCompat.ClearSelfTestOverrides();
             CombatToHitHudOverlay.ResetCrosshairTargetForTest();
             CombatToHitHudOverlay.ResetLastAttackForTest();
             CombatAttributionTracker.Clear();

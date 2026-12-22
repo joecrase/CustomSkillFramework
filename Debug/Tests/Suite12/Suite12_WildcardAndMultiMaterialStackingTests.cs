@@ -7,6 +7,7 @@ using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
+using DaggerfallWorkshop.Game.Player;
 using UnityEngine;
 
 namespace CustomSkillFramework
@@ -74,15 +75,16 @@ namespace CustomSkillFramework
                 if (!VerifyAllPositiveWildcardBlocks(player.EntityBehaviour, enemyBeh, enemy, elements, saveTrials, out detail))
                     return false;
 
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(42, 58, out int vulnMin, out int vulnMax);
                 DaggerfallUnityItem allNegCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_NEG);
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(allNegCuirass, alwaysEquip: true, playEquipSounds: false);
                 for (int i = 0; i != elements.Length; i++)
                 {
                     int loss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, elements[i], 40);
-                    if (loss < 42 || loss > 58)
+                    if (loss < vulnMin || loss > vulnMax)
                     {
-                        detail = $"All-Negative 'All'=-15 DR failed to amplify {elements[i]} (loss={loss}/42..58)";
+                        detail = $"All-Negative 'All'=-15 DR failed to amplify {elements[i]} (loss={loss}/{vulnMin}..{vulnMax})";
                         return false;
                     }
                 }
@@ -95,9 +97,9 @@ namespace CustomSkillFramework
                 int shockBlocks = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40, saveTrials);
                 int poisonBlocks = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40, saveTrials);
                 int magicBlocks = CountBlockedTouchCasts(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40, saveTrials);
-                if (fireLoss < 42 || fireLoss > 58 || coldBlocks < 30 || shockBlocks < 30 || poisonBlocks < 30 || magicBlocks < 30)
+                if (fireLoss < vulnMin || fireLoss > vulnMax || coldBlocks < 30 || shockBlocks < 30 || poisonBlocks < 30 || magicBlocks < 30)
                 {
-                    detail = $"Mixed 'All'+100 with 'Fire'-200/-15 failed (FireLoss={fireLoss}, Blocks=[C:{coldBlocks}, S:{shockBlocks}, P:{poisonBlocks}, M:{magicBlocks}]/{saveTrials})";
+                    detail = $"Mixed 'All'+100 with 'Fire'-200/-15 failed (FireLoss={fireLoss}/{vulnMin}..{vulnMax}, Blocks=[C:{coldBlocks}, S:{shockBlocks}, P:{poisonBlocks}, M:{magicBlocks}]/{saveTrials})";
                     return false;
                 }
                 return true;
@@ -128,9 +130,22 @@ namespace CustomSkillFramework
                 int physChestDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, attacker, (int)BodyParts.Chest);
                 int physLegsDr = CustomMaterialDefenseResolver.ComputeDefenderPhysicalDamageReduction(player, attacker, (int)BodyParts.Legs);
                 int fireElemDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(player, DFCareer.Elements.Fire, DFCareer.EffectFlags.Fire);
+                RaceTemplate savedBirthRace = player.BirthRaceTemplate;
+                int savedPlayerWil = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
+                int savedAttackerWil = attacker.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
                 DFCareer.Tolerance savedFireTol = player.Career != null ? player.Career.Fire : DFCareer.Tolerance.Normal;
-                if (player.Career != null)
+                if (MightyMagickCompat.IsSavingThrowActive)
+                {
+                    player.BirthRaceTemplate = CharacterDocument.GetRaceTemplate(Races.Redguard);
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+                    attacker.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+                    if (player.Career != null)
+                        player.Career.Fire = DFCareer.Tolerance.Normal;
+                }
+                else if (player.Career != null)
+                {
                     player.Career.Fire = DFCareer.Tolerance.CriticalWeakness;
+                }
                 int liveFireLoss;
                 try
                 {
@@ -138,13 +153,17 @@ namespace CustomSkillFramework
                 }
                 finally
                 {
+                    player.BirthRaceTemplate = savedBirthRace;
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedPlayerWil);
+                    attacker.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedAttackerWil);
                     if (player.Career != null)
                         player.Career.Fire = savedFireTol;
                 }
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(28, 42, out int fireMin, out int fireMax);
                 int expectedChestDr = SvaCompatBridge.IsImprovedShieldsActive ? 24 : 14;
-                if (physChestDr != expectedChestDr || physLegsDr != 24 || fireElemDr != 23 || liveFireLoss < 28 || liveFireLoss > 42)
+                if (physChestDr != expectedChestDr || physLegsDr != 24 || fireElemDr != 23 || liveFireLoss < fireMin || liveFireLoss > fireMax)
                 {
-                    detail = $"Multi-material mixed stack mismatch (physChestDr={physChestDr}/{expectedChestDr}, physLegsDr={physLegsDr}/24, fireElemDr={fireElemDr}/23, liveFireLoss={liveFireLoss}/28..42)";
+                    detail = $"Multi-material mixed stack mismatch (physChestDr={physChestDr}/{expectedChestDr}, physLegsDr={physLegsDr}/24, fireElemDr={fireElemDr}/23, liveFireLoss={liveFireLoss}/{fireMin}..{fireMax}, pWil={player.Stats.LiveWillpower}, aWil={attacker.Stats.LiveWillpower}, mmMult={MightyMagickCompat.SavingThrowMultiplier})";
                     return false;
                 }
                 return true;

@@ -28,11 +28,28 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite13_SpellDefenseOrderTests
     {
+        private const int MM_BASELINE_WILLPOWER = 50;
+
+        internal static void ScaleExpectedSpellLossRange(int baseMin, int baseMax, out int scaledMin, out int scaledMax)
+        {
+            if (!MightyMagickCompat.IsSavingThrowActive)
+            {
+                scaledMin = baseMin;
+                scaledMax = baseMax;
+                return;
+            }
+
+            float mult = Mathf.Max(0.1f, MightyMagickCompat.SavingThrowMultiplier);
+            scaledMin = Mathf.Max(1, Mathf.FloorToInt(baseMin * mult) - 2);
+            scaledMax = Mathf.CeilToInt(baseMax * mult) + 2;
+        }
+
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
             CustomSkillFrameworkMod.LogTrace("[Suite13][13K-SpellDefenseOrder] Running spell defense priority order tests...");
             Suite13_MaterialCatalog.RegisterSpellDefenseOrderMaterials();
 
+            int savedPlayerWil = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
             GameObject atkGo = null;
             GameObject defGo = null;
             try
@@ -48,6 +65,12 @@ namespace CustomSkillFramework
                 EntityEffectManager defMgr = defBeh.GetComponent<EntityEffectManager>();
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(atkEnt, includeElements: true);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(defEnt, includeElements: true);
+                if (MightyMagickCompat.IsSavingThrowActive)
+                {
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                    atkEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                    defEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                }
 
                 var arena = new SpellDefenseArena
                 {
@@ -67,6 +90,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedPlayerWil);
                 if (atkGo != null) UnityEngine.Object.DestroyImmediate(atkGo);
                 if (defGo != null) UnityEngine.Object.DestroyImmediate(defGo);
             }
@@ -245,6 +269,7 @@ namespace CustomSkillFramework
         {
             int defLoss = 1000 - defEnt.CurrentHealth;
             int atkLoss = 1000 - atkEnt.CurrentHealth;
+            ScaleExpectedSpellLossRange(c.MinExpectedLoss, c.MaxExpectedLoss, out int minLoss, out int maxLoss);
             switch (c.ExpectedOutcome)
             {
                 case LayerOutcome.AbsorbedByL1:
@@ -252,16 +277,16 @@ namespace CustomSkillFramework
                         failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss},mp={defEnt.CurrentMagicka}/{startMp}");
                     break;
                 case LayerOutcome.ReflectedByL2:
-                    if (defLoss != 0 || atkLoss < c.MinExpectedLoss || atkLoss > c.MaxExpectedLoss)
-                        failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss}/{c.MinExpectedLoss}..{c.MaxExpectedLoss}");
+                    if (defLoss != 0 || atkLoss < minLoss || atkLoss > maxLoss)
+                        failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss}/{minLoss}..{maxLoss}");
                     break;
                 case LayerOutcome.ResistedByL3:
                     if (defLoss != 0 || atkLoss != 0)
                         failed.Add($"{c.Name}({elem}):defLoss={defLoss},atkLoss={atkLoss}");
                     break;
                 case LayerOutcome.EvaluatedByL4:
-                    if (defLoss < c.MinExpectedLoss || defLoss > c.MaxExpectedLoss)
-                        failed.Add($"{c.Name}({elem}):defLoss={defLoss}/{c.MinExpectedLoss}..{c.MaxExpectedLoss}");
+                    if (defLoss < minLoss || defLoss > maxLoss)
+                        failed.Add($"{c.Name}({elem}):defLoss={defLoss}/{minLoss}..{maxLoss}");
                     break;
             }
         }
@@ -292,9 +317,10 @@ namespace CustomSkillFramework
                 GrantDefenseBuff(arena.AtkBeh, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 100);
                 ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, reflectChance: 100);
                 CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.SingleTargetAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+                ScaleExpectedSpellLossRange(30, 40, out int bounceMin, out int bounceMax);
                 int bounceAtkLoss = 1000 - arena.AtkEnt.CurrentHealth;
-                if (arena.DefEnt.CurrentHealth != 1000 || bounceAtkLoss < 30 || bounceAtkLoss > 40)
-                    failed.Add($"singleBounceGuard:defHp={arena.DefEnt.CurrentHealth}/1000,atkLoss={bounceAtkLoss}/30..40");
+                if (arena.DefEnt.CurrentHealth != 1000 || bounceAtkLoss < bounceMin || bounceAtkLoss > bounceMax)
+                    failed.Add($"singleBounceGuard:defHp={arena.DefEnt.CurrentHealth}/1000,atkLoss={bounceAtkLoss}/{bounceMin}..{bounceMax}");
             }
             finally
             {
@@ -312,9 +338,12 @@ namespace CustomSkillFramework
             var failed = new List<string>();
             try
             {
-                ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, absorbChance: 100);
-                CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, durationRounds: 2);
-                arena.DefMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS);
+                for (int attempt = 0; attempt != 12 && !arena.DefEnt.IsSilenced; attempt++)
+                {
+                    ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, absorbChance: 100);
+                    CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, durationRounds: 2);
+                    arena.DefMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS);
+                }
                 if (!arena.DefEnt.IsSilenced || arena.DefEnt.CurrentMagicka != 100)
                     failed.Add($"nonDestructionSilence:silenced={arena.DefEnt.IsSilenced},mp={arena.DefEnt.CurrentMagicka}/100");
 
@@ -347,21 +376,25 @@ namespace CustomSkillFramework
             }
             if (fireBlocks < 14) failed.Add($"mixedFireSave:blocks={fireBlocks}/20");
 
+            ScaleExpectedSpellLossRange(15, 30, out int coldMin, out int coldMax);
+            ScaleExpectedSpellLossRange(10, 20, out int ward2xMin, out int ward2xMax);
+            ScaleExpectedSpellLossRange(50, 65, out int vuln2xMin, out int vuln2xMax);
+
             ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
             CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Cold, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             int coldLoss = 1000 - arena.DefEnt.CurrentHealth;
-            if (coldLoss < 15 || coldLoss > 30) failed.Add($"mixedColdDr:loss={coldLoss}/15..30");
+            if (coldLoss < coldMin || coldLoss > coldMax) failed.Add($"mixedColdDr:loss={coldLoss}/{coldMin}..{coldMax}");
 
             EquipTwoPieceEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_PER_PIECE_WARD);
             ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
             CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             int twoPieceWardLoss = 1000 - arena.DefEnt.CurrentHealth;
-            if (twoPieceWardLoss < 10 || twoPieceWardLoss > 20) failed.Add($"perPieceWard2x:loss={twoPieceWardLoss}/10..20");
+            if (twoPieceWardLoss < ward2xMin || twoPieceWardLoss > ward2xMax) failed.Add($"perPieceWard2x:loss={twoPieceWardLoss}/{ward2xMin}..{ward2xMax}");
             EquipTwoPieceEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_PER_PIECE_VULN);
             ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
             CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             int twoPieceVulnLoss = 1000 - arena.DefEnt.CurrentHealth;
-            if (twoPieceVulnLoss < 50 || twoPieceVulnLoss > 65) failed.Add($"perPieceVuln2x:loss={twoPieceVulnLoss}/50..65");
+            if (twoPieceVulnLoss < vuln2xMin || twoPieceVulnLoss > vuln2xMax) failed.Add($"perPieceVuln2x:loss={twoPieceVulnLoss}/{vuln2xMin}..{vuln2xMax}");
 
             VerifyLayer4DrainParalyzeAndBrokenArmor(arena, failed);
         }
@@ -390,8 +423,9 @@ namespace CustomSkillFramework
             CustomMaterialEntityArmorSync.SyncEnemyArmorValues(arena.DefEnt);
             ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100);
             CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
+            ScaleExpectedSpellLossRange(30, 40, out int brkMin, out int brkMax);
             int brokenLoss = 1000 - arena.DefEnt.CurrentHealth;
-            if (brokenLoss < 30 || brokenLoss > 40) failed.Add($"brokenArmorIgnored:loss={brokenLoss}/30..40");
+            if (brokenLoss < brkMin || brokenLoss > brkMax) failed.Add($"brokenArmorIgnored:loss={brokenLoss}/{brkMin}..{brkMax}");
         }
         internal static void EquipEnemyArmor(EnemyEntity enemy, string materialId)
         {

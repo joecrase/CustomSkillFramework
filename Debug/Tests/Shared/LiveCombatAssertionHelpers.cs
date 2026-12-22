@@ -21,21 +21,25 @@ namespace CustomSkillFramework
         /// Sets <c>Willpower = 1</c>, <c>Luck = 1</c>, and <see cref="DFCareer.Tolerance.CriticalWeakness"/>
         /// on <paramref name="target"/> so saving-throw rolls evaluate material bonuses deterministically.
         /// </summary>
+        private const int MM_BASELINE_WILLPOWER = 50;
+
         internal static void ConfigureMagicWeaknessTarget(DaggerfallEntity target, bool includeElements = false)
         {
             if (target == null)
                 return;
-            target.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
+            bool mmActive = MightyMagickCompat.IsSavingThrowActive;
+            target.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, mmActive ? MM_BASELINE_WILLPOWER : 1);
             target.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 1);
             if (target.Career == null)
                 return;
-            target.Career.Magic = DFCareer.Tolerance.CriticalWeakness;
+            DFCareer.Tolerance tol = mmActive ? DFCareer.Tolerance.Normal : DFCareer.Tolerance.CriticalWeakness;
+            target.Career.Magic = tol;
             if (includeElements)
             {
-                target.Career.Fire = DFCareer.Tolerance.CriticalWeakness;
-                target.Career.Frost = DFCareer.Tolerance.CriticalWeakness;
-                target.Career.Shock = DFCareer.Tolerance.CriticalWeakness;
-                target.Career.Poison = DFCareer.Tolerance.CriticalWeakness;
+                target.Career.Fire = tol;
+                target.Career.Frost = tol;
+                target.Career.Shock = tol;
+                target.Career.Poison = tol;
             }
         }
 
@@ -69,7 +73,7 @@ namespace CustomSkillFramework
             entity.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 50);
             if (entity.Stats.GetPermanentStatValue(DFCareer.Stats.Endurance) < 50)
                 entity.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, 50);
-            entity.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
+            entity.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MightyMagickCompat.IsSavingThrowActive ? MM_BASELINE_WILLPOWER : 1);
             entity.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 1);
             entity.MaxHealth = Math.Max(entity.MaxHealth, hp);
             entity.CurrentHealth = hp;

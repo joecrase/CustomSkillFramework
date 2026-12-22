@@ -7,6 +7,7 @@ using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
+using DaggerfallWorkshop.Game.Player;
 using UnityEngine;
 
 namespace CustomSkillFramework
@@ -57,6 +58,10 @@ namespace CustomSkillFramework
             ref int total,
             List<string> failures)
         {
+            RaceTemplate origBirthRace = player.BirthRaceTemplate;
+            int origBioMagic = player.BiographyResistMagicMod;
+            int origBioPoison = player.BiographyResistPoisonMod;
+            int origWillpower = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
             DFCareer.Tolerance origFire = player.Career.Fire;
             DFCareer.Tolerance origFrost = player.Career.Frost;
             DFCareer.Tolerance origShock = player.Career.Shock;
@@ -69,6 +74,13 @@ namespace CustomSkillFramework
             player.Career.Shock = DFCareer.Tolerance.Normal;
             player.Career.Poison = DFCareer.Tolerance.Normal;
             player.Career.Magic = DFCareer.Tolerance.Normal;
+            if (MightyMagickCompat.IsSavingThrowActive)
+            {
+                player.BirthRaceTemplate = CharacterDocument.GetRaceTemplate(Races.Redguard);
+                player.BiographyResistMagicMod = 0;
+                player.BiographyResistPoisonMod = 0;
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+            }
 
             DaggerfallUnityItem dualWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_ISO_DUAL_ELEM);
             player.ItemEquipTable.EquipItem(dualWardCuirass, alwaysEquip: true, playEquipSounds: false);
@@ -92,19 +104,24 @@ namespace CustomSkillFramework
                 int elemPoisonLoss = CastSelfDamage(player, ElementTypes.Poison);
                 int elemMagicLoss = CastSelfDamage(player, ElementTypes.Magic);
 
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(20, 34, out int fireMin, out int fireMax);
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(10, 24, out int shockMin, out int shockMax);
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(32, 40, out int baseMin, out int baseMax);
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(18, 32, out int elemMin, out int elemMax);
+
                 bool multiElemLiveOk =
-                    fireLoss >= 20 && fireLoss <= 34 &&
-                    shockLoss >= 10 && shockLoss <= 24 &&
-                    coldLoss >= 32 && coldLoss <= 40 &&
-                    poisonLoss >= 32 && poisonLoss <= 40 &&
-                    magicLoss >= 32 && magicLoss <= 40 &&
-                    elemFireLoss >= 18 && elemFireLoss <= 32 &&
-                    elemColdLoss >= 18 && elemColdLoss <= 32 &&
-                    elemPoisonLoss >= 32 && elemPoisonLoss <= 40 &&
-                    elemMagicLoss >= 32 && elemMagicLoss <= 40;
+                    fireLoss >= fireMin && fireLoss <= fireMax &&
+                    shockLoss >= shockMin && shockLoss <= shockMax &&
+                    coldLoss >= baseMin && coldLoss <= baseMax &&
+                    poisonLoss >= baseMin && poisonLoss <= baseMax &&
+                    magicLoss >= baseMin && magicLoss <= baseMax &&
+                    elemFireLoss >= elemMin && elemFireLoss <= elemMax &&
+                    elemColdLoss >= elemMin && elemColdLoss <= elemMax &&
+                    elemPoisonLoss >= baseMin && elemPoisonLoss <= baseMax &&
+                    elemMagicLoss >= baseMin && elemMagicLoss <= baseMax;
 
                 if (!multiElemLiveOk)
-                    Debug.LogWarning($"[12G.1-Diag] race={player.Race}, fire={fireLoss}/~30, shock={shockLoss}/~20, cold={coldLoss}/40, poison={poisonLoss}/40, magic={magicLoss}/40, elemFire={elemFireLoss}/~28, elemCold={elemColdLoss}/~28, elemPoison={elemPoisonLoss}/40, elemMagic={elemMagicLoss}/40");
+                    Debug.LogWarning($"[12G.1-Diag] race={player.Race}, pWil={player.Stats.LiveWillpower}, mmMult={MightyMagickCompat.SavingThrowMultiplier}, fire={fireLoss}/{fireMin}..{fireMax}, shock={shockLoss}/{shockMin}..{shockMax}, cold={coldLoss}/{baseMin}..{baseMax}, poison={poisonLoss}/{baseMin}..{baseMax}, magic={magicLoss}/{baseMin}..{baseMax}, elemFire={elemFireLoss}/{elemMin}..{elemMax}, elemCold={elemColdLoss}/{elemMin}..{elemMax}, elemPoison={elemPoisonLoss}/{baseMin}..{baseMax}, elemMagic={elemMagicLoss}/{baseMin}..{baseMax}");
 
                 CustomSkillTestHarness.Assert(
                     multiElemLiveOk,
@@ -113,6 +130,10 @@ namespace CustomSkillFramework
             }
             finally
             {
+                player.BirthRaceTemplate = origBirthRace;
+                player.BiographyResistMagicMod = origBioMagic;
+                player.BiographyResistPoisonMod = origBioPoison;
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)origWillpower);
                 player.Career.Fire = origFire;
                 player.Career.Frost = origFrost;
                 player.Career.Shock = origShock;

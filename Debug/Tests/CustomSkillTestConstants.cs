@@ -223,6 +223,12 @@ namespace CustomSkillFramework
         internal const string UCC_GLASS_NAME = "UccGlass";
         internal const string UCC_SHOP_MAT_ID = "csf_test_ucc_shop_mat";
         internal const string UCC_NO_SHOP_MAT_ID = "csf_test_ucc_noshop_mat";
+        internal const string MM_TEST_LEATHER_MAT = "csf_test_mm_leather";
+        internal const string MM_TEST_CHAIN_MAT = "csf_test_mm_chain";
+        internal const string MM_TEST_PLATE_MAT = "csf_test_mm_plate";
+        internal const string MM_TEST_WARD_MAT = "csf_test_mm_ward";
+        internal const string MM_TEST_VULN_MAT = "csf_test_mm_vuln";
+        internal const string MM_TEST_ABSORB_MAT = "csf_test_mm_absorb";
 
         // Suite 10 End-to-End UI Coroutine Constants
         internal const int STRESS_SLOT_COUNT = 12;

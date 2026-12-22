@@ -291,9 +291,14 @@ namespace CustomSkillFramework
                     issues.Add($"ShieldEquipEventUses={CustomSkillRegistry.ActiveStates[skillEquipProbe].Uses} (expected 2)");
                 int condBefore = towerShield.currentCondition;
                 for (int i = 0; i < 40 && towerShield.currentCondition == condBefore; i++)
-                    FormulaHelper.DamageEquipment(knight, player, 25, enemySword, (int)BodyParts.LeftArm);
+                {
+                    if (PcaoCompatBridge.IsEquipmentDamageEnhancedActive)
+                        PcaoDefenseAndArmorHelper.ApplyEquipmentWear(knight, player, 25, enemySword, (int)BodyParts.LeftArm, shieldBlocked: true);
+                    else
+                        FormulaHelper.DamageEquipment(knight, player, 25, enemySword, (int)BodyParts.LeftArm);
+                }
                 if (towerShield.currentCondition >= condBefore)
-                    issues.Add($"ShieldConditionDidNotWear(before={condBefore}, after={towerShield.currentCondition})");
+                    issues.Add($"ShieldConditionDidNotWear(before={condBefore}, after={towerShield.currentCondition}, pcaoWear={PcaoCompatBridge.IsEquipmentDamageEnhancedActive}, hasPrevDmgEquip={CustomMaterialItemHooks.prevDamageEquipment != null}, coveredParts={SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(towerShield).Length})");
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 if (CustomSkillRegistry.ActiveStates[skillEquipProbe].Uses != 5)
                     issues.Add($"ShieldUnequipEventUses={CustomSkillRegistry.ActiveStates[skillEquipProbe].Uses} (expected 5)");

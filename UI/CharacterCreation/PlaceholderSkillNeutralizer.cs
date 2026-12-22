@@ -3,6 +3,7 @@ using System.Reflection;
 using DaggerfallConnect;
 using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
+using UnityEngine;
 
 namespace CustomSkillFramework
 {
@@ -62,9 +63,14 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"PlaceholderSkillNeutralizer.FinalizeCustomSkillsOnCreatedCharacter: exit (neutralizedPlaceholders={placeholders.Count}).");
         }
 
+        private const int CAREER_SLOT_COUNT = 12;
+        private const short DEFAULT_PLACEHOLDER_BASE_VALUE = 5;
+
         /// <summary>
         /// Repairs any <see cref="DFCareer.Skills.None"/> slots on <paramref name="targetPlayer"/>'s
-        /// career and zeroes out all tracked vanilla placeholder skills while caching their original base values.
+        /// career, migrates any legacy neutralized magic-school placeholders to non-magic skills when
+        /// <c>MightyMagick</c> spell-skill gating is active, and zeroes out tracked placeholder skills
+        /// while caching their original base values.
         /// </summary>
         public static void NeutralizeAndRestorePlaceholderSkills(PlayerEntity targetPlayer = null)
         {
@@ -81,12 +87,104 @@ namespace CustomSkillFramework
 
             List<DFCareer.Skills> savedPlaceholders = CharacterCreationStaging.ExportPlaceholderCareerSkills() ?? new List<DFCareer.Skills>();
             if (player.Career != null)
+            {
                 BackfillEmptyCareerSlots(player.Career, savedPlaceholders);
+                MigrateLegacyMagicPlaceholdersIfNeeded(player, player.Career, savedPlaceholders);
+            }
 
             if (savedPlaceholders.Count == 0)
                 return;
 
             ZeroOutPlaceholderSkills(player, savedPlaceholders);
+        }
+
+        /// <summary>
+        /// Migrates any neutralized magic-school placeholder on <paramref name="career"/> to an unused
+        /// non-magic vanilla skill when <see cref="MightyMagickCompat.IsSpellProgressionActive"/> is active,
+        /// restoring the magic school to <c>Max(currentPermanentValue, originalBaseValue)</c> so zero
+        /// earned skill-ups are lost.
+        /// </summary>
+        private static void MigrateLegacyMagicPlaceholdersIfNeeded(
+            PlayerEntity player,
+            DFCareer career,
+            List<DFCareer.Skills> savedPlaceholders)
+        {
+            if (!MightyMagickCompat.IsSpellProgressionActive || savedPlaceholders == null || savedPlaceholders.Count == 0)
+                return;
+
+            var usedCareerSkills = new HashSet<DFCareer.Skills>();
+            for (int s = 0; s < CAREER_SLOT_COUNT; s++)
+            {
+                DFCareer.Skills existing = CustomCreateCharCustomClassHook.GetCareerSlotSkill(career, s);
+                if (existing != DFCareer.Skills.None)
+                    usedCareerSkills.Add(existing);
+            }
+
+            short[] skillsArray = playerEntitySkillsField?.GetValue(player) as short[];
+            bool migratedAny = false;
+
+            for (int i = 0; i < savedPlaceholders.Count; i++)
+            {
+                DFCareer.Skills oldSkill = savedPlaceholders[i];
+                if (!MightyMagickCompat.IsMagicSchoolSkill(oldSkill))
+                    continue;
+
+                DFCareer.Skills replacement = FindUnusedNonMagicSkill(usedCareerSkills);
+                if (replacement == DFCareer.Skills.None)
+                    break;
+
+                int replacedSlot = -1;
+                for (int slot = 0; slot < CAREER_SLOT_COUNT; slot++)
+                {
+                    if (CustomCreateCharCustomClassHook.GetCareerSlotSkill(career, slot) == oldSkill)
+                    {
+                        CustomCreateCharCustomClassHook.SetCareerSlotSkill(career, slot, replacement);
+                        replacedSlot = slot;
+                        break;
+                    }
+                }
+
+                if (replacedSlot < 0)
+                {
+                    Debug.LogWarning($"[CustomSkillFramework] PlaceholderSkillNeutralizer: magic placeholder {oldSkill} was not present in any career slot; migrated placeholder list entry to {replacement}.");
+                }
+
+                usedCareerSkills.Remove(oldSkill);
+                usedCareerSkills.Add(replacement);
+                savedPlaceholders[i] = replacement;
+                migratedAny = true;
+
+                short currentPerm = player.Skills.GetPermanentSkillValue(oldSkill);
+                short origBase = GetOriginalPlaceholderBaseValue(oldSkill);
+                short restoredVal = currentPerm > origBase ? currentPerm : origBase;
+                originalPlaceholderBaseValues.Remove(oldSkill);
+
+                if (skillsArray != null && (int)oldSkill < skillsArray.Length)
+                    skillsArray[(int)oldSkill] = restoredVal;
+                else
+                    player.Skills.SetPermanentSkillValue(oldSkill, restoredVal);
+
+                CustomSkillFrameworkMod.LogTrace(
+                    $"PlaceholderSkillNeutralizer.MigrateLegacyMagicPlaceholdersIfNeeded: migrated placeholder {oldSkill} -> {replacement} (restored {oldSkill} to {restoredVal}).");
+            }
+
+            if (migratedAny)
+                CharacterCreationStaging.SetPlaceholderCareerSkills(savedPlaceholders);
+        }
+
+        private static DFCareer.Skills FindUnusedNonMagicSkill(HashSet<DFCareer.Skills> usedCareerSkills)
+        {
+            for (int v = 0; v < DaggerfallSkills.Count; v++)
+            {
+                DFCareer.Skills candidate = (DFCareer.Skills)v;
+                if (candidate == DFCareer.Skills.None || candidate == DFCareer.Skills.Count)
+                    continue;
+                if (MightyMagickCompat.IsMagicSchoolSkill(candidate))
+                    continue;
+                if (!usedCareerSkills.Contains(candidate))
+                    return candidate;
+            }
+            return DFCareer.Skills.None;
         }
 
         /// <summary>
@@ -153,6 +251,14 @@ namespace CustomSkillFramework
                 DFCareer.Skills candidate = savedPlaceholders[phIdx++];
                 if (candidate != DFCareer.Skills.None && !usedCareerSkills.Contains(candidate))
                     return candidate;
+            }
+
+            DFCareer.Skills nonMagicCandidate = FindUnusedNonMagicSkill(usedCareerSkills);
+            if (nonMagicCandidate != DFCareer.Skills.None)
+            {
+                savedPlaceholders.Add(nonMagicCandidate);
+                placeholdersUpdated = true;
+                return nonMagicCandidate;
             }
 
             for (int v = 0; v < DaggerfallSkills.Count; v++)

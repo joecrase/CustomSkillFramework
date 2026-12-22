@@ -50,6 +50,9 @@ namespace CustomSkillFramework
             player.MaxMagicka = Math.Max(player.MaxMagicka, 1000);
             player.CurrentMagicka = 500;
             LiveCombatAssertionHelpers.SetUniformPermanentStats(player, 60);
+            if (MightyMagickCompat.IsSavingThrowActive)
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+
 
             EntityEffectManager playerEffMgr = player.EntityBehaviour.GetComponent<EntityEffectManager>();
             GameObject enemyNearAGo = LiveCombatTestFixtures.SpawnEnemyClass(

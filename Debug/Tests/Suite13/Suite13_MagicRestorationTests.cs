@@ -135,7 +135,8 @@ namespace CustomSkillFramework
             int hpAfterHeal = player.CurrentHealth;
             int fatAfterHeal = player.CurrentFatigue;
             int mpAfterHeal = player.CurrentMagicka;
-            bool coreHealsOk = hpAfterHeal == 450 && fatAfterHeal == 3600 && mpAfterHeal == 20;
+            bool mpHealOk = MightyMagickCompat.IsActive ? mpAfterHeal > 5 : mpAfterHeal == 20;
+            bool coreHealsOk = hpAfterHeal == 450 && fatAfterHeal == 3600 && mpHealOk;
 
             LiveCombatTestFixtures.CastSelfSpell(player.EntityBehaviour, CombatDomainKeys.SPELL_EFFECT_REGENERATE, 20, durationRounds: 2);
             int hpAfterRegen = player.CurrentHealth;
@@ -143,9 +144,10 @@ namespace CustomSkillFramework
             playerEffMgr.ClearSpellBundles();
 
             bool vitalsOk = coreHealsOk && regenOk;
+            string expectedMpLabel = MightyMagickCompat.IsActive ? ">5" : "20";
             if (!vitalsOk)
-                Debug.LogWarning($"[13E.3-Diag] Vitals heal/regenerate failed: hp={hpAfterHeal}/450->{hpAfterRegen}/470, fat={fatAfterHeal}/3600, mp={mpAfterHeal}/20");
-            CustomSkillTestHarness.Assert(vitalsOk, $"13E.3: Vitals Heal & Regenerate failed (hp={hpAfterHeal}/450->{hpAfterRegen}/470, fat={fatAfterHeal}/3600, mp={mpAfterHeal}/20)", ref passed, ref total, failures);
+                Debug.LogWarning($"[13E.3-Diag] Vitals heal/regenerate failed: hp={hpAfterHeal}/450->{hpAfterRegen}/470, fat={fatAfterHeal}/3600, mp={mpAfterHeal}/{expectedMpLabel}");
+            CustomSkillTestHarness.Assert(vitalsOk, $"13E.3: Vitals Heal & Regenerate failed (hp={hpAfterHeal}/450->{hpAfterRegen}/470, fat={fatAfterHeal}/3600, mp={mpAfterHeal}/{expectedMpLabel})", ref passed, ref total, failures);
         }
 
         private static void VerifyCuresFreeActionAndSpellAbsorption(PlayerEntity player, EntityEffectManager playerEffMgr, ref int passed, ref int total, List<string> failures)

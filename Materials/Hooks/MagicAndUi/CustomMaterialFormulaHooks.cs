@@ -53,14 +53,16 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Re-checks and re-wraps formula overrides after all mods finish startup initialization
-        /// (including wrapping Vanilla Combat Event Handler when active even before custom materials load).
+        /// (including wrapping Vanilla Combat Event Handler, SVA, PCAO, and MightyMagick when active
+        /// even before custom materials load).
         /// </summary>
         public static void ReverifyOverrides()
         {
             if (!CustomMaterialRegistry.HasAnyMaterials &&
                 !CustomCombatEventHandlerCompat.IsVanillaCombatEventHandlerActive() &&
                 !SvaCompatBridge.IsActive &&
-                !PcaoCompatBridge.IsActive)
+                !PcaoCompatBridge.IsActive &&
+                !MightyMagickCompat.IsActive)
             {
                 return;
             }
@@ -98,6 +100,9 @@ namespace CustomSkillFramework
 
             CustomMaterialMagicHooks.prevSavingThrowSpellEffect = InstallOrChainFormula(
                 mod, FormulaHookNames.SAVING_THROW_SPELL_EFFECT, CustomMaterialMagicHooks.OnSavingThrowSpellEffect, CustomMaterialMagicHooks.prevSavingThrowSpellEffect);
+
+            CustomMaterialMagicHooks.prevCalculateTotalEffectCosts = InstallOrChainFormula(
+                mod, FormulaHookNames.CALCULATE_TOTAL_EFFECT_COSTS, CustomMaterialMagicHooks.OnCalculateTotalEffectCosts, CustomMaterialMagicHooks.prevCalculateTotalEffectCosts);
 
             CustomMaterialItemHooks.prevCalculateItemRepairCost = InstallOrChainFormula(
                 mod, FormulaHookNames.CALCULATE_ITEM_REPAIR_COST, CustomMaterialItemHooks.OnCalculateItemRepairCost, CustomMaterialItemHooks.prevCalculateItemRepairCost);

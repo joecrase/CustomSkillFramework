@@ -11,7 +11,7 @@
   * Registering a custom material never alters vanilla items or other mods' items unless `ApplyMaterial` is called on an item or a weapon/armor binding explicitly opts into that material via `AllowedMaterials`.
   * Re-registering an existing `MaterialId` or `MaterialValue` updates the definition in place and logs a `[CustomSkillFramework]` warning.
 * **Lazy Formula Overrides with Delegate Chaining:**
-  * CSF registers `FormulaHelper` overrides (`CalculateAttackDamage`, `CalculateArmorToHit`, `AdjustWeaponHitChanceMod`, `GetItemEnchantmentPower`, `DamageEquipment`, `SavingThrow`, `SavingThrowSpellEffect`, `ModifyEffectAmount`, `CalculateItemRepairCost`) **only after** at least one custom material is registered, chaining to any earlier-loaded mod's override when no custom material applies.
+  * CSF registers `FormulaHelper` overrides (`CalculateAttackDamage`, `CalculateArmorToHit`, `AdjustWeaponHitChanceMod`, `GetItemEnchantmentPower`, `DamageEquipment`, `SavingThrow`, `SavingThrowSpellEffect`, `CalculateTotalEffectCosts`, `ModifyEffectAmount`, `CalculateItemRepairCost`) **only after** at least one custom material is registered (or during `Start()` re-verification when a supported compatibility bridge is active), chaining to any earlier-loaded mod's override when no custom material applies.
 
 ## 2. `RegisterMaterial` Payload Schema (Vanilla Weapon & Armor Parity)
 
@@ -188,6 +188,15 @@ Target mod title: **`"CustomSkillFramework"`**
   * Automatically recognizes all 14 `RoleplayRealism-Items` templates (`513` Archer's Axe, `514` Light Flail, `515`–`519` Mail armors, and `520`–`526` Brigandine/Leather/Fur armors) plus both `Roleplay and Realism Items Armor Adds` (`GUID: 7f966a92-95ed-44ad-b3b9-5fca9a7b6b65`) Mail templates (`7580` Coif and `7581` Mitts) across `ApplyMaterial`, `CreateCustomMaterialItem`, loot/shop generation (`TargetArmorTags` / `ExcludeArmorTags` matching `"Coif"`, `"Mitts"`, `"Mail"`, `"Chain"`), inventory tooltips, Info-mode popups, paperdoll/mask rendering, and live AC calculation.
   * Preserves R&R-Items' overridden `NativeMaterialValue` class restrictions (`-0x0100` / `-0x0200`) by resolving custom materials from raw `nativeMaterialValue`, formats canonical names cleanly without `"Mail "` / `"mail "` or `"brig "` prefix compounding, and scales armor ratings proportionally (**`0.85x`** for Mail `515`–`519` & `7580`–`7581`, and **`0.70x`** for Brigandine `520`–`526` relative to `1.0x` Plate).
   * Supports `VisualMetalType` (`_Iron`..`_Daedric`), sub-variant selection (`"Fur"`, `"Leather"`, `"Brigandine"`, `"Mail"`, scoped `"Leather:RRI"` / `"Leather:Vanilla"`, or `ArmorVariant` `0`/`1`/`2`) across all 8 gender/race archives (`245..252`) and addon archives (`7580..7581`), `CreateCustomMaterialItem` for `513..526` and `7580..7581`, and independent metallic (`MetalTintColor` / `MetalDyeColor`) + leather/fur (`LeatherTintColor` / `LeatherDyeColor`) RGB dyeing.
+* **Magic Overhaul Mods (`MightyMagick`):**
+  * **Spell Cost `EquipmentPenalty` (`MightyMagickEquipmentPenaltyBridge`):** In Release builds of Daggerfall Unity, Mono's JIT inlines `FormulaHelper.CalculateTotalEffectCosts` into `DaggerfallSpellBookWindow` and `EntityEffectManager`, bypassing `MightyMagick`'s Harmony postfix. When `MightyMagick`'s `SpellCostModule.EquipmentPenalty` is enabled, CSF's isolated `MightyMagickEquipmentPenaltyBridge` evaluates equipment spell-cost modifiers directly inside `CalculateTotalEffectCosts` using:
+    * **Slot-Weighted Body Armor (`7` slots, total weight `15`):** Cuirass (`4`), Greaves (`3`), Helm (`2`), Pauldrons (`2` each), Gauntlets (`1`), Boots (`1`), scaled by protection tier (`Leather = 20%`, `Chain / RRI Mail / RRI Brigandine = 45%`, `Plate = 80%`) and clamped item weight ratio (`0.50x`–`1.25x`).
+    * **Shields:** Scaled by shield size (`Buckler = 3%`, `Round = 6%`, `Kite = 10%`, `Tower = 15%`) and clamped weight ratio.
+    * **Weapons & Inverted Staves:** `1H + free off-hand = 6%`, `Dual-wield = 8% per hand`, `2H = 16%` (scaled by clamped weight ratio), while `Staff` grants an inverted tier focus discount (`-5.0%` at `Iron` up to `-20.0%` at `Daedric`).
+    * **Optional `SpellCostPenaltyMultiplier`:** Custom materials may optionally set `SpellCostPenaltyMultiplier` (`float`, default `1.0f`; `0.0f` removes armor/weapon spell-cost penalties, `< 1.0f` reduces penalties and boosts staff focus discounts, `> 1.0f` increases anti-magic penalties).
+  * **Sliding Saving Throws (`SavingThrowOverride`):** Custom material `SavingThrowModifiers` (both resistances and vulnerabilities) are integrated additively into `MightyMagick`'s `TotalResistance` percentage while preserving Willpower differentials, `SavingThrowModule.Multiplier`, and null-caster safety, followed by CSF's `ElementalDamageReduction` and `ElementalDamageMultiplier`.
+  * **Spell Absorption (`SpellAbsorb`):** Custom materials granting `SpellAbsorption` via `EquippedEffects` work natively with `MightyMagick`'s `SpellAbsorb` module. However, when `MightyMagick`'s `AbsorbSettings.CalculateWithResistances` is enabled, `MightyMagick`'s Harmony prefix evaluates native entity resistances (career tolerances, racial flags, biography modifiers, and active `ResistElement` magic effects) rather than CSF `SavingThrowModifiers` so resistances are never double-counted during saving throws.
+  * **Neutralized Magic-School Placeholders:** Custom classes automatically avoid selecting the 6 vanilla magic schools (`Destruction`, `Restoration`, `Illusion`, `Alteration`, `Thaumaturgy`, `Mysticism`) as placeholder career skills, and any legacy neutralized magic-school placeholders on existing saves are automatically migrated on load while preserving all earned skill progress.
 * **Alchemy & Weapon Poison Mods (`Weapon Poisoning`, `Potion Overhaul`):**
   * Uses DFU's native `DaggerfallUnityItem.poisonType` and `FormulaHelper.InflictPoison`. Mods that allow applying poison bottles to weapons automatically respect `AllowPoison = false`, while innate `ApplyPoisonOnHit` works standalone without requiring a poison bottle mod.
 * **Enchanting, Loot & Economy Mods (`Skill Books`, `Enchantment Overhaul`, `Repair Tools`):**
@@ -348,4 +357,72 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "UpdateMaterial", new
     { "DamageModifier", 3 }
 });
 ```
+## Mighty Magik Equipment Spell Cost 
+### 1. Body Armor Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
+* **Slot Coverage Weights (`Total = 15`):** Cuirass (`4`), Greaves (`3`), Helm (`2`), Left Pauldron (`2`), Right Pauldron (`2`), Gauntlets (`1`), Boots (`1`)
+* **Protection Tier Base:** Leather (`+20%`), Chain (`+45%`), Plate (`+80%`)
+* **Weight Ratio (`weightInKg / ItemTemplate.baseWeight`):** Verified from `ItemBuilder.cs` (`Leather = 0.50x`, `Chain = 1.00x`, `weightMultipliersByMaterial / 4f`, clamped to `[0.50, 1.25]`)
+* **Formula:** `PiecePenalty% = TierBase * (SlotWeight / 15) * Clamp(WeightRatio, 0.50, 1.25) * SpellCostPenaltyMultiplier`
 
+| Material Variant | Protection Tier | DFU Weight Ratio | Cuirass (`4/15`) | Greaves (`3/15`) | Helm / Pauldron (`2/15`) | Gauntlets / Boots (`1/15`) | Full 7-Piece Set Total | `24 SP` Spell Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unarmored** | None | — | `0.0%` | `0.0%` | `0.0%` | `0.0%` | **`0.0%`** (`1.00x`) | **`24 SP`** |
+| **Leather** | Leather (`20%`) | `0.50x` | `+2.7%` | `+2.0%` | `+1.3%` | `+0.7%` | **`+10.0%`** (`1.10x`) | **`26 SP`** |
+| **Orcish** *(Plate)* | Plate (`80%`) | `0.50x` | `+10.7%` | `+8.0%` | `+5.3%` | `+2.7%` | **`+40.0%`** (`1.40x`) | **`34 SP`** |
+| **Glass (Custom)** *(Plate)* | Plate (`80%`) | **`0.55x`** | **`+11.7%`** | **`+8.8%`** | **`+5.9%`** | **`+2.9%`** | **`+44.0%`** (`1.44x`) | **`35 SP`** |
+| **Chain** | Chain (`45%`) | `1.00x` | `+12.0%` | `+9.0%` | `+6.0%` | `+3.0%` | **`+45.0%`** (`1.45x`) | **`35 SP`** |
+| **Dwarven** *(Plate)* | Plate (`80%`) | `0.75x` | `+16.0%` | `+12.0%` | `+8.0%` | `+4.0%` | **`+60.0%`** (`1.60x`) | **`38 SP`** |
+| **Iron / Silver / Elven / Mithril / Adamantium / Ebony** *(Plate)* | Plate (`80%`) | `1.00x` | `+21.3%` | `+16.0%` | `+10.7%` | `+5.3%` | **`+80.0%`** (`1.80x`) | **`43 SP`** |
+| **Steel / Daedric** *(Plate)* | Plate (`80%`) | `1.25x` | `+26.7%` | `+20.0%` | `+13.3%` | `+6.7%` | **`+100.0%`** (`2.00x`) | **`48 SP`** |
+
+---
+
+### 2. Shield Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
+* **Shield Base Sizes:** Buckler (`+3%`), Round Shield (`+6%`), Kite Shield (`+10%`), Tower Shield (`+15%`)
+* **Formula:** `ShieldPenalty% = SizeBase * Clamp(WeightRatio, 0.50, 1.25) * SpellCostPenaltyMultiplier`
+
+| Material Variant | DFU Weight Ratio | Buckler (`3%` base) | Round Shield (`6%` base) | Kite Shield (`10%` base) | Tower Shield (`15%` base) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Leather / Orcish** | `0.50x` | `+1.5%` | `+3.0%` | `+5.0%` | `+7.5%` |
+| **Glass (Custom)** | **`0.55x`** | **`+1.7%`** | **`+3.3%`** | **`+5.5%`** | **`+8.3%`** |
+| **Dwarven** | `0.75x` | `+2.3%` | `+4.5%` | `+7.5%` | `+11.3%` |
+| **Chain / Iron / Silver / Elven / Mithril / Adamantium / Ebony** | `1.00x` | `+3.0%` | `+6.0%` | `+10.0%` | `+15.0%` |
+| **Steel / Daedric** | `1.25x` | `+3.8%` | `+7.5%` | `+12.5%` | `+18.8%` |
+
+---
+
+### 3. Weapon Loadout Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
+* **Loadout Bases:**
+  * **1H Weapon + Free Off-Hand:** `+6%` base
+  * **Dual-Wielding Two 1H Weapons:** `+8%` per hand (`+16%` base combined)
+  * **Two-Handed Weapon (2H):** `+16%` base
+* **Formula:** `WeaponPenalty% = LoadoutBase * Clamp(WeightRatio, 0.50, 1.25) * SpellCostPenaltyMultiplier`
+
+| Material Variant | DFU Weight Ratio | 1H Weapon + Free Off-Hand (`6%` base) | Dual-Wielding Two 1H (`8% + 8%` base) | Two-Handed Weapon (`16%` base) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Unarmed (Empty Hands)** | — | `0.0%` | `0.0%` | `0.0%` |
+| **Orcish** | `0.50x` | `+3.0%` | `+8.0%` | `+8.0%` |
+| **Glass (Custom)** | **`0.55x`** | **`+3.3%`** | **`+8.8%`** | **`+8.8%`** |
+| **Dwarven** | `0.75x` | `+4.5%` | `+12.0%` | `+12.0%` |
+| **Iron / Silver / Elven / Mithril / Adamantium / Ebony** | `1.00x` | `+6.0%` | `+16.0%` | `+16.0%` |
+| **Steel / Daedric** | `1.25x` | `+7.5%` | **`+20.0%`** | **`+20.0%`** |
+
+---
+
+### 4. Staff Arcane Focus Discount Table (Inverted Tier Progression)
+* **Formula:** `StaffBonus% = -(5.0% + Clamp(TierIndex, 0, 9) * (15.0% / 9)) / Clamp(SpellCostPenaltyMultiplier, 0.50, 2.00)`
+* Mirrors the 2H weapon penalty range (`-5%` Iron Staff up to `-20%` Daedric Staff).
+
+| Staff Material Variant | `WeaponMaterialTypes` Tier Index | Staff Spell-Cost Bonus | Unarmored `24 SP` Spell Cost |
+| :--- | :--- | :--- | :--- |
+| **Iron Staff** | `0` (`Iron`) | **`-5.0%`** (`0.95x`) | **`23 SP`** |
+| **Steel Staff** | `1` (`Steel`) | **`-6.7%`** (`0.93x`) | **`22 SP`** |
+| **Silver Staff** | `2` (`Silver`) | **`-8.3%`** (`0.92x`) | **`22 SP`** |
+| **Elven Staff** | `3` (`Elven`) | **`-10.0%`** (`0.90x`) | **`22 SP`** |
+| **Dwarven Staff** | `4` (`Dwarven`) | **`-11.7%`** (`0.88x`) | **`21 SP`** |
+| **Mithril Staff** | `5` (`Mithril`) | **`-13.3%`** (`0.87x`) | **`21 SP`** |
+| **Adamantium Staff** | `6` (`Adamantium`) | **`-15.0%`** (`0.85x`) | **`20 SP`** |
+| **Orcish Staff** | `7` (`Orcish`) | **`-16.7%`** (`0.83x`) | **`20 SP`** |
+| **Glass Staff (Custom)** | `7` (`Orcish` tier) | **`-16.7%`** (`0.83x`) | **`20 SP`** |
+| **Ebony Staff** | `8` (`Ebony`) | **`-18.3%`** (`0.82x`) | **`20 SP`** |
+| **Daedric Staff** | `9` (`Daedric`) | **`-20.0%`** (`0.80x`) | **`19 SP`** |

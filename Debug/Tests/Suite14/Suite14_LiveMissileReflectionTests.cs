@@ -53,6 +53,7 @@ namespace CustomSkillFramework
         /// <returns>Coroutine enumerator stepping through missile flight frames.</returns>
         internal static IEnumerator VerifyLiveMissileSpellReflectionBounce(LiveMissileReflectionContext context)
         {
+            int failSave = MightyMagickCompat.IsSavingThrowActive ? 0 : -200;
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
                 MaterialId = MAT_PHYS_SHOCK_VULN,
@@ -61,8 +62,8 @@ namespace CustomSkillFramework
                 DefenseStackMode = DefenseStackMode.HighestOnly,
                 SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { CombatDomainKeys.ELEMENT_SHOCK, -200 },
-                    { CombatDomainKeys.ELEMENT_MAGIC, -200 }
+                    { CombatDomainKeys.ELEMENT_SHOCK, failSave },
+                    { CombatDomainKeys.ELEMENT_MAGIC, failSave }
                 },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -133,11 +134,12 @@ namespace CustomSkillFramework
                     }
                 }
 
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(45, 60, out int bounceMin, out int bounceMax);
                 int lossA = 500 - context.EnemyA.CurrentHealth;
                 int lossB = 500 - context.EnemyB.CurrentHealth;
-                bool ok = lossB == 0 && lossA >= 45 && lossA <= 60;
+                bool ok = lossB == 0 && lossA >= bounceMin && lossA <= bounceMax;
                 if (!ok)
-                    UnityEngine.Debug.LogWarning($"[14A.6-Diag] Live 3D SpellReflection bounce failed: enemyAHp={context.EnemyA.CurrentHealth}/500 (lossA={lossA}/45..60), enemyBHp={context.EnemyB.CurrentHealth}/500 (lossB={lossB}/0)");
+                    UnityEngine.Debug.LogWarning($"[14A.6-Diag] Live 3D SpellReflection bounce failed: enemyAHp={context.EnemyA.CurrentHealth}/500 (lossA={lossA}/{bounceMin}..{bounceMax}), enemyBHp={context.EnemyB.CurrentHealth}/500 (lossB={lossB}/0), timeScale={Time.timeScale}");
 
                 int p = 0, t = 0;
                 var f = new List<string>();

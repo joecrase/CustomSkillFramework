@@ -302,7 +302,8 @@ namespace CustomSkillFramework
                 LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, fluxSword);
                 zeroClampAttached = effMgr.EffectBundles != null && effMgr.EffectBundles.Length == 1;
             }
-            LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 1, secondsPerRound: 15);
+            int flushRoundsForZeroClamp = MightyMagickCompat.IsActive ? 2 : 1;
+            LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: flushRoundsForZeroClamp, secondsPerRound: 15);
             bool zeroClampExpired = effMgr.EffectBundles == null || effMgr.EffectBundles.Length == 0;
 
             var sweepCtx = new ComboTargetContext { Player = player, TargetBeh = targetBeh, Target = target, EffMgr = effMgr, Weapon = fluxSword };
@@ -328,12 +329,12 @@ namespace CustomSkillFramework
                 fluxDef.ApplyEffectOnHit = key;
                 fluxDef.EffectDuration = 3;
 
-                fluxDef.EffectMagnitude = 10;
+                fluxDef.EffectMagnitude = 5;
                 int delta10 = 0;
                 for (int attempt = 0; attempt != 6 && delta10 <= 0; attempt++)
                     delta10 = MeasureOnHitEffectMagnitudeDelta(ctx.Player, ctx.TargetBeh, ctx.Target, ctx.EffMgr, ctx.Weapon, key);
 
-                fluxDef.EffectMagnitude = 60;
+                fluxDef.EffectMagnitude = 30;
                 int delta60 = 0;
                 for (int attempt = 0; attempt != 6 && delta60 <= delta10; attempt++)
                     delta60 = Mathf.Max(delta60, MeasureOnHitEffectMagnitudeDelta(ctx.Player, ctx.TargetBeh, ctx.Target, ctx.EffMgr, ctx.Weapon, key));

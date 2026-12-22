@@ -30,6 +30,22 @@ namespace CustomSkillFramework
     /// </remarks>
     internal static class Suite13_MagicMaterialExhaustiveMatrixTests
     {
+        private const int MM_BASELINE_WILLPOWER = 50;
+
+        private static void ScaleExpectedSpellLossRange(int baseMin, int baseMax, out int scaledMin, out int scaledMax)
+        {
+            if (!MightyMagickCompat.IsSavingThrowActive)
+            {
+                scaledMin = baseMin;
+                scaledMax = baseMax;
+                return;
+            }
+
+            float mult = Mathf.Max(0.1f, MightyMagickCompat.SavingThrowMultiplier);
+            scaledMin = Mathf.Max(1, Mathf.FloorToInt(baseMin * mult) - 2);
+            scaledMax = Mathf.CeilToInt(baseMax * mult) + 2;
+        }
+
         /// <summary>
         /// Executes all Section 13H exhaustive magic-and-material interaction matrix checks.
         /// </summary>
@@ -196,6 +212,7 @@ namespace CustomSkillFramework
             // BaseEntityEffect.GetMagnitude() for SupportMagnitude effects, so allow up to 20 swings per check.
             const int maxAttempts = 35;
             int fatPreFlush = 300;
+            int bundlesPreFlush = 0;
             EnemyMotor defMotor = defBeh != null ? defBeh.GetComponent<EnemyMotor>() : null;
             for (int attempt = 0; attempt != maxAttempts; attempt++)
             {
@@ -205,9 +222,10 @@ namespace CustomSkillFramework
                 hpBefore = defEnt.CurrentHealth;
                 dmg = LiveCombatTestFixtures.ExecuteLiveSwing(attacker, defBeh, weapon);
                 fatPreFlush = defEnt.CurrentFatigue;
+                bundlesPreFlush = defMgr?.EffectCount ?? 0;
                 LiveCombatAssertionHelpers.FlushEffectManager(defMgr, rounds: 1, secondsPerRound: 15);
 
-                if (CheckOnHitOutcome(key, defEnt, defMgr, hpBefore, dmg))
+                if (CheckOnHitOutcome(key, defEnt, defMgr, hpBefore, dmg, bundlesPreFlush))
                 {
                     if (defMgr != null && defMgr.EffectCount > 0)
                     {
@@ -218,7 +236,7 @@ namespace CustomSkillFramework
                 }
             }
 
-            detail = $"{directionLabel} failed for {key} after {maxAttempts} attempts (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, fatPreFlush={fatPreFlush}, fat={defEnt.CurrentFatigue}/{defEnt.MaxFatigue}, mp={defEnt.CurrentMagicka}/{defEnt.MaxMagicka}, bundles={defMgr?.EffectCount ?? -1}, lastFx='{CustomMaterialHitEffects.lastRolledEffectName ?? "null"}', lastFxOk={CustomMaterialHitEffects.lastRolledEffectSucceeded}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive})";
+            detail = $"{directionLabel} failed for {key} after {maxAttempts} attempts (dmg={dmg}, hp={defEnt.CurrentHealth}/{hpBefore}, fatPreFlush={fatPreFlush}, fat={defEnt.CurrentFatigue}/{defEnt.MaxFatigue}, mp={defEnt.CurrentMagicka}/{defEnt.MaxMagicka}, bundlesPreFlush={bundlesPreFlush}, bundles={defMgr?.EffectCount ?? -1}, lastFx='{CustomMaterialHitEffects.lastRolledEffectName ?? "null"}', lastFxOk={CustomMaterialHitEffects.lastRolledEffectSucceeded}, pcao={PcaoCompatBridge.IsArmorHitFormulaActive})";
             return false;
         }
 
@@ -359,38 +377,54 @@ namespace CustomSkillFramework
         {
             detail = "OK";
             LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
-            DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
-
-
-            ElementTypes[] elements = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS;
-            string[] elementNames = CombatDomainKeys.ALL_FIVE_ELEMENT_NAMES;
-            for (int e = 0; e != elements.Length; e++)
+            int savedPlayerWil = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
+            if (MightyMagickCompat.IsSavingThrowActive)
             {
-                var trial = new ElementTrialCase
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+            }
+            try
+            {
+                DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
+
+
+                ElementTypes[] elements = CombatDomainKeys.ALL_FIVE_SPELL_ELEMENTS;
+                string[] elementNames = CombatDomainKeys.ALL_FIVE_ELEMENT_NAMES;
+                for (int e = 0; e != elements.Length; e++)
                 {
-                    Element = elements[e],
-                    ElementName = elementNames[e],
-                    OtherElement = elements[(e + 1) % elements.Length]
-                };
-                if (!VerifySingleElementFourModes(player.EntityBehaviour, enemyBeh, enemy, vanillaGreaves, trial, out detail))
-                    return false;
-            }
+                    var trial = new ElementTrialCase
+                    {
+                        Element = elements[e],
+                        ElementName = elementNames[e],
+                        OtherElement = elements[(e + 1) % elements.Length]
+                    };
+                    if (!VerifySingleElementFourModes(player.EntityBehaviour, enemyBeh, enemy, vanillaGreaves, trial, out detail))
+                        return false;
+                }
 
-            DaggerfallUnityItem elemAllCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_ELEM_CATCHALL);
-            enemy.ItemEquipTable.Clear();
-            enemy.ItemEquipTable.EquipItem(elemAllCuirass, alwaysEquip: true, playEquipSounds: false);
-            int fLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-            int cLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Cold, 40);
-            int sLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40);
-            int pLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40);
-            int mLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
-            if (fLoss < 20 || fLoss > 32 || cLoss < 20 || cLoss > 32 || sLoss < 20 || sLoss > 32 || pLoss < 32 || pLoss > 40 || mLoss < 32 || mLoss > 40)
-            {
-                detail = $"Elemental catch-all failed (F={fLoss}, C={cLoss}, S={sLoss}, P={pLoss}, M={mLoss})";
-                return false;
+                DaggerfallUnityItem elemAllCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_ELEM_CATCHALL);
+                enemy.ItemEquipTable.Clear();
+                enemy.ItemEquipTable.EquipItem(elemAllCuirass, alwaysEquip: true, playEquipSounds: false);
+                int fLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+                int cLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Cold, 40);
+                int sLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Shock, 40);
+                int pLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Poison, 40);
+                int mLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
+                ScaleExpectedSpellLossRange(20, 32, out int elemMin, out int elemMax);
+                ScaleExpectedSpellLossRange(32, 40, out int nonElemMin, out int nonElemMax);
+                if (fLoss < elemMin || fLoss > elemMax || cLoss < elemMin || cLoss > elemMax || sLoss < elemMin || sLoss > elemMax || pLoss < nonElemMin || pLoss > nonElemMax || mLoss < nonElemMin || mLoss > nonElemMax)
+                {
+                    detail = $"Elemental catch-all failed (F={fLoss}, C={cLoss}, S={sLoss} [{elemMin}..{elemMax}], P={pLoss}, M={mLoss} [{nonElemMin}..{nonElemMax}])";
+                    return false;
+                }
+                return true;
             }
-            return true;
+            finally
+            {
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedPlayerWil);
+            }
         }
+
 
 
 
@@ -403,12 +437,16 @@ namespace CustomSkillFramework
             ElementTypes otherElem = trial.OtherElement;
             Suite13_MaterialCatalog.RegisterElementTrialMaterials(elemName, out string immId, out string drId, out string vulnId);
 
+            ScaleExpectedSpellLossRange(30, 40, out int vanMin, out int vanMax);
+            ScaleExpectedSpellLossRange(15, 28, out int drMin, out int drMax);
+            ScaleExpectedSpellLossRange(42, 58, out int vulnMin, out int vulnMax);
+
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
             int vanLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, elem, 40);
-            if (vanLoss < 30 || vanLoss > 40)
+            if (vanLoss < vanMin || vanLoss > vanMax)
             {
-                detail = $"Pure vanilla armor failed baseline for {elemName} (loss={vanLoss}/30..40)";
+                detail = $"Pure vanilla armor failed baseline for {elemName} (loss={vanLoss}/{vanMin}..{vanMax})";
                 return false;
             }
 
@@ -425,27 +463,27 @@ namespace CustomSkillFramework
                     immBlocks++;
             }
             int otherLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, otherElem, 40);
-            if (immBlocks < 14 || otherLoss < 30 || otherLoss > 40)
+            if (immBlocks < 14 || otherLoss < vanMin || otherLoss > vanMax)
             {
-                detail = $"Mixed custom immunity failed for {elemName} (immBlocks={immBlocks}/{immTrials}, other={otherLoss}/30..40)";
+                detail = $"Mixed custom immunity failed for {elemName} (immBlocks={immBlocks}/{immTrials}, other={otherLoss}/{vanMin}..{vanMax})";
                 return false;
             }
 
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, drId), alwaysEquip: true, playEquipSounds: false);
             int drLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, elem, 40);
-            if (drLoss < 15 || drLoss > 28)
+            if (drLoss < drMin || drLoss > drMax)
             {
-                detail = $"Custom +15 DR failed for {elemName} (drLoss={drLoss}/15..28)";
+                detail = $"Custom +15 DR failed for {elemName} (drLoss={drLoss}/{drMin}..{drMax})";
                 return false;
             }
 
             enemy.ItemEquipTable.Clear();
             enemy.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, vulnId), alwaysEquip: true, playEquipSounds: false);
             int vulnLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(casterBeh, enemyBeh, enemy, elem, 40);
-            if (vulnLoss < 42 || vulnLoss > 58)
+            if (vulnLoss < vulnMin || vulnLoss > vulnMax)
             {
-                detail = $"Custom -15 vulnerability failed for {elemName} (vulnLoss={vulnLoss}/42..58)";
+                detail = $"Custom -15 vulnerability failed for {elemName} (vulnLoss={vulnLoss}/{vulnMin}..{vulnMax})";
                 return false;
             }
             return true;
@@ -455,36 +493,53 @@ namespace CustomSkillFramework
         {
             detail = "OK";
             LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(enemy, includeElements: true);
-            CustomMaterialDefinition pieceDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
-            DaggerfallUnityItem fireCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
-            DaggerfallUnityItem fireHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
-            DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
-
-            enemy.ItemEquipTable.Clear();
-            enemy.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
-            enemy.ItemEquipTable.EquipItem(fireHelm, alwaysEquip: true, playEquipSounds: false);
-            enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
-
-            pieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
-            int perPieceLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-
-            pieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
-            int highestLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-
-            fireCuirass.currentCondition = 0;
-            fireHelm.currentCondition = 0;
-            int brokenLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
-
-            if (perPieceLoss < 10 || perPieceLoss > 24 || highestLoss < 20 || highestLoss > 34 || brokenLoss < 32 || brokenLoss > 40)
+            int savedPlayerWil = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
+            if (MightyMagickCompat.IsSavingThrowActive)
             {
-                detail = $"Stacking/breakage loss mismatch (perPiece={perPieceLoss}/10..24, highest={highestLoss}/20..34, broken={brokenLoss}/32..40)";
-                return false;
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                enemy.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
             }
-            return true;
+            try
+            {
+                CustomMaterialDefinition pieceDef = CustomMaterialRegistry.GetById(Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
+                DaggerfallUnityItem fireCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
+                DaggerfallUnityItem fireHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite13_MaterialCatalog.MAT_FIRE_STACK_PIECE);
+                DaggerfallUnityItem vanillaGreaves = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Greaves, ArmorMaterialTypes.Steel);
+
+                enemy.ItemEquipTable.Clear();
+                enemy.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
+                enemy.ItemEquipTable.EquipItem(fireHelm, alwaysEquip: true, playEquipSounds: false);
+                enemy.ItemEquipTable.EquipItem(vanillaGreaves, alwaysEquip: true, playEquipSounds: false);
+
+                pieceDef.DefenseStackMode = DefenseStackMode.PerPiece;
+                int perPieceLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+
+                pieceDef.DefenseStackMode = DefenseStackMode.HighestOnly;
+                int highestLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+
+                fireCuirass.currentCondition = 0;
+                fireHelm.currentCondition = 0;
+                int brokenLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Fire, 40);
+
+                ScaleExpectedSpellLossRange(10, 24, out int ppMin, out int ppMax);
+                ScaleExpectedSpellLossRange(20, 34, out int hiMin, out int hiMax);
+                ScaleExpectedSpellLossRange(32, 40, out int brkMin, out int brkMax);
+                if (perPieceLoss < ppMin || perPieceLoss > ppMax || highestLoss < hiMin || highestLoss > hiMax || brokenLoss < brkMin || brokenLoss > brkMax)
+                {
+                    detail = $"Stacking/breakage loss mismatch (perPiece={perPieceLoss}/{ppMin}..{ppMax}, highest={highestLoss}/{hiMin}..{hiMax}, broken={brokenLoss}/{brkMin}..{brkMax})";
+                    return false;
+                }
+                return true;
+            }
+            finally
+            {
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedPlayerWil);
+            }
         }
 
 
-        private static bool CheckOnHitOutcome(string effectKey, DaggerfallEntity target, EntityEffectManager targetEffMgr, int hpBefore, int physicalDmgDealt)
+
+        private static bool CheckOnHitOutcome(string effectKey, DaggerfallEntity target, EntityEffectManager targetEffMgr, int hpBefore, int physicalDmgDealt, int bundlesPreFlush)
         {
             switch (effectKey)
             {
@@ -504,7 +559,7 @@ namespace CustomSkillFramework
                     return target.CurrentHealth < hpBefore;
                 case CombatDomainKeys.SPELL_EFFECT_TRANSFER_FATIGUE:
                 case CombatDomainKeys.SPELL_EFFECT_DAMAGE_FATIGUE:
-                    return target.CurrentFatigue != 300 || (targetEffMgr != null && targetEffMgr.EffectCount > 0);
+                    return target.CurrentFatigue != 300 || bundlesPreFlush > 0 || (targetEffMgr != null && targetEffMgr.EffectCount > 0);
                 case CombatDomainKeys.SPELL_EFFECT_TRANSFER_SPELL_POINTS:
                 case CombatDomainKeys.SPELL_EFFECT_DAMAGE_SPELL_POINTS:
                     return target.CurrentMagicka != 300;

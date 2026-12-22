@@ -176,5 +176,20 @@
         internal const string PCAO_METHOD_APPLY_COND_DMG_WEP = "ApplyConditionDamageThroughWeaponDamage";
         internal const string PCAO_METHOD_APPLY_COND_DMG_UNARMED = "ApplyConditionDamageThroughUnarmedDamage";
         internal const string PCAO_HUD_WEP_NOT_EFFECTIVE = "This Weapon Is Not Very Effective Against This Creature.";
+
+        // MightyMagick
+        internal const string MOD_MIGHTY_MAGICK = "MightyMagick";
+        internal const string GUID_MIGHTY_MAGICK = "56384e32-c1b6-4fb2-91eb-94158b1f27cb";
+        internal const string MM_SECTION_SPELL_COST_MODULE = "SpellCostModule";
+        internal const string MM_KEY_EQUIPMENT_PENALTY = "EquipmentPenalty";
+        internal const string MM_KEY_USE_COST_MULTIPLIER = "UseCostMultiplier";
+        internal const string MM_KEY_LIMIT_SPELL_CAST_BY_SKILL = "LimitSpellCastBySkill";
+        internal const string MM_KEY_LIMIT_SPELL_BUY_BY_SKILL = "LimitSpellBuyBySkill";
+        internal const string MM_SECTION_SAVING_THROW_MODULE = "SavingThrowModule";
+        internal const string MM_SECTION_SPELL_ABSORB_MODULE = "SpellAbsorbModule";
+        internal const string MM_KEY_ENABLE = "Enabled";
+        internal const string MM_KEY_MULTIPLIER = "Multiplier";
+        internal const string MM_KEY_CALCULATE_WITH_RESISTANCES = "CalculateWithResistances";
     }
 }
+

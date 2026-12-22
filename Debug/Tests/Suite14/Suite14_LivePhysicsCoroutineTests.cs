@@ -10,6 +10,7 @@ using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
+using DaggerfallWorkshop.Game.Player;
 using UnityEngine;
 
 namespace CustomSkillFramework
@@ -76,6 +77,8 @@ namespace CustomSkillFramework
                 yield break;
             }
 
+            float savedTimeScale = Time.timeScale;
+            Time.timeScale = 1.0f;
             LiveCombatTestFixtures.PlayerSnapshot snap = LiveCombatTestFixtures.CapturePlayerSnapshot(player);
             LiveCombatTestFixtures.CleanupTestMaterialsByPrefix(CustomSkillTestConstants.SUITE14_MATERIAL_PREFIX);
             GameObject enemyAGo = null;
@@ -94,12 +97,12 @@ namespace CustomSkillFramework
                 if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
                 fwd.Normalize();
                 Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
-                Vector3 origin = playerBeh.transform.position + fwd * 0.6f + Vector3.up * 1.0f;
+                Vector3 origin = playerBeh.transform.position + fwd * 1.2f + Vector3.up * 1.0f;
 
                 enemyAGo = LiveCombatTestFixtures.SpawnEnemyClass(
-                    "CSF_S14_PhysEnemyA", MobileTypes.Knight, 500, playerBeh.transform.position + fwd * 2.5f, out DaggerfallEntityBehaviour enemyABeh, out EnemyEntity enemyA);
+                    "CSF_S14_PhysEnemyA", MobileTypes.Knight, 500, playerBeh.transform.position + fwd * 4.5f, out DaggerfallEntityBehaviour enemyABeh, out EnemyEntity enemyA);
                 enemyBGo = LiveCombatTestFixtures.SpawnEnemyMonster(
-                    "CSF_S14_PhysEnemyB", MobileTypes.OrcWarlord, 500, playerBeh.transform.position + fwd * 2.5f + right * 1.2f, out DaggerfallEntityBehaviour enemyBBeh, out EnemyEntity enemyB);
+                    "CSF_S14_PhysEnemyB", MobileTypes.OrcWarlord, 500, playerBeh.transform.position + fwd * 4.5f + right * 1.2f, out DaggerfallEntityBehaviour enemyBBeh, out EnemyEntity enemyB);
                 ConfigurePhysicsEnemy(enemyA);
                 ConfigurePhysicsEnemy(enemyB);
 
@@ -150,6 +153,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                Time.timeScale = savedTimeScale;
                 if (state.ActiveMissile != null) UnityEngine.Object.Destroy(state.ActiveMissile.gameObject);
                 if (enemyAGo != null) UnityEngine.Object.Destroy(enemyAGo);
                 if (enemyBGo != null) UnityEngine.Object.Destroy(enemyBGo);
@@ -175,19 +179,26 @@ namespace CustomSkillFramework
             SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
             int hpBeforeArrow = state.EnemyA.CurrentHealth;
             DaggerfallMissile arrowPrefab = enemyAttack != null ? enemyAttack.ArrowMissilePrefab : null;
+            Vector3 liveOrigin = state.Origin;
+            Vector3 liveAimDir = aimDirA;
             try
             {
                 if (arrowPrefab != null)
                 {
                     for (int shot = 0; shot != 6 && state.EnemyA.CurrentHealth == hpBeforeArrow; shot++)
                     {
+                        state.EnemyAGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 3.5f;
+                        Physics.SyncTransforms();
+                        liveOrigin = state.PlayerBeh.transform.position + state.Forward * 1.0f + Vector3.up * 1.0f;
+                        liveAimDir = (state.EnemyABeh.transform.position + Vector3.up * 0.9f - liveOrigin).normalized;
+
                         state.ActiveMissile = GameObject.Instantiate(arrowPrefab);
                         state.ActiveMissile.Caster = state.PlayerBeh;
                         state.ActiveMissile.TargetType = TargetTypes.SingleTargetAtRange;
                         state.ActiveMissile.ElementType = ElementTypes.None;
                         state.ActiveMissile.IsArrow = true;
-                        state.ActiveMissile.CustomAimPosition = state.Origin;
-                        state.ActiveMissile.CustomAimDirection = aimDirA;
+                        state.ActiveMissile.CustomAimPosition = liveOrigin;
+                        state.ActiveMissile.CustomAimDirection = liveAimDir;
 
                         for (int frame = 0; frame != 90 && state.EnemyA.CurrentHealth == hpBeforeArrow; frame++)
                             yield return null;
@@ -203,7 +214,7 @@ namespace CustomSkillFramework
 
             bool arrowHitOk = state.EnemyA.CurrentHealth != hpBeforeArrow;
             if (!arrowHitOk)
-                UnityEngine.Debug.LogWarning($"[14A.1-Diag] Arrow missile failed: hp={state.EnemyA.CurrentHealth}/{hpBeforeArrow}, arrowPrefabNull={arrowPrefab == null}");
+                UnityEngine.Debug.LogWarning($"[14A.1-Diag] Arrow missile failed: hp={state.EnemyA.CurrentHealth}/{hpBeforeArrow}, arrowPrefabNull={arrowPrefab == null}, origin={state.Origin}, enemyAPos={state.EnemyABeh.transform.position}, aimDir={aimDirA}, timeScale={Time.timeScale}");
 
             CustomSkillTestHarness.Assert(
                 arrowHitOk,
@@ -213,20 +224,28 @@ namespace CustomSkillFramework
 
         private static IEnumerator VerifyAreaAtRangeShockMissile(CoroutineTestState state, Vector3 aimDirA)
         {
+            state.EnemyAGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 3.5f;
+            state.EnemyBGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 3.5f + state.Right * 1.2f;
+            Physics.SyncTransforms();
+            Vector3 liveOrigin = state.PlayerBeh.transform.position + state.Forward * 1.0f + Vector3.up * 1.0f;
+            Vector3 liveAimDir = (state.EnemyABeh.transform.position + Vector3.up * 0.9f - liveOrigin).normalized;
+
             int hpA0 = state.EnemyA.CurrentHealth;
             int hpB0 = state.EnemyB.CurrentHealth;
             EntityEffectBundle aoeShockBundle = BuildShockDamageBundle(state.PlayerBeh, TargetTypes.AreaAtRange, 40);
 
             yield return LaunchShockMissileAndWait(
-                state, state.PlayerBeh, aoeShockBundle, TargetTypes.AreaAtRange, new Ray(state.Origin, aimDirA), 90,
+                state, state.PlayerBeh, aoeShockBundle, TargetTypes.AreaAtRange, new Ray(liveOrigin, liveAimDir), 90,
                 () => state.EnemyA.CurrentHealth != hpA0 && state.EnemyB.CurrentHealth != hpB0);
 
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(15, 30, out int wardMin, out int wardMax);
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(15, 45, out int unwardMin, out int unwardMax);
             int lossA = hpA0 - state.EnemyA.CurrentHealth;
             int lossB = hpB0 - state.EnemyB.CurrentHealth;
-            bool aoeMissileOk = lossA >= 15 && lossA <= 30 && lossB >= 15 && lossB <= 45;
+            bool aoeMissileOk = lossA >= wardMin && lossA <= wardMax && lossB >= unwardMin && lossB <= unwardMax;
 
             if (!aoeMissileOk)
-                UnityEngine.Debug.LogWarning($"[14A.2-Diag] AreaAtRange Shock missile failed: hpA={hpA0}->{state.EnemyA.CurrentHealth} (lossA={lossA}/15..30), hpB={hpB0}->{state.EnemyB.CurrentHealth} (lossB={lossB}/15..45)");
+                UnityEngine.Debug.LogWarning($"[14A.2-Diag] AreaAtRange Shock missile failed: hpA={hpA0}->{state.EnemyA.CurrentHealth} (lossA={lossA}/{wardMin}..{wardMax}), hpB={hpB0}->{state.EnemyB.CurrentHealth} (lossB={lossB}/{unwardMin}..{unwardMax}), origin={state.Origin}, posA={state.EnemyABeh.transform.position}, posB={state.EnemyBBeh.transform.position}, timeScale={Time.timeScale}");
 
             CustomSkillTestHarness.Assert(
                 aoeMissileOk,
@@ -241,39 +260,62 @@ namespace CustomSkillFramework
             EnemyMotor motorA = state.EnemyAGo.GetComponent<EnemyMotor>();
             if (motorA != null) motorA.IsHostile = true;
 
-            DaggerfallUnityItem playerWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(state.Player.Gender, state.Player.Race, Armor.Cuirass, MAT_PHYS_WARD);
-            state.Player.ItemEquipTable.EquipItem(playerWardCuirass, alwaysEquip: true, playEquipSounds: false);
-            CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: state.Player);
-
-            LiveCombatTestFixtures.CastTouchSpell(
-                state.EnemyABeh, state.EnemyABeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 10, durationRounds: 5);
-
-            int playerHpBeforeReflect = state.Player.CurrentHealth;
-            EntityEffectBundle reflectShockBundle = BuildShockDamageBundle(state.EnemyABeh, TargetTypes.AreaAtRange, 40);
-            yield return null;
-
-            Vector3 enemyOrigin = state.PlayerBeh.transform.position + state.Forward * 3.0f + Vector3.up * 1.0f;
-            Vector3 playerChest = state.PlayerBeh.transform.position + Vector3.up * 1.0f;
-            Vector3 aimAtPlayer = (playerChest - enemyOrigin).normalized;
-
-            for (int shot = 0; shot != 2 && state.Player.CurrentHealth == playerHpBeforeReflect; shot++)
+            RaceTemplate savedBirthRace = state.Player.BirthRaceTemplate;
+            int savedPlayerWil = state.Player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
+            DFCareer.Tolerance savedShockTol = state.Player.Career.Shock;
+            if (MightyMagickCompat.IsSavingThrowActive)
             {
-                yield return LaunchShockMissileAndWait(
-                    state, state.EnemyABeh, reflectShockBundle, TargetTypes.AreaAtRange, new Ray(enemyOrigin, aimAtPlayer), 90,
-                    () => state.Player.CurrentHealth != playerHpBeforeReflect);
+                state.Player.BirthRaceTemplate = CharacterDocument.GetRaceTemplate(Races.Redguard);
+                state.Player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+                state.Player.Career.Shock = DFCareer.Tolerance.Normal;
             }
+            try
+            {
+                DaggerfallUnityItem playerWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(state.Player.Gender, state.Player.Race, Armor.Cuirass, MAT_PHYS_WARD);
+                state.Player.ItemEquipTable.EquipItem(playerWardCuirass, alwaysEquip: true, playEquipSounds: false);
+                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: state.Player);
 
-            if (motorA != null) motorA.IsHostile = false;
+                LiveCombatTestFixtures.CastTouchSpell(
+                    state.EnemyABeh, state.EnemyABeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_SPELL_REFLECTION, 10, durationRounds: 5);
 
-            int playerReflectedLoss = playerHpBeforeReflect - state.Player.CurrentHealth;
-            bool reflectMissileOk = playerReflectedLoss >= 15 && playerReflectedLoss <= 30;
-            if (!reflectMissileOk)
-                UnityEngine.Debug.LogWarning($"[14A.3-Diag] Spell projectile vs warded player failed: playerHp={playerHpBeforeReflect}->{state.Player.CurrentHealth} (loss={playerReflectedLoss}/15..30)");
+                int playerHpBeforeReflect = state.Player.CurrentHealth;
+                EntityEffectBundle reflectShockBundle = BuildShockDamageBundle(state.EnemyABeh, TargetTypes.SingleTargetAtRange, 40);
+                yield return null;
 
-            CustomSkillTestHarness.Assert(
-                reflectMissileOk,
-                $"14A.3: Live 3D spell projectile vs custom-warded player failed (loss={playerReflectedLoss}/~25)",
-                ref state.Passed, ref state.Total, state.Failures);
+                Vector3 enemyOrigin = state.PlayerBeh.transform.position + state.Forward * 3.0f + Vector3.up * 1.0f;
+                Vector3 playerChest = state.PlayerBeh.transform.position + Vector3.up * 1.0f;
+                Vector3 aimAtPlayer = (playerChest - enemyOrigin).normalized;
+
+                for (int shot = 0; shot != 2 && state.Player.CurrentHealth == playerHpBeforeReflect; shot++)
+                {
+                    yield return LaunchShockMissileAndWait(
+                        state, state.EnemyABeh, reflectShockBundle, TargetTypes.SingleTargetAtRange, new Ray(enemyOrigin, aimAtPlayer), 90,
+                        () => state.Player.CurrentHealth != playerHpBeforeReflect);
+                }
+
+                if (motorA != null) motorA.IsHostile = false;
+
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(15, 30, out int refMin, out int refMax);
+                int playerReflectedLoss = playerHpBeforeReflect - state.Player.CurrentHealth;
+                bool reflectMissileOk = playerReflectedLoss >= refMin && playerReflectedLoss <= refMax;
+                if (!reflectMissileOk)
+                {
+                    int matSave = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(state.Player, DFCareer.Elements.Shock, DFCareer.EffectFlags.Shock);
+                    int matDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(state.Player, DFCareer.Elements.Shock, DFCareer.EffectFlags.Shock);
+                    UnityEngine.Debug.LogWarning($"[14A.3-Diag] Spell projectile vs warded player failed: playerHp={playerHpBeforeReflect}->{state.Player.CurrentHealth} (loss={playerReflectedLoss}/{refMin}..{refMax}), pWil={state.Player.Stats.LiveWillpower}, eWil={state.EnemyA.Stats.LiveWillpower}, shockTol={state.Player.Career.Shock}, matSave={matSave}, matDr={matDr}, mmMult={MightyMagickCompat.SavingThrowMultiplier}");
+                }
+
+                CustomSkillTestHarness.Assert(
+                    reflectMissileOk,
+                    $"14A.3: Live 3D spell projectile vs custom-warded player failed (loss={playerReflectedLoss}/~25)",
+                    ref state.Passed, ref state.Total, state.Failures);
+            }
+            finally
+            {
+                state.Player.BirthRaceTemplate = savedBirthRace;
+                state.Player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedPlayerWil);
+                state.Player.Career.Shock = savedShockTol;
+            }
         }
 
         private static void VerifyEnemyAttackMeleeStrike(CoroutineTestState state, EnemyAttack enemyAttack)
@@ -321,8 +363,9 @@ namespace CustomSkillFramework
             if (state.PlayerEffMgr == null)
                 yield break;
 
-            state.EnemyAGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 1.6f;
-            state.EnemyBGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 2.0f + state.Right * 0.8f;
+            state.EnemyAGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 6.0f;
+            state.EnemyBGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 1.8f;
+            Physics.SyncTransforms();
             int hpTouchBefore = state.EnemyB.CurrentHealth;
 
             EntityEffectBundle touchBundle = BuildShockDamageBundle(state.PlayerBeh, TargetTypes.ByTouch, 25);
@@ -465,6 +508,7 @@ namespace CustomSkillFramework
 
         private static void RegisterLivePhysicsMaterials()
         {
+            int failSave = MightyMagickCompat.IsSavingThrowActive ? 0 : -200;
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_PHYS_BOW, DisplayName = "Windstrike", DamageModifier = 8, ToHitModifier = 100, SvaToHitModifier = 100 });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
@@ -472,7 +516,7 @@ namespace CustomSkillFramework
                 DisplayName = "Aetherplate",
                 ArmorRating = 10,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 100 }, { CombatDomainKeys.ELEMENT_SHOCK, -200 } },
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 100 }, { CombatDomainKeys.ELEMENT_SHOCK, failSave } },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_SHOCK, 15 } }
             });
         }

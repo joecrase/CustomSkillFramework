@@ -91,6 +91,11 @@ namespace CustomSkillFramework
         internal const string MAT_12P_POLEARM_WARD_ARMOR = "csf_s12_12p_polearm_ward_armor";
         internal const string MAT_12P_POLEARM_VULN_ARMOR = "csf_s12_12p_polearm_vuln_armor";
 
+        private static int GetVanillaSaveSuppressionSentinel()
+        {
+            return MightyMagickCompat.IsSavingThrowActive ? 0 : -200;
+        }
+
         internal static void RegisterPlayerVsEnemyMaterials()
         {
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -221,13 +226,14 @@ namespace CustomSkillFramework
 
         internal static void RegisterIsolationMaterials()
         {
+            int failSave = GetVanillaSaveSuppressionSentinel();
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
                 MaterialId = MAT_ISO_DUAL_ELEM,
                 DisplayName = "Pyrovolt",
                 ArmorRating = 8,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 }, { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_COLD, -200 }, { CombatDomainKeys.ELEMENT_POISON, -200 }, { CombatDomainKeys.ELEMENT_MAGIC, -200 } },
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, failSave }, { CombatDomainKeys.ELEMENT_SHOCK, failSave }, { CombatDomainKeys.ELEMENT_COLD, failSave }, { CombatDomainKeys.ELEMENT_POISON, failSave }, { CombatDomainKeys.ELEMENT_MAGIC, failSave } },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 }, { CombatDomainKeys.ELEMENT_SHOCK, 20 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -236,7 +242,7 @@ namespace CustomSkillFramework
                 DisplayName = "Triward",
                 ArmorRating = 8,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 }, { CombatDomainKeys.ELEMENT_SHOCK, -200 }, { CombatDomainKeys.ELEMENT_COLD, -200 }, { CombatDomainKeys.ELEMENT_POISON, -200 }, { CombatDomainKeys.ELEMENT_MAGIC, -200 } },
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, failSave }, { CombatDomainKeys.ELEMENT_SHOCK, failSave }, { CombatDomainKeys.ELEMENT_COLD, failSave }, { CombatDomainKeys.ELEMENT_POISON, failSave }, { CombatDomainKeys.ELEMENT_MAGIC, failSave } },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ELEMENTAL, 12 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -339,15 +345,16 @@ namespace CustomSkillFramework
 
         internal static void RegisterEdgeMatrixMaterials()
         {
+            int failSave = GetVanillaSaveSuppressionSentinel();
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_M1_ALL_POS, DisplayName = "OmniWard", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, 100 } } });
-            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_M1_ALL_NEG, DisplayName = "OmniBane", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, -200 } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, -15 } } });
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition { MaterialId = MAT_M1_ALL_NEG, DisplayName = "OmniBane", ArmorRating = 6, DefenseStackMode = DefenseStackMode.HighestOnly, SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, failSave } }, ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, -15 } } });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
             {
                 MaterialId = MAT_M1_ALL_MIXED,
                 DisplayName = "OmniExceptFire",
                 ArmorRating = 6,
                 DefenseStackMode = DefenseStackMode.HighestOnly,
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, 100 }, { CombatDomainKeys.ELEMENT_FIRE, -200 } },
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, 100 }, { CombatDomainKeys.ELEMENT_FIRE, failSave } },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_ALL, 10 }, { CombatDomainKeys.ELEMENT_FIRE, -15 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
@@ -359,7 +366,7 @@ namespace CustomSkillFramework
                 MaxStackBonus = 12,
                 FlatDamageReduction = 8,
                 DamageReductionVsTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.TARGET_HUMANOID, 15 } },
-                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, -200 } },
+                SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, failSave } },
                 ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { CombatDomainKeys.ELEMENT_FIRE, 10 } }
             });
             CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition

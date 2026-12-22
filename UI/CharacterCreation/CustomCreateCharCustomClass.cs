@@ -18,6 +18,8 @@ namespace CustomSkillFramework
     /// <seealso cref="CharacterCreationStaging"/>
     public static class CustomCreateCharCustomClassHook
     {
+        private const int CAREER_SLOT_COUNT = 12;
+
         // Verified against DFU CreateCharCustomClass.cs private fields
         private static readonly FieldInfo skillButtonsField =
             typeof(CreateCharCustomClass).GetField("skillButtons", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -342,10 +344,24 @@ namespace CustomSkillFramework
             var used = new HashSet<DFCareer.Skills>();
             if (career != null)
             {
-                for (int i = 0; i < 12; i++)
+                for (int i = 0; i < CAREER_SLOT_COUNT; i++)
                     used.Add(GetCareerSlotSkill(career, i));
             }
 
+            // Pass 1: Prefer non-magic vanilla skills so MightyMagick spell-casting/buying gates
+            // never block a magic school that was neutralized as a hidden placeholder.
+            foreach (DFCareer.Skills candidate in Enum.GetValues(typeof(DFCareer.Skills)))
+            {
+                if (candidate == DFCareer.Skills.None || candidate == DFCareer.Skills.Count)
+                    continue;
+                if (MightyMagickCompat.IsMagicSchoolSkill(candidate))
+                    continue;
+
+                if (!used.Contains(candidate))
+                    return candidate;
+            }
+
+            // Pass 2: Fallback to magic schools only if all non-magic vanilla skills are occupied.
             foreach (DFCareer.Skills candidate in Enum.GetValues(typeof(DFCareer.Skills)))
             {
                 if (candidate == DFCareer.Skills.None || candidate == DFCareer.Skills.Count)

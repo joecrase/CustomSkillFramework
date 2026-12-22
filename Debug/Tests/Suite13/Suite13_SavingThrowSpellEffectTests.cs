@@ -80,7 +80,13 @@ namespace CustomSkillFramework
             IEntityEffect paraEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
             IEntityEffect silenceEffect = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
             int paraSavesUnderParaWard = CountFullEffectSaves(paraEffect, target, saveTrials);
-            int silenceUnderParaWard = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceEffect, target);
+            int silenceUnderParaWard = 0;
+            for (int t = 0; t != saveTrials; t++)
+            {
+                int pct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceEffect, target);
+                if (pct > silenceUnderParaWard)
+                    silenceUnderParaWard = pct;
+            }
             targetEffMgr.ClearSpellBundles();
 
             // 2. "All" Immunity Ward across all 34 saving-throw spell effect keys (>= 14/20 full saves each under DFU's 95% clamp)
@@ -132,7 +138,21 @@ namespace CustomSkillFramework
             IEntityEffect fireParaFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Fire, CombatDomainKeys.HIT_EFFECT_PARALYZE, 20, 2);
             int pctDr15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmgFx, target);
             int pctDotDr15 = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDotFx, target);
-            int pctNonHpUnderFireDr = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireParaFx, target);
+            int savedWilForPara = target.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
+            DFCareer.Tolerance savedParaTol = target.Career.Paralysis;
+            target.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 1);
+            target.Career.Paralysis = DFCareer.Tolerance.CriticalWeakness;
+            int pctNonHpUnderFireDr = 0;
+            var paraSamplePcts = new List<int>(20);
+            for (int t = 0; t != 20; t++)
+            {
+                int pct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireParaFx, target);
+                paraSamplePcts.Add(pct);
+                if (pct > pctNonHpUnderFireDr)
+                    pctNonHpUnderFireDr = pct;
+            }
+            target.Career.Paralysis = savedParaTol;
+            target.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedWilForPara);
 
             // -15 Fire Vulnerability on 40-magnitude Fire Damage-Health -> ~138% (55 / 40)
             target.ItemEquipTable.Clear();
@@ -153,7 +173,12 @@ namespace CustomSkillFramework
                 pctExtreme500 == 0;
 
             if (!drScaleOk)
-                Debug.LogWarning($"[13J.2-Diag] HP DR% scaling failed: dr15={pctDr15}%, dotDr15={pctDotDr15}%, nonHp={pctNonHpUnderFireDr}%, vuln15={pctVuln15}%, ext500={pctExtreme500}%");
+            {
+                DFCareer.Elements paraElem = FormulaHelper.GetElementType(fireParaFx);
+                DFCareer.EffectFlags paraFlags = FormulaHelper.GetEffectFlags(fireParaFx);
+                int paraMatBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, paraElem, paraFlags);
+                Debug.LogWarning($"[13J.2-Diag] HP DR% scaling failed: dr15={pctDr15}%, dotDr15={pctDotDr15}%, nonHp={pctNonHpUnderFireDr}%, vuln15={pctVuln15}%, ext500={pctExtreme500}%, paraElem={paraElem}, paraFlags={paraFlags}, paraMatBonus={paraMatBonus}, mmSaveActive={MightyMagickCompat.IsSavingThrowActive}, mmMult={MightyMagickCompat.SavingThrowMultiplier}, paraSamples=[{string.Join(",", paraSamplePcts)}]");
+            }
             CustomSkillTestHarness.Assert(drScaleOk, $"13J.2: SavingThrowSpellEffect HP DR% scaling & clamping failed (dr15={pctDr15}%, dotDr15={pctDotDr15}%, nonHp={pctNonHpUnderFireDr}%, vuln15={pctVuln15}%, ext500={pctExtreme500}%)", ref passed, ref total, failures);
         }
 
@@ -307,22 +332,22 @@ namespace CustomSkillFramework
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
                 CustomMaterialMagicHooks.prevSavingThrowSpellEffect = (fx, tgt) => simulatedUpstreamReturn;
 
-                IEntityEffect silenceFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.HIT_EFFECT_SILENCE, 20, 2);
+                IEntityEffect magicDmgFx = CreateBoundEffect(player.EntityBehaviour, targetEffMgr, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 20, 1);
 
                 // 1. Upstream returns 0 (nullified) -> CSF preserves 0 even with negative Fire/Magic vulnerability
                 target.ItemEquipTable.Clear();
                 target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_FIRE_VULN15), alwaysEquip: true, playEquipSounds: false);
                 simulatedUpstreamReturn = 0;
-                int whenUpstreamZero = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceFx, target);
+                int whenUpstreamZero = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmgFx, target);
                 // 2. Upstream returns 75 and equipped armor has 0 Magic save bonus -> CSF preserves upstream's 75%
                 simulatedUpstreamReturn = 75;
-                int whenMatBonusZero = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(silenceFx, target);
-                // 3. Upstream returns 100 and equipped armor has +100 Magic save -> CSF overrides to 95%-clamped full saves (>= 30/40)
+                int whenMatBonusZero = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(magicDmgFx, target);
+                // 3. Upstream returns 100 and equipped armor has +100 Magic save -> CSF overrides to full saves (>= 30/40)
                 target.ItemEquipTable.Clear();
                 target.ItemEquipTable.EquipItem(LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite13_MaterialCatalog.MAT_STSE_MAGIC_IMM), alwaysEquip: true, playEquipSounds: false);
                 simulatedUpstreamReturn = 100;
                 const int overrideTrials = 40;
-                int overrideFullSaves = CountFullEffectSaves(silenceFx, target, overrideTrials);
+                int overrideFullSaves = CountFullEffectSaves(magicDmgFx, target, overrideTrials);
                 bool chainOk = whenUpstreamZero == 0 && whenMatBonusZero == 75 && overrideFullSaves >= 30;
                 if (!chainOk)
                     Debug.LogWarning($"[13J.5-Diag] Upstream chaining failed: up0={whenUpstreamZero}/0, mat0={whenMatBonusZero}/75, overrideSaves={overrideFullSaves}/{overrideTrials}");

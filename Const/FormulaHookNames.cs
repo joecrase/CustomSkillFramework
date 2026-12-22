@@ -8,6 +8,7 @@
         internal const string APPLY_CONDITION_DAMAGE_THROUGH_PHYSICAL_HIT = "ApplyConditionDamageThroughPhysicalHit";
         internal const string SAVING_THROW = "SavingThrow";
         internal const string SAVING_THROW_SPELL_EFFECT = "SavingThrowSpellEffect";
+        internal const string CALCULATE_TOTAL_EFFECT_COSTS = "CalculateTotalEffectCosts";
         internal const string CALCULATE_ITEM_REPAIR_COST = "CalculateItemRepairCost";
         internal const string ADJUST_WEAPON_ATTACK_DAMAGE = "AdjustWeaponAttackDamage";
         internal const string ADJUST_WEAPON_HIT_CHANCE_MOD = "AdjustWeaponHitChanceMod";

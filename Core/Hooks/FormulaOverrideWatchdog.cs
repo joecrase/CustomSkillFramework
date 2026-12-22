@@ -33,7 +33,8 @@ namespace CustomSkillFramework
             FormulaHookNames.DAMAGE_EQUIPMENT,
             FormulaHookNames.CALCULATE_ITEM_REPAIR_COST,
             FormulaHookNames.SAVING_THROW,
-            FormulaHookNames.SAVING_THROW_SPELL_EFFECT
+            FormulaHookNames.SAVING_THROW_SPELL_EFFECT,
+            FormulaHookNames.CALCULATE_TOTAL_EFFECT_COSTS
         };
 
         private static readonly Dictionary<string, string> lastLoggedSummaryByFormula =
@@ -202,6 +203,8 @@ namespace CustomSkillFramework
                     return CustomMaterialMagicHooks.prevSavingThrow;
                 if (key == FormulaHookNames.SAVING_THROW_SPELL_EFFECT)
                     return CustomMaterialMagicHooks.prevSavingThrowSpellEffect;
+                if (key == FormulaHookNames.CALCULATE_TOTAL_EFFECT_COSTS)
+                    return CustomMaterialMagicHooks.prevCalculateTotalEffectCosts;
                 return null;
             }
 

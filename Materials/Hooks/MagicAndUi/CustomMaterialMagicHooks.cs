@@ -22,11 +22,69 @@ namespace CustomSkillFramework
         private static readonly Dictionary<Type, bool> isDamageEffectCache =
             new Dictionary<Type, bool>();
 
+        private const int MIN_BASE_SPELL_POINT_COST = 5;
+
         /// <summary>Gets or sets the previously registered <c>SavingThrow</c> formula delegate.</summary>
         internal static Func<DFCareer.Elements, DFCareer.EffectFlags, DaggerfallEntity, int, int> prevSavingThrow { get; set; }
 
         /// <summary>Gets or sets the previously registered <c>SavingThrowSpellEffect</c> formula delegate.</summary>
         internal static Func<IEntityEffect, DaggerfallEntity, int> prevSavingThrowSpellEffect { get; set; }
+
+        /// <summary>Gets or sets the previously registered <c>CalculateTotalEffectCosts</c> formula delegate.</summary>
+        internal static Func<EffectEntry[], TargetTypes, DaggerfallEntity, bool, FormulaHelper.SpellCost> prevCalculateTotalEffectCosts { get; set; }
+
+        /// <summary>
+        /// Formula override entry point for <c>CalculateTotalEffectCosts</c>, chaining upstream overrides
+        /// and adjusting spell-point costs for custom-material armor protection tiers when <c>MightyMagick</c>'s
+        /// <c>EquipmentPenalty</c> module is active.
+        /// </summary>
+        internal static FormulaHelper.SpellCost OnCalculateTotalEffectCosts(
+            EffectEntry[] effectEntries,
+            TargetTypes targetType,
+            DaggerfallEntity casterEntity = null,
+            bool minimumCastingCost = false)
+        {
+            FormulaHelper.SpellCost costs = prevCalculateTotalEffectCosts != null
+                ? prevCalculateTotalEffectCosts(effectEntries, targetType, casterEntity, minimumCastingCost)
+                : EvaluateVanillaTotalEffectCosts(effectEntries, targetType, casterEntity, minimumCastingCost);
+
+            return MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(costs, casterEntity);
+        }
+
+        /// <summary>
+        /// Evaluates DFU's baseline <c>CalculateTotalEffectCosts</c> formula when no upstream delegate is chained.
+        /// </summary>
+        private static FormulaHelper.SpellCost EvaluateVanillaTotalEffectCosts(
+            EffectEntry[] effectEntries,
+            TargetTypes targetType,
+            DaggerfallEntity casterEntity,
+            bool minimumCastingCost)
+        {
+            var totalCost = new FormulaHelper.SpellCost();
+            if (effectEntries == null || effectEntries.Length == 0)
+                return totalCost;
+
+            for (int i = 0; i < effectEntries.Length; i++)
+            {
+                if (string.IsNullOrEmpty(effectEntries[i].Key))
+                    continue;
+
+                FormulaHelper.SpellCost entryCost = FormulaHelper.CalculateEffectCosts(effectEntries[i], casterEntity);
+                totalCost.goldCost += entryCost.goldCost;
+                totalCost.spellPointCost += entryCost.spellPointCost;
+            }
+
+            totalCost.goldCost = FormulaHelper.ApplyTargetCostMultiplier(totalCost.goldCost, targetType);
+            totalCost.spellPointCost = FormulaHelper.ApplyTargetCostMultiplier(totalCost.spellPointCost, targetType);
+
+            if (minimumCastingCost)
+                totalCost.spellPointCost = MIN_BASE_SPELL_POINT_COST;
+
+            if (totalCost.spellPointCost < MIN_BASE_SPELL_POINT_COST)
+                totalCost.spellPointCost = MIN_BASE_SPELL_POINT_COST;
+
+            return totalCost;
+        }
 
         /// <summary>
         /// Formula override entry point for <c>SavingThrow</c>, adding material saving-throw bonuses
@@ -116,18 +174,39 @@ namespace CustomSkillFramework
 
             if (prevSavingThrowSpellEffect != null)
             {
-                // Chain onto upstream mod override first; if material saving-throw modifiers are equipped,
-                // evaluate our saving-throw chain when upstream did not already nullify the effect.
-                int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
                 int matSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);
-                if (matSaveBonus != 0 && upstreamPct > 0)
+                if (MightyMagickCompat.IsSavingThrowActive)
                 {
-                    int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
-                    percentDamageOrDuration = Mathf.Clamp(OnSavingThrow(elementType, effectFlags, target, baseMod), 0, 100);
+                    // Guard against MightyMagick's CalculateWithWillPower dereferencing sourceEffect.Caster when null
+                    if (sourceEffect.Caster == null && sourceEffect.Properties.SupportMagnitude)
+                    {
+                        int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
+                        percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
+                    }
+                    else
+                    {
+                        int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
+                        percentDamageOrDuration = MightyMagickCompat.BlendMaterialBonusIntoMightyMagickSavingThrow(
+                            upstreamPct,
+                            matSaveBonus,
+                            sourceEffect,
+                            target);
+                    }
                 }
                 else
                 {
-                    percentDamageOrDuration = upstreamPct;
+                    // Chain onto upstream mod override first; if material saving-throw modifiers are equipped,
+                    // evaluate our saving-throw chain when upstream did not already nullify the effect.
+                    int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
+                    if (matSaveBonus != 0 && upstreamPct > 0)
+                    {
+                        int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
+                        percentDamageOrDuration = Mathf.Clamp(OnSavingThrow(elementType, effectFlags, target, baseMod), 0, 100);
+                    }
+                    else
+                    {
+                        percentDamageOrDuration = upstreamPct;
+                    }
                 }
             }
             else
@@ -223,7 +302,8 @@ namespace CustomSkillFramework
             if (target == null)
                 return 100;
 
-            if (target.HasResistanceFlag(elementType) &&
+            if (elementType >= DFCareer.Elements.Fire && elementType <= DFCareer.Elements.Magic &&
+                target.HasResistanceFlag(elementType) &&
                 UnityEngine.Random.Range(1, 101) <= target.GetResistanceChance(elementType))
             {
                 return 0;

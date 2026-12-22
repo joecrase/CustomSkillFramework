@@ -27,7 +27,7 @@ namespace CustomSkillFramework
         internal static Func<DaggerfallUnityItem, DaggerfallEntity, int, bool> prevApplyConditionDamage { get; set; }
 
         /// <summary>Gets or sets the previously registered <c>DamageEquipment</c> formula delegate.</summary>
-        internal static Action<DaggerfallEntity, DaggerfallEntity, int, DaggerfallUnityItem, int> prevDamageEquipment { get; set; }
+        internal static Func<DaggerfallEntity, DaggerfallEntity, int, DaggerfallUnityItem, int, bool> prevDamageEquipment { get; set; }
 
         /// <summary>Gets or sets the previously registered <c>CalculateItemRepairCost</c> formula delegate.</summary>
         internal static Func<int, int, int, int, IGuild, int> prevCalculateItemRepairCost
@@ -132,7 +132,7 @@ namespace CustomSkillFramework
         /// PCAO's unguarded <c>EqualizeMaterialConditions</c> lookup while preserving PCAO wear
         /// and <see cref="CustomMaterialDefinition.ConditionLossMultiplier"/>.
         /// </summary>
-        internal static void OnDamageEquipment(
+        internal static bool OnDamageEquipment(
             DaggerfallEntity attacker,
             DaggerfallEntity target,
             int damage,
@@ -140,26 +140,47 @@ namespace CustomSkillFramework
             int struckBodyPart)
         {
             if (attacker == null || target == null || damage <= 0)
-                return;
+                return false;
 
             if (PcaoCompatBridge.IsEquipmentDamageEnhancedActive)
             {
                 PcaoDefenseAndArmorHelper.ApplyEquipmentWear(attacker, target, damage, weapon, struckBodyPart, shieldBlocked: false);
-                return;
+                return true;
             }
 
             if (prevDamageEquipment != null)
-            {
-                prevDamageEquipment(attacker, target, damage, weapon, struckBodyPart);
-                return;
-            }
+                return prevDamageEquipment(attacker, target, damage, weapon, struckBodyPart);
 
             if (weapon != null)
                 FormulaHelper.ApplyConditionDamageThroughPhysicalHit(weapon, attacker, damage);
 
-            DaggerfallUnityItem struckArmor = target.ItemEquipTable?.GetItem(DaggerfallUnityItem.GetEquipSlotForBodyPart((BodyParts)struckBodyPart));
-            if (struckArmor != null)
-                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(struckArmor, target, damage);
+            DaggerfallUnityItem shield = target.ItemEquipTable?.GetItem(EquipSlots.LeftHand);
+            bool shieldTakesDamage = false;
+            if (shield != null && shield.IsShield)
+            {
+                BodyParts[] protectedBodyParts = SvaImprovedShieldsHelper.ResolveEffectiveShieldBodyParts(shield);
+                for (int i = 0; i < protectedBodyParts.Length; i++)
+                {
+                    if (protectedBodyParts[i] == (BodyParts)struckBodyPart)
+                    {
+                        shieldTakesDamage = true;
+                        break;
+                    }
+                }
+            }
+
+            if (shieldTakesDamage)
+            {
+                FormulaHelper.ApplyConditionDamageThroughPhysicalHit(shield, target, damage);
+            }
+            else
+            {
+                DaggerfallUnityItem struckArmor = target.ItemEquipTable?.GetItem(DaggerfallUnityItem.GetEquipSlotForBodyPart((BodyParts)struckBodyPart));
+                if (struckArmor != null)
+                    FormulaHelper.ApplyConditionDamageThroughPhysicalHit(struckArmor, target, damage);
+            }
+
+            return true;
         }
 
         /// <summary>

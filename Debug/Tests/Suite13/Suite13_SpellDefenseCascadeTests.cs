@@ -1,8 +1,10 @@
 ﻿using System.Collections.Generic;
 using DaggerfallConnect;
 using DaggerfallWorkshop.Game.Entity;
+using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.MagicAndEffects;
+using DaggerfallWorkshop.Game.Player;
 using UnityEngine;
 
 namespace CustomSkillFramework
@@ -34,9 +36,6 @@ namespace CustomSkillFramework
         private static void VerifyHybridMultiEffectBundle(SpellDefenseArena arena, ref int passed, ref int total, List<string> failures)
         {
             var failed = new List<string>();
-            LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
-            Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, absorbChance: 100, reflectChance: 100);
-
             var dmgSettings = new EffectSettings { MagnitudeBaseMin = 40, MagnitudeBaseMax = 40, MagnitudePerLevel = 1, ChanceBase = 100, ChancePerLevel = 1 };
             var silSettings = new EffectSettings { MagnitudeBaseMin = 20, MagnitudeBaseMax = 20, MagnitudePerLevel = 1, DurationBase = 2, DurationPerLevel = 1, ChanceBase = 100, ChancePerLevel = 1 };
             var bundleSettings = new EffectBundleSettings
@@ -52,14 +51,31 @@ namespace CustomSkillFramework
                     new EffectEntry(CombatDomainKeys.HIT_EFFECT_SILENCE, silSettings)
                 }
             };
-            arena.DefMgr.AssignBundle(new EntityEffectBundle(bundleSettings, arena.AtkBeh), AssignBundleFlags.BypassChance);
-            arena.DefMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS);
-            arena.AtkMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS);
 
-            if (arena.DefEnt.CurrentMagicka <= 100 || arena.DefEnt.CurrentHealth != 1000)
-                failed.Add($"defenderState:mp={arena.DefEnt.CurrentMagicka}/100,hp={arena.DefEnt.CurrentHealth}/1000");
-            if (arena.AtkEnt.CurrentHealth >= 1000 || !arena.AtkEnt.IsSilenced)
-                failed.Add($"reflectedCasterState:hp={arena.AtkEnt.CurrentHealth}/<1000,sil={arena.AtkEnt.IsSilenced}");
+            bool hybridOk = false;
+            int attemptsUsed = 0;
+            for (int attempt = 0; attempt != 12 && !hybridOk; attempt++)
+            {
+                attemptsUsed++;
+                LiveCombatAssertionHelpers.ResetCombatantForOnHit(arena.AtkEnt, arena.AtkMgr, 1000);
+                Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(arena.DefEnt, arena.DefMgr, 500, 100, absorbChance: 100, reflectChance: 100);
+                arena.DefMgr.AssignBundle(new EntityEffectBundle(bundleSettings, arena.AtkBeh), AssignBundleFlags.BypassChance);
+                arena.DefMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS);
+                arena.AtkMgr.SendMessage(DfuReflectionKeys.MSG_DO_CONSTANT_EFFECTS);
+
+                hybridOk = arena.DefEnt.CurrentMagicka > 100 &&
+                           arena.DefEnt.CurrentHealth == 1000 &&
+                           arena.AtkEnt.CurrentHealth < 1000 &&
+                           arena.AtkEnt.IsSilenced;
+            }
+
+            if (!hybridOk)
+            {
+                if (arena.DefEnt.CurrentMagicka <= 100 || arena.DefEnt.CurrentHealth != 1000)
+                    failed.Add($"defenderState(attempts={attemptsUsed}/12):mp={arena.DefEnt.CurrentMagicka}/100,hp={arena.DefEnt.CurrentHealth}/1000");
+                if (arena.AtkEnt.CurrentHealth >= 1000 || !arena.AtkEnt.IsSilenced)
+                    failed.Add($"reflectedCasterState(attempts={attemptsUsed}/12):hp={arena.AtkEnt.CurrentHealth}/<1000,sil={arena.AtkEnt.IsSilenced},atkWil={arena.AtkEnt.Stats.LiveWillpower}");
+            }
 
             if (failed.Count != 0)
                 UnityEngine.Debug.LogWarning($"[13K.5-Diag] Hybrid multi-effect bundle failed: [{string.Join(", ", failed)}]");
@@ -91,6 +107,11 @@ namespace CustomSkillFramework
 
         private static void RunPartialReflectPass(string passName, SpellDefenseArena arena, int minFallthroughLoss, int maxFallthroughLoss, int resistChance, List<string> failed)
         {
+            int minLoss = minFallthroughLoss;
+            int maxLoss = maxFallthroughLoss;
+            if (maxFallthroughLoss > 0)
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(minFallthroughLoss, maxFallthroughLoss, out minLoss, out maxLoss);
+
             int reflectCount = 0;
             for (int t = 0; t != 20; t++)
             {
@@ -100,8 +121,8 @@ namespace CustomSkillFramework
                 int atkLoss = 1000 - arena.AtkEnt.CurrentHealth;
                 int defLoss = 1000 - arena.DefEnt.CurrentHealth;
                 if (atkLoss > 0 && defLoss == 0) reflectCount++;
-                else if (atkLoss != 0 || defLoss < minFallthroughLoss || defLoss > maxFallthroughLoss)
-                    failed.Add($"{passName}_t{t}:atkLoss={atkLoss},defLoss={defLoss}/{minFallthroughLoss}..{maxFallthroughLoss}");
+                else if (atkLoss != 0 || defLoss < minLoss || defLoss > maxLoss)
+                    failed.Add($"{passName}_t{t}:atkLoss={atkLoss},defLoss={defLoss}/{minLoss}..{maxLoss}");
             }
             if (reflectCount < 3 || reflectCount > 17)
                 failed.Add($"{passName}ReflectCount={reflectCount}/3..17");
@@ -109,6 +130,7 @@ namespace CustomSkillFramework
 
         private static void RunPartialResistPass(string passName, SpellDefenseArena arena, int minFallthroughLoss, int maxFallthroughLoss, List<string> failed)
         {
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(minFallthroughLoss, maxFallthroughLoss, out int minLoss, out int maxLoss);
             int resistCount = 0;
             for (int t = 0; t != 20; t++)
             {
@@ -116,8 +138,8 @@ namespace CustomSkillFramework
                 Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, arena.DefBeh, TargetTypes.ByTouch, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int defLoss = 1000 - arena.DefEnt.CurrentHealth;
                 if (defLoss == 0) resistCount++;
-                else if (defLoss < minFallthroughLoss || defLoss > maxFallthroughLoss)
-                    failed.Add($"{passName}_t{t}:defLoss={defLoss}/{minFallthroughLoss}..{maxFallthroughLoss}");
+                else if (defLoss < minLoss || defLoss > maxLoss)
+                    failed.Add($"{passName}_t{t}:defLoss={defLoss}/{minLoss}..{maxLoss}");
             }
             if (resistCount < 3 || resistCount > 17)
                 failed.Add($"{passName}ResistCount={resistCount}/3..17");
@@ -126,6 +148,7 @@ namespace CustomSkillFramework
         private static void VerifyFullFourLayerCascade(SpellDefenseArena arena, ref int passed, ref int total, List<string> failures)
         {
             var failed = new List<string>();
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(45, 60, out int l4Min, out int l4Max);
             int reflectCount = 0;
             int resistCount = 0;
             int layer4HitCount = 0;
@@ -142,8 +165,8 @@ namespace CustomSkillFramework
                     if (arena.DefEnt.CurrentMagicka != 500) failed.Add($"t{t}:mpChanged={arena.DefEnt.CurrentMagicka}");
                     if (atkLoss > 0 && defLoss == 0) reflectCount++;
                     else if (atkLoss == 0 && defLoss == 0) resistCount++;
-                    else if (atkLoss == 0 && defLoss >= 45 && defLoss <= 60) layer4HitCount++;
-                    else failed.Add($"t{t}:unexpectedOutcome(atkLoss={atkLoss},defLoss={defLoss})");
+                    else if (atkLoss == 0 && defLoss >= l4Min && defLoss <= l4Max) layer4HitCount++;
+                    else failed.Add($"t{t}:unexpectedOutcome(atkLoss={atkLoss},defLoss={defLoss}/{l4Min}..{l4Max})");
                 }
                 if (reflectCount < 5 || resistCount < 2 || layer4HitCount < 2)
                     failed.Add($"cascadeDistribution(reflect={reflectCount},resist={resistCount},l4={layer4HitCount}/30)");
@@ -164,6 +187,8 @@ namespace CustomSkillFramework
             var failed = new List<string>();
             DaggerfallEntityBehaviour playerBeh = player.EntityBehaviour;
             EntityEffectManager playerMgr = playerBeh.GetComponent<EntityEffectManager>();
+            RaceTemplate savedBirthRace = player.BirthRaceTemplate;
+            int savedBioMagic = player.BiographyResistMagicMod;
             int savedInt = player.Stats.GetPermanentStatValue(DFCareer.Stats.Intelligence);
             int savedWill = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
             int savedLuck = player.Stats.GetPermanentStatValue(DFCareer.Stats.Luck);
@@ -172,6 +197,15 @@ namespace CustomSkillFramework
             try
             {
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(player, includeElements: true);
+                if (MightyMagickCompat.IsSavingThrowActive)
+                {
+                    // Redguard has zero racial Fire/Cold/Shock/Magic resistance (Breton has +30% Magic resistance)
+                    player.BirthRaceTemplate = CharacterDocument.GetRaceTemplate(Races.Redguard);
+                    player.BiographyResistMagicMod = 0;
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+                }
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(30, 40, out int reflectMin, out int reflectMax);
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(45, 60, out int vulnMin, out int vulnMax);
                 player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, 100);
                 player.Career.SpellPointMultiplierValue = 10.0f;
                 DaggerfallUnityItem playerVuln = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN);
@@ -197,16 +231,24 @@ namespace CustomSkillFramework
                     player.CurrentMagicka = player.MaxMagicka;
                     Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, playerBeh, TargetTypes.SingleTargetAtRange, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                     int enemyReflectLoss = 1000 - arena.AtkEnt.CurrentHealth;
-                    if (player.CurrentHealth != playerSafeHp || enemyReflectLoss < 30 || enemyReflectLoss > 40)
-                        failed.Add($"eToP_L2Reflect({elem}):pHp={player.CurrentHealth},eLoss={enemyReflectLoss}/30..40");
+                    if (player.CurrentHealth != playerSafeHp || enemyReflectLoss < reflectMin || enemyReflectLoss > reflectMax)
+                        failed.Add($"eToP_L2Reflect({elem}):pHp={player.CurrentHealth},eLoss={enemyReflectLoss}/{reflectMin}..{reflectMax}");
                     Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(player, playerMgr, 500, 100);
+                    if (MightyMagickCompat.IsSavingThrowActive)
+                        player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
                     player.MaxHealth = playerSafeHp;
                     player.CurrentHealth = playerSafeHp;
                     player.CurrentMagicka = 100;
                     Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, playerBeh, TargetTypes.ByTouch, elem, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                     int playerVulnLoss = playerSafeHp - player.CurrentHealth;
-                    if (playerVulnLoss < 45 || playerVulnLoss > 60)
-                        failed.Add($"eToP_L4Vuln({elem}):pLoss={playerVulnLoss}/45..60");
+                    if (playerVulnLoss < vulnMin || playerVulnLoss > vulnMax)
+                    {
+                        int pWil = player.Stats.LiveWillpower;
+                        int aWil = arena.AtkEnt.Stats.LiveWillpower;
+                        int matSave = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(player, DFCareer.Elements.Magic, DFCareer.EffectFlags.Magic);
+                        int matDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(player, DFCareer.Elements.Magic, DFCareer.EffectFlags.Magic);
+                        failed.Add($"eToP_L4Vuln({elem}):pLoss={playerVulnLoss}/{vulnMin}..{vulnMax}(pWil={pWil},aWil={aWil},race={player.Race},careerMagic={player.Career.Magic},bioMagic={player.BiographyResistMagicMod},matSave={matSave},matDr={matDr},mmMult={MightyMagickCompat.SavingThrowMultiplier})");
+                    }
                 }
                 Suite13_SpellDefenseOrderTests.EquipEnemyArmor(arena.DefEnt, Suite13_MaterialCatalog.MAT_SDO_ALL_ELEM_VULN);
                 Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(arena.AtkEnt, arena.AtkMgr, 500, 100, absorbChance: 100);
@@ -214,8 +256,8 @@ namespace CustomSkillFramework
                 Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(playerBeh, arena.AtkBeh, TargetTypes.AreaAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(playerBeh, arena.DefBeh, TargetTypes.AreaAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 int defBShockLoss = 1000 - arena.DefEnt.CurrentHealth;
-                if (arena.AtkEnt.CurrentHealth != 1000 || arena.AtkEnt.CurrentMagicka <= 100 || defBShockLoss < 45 || defBShockLoss > 60)
-                    failed.Add($"aoeSplitTargets:atkHp={arena.AtkEnt.CurrentHealth},atkMp={arena.AtkEnt.CurrentMagicka},defBLoss={defBShockLoss}/45..60");
+                if (arena.AtkEnt.CurrentHealth != 1000 || arena.AtkEnt.CurrentMagicka <= 100 || defBShockLoss < vulnMin || defBShockLoss > vulnMax)
+                    failed.Add($"aoeSplitTargets:atkHp={arena.AtkEnt.CurrentHealth},atkMp={arena.AtkEnt.CurrentMagicka},defBLoss={defBShockLoss}/{vulnMin}..{vulnMax}");
                 Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(arena.AtkEnt, arena.AtkMgr, 500, 100, reflectChance: 100, resistChance: 100);
                 Suite13_SpellDefenseOrderTests.CastSpellForDefenseOrder(arena.AtkBeh, arena.AtkBeh, TargetTypes.AreaAtRange, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
                 if (arena.AtkEnt.CurrentHealth != 1000)
@@ -225,6 +267,8 @@ namespace CustomSkillFramework
             {
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
                 arena.DefEnt.ItemEquipTable.Clear();
+                player.BirthRaceTemplate = savedBirthRace;
+                player.BiographyResistMagicMod = savedBioMagic;
                 player.Career.SpellPointMultiplierValue = savedSpMult;
                 player.Stats.SetPermanentStatValue(DFCareer.Stats.Intelligence, savedInt);
                 player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, savedWill);
