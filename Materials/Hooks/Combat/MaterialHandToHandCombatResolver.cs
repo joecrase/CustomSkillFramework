@@ -72,12 +72,17 @@ namespace CustomSkillFramework
                 snap.WeaponName = CombatHudTelemetryRecorder.LABEL_UNARMED_HAND_TO_HAND;
 
             int damage = 0;
+            int eliteBossDelta = 0;
             if (hitSuccess)
             {
                 damage = FormulaHelper.CalculateHandToHandAttackDamage(ctx.Attacker, ctx.Target, ctx.DamageModifiers, ctx.Attacker == ctx.Player);
                 int preBackstabDmg = damage;
                 damage = FormulaHelper.CalculateBackstabDamage(damage, ctx.BackstabChance);
                 bool backstabTriggered = CombatHudTelemetryRecorder.WasBackstabTriggered(ctx.BackstabChance, preBackstabDmg, damage);
+
+                // Scale Notice Boards elite boss damage BEFORE custom armor damage reduction runs
+                damage = NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(ctx.Attacker, damage, out eliteBossDelta);
+
                 if (damage > 0 && ctx.DefenderHasCustomArmor)
                 {
                     damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
@@ -117,8 +122,9 @@ namespace CustomSkillFramework
                     Damage = damage
                 };
                 CombatHudTelemetryRecorder.RecordNpcDirectAttackIncomingSnapshot(in incomingReq);
+                if (eliteBossDelta != 0)
+                    NoticeBoardsCompat.UpdateIncomingHudForEliteBoss(ctx.Attacker, ctx.Target, damage - eliteBossDelta, damage);
             }
-
             return damage;
         }
 
@@ -156,7 +162,9 @@ namespace CustomSkillFramework
                     EvaluateSingleMonsterAttackSlot(monster, target, chanceToHitMod + defBreakdown.TotalToHitMod, struckBodyPart, minBase, maxBase, ref state);
             }
 
-            int damage = state.Damage;
+            // Scale Notice Boards elite boss natural attack damage BEFORE custom armor damage reduction runs
+            int damage = NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(monster, state.Damage, out int eliteBossDelta);
+
             if (damage > 0 && defenderHasCustomArmor)
             {
                 damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
@@ -185,6 +193,8 @@ namespace CustomSkillFramework
                     Damage = damage
                 };
                 CombatHudTelemetryRecorder.RecordMonsterMultiAttackIncomingSnapshot(in multiReq);
+                if (eliteBossDelta != 0)
+                    NoticeBoardsCompat.UpdateIncomingHudForEliteBoss(monster, target, damage - eliteBossDelta, damage);
             }
 
             return damage;

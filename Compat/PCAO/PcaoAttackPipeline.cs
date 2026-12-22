@@ -380,6 +380,9 @@ namespace CustomSkillFramework
 
             if (damage >= 1)
             {
+                damage = NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(
+                    ctx.Attacker, damage, ref ctx.Telemetry.ExternalDamageDelta, ref ctx.Telemetry.ExternalDamageProvider);
+
                 PcaoDefenseAndArmorHelper.ApplyEquipmentWear(ctx.Attacker, ctx.Target, damage, ctx.Weapon, ctx.StruckBodyPart, shieldBlocked);
                 int preMitDmg = damage;
                 damage = PcaoDefenseAndArmorHelper.ApplyArmorAndCustomMitigation(

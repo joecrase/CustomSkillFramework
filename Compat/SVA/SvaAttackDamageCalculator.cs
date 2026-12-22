@@ -68,7 +68,10 @@ namespace CustomSkillFramework
             damage = (int)Mathf.Floor(damage * (s.CritDmgMod / 100 + 1));
             if (s.Attacker == s.Player && s.CritDmgMod > 0 && DaggerfallUI.Instance != null)
                 DaggerfallUI.Instance.PopupMessage(ModCompatKeys.SVA_POPUP_CRITICAL_STRIKE);
-            return damage;
+
+            // Scale Notice Boards elite boss weapon damage BEFORE SVA's ArmorAbsorb runs in post-processing
+            return NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(
+                s.Attacker, damage, ref s.Telemetry.ExternalDamageDelta, ref s.Telemetry.ExternalDamageProvider);
         }
 
         /// <summary>Resolves class Hand-to-Hand or multi-attack monster natural attacks.</summary>
@@ -91,7 +94,9 @@ namespace CustomSkillFramework
                     minD = maxD;
                 int dmg = UnityEngine.Random.Range(minD, maxD + 1) + GetEnemyTypeBonus(s.Attacker, s.Target);
                 dmg = ApplyBackstabMultiplier(dmg, s.BackstabChance, s.SkillId);
-                return (int)Mathf.Floor(dmg * (s.CritDmgMod / 100 + 1));
+                dmg = (int)Mathf.Floor(dmg * (s.CritDmgMod / 100 + 1));
+                return NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(
+                    s.Attacker, dmg, ref s.Telemetry.ExternalDamageDelta, ref s.Telemetry.ExternalDamageProvider);
             }
 
             if (s.EnemyAttacker == null)
@@ -115,8 +120,11 @@ namespace CustomSkillFramework
                     }
                 }
             }
-            return total;
+            // Scale Notice Boards elite boss monster damage BEFORE SVA's ArmorAbsorb runs in post-processing
+            return NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(
+                s.Attacker, total, ref s.Telemetry.ExternalDamageDelta, ref s.Telemetry.ExternalDamageProvider);
         }
+
 
         private static int RollWeaponBaseDamage(ref SvaAttackPipeline.SvaAttackState s, int weaponAnimTime)
         {

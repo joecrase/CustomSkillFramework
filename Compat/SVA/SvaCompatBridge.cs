@@ -42,6 +42,9 @@ namespace CustomSkillFramework
             DaggerfallEntity target,
             DaggerfallUnityItem weapon)
         {
+            if (NoticeBoardsCompat.IsEliteBoss(attacker))
+                return true;
+
             if (weapon != null && CustomMaterialRegistry.GetMaterialForItem(weapon) != null)
                 return true;
 

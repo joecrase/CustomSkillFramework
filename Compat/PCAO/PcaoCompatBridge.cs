@@ -42,6 +42,11 @@ namespace CustomSkillFramework
             DaggerfallEntity target,
             DaggerfallUnityItem weapon)
         {
+            // Route Notice Boards elite bosses into PcaoAttackPipeline so pre-armor damage
+            // scaling runs before PCAO's armor mitigation.
+            if (NoticeBoardsCompat.IsEliteBoss(attacker))
+                return true;
+
             if (weapon != null && CustomMaterialRegistry.GetMaterialForItem(weapon) != null)
                 return true;
 

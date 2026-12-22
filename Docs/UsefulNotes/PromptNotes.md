@@ -61,36 +61,41 @@ Recent completed milestones:
     * Proactively consolidate repeated UI drawing calls, table headers/toolbars, modifier-formatting helpers, and test constants/sample arrays into shared utilities (`DebugGuiStyleCache`, `DebugTableGuiHelper`, `MaterialModifierFormatter`, `CustomSkillTestConstants`, `CustomSkillTestHarness`).
 
 
+## Session Overview (Updated)
+We are continuing our audit, SonarQube cleanup, documentation, and enhancement of **CustomSkillFramework (CSF)** in Daggerfall Unity, with **16 automated regression suites (`Suites 01–16`)** covering core skills, advancement, modifiers, triggers, hidden unlocks, guild progression, enchantments/books, DFU & optional reflection bindings, third-party compatibilities (`Penwick`, `RoleplayRealism`, `VSP`, `TSO`, `Skill Books`, `UCC Shop`, `VCEH`, `Tome of Battle`, `Weapon Widget`, `Tome of Battle Addendum`, `Notice Boards`), end-to-end UI coroutines (`Suite 10`), Custom Material API & RRI/Armor Adds (`Suite 11`), Live Physical Combat (`Suite 12`), Live Magic/Poisons/Diseases (`Suite 13`), Live 3D Physics & Projectile Coroutines (`Suite 14`), **SphincterVision Attacks! (`SVA` v2.9)** (`Suite 15`), and **Physical Combat and Armor Overhaul (`PCAO` v1.44)** (`Suite 16`).
+
+Recent completed milestones:
+* **Completed Queue Items 1 & 2 + PCAO & Notice Boards Compatibility:**
+  * Implemented `ArmorEnchantmentMultiplier` and all 5 granular multiplier dictionaries (`DamageMultiplierVsWeaponType`, `ConditionLossMultiplierVsWeaponType`, `DamageMultiplierVsTarget`, `ElementalDamageMultiplier`, `ConditionLossMultiplierVsElement`).
+  * Implemented direct-pipeline compatibility for **SphincterVision Attacks! (`SVA` v2.9 + Short Bow + Improved Shields)** (`Suite 15`) and **Physical Combat and Armor Overhaul (`PCAO` v1.44)** (`Suite 16`).
+  * Added **`NoticeBoardsCompat`** (`Compat/Combat/NoticeBoardsCompat.cs`) + `Suite09_NoticeBoardsCompatTests.cs` (`Section 9L`) for zero-dependency pre-armor `EliteFoe` boss damage scaling (`1.2x`–`2.5x`) and Incoming/Formula Combat HUD attribution, plus full runtime delegate-chain walking in `CombatFormulaPanelRenderer.cs`.
+* **Test Suite Performance & Itemized Diagnostics (`Suites 01–16`):** Added per-suite millisecond `Stopwatch` reporting, suppressed redundant `LogType.Log` stack-trace serialization during `Suite 13` `AssignBundle` sweeps, and itemized `[XX.Y-Diag]` failure logs across all suites.
+* **Architecture & SonarQube Cleanup:** Split `CustomCharacterSheetVspCompat`, `SkillUnlockManager`, `CombatAndEnemyEventTracker`, and `Suite09` / `Suite11` / `Suite12` / `Suite13` into focused single-purpose modules, unified monster group taxonomy in `EntityTargetClassificationHelper`, and updated `ExampleCustomSkillMod.cs` and `ExampleCustomMaterialMod.cs` to v1.3 parity.
+
 ## Current Queue (Updated)
-## Current Queue (Updated)
-1. **Materials API Granular Multipliers & `ArmorEnchantmentMultiplier`:**
-   * *(Completed)* Pre-SonarQube `Suite 12` live tests (`ApplyConditionDamageThroughPhysicalHit` mid-combat armor breakage & custom `DamageTags` in live combat).
-   * Add **`ArmorEnchantmentMultiplier`** (`float`, default `1.0f`) alongside `WeaponEnchantmentMultiplier`.
-   * Add the 5 granular multiplier dictionaries to `CustomMaterialDefinition`:
-     * **`DamageMultiplierVsWeaponType`** (`Dictionary<string, float>`)
-     * **`ConditionLossMultiplierVsWeaponType`** (`Dictionary<string, float>`)
-     * **`DamageMultiplierVsTarget`** (`Dictionary<string, float>`)
-     * **`ElementalDamageMultiplier`** (`Dictionary<string, float>`, using slot-weighted full-set scaling `Cuirass 25%`, `Greaves 20%`, `Helm/Gauntlets/Boots/Pauldrons 11%` under `"VanillaParity"`)
-     * **`ConditionLossMultiplierVsElement`** (`Dictionary<string, float>`, per-item independent wear)
-2. **SphincterVision Attacks! (`SVA` v2.9) Direct Pipeline Compatibility (`SvaAttackPipeline.cs` + `Suite 15`):**
-   * Self-contained `Materials/Compat/` implementation (`SvaReflectionCache.cs`, `SvaAttackPipeline.cs`, `SvaCompatBridge.cs`) following `SVA_COMPAT_DESIGN.md` (fast-pathing pure vanilla combat straight to SVA; routing custom materials, custom weapon skills, and neutralized placeholder career skills through `SvaAttackPipeline`).
-   * Includes `SvaToHitModifier` inverted accuracy parity, `MinMetalToHit`, `"Silver"` & Spriggan parity, custom armor/shield absorption & dodge classification (with R&RI `515`–`526` Plate rule), direct durability (`ConditionLossMultiplier`), direct `SkilledPoison` + `OnHitPoison`, `PlayerDamage`/`EnemyDamage` + `AlwaysHit`, `PlaceholderSkillNeutralizer` baseline parity, and single VCEH event firing.
-3. **Special Cloth & Robe Armor Materials (`AllowClothing`, `TargetClothingTags` & `ExcludeClothingTags`):**
+1. **Special Cloth & Robe Armor Materials (`AllowClothing`, `TargetClothingTags` & `ExcludeClothingTags`):**
    * Extend custom materials to support `ItemGroups.MensClothing` and `ItemGroups.WomensClothing` templates (Robes, Tunics, Cloaks, Hoods, Shoes, Gloves)—allowing modders to create enchanted silks, mage vestments, and shadow-weave garments that grant optional `ArmorRating`, `EquippedEffects`, and paperdoll tinting without violating class `ForbiddenArmors` restrictions (and retaining `100%` Dodging effectiveness under SVA).
-4. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
+2. **Third-Party Mod Vanilla Item Variant Support (Extra Variants Added to Vanilla Items):**
    * Support third-party mods that register or inject additional visual variants onto vanilla armor/weapon templates so `CustomMaterialArmorVisualHelper` and `CustomMaterialItemTintHelper` handle custom/extended variant ranges gracefully.
-5. **Materials API Native Custom Texture Override Fields (Future Extension):**
+3. **Materials API Native Custom Texture Override Fields:**
    * Add `CustomInventoryTextures`, `CustomPaperdollTextures`, and `CustomFpsWeaponTextures` (plus optional `SourceModTitle` for `.dfmod` asset loading) to `CustomMaterialDefinition` so modders can supply bespoke sprites for inventory icons, paperdoll armor layers, and first-person `FPSWeapon` animations with graceful fallback to procedural tinting.
-6. **Regional / Location-Based Loot, Enemy Drop & Shop Stock API (`RegionalLootAPI.md` + `Suite 16`):**
+4. **Regional / Location-Based Loot, Enemy Drop & Shop Stock API (`RegionalLootAPI.md` + `Suite 17`):**
    * Unified `ModMessage` API (`RegisterLootRule`, `UpdateLootRule`, `UnregisterLootRule`, `GetLootRules`, `EvaluateLootPool`) built on `DefinitionFieldMapper<CustomRegionalLootRule>` allowing mods to inject, filter, or weight custom materials, custom weapons, custom projectiles, custom skill books, or vanilla items into **shop shelves**, **dungeon/interior loot piles**, and **enemy drops** based on Regions, Climates, LocationTypes, BuildingTypes, ShopQuality, Factions/Guilds, EnemyGroups/Levels, PlayerLevel, and Quest `GlobalVars`.
-7. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
+5. **Projectile API + Regression Suite (Before Custom Weapon Skill API):**
    * Custom **ammunition** and **thrown weapons** built on `DefinitionFieldMapper<CustomProjectileDefinition>`, layered under `Projectiles/`, paralleled by an exhaustive regression suite, console commands, debug panel integration, and `ProjectileAPI.md`.
-8. **Custom Weapon Skill API + Regression Suite:**
+6. **Custom Weapon Skill API + Regression Suite:**
    * Implements `WeaponAPI.md` spec on `DefinitionFieldMapper<CustomWeaponSkillDefinition>` (cleanly decoupled from material-owned poison/on-hit-spell fields), plugging into both melee weapons and ranged/thrown weapons (`AmmoTypeId` / `ProjectileId`) backed by the **Projectile API**, plus exhaustive regression suite.
-9. **Custom Magic School / Spell Creation API + Regression Suite:**
+7. **Custom Magic School / Spell Creation API + Regression Suite:**
    * Implements Custom Magic School API on `DefinitionFieldMapper<CustomMagicSchoolDefinition>` + exhaustive regression test suite, and revisits Materials API equipped/on-hit effects to support custom spells/schools.
-10. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
-    * Extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
+8. **Custom Enemy Group Registry (`RegisterEnemyGroup`) & Custom Monster Creation API:**
+   * Extensible `RegisterEnemyGroup` `ModMessage` / `CustomEnemyGroupRegistry` shared across `CustomMaterialTargetResolver`, Auto-Pacify, and Combat HUD, with exhaustive regression tests.
+9. **Code Hygiene, Tech Debt & Tooling Backlog:**
+   * **Project-Wide Magic Number Constants Pass:** Replace opaque magic integer comparisons (`CareerIndex`, `TemplateIndex`, skill IDs, item flags) with descriptive `UPPER_SNAKE_CASE` constants or enum values in `Const/`.
+   * **Centralized RRI Template Lookup Table:** Replace the `513..526` integer range constants in `CustomMaterialRriClassifier.cs` with a centralized template lookup table mapping exact RRI template IDs to `ItemGroups`, `RriArmorCategory`, and canonical names (and reuse it in `SpawnRriTestArmorSetCommand`).
+   * **SonarQube S107 Parameter-Count Struct Migrations:** Migrate `CombatHudTelemetryRecorder` callers and `LiveCombatActionFixtures.CreateLiveEnemy` / `CastLiveSpellByTargetType` callers across Suites 12–14 to parameter-grouping request structs.
+   * **Payload Key & Misc Polish:** Consolidate `CustomSkillPayloadKeys` / `ModPayloadKeys`, audit mid-save load events & Skill Book template indices, populate `ActiveAttackCount` / `HitsLanded` on `SvaAttackState.Telemetry` for SVA monster multi-attacks (`Hits 0/0` Incoming HUD fix), build a paperdoll item placement/scale adjustment utility, audit vanilla DFU unique/artifact effects, and extract standalone DFU interaction tests into a separate regression mod.
+10. * **Incoming Attack & Damage HUD Full Outgoing-HUD Parity:**
+  * Replace the reverse-engineered `Raw ~X` estimate in `CombatIncomingHudFormatter` with actual recorded base dice rolls, itemized SVA/PCAO `DamageModifier` (Strength/skill bonus) breakdowns, and populated `ActiveAttackCount` / `HitsLanded` slot counts (`Hits X/Y`) for SVA monster multi-attacks.
 
 ## 2. Core Refactoring Pillars
 

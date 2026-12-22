@@ -184,15 +184,17 @@ Open the Daggerfall Unity console (`~` / backtick) while loaded into any active 
 * **UsefulConsoleCommands (`UCCShopWindow` / `openshop`) Compatibility:** Exercises `CustomMaterialUccShopCompat.PopulateUccShopShelf` across targeted custom material queries (`"armor <DisplayName>"`, `"weapons <DisplayName>"`, and shorthand `"<DisplayName>"`) and single-template catalog mode, confirming `AllowShops = true` materials populate cleanly while `AllowShops = false` materials are excluded.
 * **Vanilla Combat Event Handler Bridge (`9H.1`–`9H.3`):** Verifies detection of RedRoryOTheGlen's `Vanilla Combat Event Handler`, `OnAttackDamageCalculated` forwarding on custom-material hits and `-1` ineffective material rejection, `OnSavingThrow` forwarding with material bonuses, and safe `null` fallback when absent.
 * **Tome of Battle (`9I.1`–`9I.18`), Weapon Widget (`9J`) & Tome of Battle Addendum (`9K.1`–`9K.10`):** Verifies TOB detection and absent fallback, Power Attack Mode 1/2 custom material bonus scaling, custom bow & War Magic `OnMissileImpact` forwarding, rising-edge off-hand and polearm `OnWeaponAttack` triggers, live dual-wield off-hand and 2H Warhammer `PoleWeapon` follow-up strikes, multi-target cleave custom material/on-hit/poison/kill cascades (lifting VCEH test isolation during `9I` so live cleave forwarding runs identically across all load orders), VCEH parry abort forwarding, live `OffHandRenderer` blade-only atlas tinting and `LineRenderer` shader sync, **Weapon Widget** (`GUID: 9f301f2b-298b-43d8-8f3f-c54deaa841e0`) `FPSWeaponClone` custom weapon atlas/override tint sync (`9J`), TOBA weapon templates (`1307` Crossbow, `1308` Spear, `1309` Cesti) registration/visuals, and `CustomSkillSaveData` round-trip material fallback persistence.
+* **Notice Boards Compatibility (`9L.1`–`9L.4`):** Verifies `NoticeBoardsCompat` detection of makotojo10's **Notice Boards** (`EliteFoe` component reflection and null/inactive guards), `Mathf.CeilToInt(damage * DamageBy)` scaling across standard (`1.2x`) through Ancient Beast (`2.5x`) elite bosses, double-application protection when **Notice Boards** is already chained in `FormulaHelper`, pre-armor execution before SVA/PCAO/custom armor damage reduction, and `CombatIncomingHudOverlay` snapshot delta and `[Notice Boards]` provider attribution.
 
 
 ### How a Player Can Test Each Part In-Game
 1. **Run Suite 09 via Console:**
-   * Open the console (`~`) and run `csf_run_all_tests 9` (all **54/54 checks**) to verify all unconditional compatibility guards and active third-party mod integrations pass.
+   * Open the console (`~`) and run `csf_run_all_tests 9` (all **58/58 checks**) to verify all unconditional compatibility guards and active third-party mod integrations pass.
 2. **In-Game Optional Mod Verification:**
    * **Viewable Skill Progress:** Open **F5** Character Sheet -> click Primary/Major/Minor/Miscellaneous skills to confirm custom skills render with VSP progress bars and `READY` / `MASTERED` labels.
    * **Training Service Overhaul / Roleplay Realism:** Open a guild trainer with TSO or Roleplay Realism active and verify custom skills respect hall quality / stat caps and TSO pricing.
    * **Skill Books:** Visit a Bookseller or spawn books via `csf_test_book` and confirm custom skill books spawn and study cleanly.
+   * **Notice Boards:** With **Notice Boards** active alongside SVA or PCAO, open `csf_combat_hud`, spawn an elite boss (`noticeboard spawn ancientbeast`), and verify `Notice Boards [CSF Bridge]` appears on the Formula panel and `DmgHook +N [Notice Boards]` applies pre-armor on incoming hits.
 
 
 ## Suite 10: End-to-End UI Feature Suite (`ui`)

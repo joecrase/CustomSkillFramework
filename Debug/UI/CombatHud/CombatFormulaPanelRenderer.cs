@@ -109,9 +109,19 @@ namespace CustomSkillFramework
                 string compatTag = (svaActive && IsSvaInlinedSubFormula(key))
                     ? " <color=#4EC9B0>[SVA Inlined]</color>"
                     : pcaoInlinedTag;
+
                 if (string.IsNullOrEmpty(title))
                 {
                     cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> <color=#CCCCCC>Vanilla (DFU)</color>{compatTag}");
+                    continue;
+                }
+
+                // Walk the full runtime delegate chain (innermost -> outermost) so multi-mod chains
+                // such as "SVA -> CustomSkillFramework -> Notice Boards" display every active layer.
+                List<string> chain = BuildFullDelegateChain(dict, key, title);
+                if (chain.Count > 1)
+                {
+                    cachedFormulaLines.Add($"<color=#B8DBFF>{key}:</color> {string.Join(" -> ", chain)}{compatTag}");
                 }
                 else if (string.Equals(title, CustomSkillFrameworkMod.ModTitle, StringComparison.OrdinalIgnoreCase))
                 {
@@ -250,6 +260,167 @@ namespace CustomSkillFramework
             if (key == FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE)
                 return CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle;
             return null;
+        }
+
+        private static readonly FieldInfo cachedFormulaField =
+            typeof(FormulaHelper).GetNestedType("OverrideEntry", BindingFlags.NonPublic | BindingFlags.Public)
+                ?.GetField("Formula", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        /// <summary>
+        /// Walks the active <see cref="Delegate"/> chain for <paramref name="key"/> from innermost
+        /// upstream delegate to outermost wrapper and returns formatted, deduplicated mod labels.
+        /// </summary>
+        private static List<string> BuildFullDelegateChain(IDictionary dict, string key, string outerProviderTitle)
+        {
+            var outerToInner = new List<string>();
+            var visited = new HashSet<Delegate>();
+
+            Delegate current = ExtractEntryFormulaDelegate(dict, key);
+            string currentOwner = outerProviderTitle;
+
+            while (current != null && visited.Add(current))
+            {
+                string label = ResolveDelegateOwnerLabel(current, currentOwner);
+                if (!string.IsNullOrEmpty(label) &&
+                    (outerToInner.Count == 0 || !string.Equals(outerToInner[outerToInner.Count - 1], label, StringComparison.Ordinal)))
+                {
+                    outerToInner.Add(label);
+                }
+
+                // Step to the next inner delegate (either CSF's stored prev* field or a third-party wrapper's delegate field)
+                current = FindNextInnerDelegate(key, current, out string nextOwnerHint);
+                currentOwner = nextOwnerHint;
+            }
+
+            // If CSF is in the chain and SVA is active via SvaAttackPipeline without an explicit SVA
+            // delegate node (e.g., if SVA was bypassed or inlined), surface SVA at the base of the chain.
+            if (key == FormulaHookNames.CALCULATE_ATTACK_DAMAGE &&
+                SvaCompatBridge.IsActive &&
+                !outerToInner.Exists(s => s.IndexOf("SVA", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                outerToInner.Add(FormatModDisplayName("SVA"));
+            }
+
+            // Reverse so execution reads Innermost (base) -> ... -> Outermost (top wrapper)
+            outerToInner.Reverse();
+
+            // Surface Notice Boards at the outer end when CSF's NoticeBoardsCompat bridge handles EliteFoe scaling
+            if (key == FormulaHookNames.CALCULATE_ATTACK_DAMAGE &&
+                NoticeBoardsCompat.IsActive &&
+                !outerToInner.Exists(s => s.IndexOf("Notice Boards", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                outerToInner.Add($"{FormatModDisplayName("Notice Boards")} <color=#88FF88>[CSF Bridge]</color>");
+            }
+
+            return outerToInner;
+        }
+
+        /// <summary>Extracts the <c>Formula</c> <see cref="Delegate"/> from <paramref name="dict"/> for <paramref name="key"/>.</summary>
+        private static Delegate ExtractEntryFormulaDelegate(IDictionary dict, string key)
+        {
+            if (dict == null || !dict.Contains(key))
+                return null;
+            object entry = dict[key];
+            if (entry == null)
+                return null;
+
+            FieldInfo field = cachedFormulaField ??
+                entry.GetType().GetField("Formula", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            return field?.GetValue(entry) as Delegate;
+        }
+
+        /// <summary>Resolves a formatted display badge for a delegate's owning mod.</summary>
+        private static string ResolveDelegateOwnerLabel(Delegate del, string providerHint)
+        {
+            Type declaringType = del?.Method?.DeclaringType;
+            if (declaringType != null && declaringType.Assembly == typeof(CombatFormulaPanelRenderer).Assembly)
+                return $"<color=#569CD6>{CustomSkillFrameworkMod.ModTitle}</color>";
+
+            string modTitle = ResolveModTitleFromAssembly(declaringType?.Assembly) ?? providerHint;
+            if (string.IsNullOrEmpty(modTitle))
+                return null;
+
+            if (string.Equals(modTitle, CustomSkillFrameworkMod.ModTitle, StringComparison.OrdinalIgnoreCase))
+                return $"<color=#569CD6>{CustomSkillFrameworkMod.ModTitle}</color>";
+
+            return FormatModDisplayName(modTitle);
+        }
+
+        /// <summary>Finds the next wrapped inner <see cref="Delegate"/> held by CSF or a third-party wrapper mod.</summary>
+        private static Delegate FindNextInnerDelegate(string key, Delegate wrapper, out string ownerHint)
+        {
+            ownerHint = null;
+            Type declaringType = wrapper?.Method?.DeclaringType;
+            if (declaringType == null)
+                return null;
+
+            // 1. If this node is CSF's own hook, return CSF's stored prev* delegate and recorded provider title
+            if (declaringType.Assembly == typeof(CombatFormulaPanelRenderer).Assembly)
+            {
+                ownerHint = GetUnderlyingChainedProviderTitle(key);
+                if (key == FormulaHookNames.CALCULATE_ATTACK_DAMAGE)
+                    return CustomMaterialCombatHooks.prevCalculateAttackDamage;
+                if (key == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT)
+                    return CustomMaterialCombatHooks.prevCalculateSuccessfulHit;
+                if (key == FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE)
+                    return CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage;
+                return null;
+            }
+
+            // 2. Otherwise inspect static/instance fields on the third-party wrapper type (e.g. Notice Boards' `previousDamage`)
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            foreach (FieldInfo f in declaringType.GetFields(flags))
+            {
+                if (!typeof(Delegate).IsAssignableFrom(f.FieldType))
+                    continue;
+                if (f.IsStatic || wrapper.Target != null)
+                {
+                    var inner = f.GetValue(f.IsStatic ? null : wrapper.Target) as Delegate;
+                    if (inner != null && inner != wrapper)
+                        return inner;
+                }
+            }
+            return null;
+        }
+
+        private static readonly PropertyInfo modAssembliesProp =
+            typeof(DaggerfallWorkshop.Game.Utility.ModSupport.Mod).GetProperty("Assemblies", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        private static readonly FieldInfo modCompiledAssemblyField =
+            typeof(DaggerfallWorkshop.Game.Utility.ModSupport.Mod).GetField("compiledAssembly", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        /// <summary>Matches a compiled mod assembly back to its registered <see cref="DaggerfallWorkshop.Game.Utility.ModSupport.Mod.Title"/>.</summary>
+        private static string ResolveModTitleFromAssembly(Assembly asm)
+        {
+            if (asm == null || DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance == null)
+                return null;
+
+            foreach (var mod in DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance.Mods)
+            {
+                if (mod == null || !ModOwnsAssembly(mod, asm))
+                    continue;
+                if (!string.IsNullOrEmpty(mod.Title))
+                    return mod.Title;
+            }
+            return null;
+        }
+
+        /// <summary>Checks whether <paramref name="mod"/> owns <paramref name="asm"/> via <c>Assemblies</c> or <c>compiledAssembly</c>.</summary>
+        private static bool ModOwnsAssembly(DaggerfallWorkshop.Game.Utility.ModSupport.Mod mod, Assembly asm)
+        {
+            if (modAssembliesProp?.GetValue(mod, null) is IEnumerable<Assembly> assemblies)
+            {
+                foreach (Assembly candidate in assemblies)
+                {
+                    if (candidate == asm)
+                        return true;
+                }
+            }
+
+            if (modCompiledAssemblyField?.GetValue(mod) is Assembly single && single == asm)
+                return true;
+
+            return false;
         }
     }
 }

@@ -70,8 +70,9 @@ namespace CustomSkillFramework
                 snap.WeaponName = ctx.Weapon.shortName;
 
             int damage = 0;
+            int eliteBossDelta = 0;
             if (hitSuccess)
-                damage = ComputeConfirmedWeaponHitDamage(in ctx, weaponMatSource, defBreakdown, ref snap);
+                damage = ComputeConfirmedWeaponHitDamage(in ctx, weaponMatSource, defBreakdown, ref snap, out eliteBossDelta);
 
             ApplyWeaponPoisonAndSuppression(ctx.Attacker, ctx.Target, ctx.Player, ctx.Weapon, ctx.WeaponMat, damage, ref snap);
 
@@ -97,7 +98,10 @@ namespace CustomSkillFramework
                     Damage = damage
                 };
                 CombatHudTelemetryRecorder.RecordNpcDirectAttackIncomingSnapshot(in incomingReq);
+                if (eliteBossDelta != 0)
+                    NoticeBoardsCompat.UpdateIncomingHudForEliteBoss(ctx.Attacker, ctx.Target, damage - eliteBossDelta, damage);
             }
+
 
             return damage;
         }
@@ -110,7 +114,8 @@ namespace CustomSkillFramework
             in PhysicalAttackContext ctx,
             string weaponMatSource,
             CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown,
-            ref LastPlayerAttackSnapshot snap)
+            ref LastPlayerAttackSnapshot snap,
+            out int eliteBossDelta)
         {
             int damage = FormulaHelper.CalculateWeaponAttackDamage(ctx.Attacker, ctx.Target, ctx.DamageModifiers, ctx.WeaponAnimTime, ctx.Weapon);
             int customMatVsDmg = 0;
@@ -132,6 +137,9 @@ namespace CustomSkillFramework
             int preBackstabDmg = damage;
             damage = FormulaHelper.CalculateBackstabDamage(damage, ctx.BackstabChance);
             bool backstabTriggered = CombatHudTelemetryRecorder.WasBackstabTriggered(ctx.BackstabChance, preBackstabDmg, damage);
+
+            // Scale Notice Boards elite boss weapon damage BEFORE custom armor damage reduction runs
+            damage = NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(ctx.Attacker, damage, out eliteBossDelta);
 
             if (damage > 0 && DefenderHasCustomArmor(defBreakdown))
                 damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);

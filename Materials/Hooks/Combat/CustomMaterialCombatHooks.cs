@@ -96,18 +96,31 @@ namespace CustomSkillFramework
             CustomMaterialHitEffects.ResetLastRollState();
             try
             {
+                // Case 1: SphincterVision Attacks! (SVA) is active AND the attack involves a custom material,
+                // neutralized placeholder career skill, or Notice Boards elite boss. SvaAttackPipeline scales
+                // EliteFoe damage BEFORE SVA's ArmorAbsorb runs.
                 if (SvaCompatBridge.IsActive && SvaCompatBridge.HasCustomInvolvement(attacker, target, weapon))
                     return SvaCompatBridge.CalculateAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon);
 
+                // Case 2: Physical Combat and Armor Overhaul (PCAO) armor-hit formula is active AND custom
+                // materials, neutralized career skills, or a Notice Boards elite boss are involved.
+                // PcaoAttackPipeline scales EliteFoe damage BEFORE PCAO's armor mitigation runs.
                 if (PcaoCompatBridge.IsArmorHitFormulaActive && PcaoCompatBridge.HasCustomInvolvement(attacker, target, weapon))
                     return PcaoCompatBridge.CalculateAttackDamage(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon);
 
+                // Resolve whether the attacker's weapon or any piece of the defender's equipped armor/shield
+                // uses a registered CSF custom material.
                 CustomMaterialDefinition weaponMat = weapon != null ? CustomMaterialRegistry.GetMaterialForItem(weapon) : null;
                 bool defenderHasCustomArmor = MaterialAttackPipeline.EntityHasEquippedCustomMaterialArmor(target);
 
-                if (weaponMat == null && !defenderHasCustomArmor)
+                // Case 3: Pure vanilla gear (and non-elite attacker) without SVA/PCAO active. Delegate to any
+                // chained upstream formula (e.g., RoleplayRealism or vanilla DFU) via ExecuteVanillaFastPath.
+                if (weaponMat == null && !defenderHasCustomArmor && !NoticeBoardsCompat.IsEliteBoss(attacker))
                     return ExecuteVanillaFastPath(attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon);
 
+                // Case 4: Standard DFU/vanilla combat stack (no SVA/PCAO custom pipeline active) WITH a custom
+                // material weapon, custom material armor, or Notice Boards elite boss. MaterialAttackPipeline
+                // applies pre-armor Notice Boards EliteFoe scaling internally before custom armor DR.
                 int customDmg = MaterialAttackPipeline.EvaluateCombatAttackDamage(
                     attacker, target, isEnemyFacingAwayFromPlayer, weaponAnimTime, weapon, weaponMat, defenderHasCustomArmor);
 

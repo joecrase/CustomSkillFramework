@@ -93,7 +93,11 @@ namespace CustomSkillFramework
                 // Section 9K: Tome of Battle Addendum (TOBA) custom weapons, tag matching & material math
                 Suite09_TomeOfBattleAddendumCompatTests.Run(ref passed, ref total, failures);
 
+                // Section 9L: Notice Boards EliteFoe pre-armor damage multiplier & Incoming HUD attribution
+                Suite09_NoticeBoardsCompatTests.Run(ref passed, ref total, failures);
+
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
+
 
             }
             catch (Exception ex)
@@ -124,6 +128,7 @@ namespace CustomSkillFramework
             CustomTomeOfBattleCompat.ClearSelfTestOverrides();
             CustomWeaponWidgetCompat.ClearSelfTestOverrides();
             CustomTomeOfBattleAddendumCompat.ClearSelfTestOverrides();
+            NoticeBoardsCompat.ClearSelfTestOverrides();
             CombatToHitHudOverlay.ResetCrosshairTargetForTest();
             CombatToHitHudOverlay.ResetLastAttackForTest();
             CombatAttributionTracker.Clear();
