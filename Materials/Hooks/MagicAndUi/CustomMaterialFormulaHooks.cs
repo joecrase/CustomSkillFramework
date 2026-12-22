@@ -106,6 +106,7 @@ namespace CustomSkillFramework
                 mod, FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE, CustomMaterialCombatHooks.OnAdjustWeaponAttackDamageSpy, CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage);
 
             overridesInstalled = true;
+            FormulaOverrideWatchdog.AuditInstalledFormulaChains();
             CustomSkillFrameworkMod.LogTrace("CustomMaterialFormulaHooks.InstallOrWrapAll: FormulaHelper overrides installed/verified.");
         }
 
@@ -129,6 +130,8 @@ namespace CustomSkillFramework
             TDelegate chainedPrev = existingPrevDelegate;
             if (currentDel != null)
             {
+                if (overridesInstalled)
+                    FormulaOverrideWatchdog.ReportSilentOverwriteBeforeRewrap(formulaName, currentDel, GetCurrentOverrideProviderTitle(formulaName));
                 RecordUpstreamFormulaProvider(formulaName, currentDel);
                 chainedPrev = current;
             }

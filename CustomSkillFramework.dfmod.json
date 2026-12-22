@@ -29,6 +29,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Core/Progression/CustomSkillAdvancementSystem.cs",
         "Assets/Game/Mods/CustomSkillFramework/Core/Progression/CustomSkillModifierSystem.cs",
         "Assets/Game/Mods/CustomSkillFramework/Core/Progression/CustomSkillCheckHelper.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Core/Hooks/FormulaOverrideWatchdog.cs",
         "Assets/Game/Mods/CustomSkillFramework/API/SendModMessage.cs",
         "Assets/Game/Mods/CustomSkillFramework/API/ModPayloadMapper.cs",
         "Assets/Game/Mods/CustomSkillFramework/API/Serialization/DefinitionCollectionHelpers.cs",

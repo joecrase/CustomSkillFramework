@@ -93,9 +93,15 @@ Recent completed milestones:
    * **Project-Wide Magic Number Constants Pass:** Replace opaque magic integer comparisons (`CareerIndex`, `TemplateIndex`, skill IDs, item flags) with descriptive `UPPER_SNAKE_CASE` constants or enum values in `Const/`.
    * **Centralized RRI Template Lookup Table:** Replace the `513..526` integer range constants in `CustomMaterialRriClassifier.cs` with a centralized template lookup table mapping exact RRI template IDs to `ItemGroups`, `RriArmorCategory`, and canonical names (and reuse it in `SpawnRriTestArmorSetCommand`).
    * **SonarQube S107 Parameter-Count Struct Migrations:** Migrate `CombatHudTelemetryRecorder` callers and `LiveCombatActionFixtures.CreateLiveEnemy` / `CastLiveSpellByTargetType` callers across Suites 12–14 to parameter-grouping request structs.
-   * **Payload Key & Misc Polish:** Consolidate `CustomSkillPayloadKeys` / `ModPayloadKeys`, audit mid-save load events & Skill Book template indices, populate `ActiveAttackCount` / `HitsLanded` on `SvaAttackState.Telemetry` for SVA monster multi-attacks (`Hits 0/0` Incoming HUD fix), build a paperdoll item placement/scale adjustment utility, audit vanilla DFU unique/artifact effects, and extract standalone DFU interaction tests into a separate regression mod.
+   * **Incoming Attack & Damage HUD Full Outgoing-HUD Parity:**
+     * Replace the reverse-engineered `Raw ~X` estimate in `CombatIncomingHudFormatter` with actual recorded base dice rolls, itemized SVA/PCAO `DamageModifier` (Strength/skill bonus) breakdowns, and populated `ActiveAttackCount` / `HitsLanded` slot counts (`Hits X/Y`) for SVA monster multi-attacks.
+   * **Combat HUD & FormulaWatchdog Polish:**
+     * Fix `CombatFormulaPanelRenderer.RefreshFormulaPanelCache` refreshing every few frames while `csf_combat_hud` is open so it caches until `InvalidateFormulaCache()` is explicitly triggered.
+     * Polish `FormulaOverrideWatchdog.cs` to strip `.dll` suffixes, resolve `DynamicAssembly_*` names back to their `Mod.Title` (e.g., `Just Skyrim`), and avoid falling back to `providerHint` (`CustomSkillFramework`) on external formula delegates.
+   * **Payload Key & Misc Polish:** Consolidate `CustomSkillPayloadKeys` / `ModPayloadKeys`, audit mid-save load events & Skill Book template indices, build a paperdoll item placement/scale adjustment utility, audit vanilla DFU unique/artifact effects, and extract standalone DFU interaction tests into a separate regression mod.
 10. * **Incoming Attack & Damage HUD Full Outgoing-HUD Parity:**
   * Replace the reverse-engineered `Raw ~X` estimate in `CombatIncomingHudFormatter` with actual recorded base dice rolls, itemized SVA/PCAO `DamageModifier` (Strength/skill bonus) breakdowns, and populated `ActiveAttackCount` / `HitsLanded` slot counts (`Hits X/Y`) for SVA monster multi-attacks.
+
 
 ## 2. Core Refactoring Pillars
 
