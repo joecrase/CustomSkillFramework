@@ -10,6 +10,7 @@ using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.Utility.ModSupport;
+using DaggerfallWorkshop.Utility;
 
 namespace CustomSkillFramework
 {
@@ -81,15 +82,15 @@ namespace CustomSkillFramework
 
             ConsoleCommandsDatabase.RegisterCommand(
                 "csf_combat_hud",
-                "Controls Combat HUD overlays. Usage: csf_combat_hud [all|outgoing|incoming|formulas|off] (no args toggles all three).",
-                "csf_combat_hud [all|outgoing|incoming|formulas|off]",
+                "Controls Combat HUD overlays. Usage: csf_combat_hud [all|outgoing|incoming|formulas|magic|off] (no args toggles all four).",
+                "csf_combat_hud [all|outgoing|incoming|formulas|magic|off]",
                 HandleCombatHudCommand
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
                 "csf_hit_hud",
                 "Alias for csf_combat_hud.",
-                "csf_hit_hud [all|outgoing|incoming|formulas|off]",
+                "csf_hit_hud [all|outgoing|incoming|formulas|magic|off]",
                 HandleCombatHudCommand
             );
 
@@ -114,6 +115,13 @@ namespace CustomSkillFramework
                 SpawnMaterialEffectsDemoCommand
             );
 
+            ConsoleCommandsDatabase.RegisterCommand(
+                "csf_spawn_warded_orc",
+                "Spawns an Orc in front of you wearing custom Fire-warded Cuirass (+40 Fire save, +12 Fire DR) and Paralysis-warded Helm (+40 Paralysis save) to test MM + CSF magic telemetry.",
+                "csf_spawn_warded_orc",
+                SpawnWardedOrcCommand
+            );
+
         }
 
         internal static string HandleCombatHudCommand(params string[] rawArgs)
@@ -125,45 +133,51 @@ namespace CustomSkillFramework
             {
                 case "toggle":
                     bool targetState = !CombatToHitHudOverlay.IsAnyHudVisible;
-                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: targetState, formulas: targetState);
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: targetState, formulas: targetState, magic: targetState);
                     CombatIncomingHudOverlay.SetVisible(targetState);
-                    return $"Combat HUD (Outgoing + Incoming + Formulas) {(targetState ? "OPENED" : "CLOSED")}.";
+                    return $"Combat HUD (Outgoing + Incoming + Formulas + Magic) {(targetState ? "OPENED" : "CLOSED")}.";
 
                 case "all":
                 case "on":
-                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: true);
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: true, magic: true);
                     CombatIncomingHudOverlay.SetVisible(true);
-                    return "Combat HUD set to ALL (Outgoing + Incoming + Formulas).";
+                    return "Combat HUD set to ALL (Outgoing + Incoming + Formulas + Magic).";
 
                 case "outgoing":
                 case "out":
                 case "player":
-                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: false);
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: false, magic: false);
                     CombatIncomingHudOverlay.SetVisible(false);
                     return "Combat HUD set to OUTGOING ONLY (Player -> Enemy).";
 
                 case "incoming":
                 case "in":
                 case "enemy":
-                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false);
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false, magic: false);
                     CombatIncomingHudOverlay.SetVisible(true);
                     return "Combat HUD set to INCOMING ONLY (Enemy -> Player).";
 
                 case "formulas":
                 case "formula":
-                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: true);
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: true, magic: false);
                     CombatIncomingHudOverlay.SetVisible(false);
                     return "Combat HUD set to FORMULAS ONLY.";
+
+                case "magic":
+                case "spell":
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false, magic: true);
+                    CombatIncomingHudOverlay.SetVisible(false);
+                    return "Combat HUD set to MAGIC & MIGHTYMAGICK ONLY.";
 
                 case "off":
                 case "close":
                 case "hide":
-                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false);
+                    CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false, magic: false);
                     CombatIncomingHudOverlay.SetVisible(false);
                     return "Combat HUD CLOSED.";
 
                 default:
-                    return "Unknown mode. Usage: csf_combat_hud [all|outgoing|incoming|formulas|off]";
+                    return "Unknown mode. Usage: csf_combat_hud [all|outgoing|incoming|formulas|magic|off]";
             }
         }
 
@@ -864,6 +878,88 @@ namespace CustomSkillFramework
                 player.Items.AddItem(sword);
 
             return "Spawned 'Titanweave Cuirass' (Equipped: +15 Strength, WaterBreathing) and 'Trihexblade Longsword' (On-Hit: Damage-Health, Silence, Paralyze) into your inventory.";
+        }
+
+        /// <summary>
+        /// Registers Fire-warded and Paralysis-warded custom armor materials and spawns an Orc
+        /// wearing both pieces in front of the player so <c>[MM + CSF]</c> and <c>[CSF (MatSave)]</c>
+        /// tags can be tested live.
+        /// </summary>
+        private static string SpawnWardedOrcCommand(params string[] args)
+        {
+            PlayerEntity player = GameManager.Instance?.PlayerEntity;
+            DaggerfallEntityBehaviour playerBeh = GameManager.Instance?.PlayerEntityBehaviour;
+            if (player == null || playerBeh == null)
+                return "No active player found.";
+
+            const string fireWardId = "csf_demo_emberward";
+            const string paraWardId = "csf_demo_freeplate";
+
+            if (CustomMaterialRegistry.GetById(fireWardId) == null)
+            {
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = fireWardId,
+                    DisplayName = "Emberward",
+                    ArmorRating = 12,
+                    DefenseStackMode = DefenseStackMode.HighestOnly,
+                    SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        { CombatDomainKeys.ELEMENT_FIRE, 40 }
+                    },
+                    ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        { CombatDomainKeys.ELEMENT_FIRE, 12 }
+                    },
+                    AllowLoot = false,
+                    AllowShops = false
+                });
+            }
+
+            if (CustomMaterialRegistry.GetById(paraWardId) == null)
+            {
+                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+                {
+                    MaterialId = paraWardId,
+                    DisplayName = "Freeplate",
+                    ArmorRating = 12,
+                    DefenseStackMode = DefenseStackMode.HighestOnly,
+                    SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        { CombatDomainKeys.ELEMENT_PARALYSIS, 40 }
+                    },
+                    AllowLoot = false,
+                    AllowShops = false
+                });
+            }
+
+            Vector3 fwd = playerBeh.transform.forward;
+            if (fwd.sqrMagnitude < 0.01f)
+                fwd = Vector3.forward;
+            fwd.Normalize();
+
+            Vector3 spawnPos = playerBeh.transform.position + fwd * 3.0f;
+            GameObject orcGo = GameObjectHelper.CreateEnemy("Warded Orc", MobileTypes.Orc, spawnPos, MobileGender.Unspecified, playerBeh.transform.parent);
+            if (orcGo == null)
+                return "Failed to instantiate Orc.";
+
+            DaggerfallEntityBehaviour orcBeh = orcGo.GetComponent<DaggerfallEntityBehaviour>();
+            EnemyEntity orcEnt = orcBeh != null ? orcBeh.Entity as EnemyEntity : null;
+            if (orcEnt == null)
+                return "Spawned Orc has no EnemyEntity.";
+
+            orcEnt.MaxHealth = 500;
+            orcEnt.CurrentHealth = 500;
+
+            DaggerfallUnityItem fireCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
+            if (fireCuirass != null && SendApplyMaterialMessage(fireCuirass, fireWardId))
+                orcEnt.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
+
+            DaggerfallUnityItem paraHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Steel);
+            if (paraHelm != null && SendApplyMaterialMessage(paraHelm, paraWardId))
+                orcEnt.ItemEquipTable.EquipItem(paraHelm, alwaysEquip: true, playEquipSounds: false);
+
+            return "Spawned 'Warded Orc' (HP=500) wearing Emberward Cuirass (+40 Fire save, +12 Fire DR) and Freeplate Helm (+40 Paralysis save).";
         }
 
     }

@@ -110,6 +110,8 @@ namespace CustomSkillFramework
             MaterialModifierFormatter.AppendOffensiveDictionaryParts(mat, extras, expandedStyle: true);
             MaterialModifierFormatter.AppendDefensiveDictionaryParts(mat, extras, expandedStyle: true);
             MaterialModifierFormatter.AppendOnHitAndRestrictionParts(mat, extras, expandedStyle: true, includeArmorMultipliers: false);
+            if (!Mathf.Approximately(mat.SpellCostPenaltyMultiplier, 1.0f))
+                extras.Add($"SpellCostMult: {mat.SpellCostPenaltyMultiplier:F2}x");
             if (mat.Tags.Count > 0)
                 extras.Add("Tags: " + string.Join(", ", mat.Tags));
             return extras;

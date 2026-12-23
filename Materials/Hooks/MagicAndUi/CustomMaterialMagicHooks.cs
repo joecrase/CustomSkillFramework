@@ -22,7 +22,36 @@ namespace CustomSkillFramework
         private static readonly Dictionary<Type, bool> isDamageEffectCache =
             new Dictionary<Type, bool>();
 
+        private static readonly HashSet<int> observedEffectManagerIds =
+            new HashSet<int>();
+
         private const int MIN_BASE_SPELL_POINT_COST = 5;
+
+        /// <summary>
+        /// Subscribes once to <paramref name="target"/>'s <see cref="EntityEffectManager.OnAssignBundle"/>
+        /// so subsequent incumbent spell casts (e.g. spam-casting <c>Paralyze</c> on an already-paralyzed
+        /// target) are reported as <c>N/A (Already Active / Merged)</c> in the Magic HUD.
+        /// </summary>
+        private static void EnsureIncumbentMergeObserver(DaggerfallEntity target)
+        {
+            EntityEffectManager effMgr = target?.EntityBehaviour?.GetComponent<EntityEffectManager>();
+            if (effMgr == null)
+                return;
+
+            int instanceId = effMgr.GetInstanceID();
+            if (!observedEffectManagerIds.Add(instanceId))
+                return;
+
+            effMgr.OnAssignBundle += bundleAdded =>
+            {
+                if (bundleAdded != null &&
+                    bundleAdded.bundleType == BundleTypes.Spell &&
+                    (bundleAdded.liveEffects == null || bundleAdded.liveEffects.Count == 0))
+                {
+                    CombatMagicPanelRenderer.RecordIncumbentAlreadyActive(bundleAdded, effMgr.EntityBehaviour?.Entity);
+                }
+            };
+        }
 
         /// <summary>Gets or sets the previously registered <c>SavingThrow</c> formula delegate.</summary>
         internal static Func<DFCareer.Elements, DFCareer.EffectFlags, DaggerfallEntity, int, int> prevSavingThrow { get; set; }
@@ -97,9 +126,17 @@ namespace CustomSkillFramework
 
             int result;
             if (prevSavingThrow != null)
+            {
+                string upstreamTitle = ResolveDelegateModTitle(prevSavingThrow);
+                string saveHandler = matSaveBonus != 0 ? $"CSF (MatSave) -> {upstreamTitle}" : upstreamTitle;
+                CombatMagicPanelRenderer.RecordSavingThrowHandler(saveHandler);
                 result = prevSavingThrow(elementType, effectFlags, target, adjustedMod);
+            }
             else
+            {
+                CombatMagicPanelRenderer.RecordSavingThrowHandler(matSaveBonus != 0 ? "CSF (MatSave)" : "Vanilla (DFU)");
                 result = EvaluateVanillaSavingThrow(elementType, effectFlags, target, adjustedMod);
+            }
 
             bool poisonScaled = false;
             if ((effectFlags & DFCareer.EffectFlags.Poison) != 0 && result > 0)
@@ -168,13 +205,15 @@ namespace CustomSkillFramework
             if (sourceEffect == null || sourceEffect.ParentBundle == null)
                 return 100;
 
+            EnsureIncumbentMergeObserver(target);
             DFCareer.EffectFlags effectFlags = FormulaHelper.GetEffectFlags(sourceEffect);
             DFCareer.Elements elementType = FormulaHelper.GetElementType(sourceEffect);
+            int matSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);
+            int upstreamRecordedPct = 100;
             int percentDamageOrDuration;
 
             if (prevSavingThrowSpellEffect != null)
             {
-                int matSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);
                 if (MightyMagickCompat.IsSavingThrowActive)
                 {
                     // Guard against MightyMagick's CalculateWithWillPower dereferencing sourceEffect.Caster when null
@@ -182,10 +221,12 @@ namespace CustomSkillFramework
                     {
                         int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
                         percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
+                        upstreamRecordedPct = percentDamageOrDuration;
                     }
                     else
                     {
                         int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
+                        upstreamRecordedPct = upstreamPct;
                         percentDamageOrDuration = MightyMagickCompat.BlendMaterialBonusIntoMightyMagickSavingThrow(
                             upstreamPct,
                             matSaveBonus,
@@ -198,6 +239,7 @@ namespace CustomSkillFramework
                     // Chain onto upstream mod override first; if material saving-throw modifiers are equipped,
                     // evaluate our saving-throw chain when upstream did not already nullify the effect.
                     int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
+                    upstreamRecordedPct = upstreamPct;
                     if (matSaveBonus != 0 && upstreamPct > 0)
                     {
                         int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
@@ -213,26 +255,79 @@ namespace CustomSkillFramework
             {
                 int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
                 percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
+                upstreamRecordedPct = percentDamageOrDuration;
             }
 
+            int recordedFlatDr = 0;
+            float recordedElemMult = 1.0f;
+            bool isDamageSpell = IsDamageSpellEffect(sourceEffect);
+            int recordedBaseDmg = isDamageSpell ? EstimateCasterScaledMagnitude(sourceEffect) : 0;
+            int recordedFinalDmg = isDamageSpell
+                ? Mathf.Max(0, Mathf.RoundToInt(recordedBaseDmg * (percentDamageOrDuration / 100f)))
+                : 0;
+
             // Apply flat ElementalDamageReduction, slot-weighted ElementalDamageMultiplier, and per-item ConditionLossMultiplierVsElement
-            if (percentDamageOrDuration > 0 && target?.ItemEquipTable?.EquipTable != null && IsDamageSpellEffect(sourceEffect))
+            if (percentDamageOrDuration > 0 && target?.ItemEquipTable?.EquipTable != null && isDamageSpell)
             {
                 string effectKey = sourceEffect.Properties.Key;
-                int flatReduction = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(target, elementType, effectFlags);
-                float elemMult = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(target, elementType, effectFlags, effectKey);
+                recordedFlatDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(target, elementType, effectFlags);
+                recordedElemMult = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(target, elementType, effectFlags, effectKey);
 
-                int rolledEst = EstimateCasterScaledMagnitude(sourceEffect);
-                int afterSave = Mathf.Max(1, Mathf.RoundToInt(rolledEst * (percentDamageOrDuration / 100f)));
-                int targetAfterDr = Mathf.Max(0, afterSave - flatReduction);
-                int finalMagnitude = Mathf.Max(0, Mathf.RoundToInt(targetAfterDr * elemMult));
+                int afterSave = Mathf.Max(1, Mathf.RoundToInt(recordedBaseDmg * (percentDamageOrDuration / 100f)));
+                int targetAfterDr = Mathf.Max(0, afterSave - recordedFlatDr);
+                int finalMagnitude = Mathf.Max(0, Mathf.RoundToInt(targetAfterDr * recordedElemMult));
+                recordedFinalDmg = finalMagnitude;
 
-                if (flatReduction != 0 || !Mathf.Approximately(elemMult, 1.0f))
-                    percentDamageOrDuration = Mathf.Max(0, Mathf.RoundToInt((finalMagnitude / (float)rolledEst) * 100f));
+                if (recordedFlatDr != 0 || !Mathf.Approximately(recordedElemMult, 1.0f))
+                    percentDamageOrDuration = Mathf.Max(0, Mathf.RoundToInt((finalMagnitude / (float)recordedBaseDmg) * 100f));
 
                 if (finalMagnitude > 0)
                     ApplyElementalArmorConditionWear(target, elementType, effectFlags, effectKey, finalMagnitude);
             }
+
+            bool handledByMightyMagickFormula =
+                prevSavingThrowSpellEffect != null &&
+                MightyMagickCompat.IsSavingThrowActive &&
+                sourceEffect.Caster != null &&
+                sourceEffect.Properties.SupportMagnitude;
+
+            bool hasCsfEffectMod = matSaveBonus != 0 || recordedFlatDr != 0 || !Mathf.Approximately(recordedElemMult, 1.0f);
+            string handlerLabel;
+            if (handledByMightyMagickFormula)
+            {
+                handlerLabel = hasCsfEffectMod
+                    ? $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x + CSF"
+                    : $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x";
+            }
+            else if (!string.IsNullOrEmpty(CombatMagicPanelRenderer.ConsumePendingSavingThrowHandler()))
+            {
+                handlerLabel = CombatMagicPanelRenderer.LastConsumedHandlerLabel;
+            }
+            else if (prevSavingThrowSpellEffect != null)
+            {
+                string upstreamEffectMod = ResolveDelegateModTitle(prevSavingThrowSpellEffect);
+                handlerLabel = hasCsfEffectMod ? $"CSF -> {upstreamEffectMod}" : upstreamEffectMod;
+            }
+            else
+            {
+                handlerLabel = hasCsfEffectMod ? "CSF (MatSave)" : "Vanilla (DFU)";
+            }
+
+            CombatMagicPanelRenderer.RecordPlayerInvolvedSpellSave(
+                sourceEffect,
+                target,
+                elementType,
+                upstreamRecordedPct,
+                percentDamageOrDuration,
+                matSaveBonus,
+                recordedFlatDr,
+                recordedElemMult,
+                isDamageSpell,
+                recordedBaseDmg,
+                recordedFinalDmg,
+                handledByMightyMagickFormula,
+                handlerLabel);
+
             return percentDamageOrDuration;
         }
 
@@ -330,6 +425,7 @@ namespace CustomSkillFramework
                     ? 100 - 5 * (savingThrow - roll)
                     : 0;
             }
+            CombatMagicPanelRenderer.RecordClassicSavingThrowRoll(target, roll, savingThrow);
             return Mathf.Clamp(percentDamageOrDuration, 0, 100);
         }
 
@@ -431,6 +527,23 @@ namespace CustomSkillFramework
             if ((toleranceFlags & DFCareer.ToleranceFlags.LowTolerance) != 0) savingThrow -= 25;
             if ((toleranceFlags & DFCareer.ToleranceFlags.Resistant) != 0) savingThrow += 25;
             return savingThrow;
+        }
+
+        private static string ResolveDelegateModTitle(Delegate del)
+        {
+            string modTitle = CombatFormulaPanelRenderer.ResolveModTitleFromDelegate(del);
+            if (!string.IsNullOrEmpty(modTitle))
+            {
+                if (string.Equals(modTitle, "Vanilla Combat Event Handler", StringComparison.OrdinalIgnoreCase))
+                    return "VCEH";
+                return modTitle;
+            }
+
+            Type declaringType = del?.Method?.DeclaringType;
+            if (declaringType == null)
+                return "Upstream Mod";
+
+            return !string.IsNullOrEmpty(declaringType.Namespace) ? declaringType.Namespace : declaringType.Name;
         }
     }
 }

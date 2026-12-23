@@ -83,6 +83,7 @@ namespace CustomSkillFramework
                 DebugGuiStyleCache.GetRichLabel(11, wordWrap: false));
 
             DrawWeaponTargetBonuses(weaponCustomMat);
+            DrawMightyMagickSpellCostSummary(player);
             GUILayout.EndVertical();
         }
 
@@ -152,6 +153,28 @@ namespace CustomSkillFramework
             string combinedVs = string.Join("  |  ", new[] { vsHit, vsDmg }.Where(s => !string.IsNullOrEmpty(s)));
 
             GUILayout.Label($"<color=#77CCFF><b>Target-Specific Bonuses:</b> {combinedVs}</color>", DebugGuiStyleCache.GetRichLabel(11, wordWrap: false));
+        }
+
+        /// <summary>
+        /// Renders the net <c>MightyMagick</c> equipment spell-cost penalty/focus summary line
+        /// when <see cref="MightyMagickCompat.IsEquipmentPenaltyActive"/> is <see langword="true"/>.
+        /// </summary>
+        private static void DrawMightyMagickSpellCostSummary(PlayerEntity player)
+        {
+            if (!MightyMagickCompat.IsEquipmentPenaltyActive || player?.ItemEquipTable?.EquipTable == null)
+                return;
+
+            var entries = new System.Collections.Generic.List<MightyMagickEquipmentPenaltyBridge.EquipmentSpellCostSlotEntry>(8);
+            MightyMagickEquipmentPenaltyBridge.ComputeEquipmentPenaltyBreakdown(player.ItemEquipTable.EquipTable, entries, out float netPct);
+            float factor = Mathf.Max(0.10f, 1f + (netPct / 100f));
+            string netColor = netPct > 0.05f ? "#FF9977" : (netPct < -0.05f ? "#88FF88" : "#CCCCCC");
+            string breakdownText = entries.Count > 0
+                ? string.Join(", ", entries.Select(e => $"{e.Slot} {e.PenaltyPercent:+0.0;-0.0;0.0}%"))
+                : "No equipped modifiers";
+
+            GUILayout.Label(
+                $"<b>MightyMagick Spell Cost:</b> <color={netColor}><b>{netPct:+0.0;-0.0;0.0}% ({factor:F2}x)</b></color>  <color=#B8DBFF>[{breakdownText}]</color>",
+                DebugGuiStyleCache.GetRichLabel(11, wordWrap: false));
         }
     }
 }

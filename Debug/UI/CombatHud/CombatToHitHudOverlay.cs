@@ -20,6 +20,7 @@ namespace CustomSkillFramework
 
         private bool showOutgoing = false;
         private bool showFormulas = false;
+        private bool showMagic = false;
 
         /// <summary>
         /// Gets a value indicating whether the outgoing player attack HUD panel is visible.
@@ -37,10 +38,15 @@ namespace CustomSkillFramework
         public static bool IsFormulasVisible => instance != null && instance.showFormulas;
 
         /// <summary>
-        /// Gets a value indicating whether any combat HUD panel (outgoing, incoming, or formulas) is visible.
+        /// Gets a value indicating whether the left-hand Magic &amp; MightyMagick telemetry panel is visible.
+        /// </summary>
+        public static bool IsMagicVisible => instance != null && instance.showMagic;
+
+        /// <summary>
+        /// Gets a value indicating whether any combat HUD panel (outgoing, incoming, formulas, or magic) is visible.
         /// </summary>
         public static bool IsAnyHudVisible =>
-            (instance != null && (instance.showOutgoing || instance.showFormulas)) || CombatIncomingHudOverlay.IsVisible;
+            (instance != null && (instance.showOutgoing || instance.showFormulas || instance.showMagic)) || CombatIncomingHudOverlay.IsVisible;
 
         /// <summary>
         /// Invalidates the cached formula-provider display lines via <see cref="CombatFormulaPanelRenderer.InvalidateFormulaCache"/>.
@@ -69,19 +75,20 @@ namespace CustomSkillFramework
         /// </summary>
         /// <param name="outgoing"><see langword="true"/> to show the bottom-center outgoing attack HUD.</param>
         /// <param name="formulas"><see langword="true"/> to show the right-hand active combat formulas panel.</param>
-        public static void SetPanelsVisible(bool outgoing, bool formulas)
+        public static void SetPanelsVisible(bool outgoing, bool formulas, bool magic = false)
         {
             if (instance == null)
                 return;
 
             instance.showOutgoing = outgoing;
             instance.showFormulas = formulas;
-            if (outgoing || formulas)
+            instance.showMagic = magic;
+            if (outgoing || formulas || magic)
                 CustomMaterialFormulaHooks.EnsureOverridesInstalledForHud();
         }
 
         /// <summary>
-        /// Toggles all three combat HUD panels (outgoing, incoming, and active formulas) on or off together.
+        /// Toggles all combat HUD panels (outgoing, incoming, active formulas, and magic telemetry) on or off together.
         /// </summary>
         /// <returns><see langword="true"/> if the HUD panels are now visible; otherwise, <see langword="false"/>.</returns>
         public static bool Toggle()
@@ -93,7 +100,7 @@ namespace CustomSkillFramework
             }
 
             bool targetState = !IsAnyHudVisible;
-            SetPanelsVisible(outgoing: targetState, formulas: targetState);
+            SetPanelsVisible(outgoing: targetState, formulas: targetState, magic: targetState);
             CombatIncomingHudOverlay.SetVisible(targetState);
             CustomSkillFrameworkMod.LogTrace($"CombatToHitHudOverlay.Toggle: allVisible={targetState}.");
             return targetState;
@@ -156,13 +163,31 @@ namespace CustomSkillFramework
 
 
         /// <summary>
-        /// Initializes the crosshair physics layer mask to exclude the player's own collider layer.
+        /// Initializes the crosshair physics layer mask and hooks player spell-cast / missile
+        /// completion events for the Magic &amp; MightyMagick telemetry panel.
         /// </summary>
         private void Start()
         {
             int playerLayer = LayerMask.NameToLayer("Player");
             int mask = playerLayer >= 0 ? ~(1 << playerLayer) : ~0;
             CombatCrosshairScanner.SetPlayerLayerMask(mask);
+
+            if (GameManager.Instance?.PlayerEffectManager != null)
+                GameManager.Instance.PlayerEffectManager.OnCastReadySpell += CombatMagicPanelRenderer.NotifyPlayerCastReadySpell;
+            DaggerfallMissile.OnComplete += CombatMagicPanelRenderer.NotifyMissileCompleted;
+        }
+
+        private void Update()
+        {
+            if (showMagic)
+                CombatMagicPanelRenderer.EvaluatePendingSpellChanceFailure();
+        }
+
+        private void OnDestroy()
+        {
+            if (GameManager.Instance?.PlayerEffectManager != null)
+                GameManager.Instance.PlayerEffectManager.OnCastReadySpell -= CombatMagicPanelRenderer.NotifyPlayerCastReadySpell;
+            DaggerfallMissile.OnComplete -= CombatMagicPanelRenderer.NotifyMissileCompleted;
         }
 
         /// <summary>
@@ -171,18 +196,21 @@ namespace CustomSkillFramework
         /// </summary>
         private void OnGUI()
         {
-            if (!showOutgoing && !showFormulas)
+            if (!showOutgoing && !showFormulas && !showMagic)
                 return;
 
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player == null)
                 return;
 
-            if (!showOutgoing)
-            {
+            if (showMagic)
+                CombatMagicPanelRenderer.DrawLeftMiddleMagicPanel(player);
+
+            if (showFormulas)
                 CombatFormulaPanelRenderer.DrawRightMiddleFormulaPanel();
+
+            if (!showOutgoing)
                 return;
-            }
 
             float hudWidth = Mathf.Min(920f, Screen.width * 0.60f);
             float hudHeight = 186f;
@@ -193,9 +221,6 @@ namespace CustomSkillFramework
             GUILayout.BeginArea(new Rect(x, y, hudWidth, hudHeight));
             CombatOutgoingHudRenderer.RenderAllLines(player);
             GUILayout.EndArea();
-
-            if (showFormulas)
-                CombatFormulaPanelRenderer.DrawRightMiddleFormulaPanel();
         }
 
         /// <summary>

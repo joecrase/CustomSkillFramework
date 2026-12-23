@@ -38,7 +38,14 @@ namespace CustomSkillFramework
             FormulaHookNames.CALCULATE_SWING_MODIFIERS,
             FormulaHookNames.CALCULATE_PROFICIENCY_MODIFIERS,
             FormulaHookNames.CALCULATE_RACIAL_MODIFIERS,
-            FormulaHookNames.CALCULATE_ADRENALINE_RUSH_TO_HIT
+            FormulaHookNames.CALCULATE_ADRENALINE_RUSH_TO_HIT,
+            FormulaHookNames.SAVING_THROW,
+            FormulaHookNames.SAVING_THROW_SPELL_EFFECT,
+            FormulaHookNames.CALCULATE_TOTAL_EFFECT_COSTS,
+            FormulaHookNames.APPLY_CONDITION_DAMAGE_THROUGH_PHYSICAL_HIT,
+            FormulaHookNames.DAMAGE_EQUIPMENT,
+            FormulaHookNames.GET_ITEM_ENCHANTMENT_POWER,
+            FormulaHookNames.CALCULATE_ITEM_REPAIR_COST
         };
 
         /// <summary>
@@ -106,9 +113,7 @@ namespace CustomSkillFramework
             {
                 string key = CombatFormulaKeys[i];
                 string title = ResolveProviderTitleFromDict(dict, key, ref cachedProviderField);
-                string compatTag = (svaActive && IsSvaInlinedSubFormula(key))
-                    ? " <color=#4EC9B0>[SVA Inlined]</color>"
-                    : pcaoInlinedTag;
+                string compatTag = ResolveFormulaCompatTag(key, svaActive, pcaoInlinedTag);
 
                 if (string.IsNullOrEmpty(title))
                 {
@@ -158,16 +163,16 @@ namespace CustomSkillFramework
             }
 
             float panelWidth = Mathf.Min(450f, Screen.width * 0.34f);
-            float panelHeight = Mathf.Min(Screen.height - 24f, 44f + cachedFormulaLines.Count * 24f);
+            float panelHeight = Mathf.Min(Screen.height - 24f, 46f + cachedFormulaLines.Count * 21.5f);
             float panelX = Screen.width - panelWidth - 10f;
             float panelY = Mathf.Max(12f, (Screen.height - panelHeight) * 0.5f);
 
             GUI.Box(new Rect(panelX - 6f, y: panelY - 4f, width: panelWidth + 12f, height: panelHeight + 8f), GUIContent.none);
             GUILayout.BeginArea(new Rect(panelX, panelY, panelWidth, panelHeight));
-            GUILayout.Label("<b>Active Combat Formulas (All 12)</b>", DebugGuiStyleCache.GetRichLabel(13, wordWrap: false));
+            GUILayout.Label($"<b>Active Formula Overrides (All {CombatFormulaKeys.Length})</b>", DebugGuiStyleCache.GetRichLabel(13, wordWrap: false));
             for (int i = 0; i < cachedFormulaLines.Count; i++)
             {
-                GUILayout.Label(cachedFormulaLines[i], DebugGuiStyleCache.GetRichLabel(12, wordWrap: false));
+                GUILayout.Label(cachedFormulaLines[i], DebugGuiStyleCache.GetRichLabel(11, wordWrap: false));
             }
             GUILayout.EndArea();
         }
@@ -228,7 +233,11 @@ namespace CustomSkillFramework
             if (string.Equals(rawTitle, ModCompatKeys.MOD_SVA, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(rawTitle, "SVA", StringComparison.OrdinalIgnoreCase))
                 return "<color=#4EC9B0>SVA</color>";
+            if (string.Equals(rawTitle, "Vanilla Combat Event Handler", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(rawTitle, "VCEH", StringComparison.OrdinalIgnoreCase))
+                return "<color=#FFD27F>VCEH</color>";
             return $"<color=#FFD27F>{rawTitle}</color>";
+
         }
 
         /// <summary>Formats a third-party mod title into a bracketed, color-coded HUD badge (e.g. <c>[PCAO]</c>, <c>[ToB]</c>).</summary>
@@ -241,6 +250,33 @@ namespace CustomSkillFramework
         /// <summary>
         /// Returns the chained third-party provider title wrapped beneath CSF for <paramref name="key"/>, if any.
         /// </summary>
+        private static string ResolveFormulaCompatTag(string key, bool svaActive, string pcaoInlinedTag)
+        {
+            if (key == FormulaHookNames.CALCULATE_TOTAL_EFFECT_COSTS)
+                return MightyMagickCompat.IsEquipmentPenaltyActive ? " <color=#88FF88>[MightyMagick Bridge]</color>" : string.Empty;
+            if (key == FormulaHookNames.SAVING_THROW_SPELL_EFFECT)
+                return MightyMagickCompat.IsSavingThrowActive ? " <color=#88FF88>[MightyMagick]</color>" : string.Empty;
+            if (svaActive && IsSvaInlinedSubFormula(key))
+                return " <color=#4EC9B0>[SVA Inlined]</color>";
+            return IsPhysicalCombatFormula(key) ? pcaoInlinedTag : string.Empty;
+        }
+
+        private static bool IsPhysicalCombatFormula(string key)
+        {
+            return key == FormulaHookNames.CALCULATE_ATTACK_DAMAGE ||
+                   key == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT ||
+                   key == FormulaHookNames.CALCULATE_WEAPON_TO_HIT ||
+                   key == FormulaHookNames.ADJUST_WEAPON_HIT_CHANCE_MOD ||
+                   key == FormulaHookNames.CALCULATE_ARMOR_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_STAT_DIFFS_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_SKILLS_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_ADJUSTMENTS_TO_HIT ||
+                   key == FormulaHookNames.CALCULATE_SWING_MODIFIERS ||
+                   key == FormulaHookNames.CALCULATE_PROFICIENCY_MODIFIERS ||
+                   key == FormulaHookNames.CALCULATE_RACIAL_MODIFIERS ||
+                   key == FormulaHookNames.CALCULATE_ADRENALINE_RUSH_TO_HIT;
+        }
+
         private static bool IsSvaInlinedSubFormula(string key)
         {
             return key == FormulaHookNames.CALCULATE_SUCCESSFUL_HIT ||
@@ -364,6 +400,20 @@ namespace CustomSkillFramework
                     return CustomMaterialCombatHooks.prevCalculateSuccessfulHit;
                 if (key == FormulaHookNames.ADJUST_WEAPON_ATTACK_DAMAGE)
                     return CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage;
+                if (key == FormulaHookNames.SAVING_THROW)
+                    return CustomMaterialMagicHooks.prevSavingThrow;
+                if (key == FormulaHookNames.SAVING_THROW_SPELL_EFFECT)
+                    return CustomMaterialMagicHooks.prevSavingThrowSpellEffect;
+                if (key == FormulaHookNames.CALCULATE_TOTAL_EFFECT_COSTS)
+                    return CustomMaterialMagicHooks.prevCalculateTotalEffectCosts;
+                if (key == FormulaHookNames.APPLY_CONDITION_DAMAGE_THROUGH_PHYSICAL_HIT)
+                    return CustomMaterialItemHooks.prevApplyConditionDamage;
+                if (key == FormulaHookNames.DAMAGE_EQUIPMENT)
+                    return CustomMaterialItemHooks.prevDamageEquipment;
+                if (key == FormulaHookNames.GET_ITEM_ENCHANTMENT_POWER)
+                    return CustomMaterialItemHooks.prevGetItemEnchantmentPower;
+                if (key == FormulaHookNames.CALCULATE_ITEM_REPAIR_COST)
+                    return CustomMaterialItemHooks.prevCalculateItemRepairCost;
                 return null;
             }
 
@@ -383,14 +433,14 @@ namespace CustomSkillFramework
             return null;
         }
 
-        private static readonly PropertyInfo modAssembliesProp =
-            typeof(DaggerfallWorkshop.Game.Utility.ModSupport.Mod).GetProperty("Assemblies", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo modAssembliesField =
+            typeof(DaggerfallWorkshop.Game.Utility.ModSupport.Mod).GetField("assemblies", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        private static readonly FieldInfo modCompiledAssemblyField =
-            typeof(DaggerfallWorkshop.Game.Utility.ModSupport.Mod).GetField("compiledAssembly", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo modEditorTypesField =
+            typeof(DaggerfallWorkshop.Game.Utility.ModSupport.Mod).GetField("types", BindingFlags.Instance | BindingFlags.NonPublic);
 
         /// <summary>Matches a compiled mod assembly back to its registered <see cref="DaggerfallWorkshop.Game.Utility.ModSupport.Mod.Title"/>.</summary>
-        private static string ResolveModTitleFromAssembly(Assembly asm)
+        internal static string ResolveModTitleFromAssembly(Assembly asm)
         {
             if (asm == null || DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance == null)
                 return null;
@@ -405,10 +455,39 @@ namespace CustomSkillFramework
             return null;
         }
 
-        /// <summary>Checks whether <paramref name="mod"/> owns <paramref name="asm"/> via <c>Assemblies</c> or <c>compiledAssembly</c>.</summary>
+        /// <summary>Resolves a delegate's owning mod title across compiled <c>assemblies</c> and Unity Editor virtual <c>types</c>.</summary>
+        internal static string ResolveModTitleFromDelegate(Delegate del)
+        {
+            Type declaringType = del?.Method?.DeclaringType;
+            if (declaringType == null)
+                return null;
+
+            string fromAssembly = ResolveModTitleFromAssembly(declaringType.Assembly);
+            if (!string.IsNullOrEmpty(fromAssembly))
+                return fromAssembly;
+
+            if (modEditorTypesField != null && DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance != null)
+            {
+                foreach (var mod in DaggerfallWorkshop.Game.Utility.ModSupport.ModManager.Instance.Mods)
+                {
+                    if (mod != null && modEditorTypesField.GetValue(mod) is Type[] editorTypes)
+                    {
+                        for (int i = 0; i < editorTypes.Length; i++)
+                        {
+                            if (editorTypes[i] == declaringType && !string.IsNullOrEmpty(mod.Title))
+                                return mod.Title;
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Checks whether <paramref name="mod"/> owns <paramref name="asm"/> via <c>assemblies</c>.</summary>
         private static bool ModOwnsAssembly(DaggerfallWorkshop.Game.Utility.ModSupport.Mod mod, Assembly asm)
         {
-            if (modAssembliesProp?.GetValue(mod, null) is IEnumerable<Assembly> assemblies)
+            if (modAssembliesField?.GetValue(mod) is IEnumerable<Assembly> assemblies)
             {
                 foreach (Assembly candidate in assemblies)
                 {
@@ -416,9 +495,6 @@ namespace CustomSkillFramework
                         return true;
                 }
             }
-
-            if (modCompiledAssemblyField?.GetValue(mod) is Assembly single && single == asm)
-                return true;
 
             return false;
         }

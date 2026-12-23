@@ -30,7 +30,16 @@ namespace CustomSkillFramework
         private const float MM_DEFAULT_MULTIPLIER = 1.0f;
 
         private static bool detectionAttempted;
+        private static bool settingsCached;
         private static Mod mightyMagickMod;
+        private static bool cachedEquipmentPenalty;
+        private static float cachedSpellCostMultiplier = MM_DEFAULT_MULTIPLIER;
+        private static bool cachedLimitSpellCastBySkill;
+        private static bool cachedLimitSpellBuyBySkill;
+        private static bool cachedSavingThrowEnabled;
+        private static float cachedSavingThrowMultiplier = MM_DEFAULT_MULTIPLIER;
+        private static bool cachedSpellAbsorbEnabled;
+        private static bool cachedAbsorbCalculateWithResistances;
 
         // Optional deterministic overrides for automated regression tests (Suite 09 Section 9M)
         private static bool? overrideInstalled;
@@ -66,10 +75,8 @@ namespace CustomSkillFramework
                 if (overrideEquipmentPenalty.HasValue)
                     return overrideEquipmentPenalty.Value;
 
-                return ReadBoolSetting(
-                    ModCompatKeys.MM_SECTION_SPELL_COST_MODULE,
-                    ModCompatKeys.MM_KEY_EQUIPMENT_PENALTY,
-                    defaultValue: false);
+                EnsureSettingsCached();
+                return cachedEquipmentPenalty;
             }
         }
 
@@ -83,10 +90,8 @@ namespace CustomSkillFramework
                 if (overrideSpellCostMultiplier.HasValue)
                     return overrideSpellCostMultiplier.Value;
 
-                return ReadFloatSetting(
-                    ModCompatKeys.MM_SECTION_SPELL_COST_MODULE,
-                    ModCompatKeys.MM_KEY_USE_COST_MULTIPLIER,
-                    defaultValue: MM_DEFAULT_MULTIPLIER);
+                EnsureSettingsCached();
+                return cachedSpellCostMultiplier;
             }
         }
 
@@ -100,21 +105,14 @@ namespace CustomSkillFramework
                 if (!IsActive)
                     return false;
 
-                bool limitCast = overrideLimitSpellCastBySkill ?? ReadBoolSetting(
-                    ModCompatKeys.MM_SECTION_SPELL_COST_MODULE,
-                    ModCompatKeys.MM_KEY_LIMIT_SPELL_CAST_BY_SKILL,
-                    defaultValue: false);
-
-                bool limitBuy = overrideLimitSpellBuyBySkill ?? ReadBoolSetting(
-                    ModCompatKeys.MM_SECTION_SPELL_COST_MODULE,
-                    ModCompatKeys.MM_KEY_LIMIT_SPELL_BUY_BY_SKILL,
-                    defaultValue: false);
-
+                EnsureSettingsCached();
+                bool limitCast = overrideLimitSpellCastBySkill ?? cachedLimitSpellCastBySkill;
+                bool limitBuy = overrideLimitSpellBuyBySkill ?? cachedLimitSpellBuyBySkill;
                 return limitCast || limitBuy;
             }
         }
 
-        /// <summary>Gets whether <c>MightyMagick</c>'s <c>SavingThrowModule.Enable</c> is active.</summary>
+        /// <summary>Gets whether <c>MightyMagick</c>'s <c>SavingThrowModule.Enabled</c> is active.</summary>
         internal static bool IsSavingThrowActive
         {
             get
@@ -124,10 +122,8 @@ namespace CustomSkillFramework
                 if (overrideSavingThrowEnabled.HasValue)
                     return overrideSavingThrowEnabled.Value;
 
-                return ReadBoolSetting(
-                    ModCompatKeys.MM_SECTION_SAVING_THROW_MODULE,
-                    ModCompatKeys.MM_KEY_ENABLE,
-                    defaultValue: false);
+                EnsureSettingsCached();
+                return cachedSavingThrowEnabled;
             }
         }
 
@@ -141,14 +137,12 @@ namespace CustomSkillFramework
                 if (overrideSavingThrowMultiplier.HasValue)
                     return overrideSavingThrowMultiplier.Value;
 
-                return ReadFloatSetting(
-                    ModCompatKeys.MM_SECTION_SAVING_THROW_MODULE,
-                    ModCompatKeys.MM_KEY_MULTIPLIER,
-                    defaultValue: MM_DEFAULT_MULTIPLIER);
+                EnsureSettingsCached();
+                return cachedSavingThrowMultiplier;
             }
         }
 
-        /// <summary>Gets whether <c>MightyMagick</c>'s <c>SpellAbsorbModule.Enable</c> is active.</summary>
+        /// <summary>Gets whether <c>MightyMagick</c>'s <c>SpellAbsorbModule.Enabled</c> is active.</summary>
         internal static bool IsSpellAbsorbActive
         {
             get
@@ -158,10 +152,8 @@ namespace CustomSkillFramework
                 if (overrideSpellAbsorbEnabled.HasValue)
                     return overrideSpellAbsorbEnabled.Value;
 
-                return ReadBoolSetting(
-                    ModCompatKeys.MM_SECTION_SPELL_ABSORB_MODULE,
-                    ModCompatKeys.MM_KEY_ENABLE,
-                    defaultValue: false);
+                EnsureSettingsCached();
+                return cachedSpellAbsorbEnabled;
             }
         }
 
@@ -175,10 +167,8 @@ namespace CustomSkillFramework
                 if (overrideAbsorbCalculateWithResistances.HasValue)
                     return overrideAbsorbCalculateWithResistances.Value;
 
-                return ReadBoolSetting(
-                    ModCompatKeys.MM_SECTION_SPELL_ABSORB_MODULE,
-                    ModCompatKeys.MM_KEY_CALCULATE_WITH_RESISTANCES,
-                    defaultValue: false);
+                EnsureSettingsCached();
+                return cachedAbsorbCalculateWithResistances;
             }
         }
 
@@ -270,20 +260,28 @@ namespace CustomSkillFramework
                 ModCompatKeys.GUID_MIGHTY_MAGICK,
                 ModCompatKeys.MOD_MIGHTY_MAGICK);
         }
-        private static bool ReadBoolSetting(string section, string key, bool defaultValue)
+
+        private static void EnsureSettingsCached()
         {
+            if (settingsCached)
+                return;
+
+            settingsCached = true;
+            EnsureDetected();
+            if (mightyMagickMod == null || !mightyMagickMod.Enabled)
+                return;
+
             if (!ModCompatHelper.TryGetSettings(mightyMagickMod, out ModSettings settings))
-                return defaultValue;
+                return;
 
-            return ModCompatHelper.TryGetBool(settings, section, key, out bool value) ? value : defaultValue;
-        }
-
-        private static float ReadFloatSetting(string section, string key, float defaultValue)
-        {
-            if (!ModCompatHelper.TryGetSettings(mightyMagickMod, out ModSettings settings))
-                return defaultValue;
-
-            return ModCompatHelper.TryGetFloat(settings, section, key, out float value) ? value : defaultValue;
+            cachedEquipmentPenalty = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SPELL_COST_MODULE, ModCompatKeys.MM_KEY_EQUIPMENT_PENALTY, out bool eqPen) && eqPen;
+            cachedSpellCostMultiplier = ModCompatHelper.TryGetFloat(settings, ModCompatKeys.MM_SECTION_SPELL_COST_MODULE, ModCompatKeys.MM_KEY_USE_COST_MULTIPLIER, out float costMult) ? costMult : MM_DEFAULT_MULTIPLIER;
+            cachedLimitSpellCastBySkill = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SPELL_COST_MODULE, ModCompatKeys.MM_KEY_LIMIT_SPELL_CAST_BY_SKILL, out bool limCast) && limCast;
+            cachedLimitSpellBuyBySkill = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SPELL_COST_MODULE, ModCompatKeys.MM_KEY_LIMIT_SPELL_BUY_BY_SKILL, out bool limBuy) && limBuy;
+            cachedSavingThrowEnabled = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SAVING_THROW_MODULE, ModCompatKeys.MM_KEY_ENABLE, out bool saveEn) && saveEn;
+            cachedSavingThrowMultiplier = ModCompatHelper.TryGetFloat(settings, ModCompatKeys.MM_SECTION_SAVING_THROW_MODULE, ModCompatKeys.MM_KEY_MULTIPLIER, out float saveMult) ? saveMult : MM_DEFAULT_MULTIPLIER;
+            cachedSpellAbsorbEnabled = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SPELL_ABSORB_MODULE, ModCompatKeys.MM_KEY_ENABLE, out bool absEn) && absEn;
+            cachedAbsorbCalculateWithResistances = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SPELL_ABSORB_MODULE, ModCompatKeys.MM_KEY_CALCULATE_WITH_RESISTANCES, out bool absRes) && absRes;
         }
     }
 }

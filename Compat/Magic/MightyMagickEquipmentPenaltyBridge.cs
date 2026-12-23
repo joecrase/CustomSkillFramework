@@ -69,6 +69,17 @@ namespace CustomSkillFramework
         private const float PERCENT_SCALE = 100f;
 
         /// <summary>
+        /// Represents a single equipped item's spell-cost penalty or arcane focus discount contribution.
+        /// </summary>
+        internal struct EquipmentSpellCostSlotEntry
+        {
+            public EquipSlots Slot;
+            public string ItemName;
+            public float PenaltyPercent;
+            public bool IsCustomMaterial;
+        }
+
+        /// <summary>
         /// Applies the hybrid equipment spell-point penalty/discount to <paramref name="costs"/>
         /// when <see cref="MightyMagickCompat.IsEquipmentPenaltyActive"/> is <c>true</c> and
         /// <paramref name="casterEntity"/> is <c>null</c> (matching <c>MightyMagick</c>'s player-caster guard).
@@ -100,8 +111,24 @@ namespace CustomSkillFramework
         /// </summary>
         internal static float ComputeTotalEquipmentPenaltyPercent(DaggerfallUnityItem[] equipTable)
         {
+            ComputeEquipmentPenaltyBreakdown(equipTable, null, out float netPercent);
+            return netPercent;
+        }
+
+        /// <summary>
+        /// Evaluates per-slot spell-cost penalties/discounts across <paramref name="equipTable"/>,
+        /// optionally populating <paramref name="entries"/> for HUD and Debug Inspector display.
+        /// </summary>
+        internal static void ComputeEquipmentPenaltyBreakdown(
+            DaggerfallUnityItem[] equipTable,
+            List<EquipmentSpellCostSlotEntry> entries,
+            out float netPercent)
+        {
+            netPercent = 0f;
+            if (entries != null)
+                entries.Clear();
             if (equipTable == null)
-                return 0f;
+                return;
 
             DaggerfallUnityItem rightHand = GetEquippedSlotItem(equipTable, EquipSlots.RightHand);
             DaggerfallUnityItem leftHand = GetEquippedSlotItem(equipTable, EquipSlots.LeftHand);
@@ -111,27 +138,36 @@ namespace CustomSkillFramework
             bool isDualWieldingWeapons = rightIsWeapon && leftIsWeapon &&
                                          !IsStaffWeapon(rightHand) && !IsStaffWeapon(leftHand);
 
-            float totalPercent = 0f;
             for (int i = 0; i < equipTable.Length; i++)
             {
                 DaggerfallUnityItem item = equipTable[i];
                 if (item == null)
                     continue;
 
+                float piecePercent = 0f;
                 if (item.ItemGroup == ItemGroups.Armor)
                 {
-                    if (item.IsShield)
-                        totalPercent += EvaluateShieldPenaltyPercent(item);
-                    else
-                        totalPercent += EvaluateBodyArmorPenaltyPercent(item, (EquipSlots)i);
+                    piecePercent = item.IsShield
+                        ? EvaluateShieldPenaltyPercent(item)
+                        : EvaluateBodyArmorPenaltyPercent(item, (EquipSlots)i);
                 }
                 else if (item.ItemGroup == ItemGroups.Weapons)
                 {
-                    totalPercent += EvaluateWeaponOrStaffPercent(item, isDualWieldingWeapons);
+                    piecePercent = EvaluateWeaponOrStaffPercent(item, isDualWieldingWeapons);
+                }
+
+                netPercent += piecePercent;
+                if (entries != null && !Mathf.Approximately(piecePercent, 0f))
+                {
+                    entries.Add(new EquipmentSpellCostSlotEntry
+                    {
+                        Slot = (EquipSlots)i,
+                        ItemName = item.LongName != null ? item.LongName.Trim() : item.shortName,
+                        PenaltyPercent = piecePercent,
+                        IsCustomMaterial = CustomMaterialRegistry.GetMaterialForItem(item) != null
+                    });
                 }
             }
-
-            return totalPercent;
         }
 
         private static float EvaluateBodyArmorPenaltyPercent(DaggerfallUnityItem item, EquipSlots slot)

@@ -116,6 +116,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Debug/UI/CombatHud/CombatHudModels.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/UI/CombatHud/CombatIncomingHudFormatter.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/UI/CombatHud/CombatIncomingHudOverlay.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/UI/CombatHud/CombatMagicPanelRenderer.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/UI/CombatHud/CombatOutgoingHudRenderer.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/UI/CombatHud/CombatToHitHudOverlay.cs",
         "Assets/Game/Mods/CustomSkillFramework/Events/Engine/SkillTriggerBinding.cs",
