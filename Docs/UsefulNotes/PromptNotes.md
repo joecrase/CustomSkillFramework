@@ -72,6 +72,24 @@ Recent completed milestones:
 * **Test Suite Performance & Itemized Diagnostics (`Suites 01–16`):** Added per-suite millisecond `Stopwatch` reporting, suppressed redundant `LogType.Log` stack-trace serialization during `Suite 13` `AssignBundle` sweeps, and itemized `[XX.Y-Diag]` failure logs across all suites.
 * **Architecture & SonarQube Cleanup:** Split `CustomCharacterSheetVspCompat`, `SkillUnlockManager`, `CombatAndEnemyEventTracker`, and `Suite09` / `Suite11` / `Suite12` / `Suite13` into focused single-purpose modules, unified monster group taxonomy in `EntityTargetClassificationHelper`, and updated `ExampleCustomSkillMod.cs` and `ExampleCustomMaterialMod.cs` to v1.3 parity.
 
+## Investigation Queue: Third-Party Mod Compatibility Bridges
+
+- [ ] **1. SphincterVision Battle of Wills**
+  - **Formula Hooks:** `FormulaHelper.MagicResist`
+  - **Suspected Interaction:** Dynamically computes `MagicResist` (likely from Willpower/skills), shifting `SavingThrow` and `SavingThrowSpellEffect` percentages and affecting custom material saving-throw bonuses / elemental damage reduction (`12P.4`, `13I.1`, `13J.1`–`13J.5`).
+  - **Action:** Inspect mod source code -> design & implement `BattleOfWillsCompat` bridge + telemetry + regression tests.
+
+- [ ] **2. Unleveled Spells**
+  - **Formula Hooks:** `FormulaHelper.CalculateEffectCosts`, `FormulaHelper.CalculateSpellPointRecoveryRate`
+  - **Suspected Interaction:** Alters spell effect cost, duration, and magnitude scaling (`13I.1`, `13I.5`), potentially interacting with `CustomMaterialMagicHooks.OnCalculateTotalEffectCosts` and `OnSavingThrowSpellEffect`.
+  - **Action:** Inspect mod source code -> design & implement `UnleveledSpellsCompat` bridge + telemetry + regression tests.
+
+- [ ] **3. Daggerfall Enemy Expansion**
+  - **Formula Hooks:** `FormulaHelper.CalculateWeaponAttackDamage`, `FormulaHelper.OnMonsterHit`, `FormulaHelper.GetEnemyEntityEnemyGroup`
+  - **Suspected Interaction:** Modifies weapon attack damage, monster on-hit hooks, and custom enemy group classification (`GetEnemyEntityEnemyGroup`), potentially affecting `EntityTargetClassificationHelper`, `DamageVsTarget`, `DamageMultiplierVsTarget`, and `AutoPacify` group matching.
+  - **Action:** Inspect mod source code -> design & implement `EnemyExpansionCompat` bridge + telemetry + regression tests.
+
+
 ## Current Queue (Updated)
 1. **Special Cloth & Robe Armor Materials (`AllowClothing`, `TargetClothingTags` & `ExcludeClothingTags`):**
    * Extend custom materials to support `ItemGroups.MensClothing` and `ItemGroups.WomensClothing` templates (Robes, Tunics, Cloaks, Hoods, Shoes, Gloves)—allowing modders to create enchanted silks, mage vestments, and shadow-weave garments that grant optional `ArmorRating`, `EquippedEffects`, and paperdoll tinting without violating class `ForbiddenArmors` restrictions (and retaining `100%` Dodging effectiveness under SVA).
