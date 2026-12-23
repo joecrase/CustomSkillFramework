@@ -2,30 +2,29 @@
 using System.Collections.Generic;
 using UnityEngine;
 using DaggerfallConnect;
-using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.MagicAndEffects;
-using DaggerfallWorkshop.Game.Items;
 
 namespace CustomSkillFramework
 {
     /// <summary>
-    /// Formula override hooks for <c>SavingThrow</c> and <c>SavingThrowSpellEffect</c>, applying
-    /// equipped custom material saving-throw bonuses, poison duration multipliers, and flat
-    /// elemental damage reduction on direct HP-damaging spell effects.
+    /// Formula override entry points for <c>CalculateTotalEffectCosts</c>, <c>SavingThrow</c>, and
+    /// <c>SavingThrowSpellEffect</c>, chaining upstream mod delegates and delegating baseline
+    /// saving-throw rolls to <see cref="VanillaSavingThrowEvaluator"/> and elemental damage/armor
+    /// wear to <see cref="ElementalSpellMitigationHelper"/>.
     /// </summary>
-    /// <seealso cref="CustomMaterialDefenseResolver"/>
+    /// <seealso cref="VanillaSavingThrowEvaluator"/>
+    /// <seealso cref="ElementalSpellMitigationHelper"/>
     /// <seealso cref="CustomMaterialFormulaHooks"/>
     internal static class CustomMaterialMagicHooks
     {
-        private static readonly Dictionary<Type, bool> isDamageEffectCache =
-            new Dictionary<Type, bool>();
-
         private static readonly HashSet<int> observedEffectManagerIds =
             new HashSet<int>();
 
         private const int MIN_BASE_SPELL_POINT_COST = 5;
+        private const int FULL_SPELL_EFFECT_PERCENT = 100;
+        private const float FULL_SPELL_EFFECT_PERCENT_F = 100f;
 
         /// <summary>
         /// Subscribes once to <paramref name="target"/>'s <see cref="EntityEffectManager.OnAssignBundle"/>
@@ -135,7 +134,7 @@ namespace CustomSkillFramework
             else
             {
                 CombatMagicTelemetryTracker.RecordSavingThrowHandler(matSaveBonus != 0 ? ModCompatKeys.LABEL_CSF_MAT_SAVE : ModCompatKeys.LABEL_VANILLA_DFU);
-                result = EvaluateVanillaSavingThrow(elementType, effectFlags, target, adjustedMod);
+                result = VanillaSavingThrowEvaluator.EvaluateVanillaSavingThrow(elementType, effectFlags, target, adjustedMod);
             }
 
             bool poisonScaled = false;
@@ -156,134 +155,56 @@ namespace CustomSkillFramework
             return result;
         }
 
-        private static bool IsDamageSpellEffect(IEntityEffect sourceEffect)
-        {
-            if (sourceEffect == null)
-                return false;
-
-            Type effectType = sourceEffect.GetType();
-            if (!isDamageEffectCache.TryGetValue(effectType, out bool isDamage))
-            {
-                string typeName = effectType.Name ?? string.Empty;
-                bool isHealthType =
-                    typeName.IndexOf("DamageHealth", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("ContinuousDamageHealth", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("DrainHealth", StringComparison.OrdinalIgnoreCase) >= 0;
-
-                string propKey = sourceEffect.Properties.Key ?? string.Empty;
-                bool isHealthKey =
-                    propKey.IndexOf(CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    propKey.IndexOf(CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    propKey.IndexOf(CombatDomainKeys.SPELL_EFFECT_DRAIN_HEALTH, StringComparison.OrdinalIgnoreCase) >= 0;
-                isDamage = isHealthType || isHealthKey;
-                isDamageEffectCache[effectType] = isDamage;
-            }
-            return isDamage;
-        }
-
-        /// <summary>
-        /// Estimates the caster-level-scaled maximum magnitude of <paramref name="sourceEffect"/>
-        /// when converting flat <c>ElementalDamageReduction</c> into a spell-effect percentage.
-        /// </summary>
-        private static int EstimateCasterScaledMagnitude(IEntityEffect sourceEffect)
-        {
-            EffectSettings settings = sourceEffect.Settings;
-            DaggerfallEntity casterEntity = sourceEffect.ParentBundle?.caster?.Entity;
-            int casterLevel = FormulaHelper.CalculateCasterLevel(casterEntity, sourceEffect);
-            int perLevel = Mathf.Max(1, settings.MagnitudePerLevel);
-            int levelSteps = Mathf.Max(0, casterLevel / perLevel);
-            int scaledMax = settings.MagnitudeBaseMax + (settings.MagnitudePlusMax * levelSteps);
-            return Mathf.Max(1, scaledMax);
-        }
-
         /// <summary>
         /// Formula override entry point for <c>SavingThrowSpellEffect</c>, chaining upstream overrides
-        /// and applying flat <c>ElementalDamageReduction</c> on direct HP-damaging spell effects.
+        /// and applying flat <c>ElementalDamageReduction</c>, slot-weighted <c>ElementalDamageMultiplier</c>,
+        /// and per-piece <c>ConditionLossMultiplierVsElement</c> on direct HP-damaging spell effects.
         /// </summary>
+        /// <param name="sourceEffect">Incoming spell effect instance.</param>
+        /// <param name="target">Defending entity.</param>
+        /// <returns>Final spell effect percentage (<c>0..100</c>).</returns>
         internal static int OnSavingThrowSpellEffect(IEntityEffect sourceEffect, DaggerfallEntity target)
         {
             if (sourceEffect == null || sourceEffect.ParentBundle == null)
-                return 100;
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomMaterialMagicHooks.OnSavingThrowSpellEffect: early exit (sourceEffect or ParentBundle is null).");
+                return FULL_SPELL_EFFECT_PERCENT;
+            }
 
             EnsureIncumbentMergeObserver(target);
             DFCareer.EffectFlags effectFlags = FormulaHelper.GetEffectFlags(sourceEffect);
             DFCareer.Elements elementType = FormulaHelper.GetElementType(sourceEffect);
             int matSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);
-            int upstreamRecordedPct = 100;
-            int percentDamageOrDuration;
 
-            if (prevSavingThrowSpellEffect != null)
+            int percentDamageOrDuration = EvaluateSpellSavingThrowChain(
+                sourceEffect, target, elementType, effectFlags, matSaveBonus, out int upstreamRecordedPct);
+
+            bool isDamageSpell = ElementalSpellMitigationHelper.IsDamageSpellEffect(sourceEffect);
+            int recordedBaseDmg = isDamageSpell ? ElementalSpellMitigationHelper.EstimateCasterScaledMagnitude(sourceEffect) : 0;
+            var mitigation = new ElementalSpellMitigationHelper.ElementalMitigationResult
             {
-                if (MightyMagickCompat.IsSavingThrowActive)
-                {
-                    // Guard against MightyMagick's CalculateWithWillPower dereferencing sourceEffect.Caster when null
-                    if (sourceEffect.Caster == null && sourceEffect.Properties.SupportMagnitude)
-                    {
-                        int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
-                        percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
-                        upstreamRecordedPct = percentDamageOrDuration;
-                    }
-                    else
-                    {
-                        int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
-                        upstreamRecordedPct = upstreamPct;
-                        percentDamageOrDuration = MightyMagickCompat.BlendMaterialBonusIntoMightyMagickSavingThrow(
-                            upstreamPct,
-                            matSaveBonus,
-                            sourceEffect,
-                            target);
-                    }
-                }
-                else
-                {
-                    // Chain onto upstream mod override first; if material saving-throw modifiers are equipped,
-                    // evaluate our saving-throw chain when upstream did not already nullify the effect.
-                    int upstreamPct = prevSavingThrowSpellEffect(sourceEffect, target);
-                    upstreamRecordedPct = upstreamPct;
-                    if (matSaveBonus != 0 && upstreamPct > 0)
-                    {
-                        int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
-                        percentDamageOrDuration = Mathf.Clamp(OnSavingThrow(elementType, effectFlags, target, baseMod), 0, 100);
-                    }
-                    else
-                    {
-                        percentDamageOrDuration = upstreamPct;
-                    }
-                }
-            }
-            else
-            {
-                int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
-                percentDamageOrDuration = OnSavingThrow(elementType, effectFlags, target, baseMod);
-                upstreamRecordedPct = percentDamageOrDuration;
-            }
+                FinalDamage = isDamageSpell
+                    ? Mathf.Max(0, Mathf.RoundToInt(recordedBaseDmg * (percentDamageOrDuration / FULL_SPELL_EFFECT_PERCENT_F)))
+                    : 0,
+                ElementalMultiplier = 1.0f
+            };
 
-            int recordedFlatDr = 0;
-            float recordedElemMult = 1.0f;
-            bool isDamageSpell = IsDamageSpellEffect(sourceEffect);
-            int recordedBaseDmg = isDamageSpell ? EstimateCasterScaledMagnitude(sourceEffect) : 0;
-            int recordedFinalDmg = isDamageSpell
-                ? Mathf.Max(0, Mathf.RoundToInt(recordedBaseDmg * (percentDamageOrDuration / 100f)))
-                : 0;
-
-            // Apply flat ElementalDamageReduction, slot-weighted ElementalDamageMultiplier, and per-item ConditionLossMultiplierVsElement
             if (percentDamageOrDuration > 0 && target?.ItemEquipTable?.EquipTable != null && isDamageSpell)
             {
-                string effectKey = sourceEffect.Properties.Key;
-                recordedFlatDr = CustomMaterialDefenseResolver.ComputeElementalDamageReduction(target, elementType, effectFlags);
-                recordedElemMult = CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier(target, elementType, effectFlags, effectKey);
-
-                int afterSave = Mathf.Max(1, Mathf.RoundToInt(recordedBaseDmg * (percentDamageOrDuration / 100f)));
-                int targetAfterDr = Mathf.Max(0, afterSave - recordedFlatDr);
-                int finalMagnitude = Mathf.Max(0, Mathf.RoundToInt(targetAfterDr * recordedElemMult));
-                recordedFinalDmg = finalMagnitude;
-
-                if (recordedFlatDr != 0 || !Mathf.Approximately(recordedElemMult, 1.0f))
-                    percentDamageOrDuration = Mathf.Max(0, Mathf.RoundToInt((finalMagnitude / (float)recordedBaseDmg) * 100f));
-
-                if (finalMagnitude > 0)
-                    ApplyElementalArmorConditionWear(target, elementType, effectFlags, effectKey, finalMagnitude);
+                percentDamageOrDuration = ElementalSpellMitigationHelper.ApplyElementalDamageMitigationAndWear(
+                    sourceEffect,
+                    target,
+                    elementType,
+                    effectFlags,
+                    percentDamageOrDuration,
+                    recordedBaseDmg,
+                    out mitigation);
             }
+
+            int recordedFlatDr = mitigation.FlatDamageReduction;
+            float recordedElemMult = mitigation.ElementalMultiplier;
+            int recordedFinalDmg = mitigation.FinalDamage;
 
             bool handledByMightyMagickFormula =
                 prevSavingThrowSpellEffect != null &&
@@ -292,26 +213,7 @@ namespace CustomSkillFramework
                 sourceEffect.Properties.SupportMagnitude;
 
             bool hasCsfEffectMod = matSaveBonus != 0 || recordedFlatDr != 0 || !Mathf.Approximately(recordedElemMult, 1.0f);
-            string handlerLabel;
-            if (handledByMightyMagickFormula)
-            {
-                handlerLabel = hasCsfEffectMod
-                    ? $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x + CSF"
-                    : $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x";
-            }
-            else if (!string.IsNullOrEmpty(CombatMagicTelemetryTracker.ConsumePendingSavingThrowHandler()))
-            {
-                handlerLabel = CombatMagicTelemetryTracker.LastConsumedHandlerLabel;
-            }
-            else if (prevSavingThrowSpellEffect != null)
-            {
-                string upstreamEffectMod = ResolveDelegateModTitle(prevSavingThrowSpellEffect);
-                handlerLabel = hasCsfEffectMod ? $"CSF -> {upstreamEffectMod}" : upstreamEffectMod;
-            }
-            else
-            {
-                handlerLabel = hasCsfEffectMod ? ModCompatKeys.LABEL_CSF_MAT_SAVE : ModCompatKeys.LABEL_VANILLA_DFU;
-            }
+            string handlerLabel = ResolveSpellSaveHandlerLabel(handledByMightyMagickFormula, hasCsfEffectMod);
 
             CombatMagicTelemetryTracker.RecordPlayerInvolvedSpellSave(
                 sourceEffect,
@@ -328,205 +230,78 @@ namespace CustomSkillFramework
                 handledByMightyMagickFormula,
                 handlerLabel);
 
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialMagicHooks.OnSavingThrowSpellEffect: effect='{sourceEffect.Properties.Key}', target='{target?.Name ?? "null"}', upstreamPct={upstreamRecordedPct}%, finalPct={percentDamageOrDuration}%.");
+
             return percentDamageOrDuration;
         }
 
-        /// <summary>
-        /// Applies independent per-piece condition wear to equipped custom-material armor and shields
-        /// that declare a matching <see cref="CustomMaterialDefinition.ConditionLossMultiplierVsElement"/> rule.
-        /// </summary>
-        private static void ApplyElementalArmorConditionWear(
+        private static int EvaluateSpellSavingThrowChain(
+            IEntityEffect sourceEffect,
             DaggerfallEntity target,
             DFCareer.Elements elementType,
             DFCareer.EffectFlags effectFlags,
-            string effectKey,
-            int finalMagnitude)
+            int matSaveBonus,
+            out int upstreamRecordedPct)
         {
-            if (target == null || !CustomMaterialRegistry.HasAnyMaterials)
-                return;
-
-            List<DaggerfallUnityItem> equipped = CustomMaterialDefenseResolver.GetDistinctEquippedItems(target);
-            if (equipped.Count == 0)
-                return;
-
-            int baseWear = Mathf.Max(1, finalMagnitude / 10);
-            PlayerEntity playerTarget = target as PlayerEntity;
-            bool anyBroken = false;
-
-            for (int i = 0; i < equipped.Count; i++)
+            if (prevSavingThrowSpellEffect == null)
             {
-                DaggerfallUnityItem item = equipped[i];
-                if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
-                    continue;
-
-                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
-                if (mat == null)
-                    continue;
-
-                float combinedWearMult = CustomMaterialMultiplierResolver.ResolveElementalConditionLossMultiplier(
-                    mat, elementType, effectFlags, effectKey);
-                if (combinedWearMult < 0f)
-                    continue;
-
-                int finalWear = Mathf.RoundToInt(baseWear * combinedWearMult);
-                if (finalWear <= 0)
-                    continue;
-
-                if (item.IsEnchanted && playerTarget != null)
-                    item.LowerCondition(finalWear, target, playerTarget.Items);
-                else
-                    item.LowerCondition(finalWear, target);
-
-                if (item.currentCondition <= 0)
-                    anyBroken = true;
+                int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
+                int vanillaPct = OnSavingThrow(elementType, effectFlags, target, baseMod);
+                upstreamRecordedPct = vanillaPct;
+                return vanillaPct;
             }
 
-            if (anyBroken && playerTarget != null)
-                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: playerTarget);
+            if (MightyMagickCompat.IsSavingThrowActive)
+            {
+                // Guard against MightyMagick's CalculateWithWillPower dereferencing sourceEffect.Caster when null
+                if (sourceEffect.Caster == null && sourceEffect.Properties.SupportMagnitude)
+                {
+                    int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
+                    int fallbackPct = OnSavingThrow(elementType, effectFlags, target, baseMod);
+                    upstreamRecordedPct = fallbackPct;
+                    return fallbackPct;
+                }
+
+                upstreamRecordedPct = prevSavingThrowSpellEffect(sourceEffect, target);
+                return MightyMagickCompat.BlendMaterialBonusIntoMightyMagickSavingThrow(
+                    upstreamRecordedPct,
+                    matSaveBonus,
+                    sourceEffect,
+                    target);
+            }
+
+            // Chain onto upstream mod override first; if material saving-throw modifiers are equipped,
+            // evaluate our saving-throw chain when upstream did not already nullify the effect.
+            upstreamRecordedPct = prevSavingThrowSpellEffect(sourceEffect, target);
+            if (matSaveBonus != 0 && upstreamRecordedPct > 0)
+            {
+                int baseMod = FormulaHelper.GetResistanceModifier(effectFlags, target);
+                return Mathf.Clamp(OnSavingThrow(elementType, effectFlags, target, baseMod), 0, FULL_SPELL_EFFECT_PERCENT);
+            }
+
+            return upstreamRecordedPct;
         }
 
-        /// <summary>
-        /// Evaluates DFU's baseline saving-throw roll when no upstream <c>SavingThrow</c> override is chained.
-        /// </summary>
-        private static int EvaluateVanillaSavingThrow(
-            DFCareer.Elements elementType,
-            DFCareer.EffectFlags effectFlags,
-            DaggerfallEntity target,
-            int modifier)
+        private static string ResolveSpellSaveHandlerLabel(bool handledByMightyMagickFormula, bool hasCsfEffectMod)
         {
-            if (target == null)
-                return 100;
-
-            if (elementType >= DFCareer.Elements.Fire && elementType <= DFCareer.Elements.Magic &&
-                target.HasResistanceFlag(elementType) &&
-                UnityEngine.Random.Range(1, 101) <= target.GetResistanceChance(elementType))
+            if (handledByMightyMagickFormula)
             {
-                return 0;
+                return hasCsfEffectMod
+                    ? $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x + CSF"
+                    : $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x";
             }
 
-            int savingThrow = 50;
-            PlayerEntity playerEntity = GameManager.Instance?.PlayerEntity;
-            if (target == playerEntity && playerEntity != null)
-                ApplyPlayerRacialSavingThrowModifiers(playerEntity, elementType, effectFlags, ref savingThrow);
+            if (!string.IsNullOrEmpty(CombatMagicTelemetryTracker.ConsumePendingSavingThrowHandler()))
+                return CombatMagicTelemetryTracker.LastConsumedHandlerLabel;
 
-            DFCareer.ToleranceFlags toleranceFlags = CollectCareerToleranceAndBiographyMod(
-                target, playerEntity, effectFlags, out int biographyMod);
-            savingThrow = ApplyToleranceFlagsOffset(toleranceFlags, savingThrow) + biographyMod + modifier;
-
-            if (savingThrow >= 100)
-                return 0;
-
-            savingThrow = Mathf.Clamp(savingThrow + target.MagicResist, 5, 95);
-            int percentDamageOrDuration = 100;
-            int roll = UnityEngine.Random.Range(1, 101);
-            if (roll <= savingThrow)
+            if (prevSavingThrowSpellEffect != null)
             {
-                percentDamageOrDuration = (savingThrow - 20 <= roll)
-                    ? 100 - 5 * (savingThrow - roll)
-                    : 0;
-            }
-            CombatMagicTelemetryTracker.RecordClassicSavingThrowRoll(target, roll, savingThrow);
-            return Mathf.Clamp(percentDamageOrDuration, 0, 100);
-        }
-
-        /// <summary>
-        /// Applies racial resistance (<c>+30</c>) and racial immunity (<c>= 100</c>) bonuses from
-        /// <paramref name="playerEntity"/>'s active race template.
-        /// </summary>
-        private static void ApplyPlayerRacialSavingThrowModifiers(
-            PlayerEntity playerEntity,
-            DFCareer.Elements elementType,
-            DFCareer.EffectFlags effectFlags,
-            ref int savingThrow)
-        {
-            var raceTemplate = playerEntity.GetLiveRaceTemplate();
-            DFCareer.EffectFlags relevantFlags = MapElementToEffectFlag(elementType, effectFlags);
-            if ((effectFlags & DFCareer.EffectFlags.Paralysis) != 0)
-                relevantFlags |= DFCareer.EffectFlags.Paralysis;
-
-            if ((raceTemplate.ResistanceFlags & relevantFlags) != 0)
-                savingThrow += 30;
-            if ((raceTemplate.ImmunityFlags & relevantFlags) != 0)
-                savingThrow = 100;
-        }
-
-        /// <summary>
-        /// Maps a <see cref="DFCareer.Elements"/> value (plus masked Disease/Poison flags) to its
-        /// corresponding <see cref="DFCareer.EffectFlags"/> bitmask.
-        /// </summary>
-        private static DFCareer.EffectFlags MapElementToEffectFlag(
-            DFCareer.Elements elementType,
-            DFCareer.EffectFlags effectFlags)
-        {
-            switch (elementType)
-            {
-                case DFCareer.Elements.Fire:
-                    return DFCareer.EffectFlags.Fire;
-                case DFCareer.Elements.Frost:
-                    return DFCareer.EffectFlags.Frost;
-                case DFCareer.Elements.Shock:
-                    return DFCareer.EffectFlags.Shock;
-                case DFCareer.Elements.Magic:
-                    return DFCareer.EffectFlags.Magic;
-                case DFCareer.Elements.DiseaseOrPoison:
-                    return effectFlags & (DFCareer.EffectFlags.Disease | DFCareer.EffectFlags.Poison);
-                default:
-                    return DFCareer.EffectFlags.None;
-            }
-        }
-
-        /// <summary>
-        /// Collects combined <see cref="DFCareer.ToleranceFlags"/> and player biography resistance
-        /// modifiers across all matching <paramref name="effectFlags"/>.
-        /// </summary>
-        private static DFCareer.ToleranceFlags CollectCareerToleranceAndBiographyMod(
-            DaggerfallEntity target,
-            PlayerEntity playerEntity,
-            DFCareer.EffectFlags effectFlags,
-            out int biographyMod)
-        {
-            DFCareer.ToleranceFlags toleranceFlags = DFCareer.ToleranceFlags.Normal;
-            biographyMod = 0;
-            bool isPlayer = target == playerEntity && playerEntity != null;
-
-            if ((effectFlags & DFCareer.EffectFlags.Paralysis) != 0)
-                toleranceFlags |= FormulaHelper.GetToleranceFlag(target.Career.Paralysis);
-            if ((effectFlags & DFCareer.EffectFlags.Magic) != 0)
-            {
-                toleranceFlags |= FormulaHelper.GetToleranceFlag(target.Career.Magic);
-                if (isPlayer) biographyMod += playerEntity.BiographyResistMagicMod;
-            }
-            if ((effectFlags & DFCareer.EffectFlags.Poison) != 0)
-            {
-                toleranceFlags |= FormulaHelper.GetToleranceFlag(target.Career.Poison);
-                if (isPlayer) biographyMod += playerEntity.BiographyResistPoisonMod;
-            }
-            if ((effectFlags & DFCareer.EffectFlags.Fire) != 0)
-                toleranceFlags |= FormulaHelper.GetToleranceFlag(target.Career.Fire);
-            if ((effectFlags & DFCareer.EffectFlags.Frost) != 0)
-                toleranceFlags |= FormulaHelper.GetToleranceFlag(target.Career.Frost);
-            if ((effectFlags & DFCareer.EffectFlags.Shock) != 0)
-                toleranceFlags |= FormulaHelper.GetToleranceFlag(target.Career.Shock);
-            if ((effectFlags & DFCareer.EffectFlags.Disease) != 0)
-            {
-                toleranceFlags |= FormulaHelper.GetToleranceFlag(target.Career.Disease);
-                if (isPlayer) biographyMod += playerEntity.BiographyResistDiseaseMod;
+                string upstreamEffectMod = ResolveDelegateModTitle(prevSavingThrowSpellEffect);
+                return hasCsfEffectMod ? $"CSF -> {upstreamEffectMod}" : upstreamEffectMod;
             }
 
-            return toleranceFlags;
-        }
-
-        /// <summary>
-        /// Applies career tolerance score adjustments (<c>+50</c> Immune, <c>+25</c> Resistant,
-        /// <c>-25</c> LowTolerance, <c>-50</c> CriticalWeakness).
-        /// </summary>
-        private static int ApplyToleranceFlagsOffset(DFCareer.ToleranceFlags toleranceFlags, int savingThrow)
-        {
-            if ((toleranceFlags & DFCareer.ToleranceFlags.Immune) != 0) savingThrow += 50;
-            if ((toleranceFlags & DFCareer.ToleranceFlags.CriticalWeakness) != 0) savingThrow -= 50;
-            if ((toleranceFlags & DFCareer.ToleranceFlags.LowTolerance) != 0) savingThrow -= 25;
-            if ((toleranceFlags & DFCareer.ToleranceFlags.Resistant) != 0) savingThrow += 25;
-            return savingThrow;
+            return hasCsfEffectMod ? ModCompatKeys.LABEL_CSF_MAT_SAVE : ModCompatKeys.LABEL_VANILLA_DFU;
         }
 
         private static string ResolveDelegateModTitle(Delegate del)

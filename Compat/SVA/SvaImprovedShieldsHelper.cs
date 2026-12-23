@@ -15,6 +15,25 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialDefenseResolver"/>
     internal static class SvaImprovedShieldsHelper
     {
+        // ShieldChangeMod.Items custom template indices corresponding to Buckler, Round, Kite, and Tower shields
+        private const int SHIELD_CHANGE_BUCKLER_TEMPLATE = 877;
+        private const int SHIELD_CHANGE_ROUND_TEMPLATE = 878;
+        private const int SHIELD_CHANGE_KITE_TEMPLATE = 879;
+        private const int SHIELD_CHANGE_TOWER_TEMPLATE = 880;
+
+        private const int ARTIFACT_SHIELD_AR_DIVISOR = 2;
+        private const int IMPROVED_SHIELDS_BASE_OFFSET = 3;
+
+        // Improved Shields material AC bonuses (-1..+6) added to IMPROVED_SHIELDS_BASE_OFFSET
+        private const int IMPROVED_TIER_BONUS_IRON = -1;
+        private const int IMPROVED_TIER_BONUS_STEEL = 0;
+        private const int IMPROVED_TIER_BONUS_SILVER_ELVEN = 1;
+        private const int IMPROVED_TIER_BONUS_DWARVEN = 2;
+        private const int IMPROVED_TIER_BONUS_MITHRIL = 3;
+        private const int IMPROVED_TIER_BONUS_ADAMANT_EBONY = 4;
+        private const int IMPROVED_TIER_BONUS_ORCISH = 5;
+        private const int IMPROVED_TIER_BONUS_DAEDRIC = 6;
+
         private static readonly BodyParts[] improvedBucklerParts =
             { BodyParts.LeftArm, BodyParts.Hands };
         private static readonly BodyParts[] improvedRoundShieldParts =
@@ -28,6 +47,8 @@ namespace CustomSkillFramework
         /// Resolves the <see cref="BodyParts"/> protected by <paramref name="shield"/>, applying
         /// <c>SphincterVision Improved Shields</c> coverage rules when active.
         /// </summary>
+        /// <param name="shield">Shield item being evaluated.</param>
+        /// <returns>Array of protected <see cref="BodyParts"/>, or an empty array when invalid.</returns>
         internal static BodyParts[] ResolveEffectiveShieldBodyParts(DaggerfallUnityItem shield)
         {
             if (shield == null || !shield.IsShield)
@@ -37,17 +58,17 @@ namespace CustomSkillFramework
             {
                 switch (shield.TemplateIndex)
                 {
-                    case 109:
-                    case 877:
+                    case (int)Armor.Buckler:
+                    case SHIELD_CHANGE_BUCKLER_TEMPLATE:
                         return improvedBucklerParts;
-                    case 110:
-                    case 878:
+                    case (int)Armor.Round_Shield:
+                    case SHIELD_CHANGE_ROUND_TEMPLATE:
                         return improvedRoundShieldParts;
-                    case 111:
-                    case 879:
+                    case (int)Armor.Kite_Shield:
+                    case SHIELD_CHANGE_KITE_TEMPLATE:
                         return improvedKiteShieldParts;
-                    case 112:
-                    case 880:
+                    case (int)Armor.Tower_Shield:
+                    case SHIELD_CHANGE_TOWER_TEMPLATE:
                         return improvedTowerShieldParts;
                 }
             }
@@ -60,14 +81,19 @@ namespace CustomSkillFramework
         /// converted <c>ShieldChangeMod.Items.*</c> shields by <see cref="CustomMaterialDefinition.EquivalentTier"/>
         /// plus <see cref="CustomMaterialDefinition.ShieldArmorRating"/> (halved for artifacts).
         /// </summary>
+        /// <param name="shield">Shield item being evaluated.</param>
+        /// <param name="mat">Resolved custom material definition, or <see langword="null"/> for vanilla shields.</param>
+        /// <returns>Effective total shield armor rating.</returns>
         internal static int ResolveEffectiveShieldArmorValue(DaggerfallUnityItem shield, CustomMaterialDefinition mat)
         {
             if (shield == null || !shield.IsShield)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue: early exit (null or non-shield item).");
                 return 0;
+            }
 
-            int customBonus = (mat != null && mat.ShieldArmorRating != 0)
-                ? (shield.IsArtifact ? mat.ShieldArmorRating / 2 : mat.ShieldArmorRating)
-                : 0;
+            int customBonus = ComputeCustomShieldArmorBonus(shield, mat);
 
             // Only replace base AR when ShieldChange has swapped the item into ShieldChangeMod.Items.*
             // (where ShieldChange.ShieldArmorValue fell back to default -2 + 3 = 1). Unconverted
@@ -76,7 +102,7 @@ namespace CustomSkillFramework
                 string.Equals(shield.GetType().Namespace, ModCompatKeys.SVA_IMPROVED_SHIELDS_NAMESPACE, StringComparison.Ordinal))
             {
                 int tierBonus = MapEquivalentTierToImprovedShieldBonus(mat.EquivalentTier);
-                int improvedBaseAr = Math.Max(1, tierBonus + 3);
+                int improvedBaseAr = Math.Max(1, tierBonus + IMPROVED_SHIELDS_BASE_OFFSET);
                 if (CustomSkillFrameworkMod.VerboseLogging)
                 {
                     CustomSkillFrameworkMod.LogTrace(
@@ -88,22 +114,36 @@ namespace CustomSkillFramework
             return shield.GetShieldArmorValue() + customBonus;
         }
 
-        /// <summary>Maps a <see cref="WeaponMaterialTypes"/> tier to Improved Shields' material bonus (<c>-1..+6</c>).</summary>
+        private static int ComputeCustomShieldArmorBonus(DaggerfallUnityItem shield, CustomMaterialDefinition mat)
+        {
+            if (mat == null || mat.ShieldArmorRating == 0)
+                return 0;
+
+            return shield.IsArtifact
+                ? mat.ShieldArmorRating / ARTIFACT_SHIELD_AR_DIVISOR
+                : mat.ShieldArmorRating;
+        }
+
+        /// <summary>
+        /// Maps a <see cref="WeaponMaterialTypes"/> tier to Improved Shields' material bonus (<c>-1..+6</c>).
+        /// </summary>
+        /// <param name="tier">Equivalent weapon/armor material tier.</param>
+        /// <returns>Improved Shields material AC bonus (<c>-1..+6</c>).</returns>
         internal static int MapEquivalentTierToImprovedShieldBonus(WeaponMaterialTypes tier)
         {
             switch (tier)
             {
-                case WeaponMaterialTypes.Iron: return -1;
-                case WeaponMaterialTypes.Steel: return 0;
+                case WeaponMaterialTypes.Iron: return IMPROVED_TIER_BONUS_IRON;
+                case WeaponMaterialTypes.Steel: return IMPROVED_TIER_BONUS_STEEL;
                 case WeaponMaterialTypes.Silver:
-                case WeaponMaterialTypes.Elven: return 1;
-                case WeaponMaterialTypes.Dwarven: return 2;
-                case WeaponMaterialTypes.Mithril: return 3;
+                case WeaponMaterialTypes.Elven: return IMPROVED_TIER_BONUS_SILVER_ELVEN;
+                case WeaponMaterialTypes.Dwarven: return IMPROVED_TIER_BONUS_DWARVEN;
+                case WeaponMaterialTypes.Mithril: return IMPROVED_TIER_BONUS_MITHRIL;
                 case WeaponMaterialTypes.Adamantium:
-                case WeaponMaterialTypes.Ebony: return 4;
-                case WeaponMaterialTypes.Orcish: return 5;
-                case WeaponMaterialTypes.Daedric: return 6;
-                default: return -1;
+                case WeaponMaterialTypes.Ebony: return IMPROVED_TIER_BONUS_ADAMANT_EBONY;
+                case WeaponMaterialTypes.Orcish: return IMPROVED_TIER_BONUS_ORCISH;
+                case WeaponMaterialTypes.Daedric: return IMPROVED_TIER_BONUS_DAEDRIC;
+                default: return IMPROVED_TIER_BONUS_IRON;
             }
         }
     }

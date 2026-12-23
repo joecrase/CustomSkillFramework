@@ -16,10 +16,15 @@ namespace CustomSkillFramework
     /// <seealso cref="CombatHudTelemetryRecorder"/>
     internal static class MaterialWeaponCombatResolver
     {
+        private const int ITEM_FLAG_BLUNT_WEAPON = 0x10;
+        private const float NEUTRAL_MULTIPLIER = 1.0f;
+
         /// <summary>
         /// Resolves a weapon strike described by <paramref name="ctx"/> and records outgoing or incoming
         /// Combat HUD snapshots, returning clamped non-negative damage.
         /// </summary>
+        /// <param name="ctx">Captured physical attack context.</param>
+        /// <returns>Clamped non-negative weapon damage dealt.</returns>
         internal static int ResolveWeaponAttack(in PhysicalAttackContext ctx)
         {
             int chanceToHitMod = ctx.ChanceToHitMod;
@@ -102,6 +107,8 @@ namespace CustomSkillFramework
                     NoticeBoardsCompat.UpdateIncomingHudForEliteBoss(ctx.Attacker, ctx.Target, damage - eliteBossDelta, damage);
             }
 
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"MaterialWeaponCombatResolver.ResolveWeaponAttack: weapon='{ctx.Weapon?.shortName ?? "null"}', hit={hitSuccess}, damage={damage}.");
 
             return damage;
         }
@@ -118,21 +125,7 @@ namespace CustomSkillFramework
             out int eliteBossDelta)
         {
             int damage = FormulaHelper.CalculateWeaponAttackDamage(ctx.Attacker, ctx.Target, ctx.DamageModifiers, ctx.WeaponAnimTime, ctx.Weapon);
-            int customMatVsDmg = 0;
-            if (ctx.WeaponMat != null)
-            {
-                // Vanilla CalculateWeaponAttackDamage added weapon.GetWeaponMaterialModifier() which is 0 for >= 10
-                customMatVsDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(ctx.WeaponMat.DamageVsTarget, ctx.Target);
-                int scaledMatBonus = CustomTomeOfBattleCompat.ApplyScaledPowerToCustomMaterialBonus(
-                    ctx.Attacker,
-                    ctx.WeaponMat.DamageModifier + customMatVsDmg);
-                damage = Mathf.Max(1, damage + scaledMatBonus);
-
-                // Flat-first, multiplier-second: scale outgoing weapon damage by DamageMultiplierVsTarget
-                float targetDmgMult = CustomMaterialMultiplierResolver.ResolveTargetDamageMultiplier(ctx.WeaponMat, ctx.Target);
-                if (!Mathf.Approximately(targetDmgMult, 1.0f))
-                    damage = Mathf.Max(0, Mathf.RoundToInt(damage * targetDmgMult));
-            }
+            damage = ApplyCustomOutgoingWeaponDamage(in ctx, damage, out int customMatVsDmg);
 
             int preBackstabDmg = damage;
             damage = FormulaHelper.CalculateBackstabDamage(damage, ctx.BackstabChance);
@@ -149,7 +142,7 @@ namespace CustomSkillFramework
             {
                 float weaponTypeMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
                     ctx.Target, ctx.StruckBodyPart, ctx.Weapon);
-                if (!Mathf.Approximately(weaponTypeMult, 1.0f))
+                if (!Mathf.Approximately(weaponTypeMult, NEUTRAL_MULTIPLIER))
                     damage = Mathf.Max(0, Mathf.RoundToInt(damage * weaponTypeMult));
             }
 
@@ -161,24 +154,60 @@ namespace CustomSkillFramework
 
             if (ctx.Attacker == ctx.Player)
             {
-                bool isSkeleton = ctx.Target is EnemyEntity enemyTarget && enemyTarget.CareerIndex == (int)MonsterCareers.SkeletalWarrior;
-                snap.TierBypassedByMaterial = ctx.TierBypassedByMaterial;
-                snap.CustomMaterialVsDamage = customMatVsDmg;
-                snap.CustomMaterialName = weaponMatSource;
-                snap.BackstabTriggered = backstabTriggered;
-                snap.ApplyDamageDefenseBreakdown(defBreakdown);
-                snap.IsSkeletonEdgedHalf = isSkeleton && (ctx.Weapon.flags & 0x10) == 0;
-                snap.IsSkeletonSilverDouble = isSkeleton && ctx.Weapon.NativeMaterialValue == (int)WeaponMaterialTypes.Silver;
-                snap.OnHitPoisonName = CustomMaterialHitEffects.lastRolledPoisonName;
-                snap.OnHitPoisonSucceeded = CustomMaterialHitEffects.lastRolledPoisonSucceeded;
-                snap.OnHitEffectName = CustomMaterialHitEffects.lastRolledEffectName;
-                snap.OnHitEffectSucceeded = CustomMaterialHitEffects.lastRolledEffectSucceeded;
-                snap.CustomPropsAwareness = CombatHudFormatter.FormatCustomPropertiesAwareness(ctx.WeaponMat, ctx.Target, ctx.StruckBodyPart);
-                snap.ExternalDamageDelta = CustomMaterialCombatHooks.LastExternalWeaponDamageDelta;
-                snap.ExternalDamageProvider = CombatHudTelemetryRecorder.ResolveExternalDamageProviderTitle();
+                PopulatePlayerOutgoingDamageSnapshot(
+                    in ctx, weaponMatSource, in defBreakdown, customMatVsDmg, backstabTriggered, ref snap);
             }
 
             return damage;
+        }
+
+        private static int ApplyCustomOutgoingWeaponDamage(
+            in PhysicalAttackContext ctx,
+            int baseDamage,
+            out int customMatVsDmg)
+        {
+            customMatVsDmg = 0;
+            if (ctx.WeaponMat == null)
+                return baseDamage;
+
+            // Vanilla CalculateWeaponAttackDamage added weapon.GetWeaponMaterialModifier() which is 0 for >= 10
+            customMatVsDmg = CustomMaterialTargetResolver.ResolveTargetDictionaryValue(ctx.WeaponMat.DamageVsTarget, ctx.Target);
+            int scaledMatBonus = CustomTomeOfBattleCompat.ApplyScaledPowerToCustomMaterialBonus(
+                ctx.Attacker,
+                ctx.WeaponMat.DamageModifier + customMatVsDmg);
+            int damage = Mathf.Max(1, baseDamage + scaledMatBonus);
+
+            // Flat-first, multiplier-second: scale outgoing weapon damage by DamageMultiplierVsTarget
+            float targetDmgMult = CustomMaterialMultiplierResolver.ResolveTargetDamageMultiplier(ctx.WeaponMat, ctx.Target);
+            if (!Mathf.Approximately(targetDmgMult, NEUTRAL_MULTIPLIER))
+                damage = Mathf.Max(0, Mathf.RoundToInt(damage * targetDmgMult));
+
+            return damage;
+        }
+
+        private static void PopulatePlayerOutgoingDamageSnapshot(
+            in PhysicalAttackContext ctx,
+            string weaponMatSource,
+            in CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown,
+            int customMatVsDmg,
+            bool backstabTriggered,
+            ref LastPlayerAttackSnapshot snap)
+        {
+            bool isSkeleton = ctx.Target is EnemyEntity enemyTarget && enemyTarget.CareerIndex == (int)MonsterCareers.SkeletalWarrior;
+            snap.TierBypassedByMaterial = ctx.TierBypassedByMaterial;
+            snap.CustomMaterialVsDamage = customMatVsDmg;
+            snap.CustomMaterialName = weaponMatSource;
+            snap.BackstabTriggered = backstabTriggered;
+            snap.ApplyDamageDefenseBreakdown(defBreakdown);
+            snap.IsSkeletonEdgedHalf = isSkeleton && (ctx.Weapon.flags & ITEM_FLAG_BLUNT_WEAPON) == 0;
+            snap.IsSkeletonSilverDouble = isSkeleton && ctx.Weapon.NativeMaterialValue == (int)WeaponMaterialTypes.Silver;
+            snap.OnHitPoisonName = CustomMaterialHitEffects.lastRolledPoisonName;
+            snap.OnHitPoisonSucceeded = CustomMaterialHitEffects.lastRolledPoisonSucceeded;
+            snap.OnHitEffectName = CustomMaterialHitEffects.lastRolledEffectName;
+            snap.OnHitEffectSucceeded = CustomMaterialHitEffects.lastRolledEffectSucceeded;
+            snap.CustomPropsAwareness = CombatHudFormatter.FormatCustomPropertiesAwareness(ctx.WeaponMat, ctx.Target, ctx.StruckBodyPart);
+            snap.ExternalDamageDelta = CustomMaterialCombatHooks.LastExternalWeaponDamageDelta;
+            snap.ExternalDamageProvider = CombatHudTelemetryRecorder.ResolveExternalDamageProviderTitle();
         }
 
         /// <summary>Returns whether <paramref name="defBreakdown"/> reflects active custom armor protection.</summary>

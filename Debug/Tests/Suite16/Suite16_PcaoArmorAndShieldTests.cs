@@ -125,10 +125,25 @@ namespace CustomSkillFramework
             DaggerfallUnityItem slashSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             DaggerfallUnityItem bluntMace = ItemBuilder.CreateWeapon(Weapons.Mace, WeaponMaterialTypes.Iron);
 
-            int postSlash = PcaoDefenseAndArmorHelper.ApplyArmorAndCustomMitigation(
-                attacker, player, slashSword, (int)BodyParts.Chest, 100, isUnarmed: false, bluntWep: false, shieldBlocked: false, naturalDamResist: 0f);
-            int postBlunt = PcaoDefenseAndArmorHelper.ApplyArmorAndCustomMitigation(
-                attacker, player, bluntMace, (int)BodyParts.Chest, 100, isUnarmed: false, bluntWep: true, shieldBlocked: false, naturalDamResist: 0f);
+            var slashMitInput = new PcaoDefenseAndArmorHelper.PcaoMitigationInput
+            {
+                Attacker = attacker,
+                Target = player,
+                Weapon = slashSword,
+                StruckBodyPart = (int)BodyParts.Chest,
+                Damage = 100
+            };
+            var bluntMitInput = new PcaoDefenseAndArmorHelper.PcaoMitigationInput
+            {
+                Attacker = attacker,
+                Target = player,
+                Weapon = bluntMace,
+                StruckBodyPart = (int)BodyParts.Chest,
+                Damage = 100,
+                IsBluntWeapon = true
+            };
+            int postSlash = PcaoDefenseAndArmorHelper.ApplyArmorAndCustomMitigation(in slashMitInput);
+            int postBlunt = PcaoDefenseAndArmorHelper.ApplyArmorAndCustomMitigation(in bluntMitInput);
 
             // Tier 9 Slashing (42% * 0.85 cond - 3 FlatDR = 33) * 0.5x Slashing mult = 16; Tier 9 Blunt (48% * 0.85 cond - 3 FlatDR = 38)
             bool s4Ok = postSlash < postBlunt && postSlash <= 25 && postBlunt >= 35;

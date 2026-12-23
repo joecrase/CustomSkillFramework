@@ -18,12 +18,26 @@ namespace CustomSkillFramework
     /// <seealso cref="CombatHudFormatter"/>
     internal static class CombatOutgoingHudRenderer
     {
+        private const int HUD_LABEL_FONT_SIZE = 13;
+        private const string COLOR_POSITIVE_HEX = "#88FF88";
+        private const string COLOR_NEGATIVE_HEX = "#FF7777";
+        private const string COLOR_ACCENT_HEX = "#77CCFF";
+        private const string COLOR_MUTED_HEX = "#AAAAAA";
+        private const string COLOR_WARN_HEX = "#FFAA66";
+
         /// <summary>
         /// Renders all 6 lines of the outgoing combat HUD panel for <paramref name="player"/>.
         /// </summary>
         /// <param name="player">The active <see cref="PlayerEntity"/>.</param>
         internal static void RenderAllLines(PlayerEntity player)
         {
+            if (player == null)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CombatOutgoingHudRenderer.RenderAllLines: early exit (player is null).");
+                return;
+            }
+
             DaggerfallUnityItem activeWeapon = CombatCrosshairScanner.GetActivePlayerWeapon(player);
             CrosshairBaseModifiers baseMods = RenderBaseHitLine(player, activeWeapon, out CustomMaterialDefinition weaponCustomMat);
             RenderCrosshairTargetLine(player, activeWeapon, weaponCustomMat, baseMods);
@@ -63,25 +77,7 @@ namespace CustomSkillFramework
                 ? CustomMaterialRegistry.GetMaterialForItem(activeWeapon)
                 : null;
 
-            int matToHit = 0;
-            if (activeWeapon != null)
-            {
-                if (SvaCompatBridge.IsActive)
-                {
-                    matToHit = SvaAttackPipeline.ComputeSvaWeaponMaterialToHit(activeWeapon, weaponCustomMat);
-                }
-                else if (PcaoCompatBridge.IsArmorHitFormulaActive)
-                {
-                    matToHit = PcaoAttackPipeline.ComputePcaoWeaponMaterialToHit(activeWeapon, weaponCustomMat);
-                }
-                else
-                {
-                    matToHit = weaponCustomMat != null
-                        ? weaponCustomMat.EffectiveToHitModifier
-                        : FormulaHelper.CalculateWeaponToHit(activeWeapon);
-                }
-            }
-
+            int matToHit = ComputeActiveWeaponMaterialToHit(activeWeapon, weaponCustomMat);
             var profMods = FormulaHelper.CalculateProficiencyModifiers(player, activeWeapon);
             var racialMods = FormulaHelper.CalculateRacialModifiers(player, activeWeapon, player);
             int enchantToHit = player.ChanceToHitModifier;
@@ -94,19 +90,43 @@ namespace CustomSkillFramework
                 RacialToHit = racialMods.toHitMod,
                 EnchantToHit = enchantToHit
             };
-            string overhaulMatBadge = SvaCompatBridge.IsActive
-                ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA)
-                : (PcaoCompatBridge.IsArmorHitFormulaActive ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO) : string.Empty);
+
+            string overhaulMatBadge = ResolveActiveCombatOverhaulBadge();
             string matTag = weaponCustomMat != null
-                ? $" <color=#77CCFF>[{weaponCustomMat.DisplayName}]</color>{overhaulMatBadge}"
+                ? $" <color={COLOR_ACCENT_HEX}>[{weaponCustomMat.DisplayName}]</color>{overhaulMatBadge}"
                 : overhaulMatBadge;
             string basePrefix = $"{skillName} {liveSkill}% | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | Race {racialMods.toHitMod:+#;-#;0}% | Ench {enchantToHit:+#;-#;0}%";
             string baseLine = SvaCompatBridge.IsActive
-                ? $"<b>Base:</b> {basePrefix} | {SvaCombatHudTelemetry.FormatOutgoingExtraTerms(player, activeWeapon, weaponSkillId, liveSkill)} => <color=#88FF88><b>{baseMods.Total:+#;-#;0}%</b></color>"
-                : $"<b>Base:</b> {skillDisplay} | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | Race {racialMods.toHitMod:+#;-#;0}% | Ench {enchantToHit:+#;-#;0}% => <color=#88FF88><b>{baseMods.Total:+#;-#;0}%</b></color>";
-            GUILayout.Label(baseLine, CreateRichStyle(13));
+                ? $"<b>Base:</b> {basePrefix} | {SvaCombatHudTelemetry.FormatOutgoingExtraTerms(player, activeWeapon, weaponSkillId, liveSkill)} => <color={COLOR_POSITIVE_HEX}><b>{baseMods.Total:+#;-#;0}%</b></color>"
+                : $"<b>Base:</b> {skillDisplay} | Mat {matToHit:+#;-#;0}%{matTag} | Prof {profMods.toHitMod:+#;-#;0}% | Race {racialMods.toHitMod:+#;-#;0}% | Ench {enchantToHit:+#;-#;0}% => <color={COLOR_POSITIVE_HEX}><b>{baseMods.Total:+#;-#;0}%</b></color>";
+            GUILayout.Label(baseLine, CreateRichStyle(HUD_LABEL_FONT_SIZE));
 
             return baseMods;
+        }
+
+        private static int ComputeActiveWeaponMaterialToHit(DaggerfallUnityItem activeWeapon, CustomMaterialDefinition weaponCustomMat)
+        {
+            if (activeWeapon == null)
+                return 0;
+
+            if (SvaCompatBridge.IsActive)
+                return SvaAttackPipeline.ComputeSvaWeaponMaterialToHit(activeWeapon, weaponCustomMat);
+
+            if (PcaoCompatBridge.IsArmorHitFormulaActive)
+                return PcaoAttackPipeline.ComputePcaoWeaponMaterialToHit(activeWeapon, weaponCustomMat);
+
+            return weaponCustomMat != null
+                ? weaponCustomMat.EffectiveToHitModifier
+                : FormulaHelper.CalculateWeaponToHit(activeWeapon);
+        }
+
+        private static string ResolveActiveCombatOverhaulBadge()
+        {
+            if (SvaCompatBridge.IsActive)
+                return CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA);
+            if (PcaoCompatBridge.IsArmorHitFormulaActive)
+                return CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO);
+            return string.Empty;
         }
 
         /// <summary>
@@ -121,7 +141,7 @@ namespace CustomSkillFramework
             EnemyEntity crosshairEnemy = CombatCrosshairScanner.FindCrosshairEnemy(out float targetDist);
             if (crosshairEnemy == null)
             {
-                GUILayout.Label("<b>Crosshair Target:</b> <color=#AAAAAA>None</color>", CreateRichStyle(13));
+                GUILayout.Label($"<b>Crosshair Target:</b> <color={COLOR_MUTED_HEX}>None</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
                 return;
             }
 
@@ -135,8 +155,8 @@ namespace CustomSkillFramework
 
             GUILayout.Label(
                 $"<b>Crosshair ({crosshairEnemy.Name}) {reachTag}:</b> {targetBreakdown} => " +
-                $"<color=#77CCFF><b>Target Mod: {targetMod:+#;-#;0}%</b></color>",
-                CreateRichStyle(13));
+                $"<color={COLOR_ACCENT_HEX}><b>Target Mod: {targetMod:+#;-#;0}%</b></color>",
+                CreateRichStyle(HUD_LABEL_FONT_SIZE));
         }
 
         /// <summary>
@@ -145,10 +165,10 @@ namespace CustomSkillFramework
         private static string ResolveCrosshairReachTag(EnemyEntity enemy, float targetDist, float reach)
         {
             if (enemy.CurrentHealth <= 0)
-                return "<color=#FF7777>[DEAD]</color>";
+                return $"<color={COLOR_NEGATIVE_HEX}>[DEAD]</color>";
             if (targetDist <= reach)
-                return "<color=#88FF88>[In Reach]</color>";
-            return $"<color=#FFAA66>[{targetDist:F1}m]</color>";
+                return $"<color={COLOR_POSITIVE_HEX}>[In Reach]</color>";
+            return $"<color={COLOR_WARN_HEX}>[{targetDist:F1}m]</color>";
         }
 
         /// <summary>
@@ -156,10 +176,10 @@ namespace CustomSkillFramework
         /// </summary>
         private static void RenderEmptyLastAttackLines()
         {
-            GUILayout.Label("<b>Last Swing:</b> <color=#AAAAAA>No attacks recorded yet</color>", CreateRichStyle(13));
-            GUILayout.Label("<b>Accuracy Special Effects:</b> <color=#AAAAAA>—</color>", CreateRichStyle(13));
-            GUILayout.Label("<b>Weapon & Damage:</b> <color=#AAAAAA>—</color>", CreateRichStyle(13));
-            GUILayout.Label("<b>Damage Special Effects:</b> <color=#AAAAAA>—</color>", CreateRichStyle(13));
+            GUILayout.Label($"<b>Last Swing:</b> <color={COLOR_MUTED_HEX}>No attacks recorded yet</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+            GUILayout.Label($"<b>Accuracy Special Effects:</b> <color={COLOR_MUTED_HEX}>—</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+            GUILayout.Label($"<b>Weapon & Damage:</b> <color={COLOR_MUTED_HEX}>—</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+            GUILayout.Label($"<b>Damage Special Effects:</b> <color={COLOR_MUTED_HEX}>—</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
         }
 
         /// <summary>
@@ -171,13 +191,13 @@ namespace CustomSkillFramework
             if (snap.IsIneffectiveMaterial)
             {
                 GUILayout.Label(
-                    $"<b>Last Swing vs {snap.TargetName}:</b> <color=#FF7777><b>[INEFFECTIVE MATERIAL — Requires {snap.RequiredMaterialTier}]</b></color>",
-                    CreateRichStyle(13));
-                GUILayout.Label("<b>Accuracy Special Effects:</b> <color=#AAAAAA>Blocked by material tier</color>", CreateRichStyle(13));
+                    $"<b>Last Swing vs {snap.TargetName}:</b> <color={COLOR_NEGATIVE_HEX}><b>[INEFFECTIVE MATERIAL — Requires {snap.RequiredMaterialTier}]</b></color>",
+                    CreateRichStyle(HUD_LABEL_FONT_SIZE));
+                GUILayout.Label($"<b>Accuracy Special Effects:</b> <color={COLOR_MUTED_HEX}>Blocked by material tier</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
                 return;
             }
 
-            string outcomeColor = snap.IsHit ? "#88FF88" : "#FF7777";
+            string outcomeColor = snap.IsHit ? COLOR_POSITIVE_HEX : COLOR_NEGATIVE_HEX;
             string outcomeText = snap.IsHit ? "HIT" : "MISS";
 
             string partName = snap.BodyPart >= 0 && snap.BodyPart <= (int)BodyParts.Feet
@@ -185,57 +205,50 @@ namespace CustomSkillFramework
                 : "Body";
             string armorSrc = CombatFormulaPanelRenderer.FormatModBadge(snap.ArmorFormulaProvider);
             string hitResolverTag = CombatFormulaPanelRenderer.FormatModBadge(snap.SuccessfulHitProvider);
-
             int specialAccTotal = snap.WeaponVsTargetHitMod + snap.DefenderEvadeHitMod +
-                                  snap.WeaponAdjHitDelta + snap.BackstabMod +
-                                  snap.AdrenalineMod + snap.CritStrikeMod;
+            snap.WeaponAdjHitDelta + snap.BackstabMod +
+            snap.AdrenalineMod + snap.CritStrikeMod;
             int rawSum = snap.PreSwingPreAcChance + snap.TargetArmorMod +
-                         snap.SwingToHitMod + specialAccTotal;
+            snap.SwingToHitMod + specialAccTotal;
             string clampNote = rawSum != snap.FinalClampedChance ? $" (Raw {rawSum}%->Clamp)" : string.Empty;
             string swingLabel = !string.IsNullOrEmpty(snap.SwingDirection) ? snap.SwingDirection : "None";
-
             GUILayout.Label(
-                $"<b>Last Swing vs {snap.TargetName}:</b> Pre-Swing {snap.PreSwingPreAcChance}% | " +
+                $"Last Swing vs {snap.TargetName}: Pre-Swing {snap.PreSwingPreAcChance}% | " +
                 $"{partName} Armor {snap.TargetArmorMod:+#;-#;0}%{armorSrc} | " +
                 $"Swing {swingLabel} ({snap.SwingToHitMod:+#;-#;0}%) | " +
                 $"Special {specialAccTotal:+#;-#;0}% => " +
-                $"<b>Chance {snap.FinalClampedChance}%{clampNote} vs Rolled {snap.RolledValue}</b>{hitResolverTag} " +
-                $"<color={outcomeColor}><b>[{outcomeText}]</b></color>",
-                CreateRichStyle(13));
-
+                $"Chance {snap.FinalClampedChance}%{clampNote} vs Rolled {snap.RolledValue}{hitResolverTag} " +
+                $"<color={outcomeColor}>[{outcomeText}]",
+                CreateRichStyle(HUD_LABEL_FONT_SIZE));
             string accSpecials = CombatHudFormatter.BuildAccuracySpecialEffectsText(snap);
-            GUILayout.Label($"<b>Accuracy Special Effects:</b> {accSpecials}", CreateRichStyle(13));
+            GUILayout.Label($"Accuracy Special Effects: {accSpecials}", CreateRichStyle(HUD_LABEL_FONT_SIZE));
         }
-
-        /// <summary>
+        /// 
         /// Renders Lines 5 and 6 (reconstructed base weapon roll, STR/material/swing/proficiency/racial
         /// modifiers, total damage dealt, and special damage/on-hit effects).
-        /// </summary>
+        /// 
         private static void RenderLastDamageLines(LastPlayerAttackSnapshot snap)
         {
             string wepLabel = !string.IsNullOrEmpty(snap.WeaponName) ? snap.WeaponName : "Unarmed";
             if (!snap.IsHit || snap.DamageDealt <= 0)
             {
                 string reason = snap.IsIneffectiveMaterial ? "Ineffective material" : "No damage dealt";
-                GUILayout.Label($"<b>Weapon & Damage ({wepLabel}):</b> <color=#AAAAAA>{reason} (0)</color>", CreateRichStyle(13));
-                GUILayout.Label("<b>Damage Special Effects:</b> <color=#AAAAAA>None</color>", CreateRichStyle(13));
+                GUILayout.Label($"Weapon & Damage ({wepLabel}): <color={COLOR_MUTED_HEX}>{reason} (0)", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+                GUILayout.Label($"Damage Special Effects: <color={COLOR_MUTED_HEX}>None", CreateRichStyle(HUD_LABEL_FONT_SIZE));
                 return;
             }
-
             int impliedRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(snap);
             string dmgSpecials = CombatHudFormatter.BuildDamageSpecialEffectsText(snap);
             string dmgSwingLabel = !string.IsNullOrEmpty(snap.SwingDirection) ? snap.SwingDirection : "None";
             int flatSpecialDmg = snap.TargetBonusDamageMod + snap.CustomMaterialVsDamage +
-                                 snap.ExternalDamageDelta - snap.DefenderDamageReduction;
-
+            snap.ExternalDamageDelta - snap.DefenderDamageReduction;
             GUILayout.Label(
-                $"<b>Weapon & Damage ({wepLabel}):</b> Roll ~{impliedRoll} | STR {snap.StrengthDamageMod:+#;-#;0} | " +
+                $"Weapon & Damage ({wepLabel}): Roll ~{impliedRoll} | STR {snap.StrengthDamageMod:+#;-#;0} | " +
                 $"Mat {snap.MaterialDamageMod:+#;-#;0} | Swing {dmgSwingLabel} ({snap.SwingDamageMod:+#;-#;0}) | " +
                 $"Prof/Race {snap.ProfAndRaceDamageMod:+#;-#;0} | Special {flatSpecialDmg:+#;-#;0} => " +
-                $"<color=#88FF88><b>Total Damage: {snap.DamageDealt}</b></color>",
-                CreateRichStyle(13));
-
-            GUILayout.Label($"<b>Damage Special Effects:</b> {dmgSpecials}", CreateRichStyle(13));
+                $"<color={COLOR_POSITIVE_HEX}>Total Damage: {snap.DamageDealt}",
+                CreateRichStyle(HUD_LABEL_FONT_SIZE));
+            GUILayout.Label($"Damage Special Effects: {dmgSpecials}", CreateRichStyle(HUD_LABEL_FONT_SIZE));
         }
 
         /// <summary>

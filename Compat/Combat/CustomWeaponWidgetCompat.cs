@@ -1,30 +1,31 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using DaggerfallWorkshop.Game.Items;
-using DaggerfallWorkshop.Game.Utility.ModSupport;
 
 namespace CustomSkillFramework
 {
     /// <summary>
     /// Compatibility bridge for RedRoryOTheGlen's <b>Weapon Widget</b>
     /// (<c>GUID: 9f301f2b-298b-43d8-8f3f-c54deaa841e0</c>, <c>FPSWeaponClone</c>), ensuring custom
-    /// material weapons render with blade-only atlas tinting (or <c>ScreenWeapon.Tint</c> for custom
-    /// sprite overrides like Crossbow/Spear) while keeping bare-fist weapons (<c>ItemKnuckles</c>)
+    /// material weapons render with blade-only atlas tinting (or metal-only RGB sprite tinting for
+    /// custom sprite overrides like Crossbow/Spear) while keeping bare-fist weapons (<c>ItemKnuckles</c>)
     /// untinted in first person and leaving pure vanilla items untouched.
     /// </summary>
     /// <seealso cref="CustomMaterialWeaponVisualHook"/>
     /// <seealso cref="CustomMaterialFpsWeaponAtlasHelper"/>
     internal static class CustomWeaponWidgetCompat
     {
+        private const BindingFlags PRIVATE_INSTANCE_FLAGS = BindingFlags.Instance | BindingFlags.NonPublic;
+
         private static bool wwActiveChecked;
         private static bool wwActiveCached;
         private static bool reflectionInitialized;
         private static bool wwCustomAtlasApplied;
         private static bool? testIsActiveOverride;
 
-        private static Mod cachedWwMod;
         private static Type fpsWeaponCloneType;
         private static FieldInfo customWeaponOverridesField;
         private static FieldInfo customTexturesField;
@@ -33,9 +34,13 @@ namespace CustomSkillFramework
         private static MonoBehaviour cachedCloneBehaviour;
         private static bool searchedCloneOnce;
         private static string lastAppliedSpriteTintKey;
-        private static System.Collections.Generic.Dictionary<int, Texture2D> lastTintedLiveDictionary;
+        private static Dictionary<int, Texture2D> lastTintedLiveDictionary;
 
-        /// <summary>Returns <see langword="true"/> when Weapon Widget is enabled (or overridden in tests).</summary>
+        /// <summary>
+        /// Returns <see langword="true"/> when Weapon Widget is enabled in <c>ModManager</c>
+        /// (or explicitly overridden via <see cref="SetSelfTestOverrides"/>).
+        /// </summary>
+        /// <returns><see langword="true"/> if Weapon Widget is active; otherwise <see langword="false"/>.</returns>
         internal static bool IsWeaponWidgetActive()
         {
             if (testIsActiveOverride.HasValue)
@@ -44,8 +49,10 @@ namespace CustomSkillFramework
             if (!wwActiveChecked)
             {
                 wwActiveChecked = true;
-                cachedWwMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_WEAPON_WIDGET, ModCompatKeys.MOD_WEAPON_WIDGET);
-                wwActiveCached = cachedWwMod != null;
+                wwActiveCached = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_WEAPON_WIDGET, ModCompatKeys.MOD_WEAPON_WIDGET) != null;
+
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomWeaponWidgetCompat.IsWeaponWidgetActive: detected={wwActiveCached}.");
             }
             return wwActiveCached;
         }
@@ -169,6 +176,10 @@ namespace CustomSkillFramework
         /// copies so custom sprite weapons (<c>Crossbow</c>, <c>Spear</c>) keep wooden shafts/stocks
         /// and hands natural while tinting metallic blades and prods.
         /// </summary>
+        /// <param name="clone">Active <c>FPSWeaponClone</c> component instance.</param>
+        /// <param name="weapon">Equipped custom-material weapon item.</param>
+        /// <param name="mat">Resolved custom material definition.</param>
+        /// <param name="parsedTint">Parsed RGB tint color.</param>
         private static void SyncCustomSpriteOverrideTextures(
             MonoBehaviour clone,
             DaggerfallUnityItem weapon,
@@ -176,13 +187,17 @@ namespace CustomSkillFramework
             Color parsedTint)
         {
             if (customTexturesField == null || currentTemplateIndexField == null)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomWeaponWidgetCompat.SyncCustomSpriteOverrideTextures: early exit (missing customTextures or currentTemplateIndex field).");
                 return;
+            }
 
             // Wait until FPSWeaponClone.OnGUI has completed LoadWeaponAtlas() for this weapon template
             if (!(currentTemplateIndexField.GetValue(clone) is int loadedTemplate) || loadedTemplate != weapon.TemplateIndex)
                 return;
 
-            var liveTextures = customTexturesField.GetValue(clone) as System.Collections.Generic.Dictionary<int, Texture2D>;
+            var liveTextures = customTexturesField.GetValue(clone) as Dictionary<int, Texture2D>;
             if (liveTextures == null || liveTextures.Count == 0)
                 return;
 
@@ -194,23 +209,14 @@ namespace CustomSkillFramework
                 return;
             }
 
-            var tintedDict = WeaponWidgetSpriteTintHelper.GetOrBuildTintedSpriteSet(
+            Dictionary<int, Texture2D> tintedDict = WeaponWidgetSpriteTintHelper.GetOrBuildTintedSpriteSet(
                 cacheKey,
                 liveTextures,
                 weapon.TemplateIndex,
                 parsedTint);
 
-            if (curCustomTextureField != null && curCustomTextureField.GetValue(clone) is Texture2D activeTex && activeTex != null)
-            {
-                foreach (var kvp in liveTextures)
-                {
-                    if (ReferenceEquals(kvp.Value, activeTex) && tintedDict.TryGetValue(kvp.Key, out Texture2D tintedActive))
-                    {
-                        curCustomTextureField.SetValue(clone, tintedActive);
-                        break;
-                    }
-                }
-            }
+            // Swap curCustomTexture before overwriting liveTextures so the active frame updates immediately
+            ReplaceActiveCustomTextureIfMatched(clone, liveTextures, tintedDict);
 
             foreach (var kvp in tintedDict)
                 liveTextures[kvp.Key] = kvp.Value;
@@ -221,6 +227,31 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace($"CustomWeaponWidgetCompat.SyncCustomSpriteOverrideTextures: applied metal-only sprite tint for '{cacheKey}'.");
         }
 
+        /// <summary>
+        /// Updates <c>FPSWeaponClone.curCustomTexture</c> when it still references one of the untinted
+        /// frames in <paramref name="liveTextures"/> so the currently rendered frame reflects the tint immediately.
+        /// </summary>
+        /// <param name="clone">Active <c>FPSWeaponClone</c> component instance.</param>
+        /// <param name="liveTextures">Live untinted frame dictionary currently held by <paramref name="clone"/>.</param>
+        /// <param name="tintedDict">Tinted replacement frames keyed by frame index.</param>
+        private static void ReplaceActiveCustomTextureIfMatched(
+            MonoBehaviour clone,
+            Dictionary<int, Texture2D> liveTextures,
+            Dictionary<int, Texture2D> tintedDict)
+        {
+            if (curCustomTextureField == null || !(curCustomTextureField.GetValue(clone) is Texture2D activeTex) || activeTex == null)
+                return;
+
+            foreach (var kvp in liveTextures)
+            {
+                if (ReferenceEquals(kvp.Value, activeTex) && tintedDict.TryGetValue(kvp.Key, out Texture2D tintedActive))
+                {
+                    curCustomTextureField.SetValue(clone, tintedActive);
+                    break;
+                }
+            }
+        }
+
         /// <summary>Clears cached tinted sprite override textures and resets sprite sync state.</summary>
         internal static void ClearCache()
         {
@@ -229,6 +260,9 @@ namespace CustomSkillFramework
             WeaponWidgetSpriteTintHelper.ClearCache();
         }
 
+        /// <summary>
+        /// Lazily resolves <c>FPSWeaponClone</c> reflection fields once per session.
+        /// </summary>
         private static void EnsureReflectionInitialized()
         {
             if (reflectionInitialized)
@@ -236,13 +270,20 @@ namespace CustomSkillFramework
 
             reflectionInitialized = true;
             fpsWeaponCloneType = ModCompatHelper.FindLoadedType(ModCompatKeys.WW_TYPE_FPS_WEAPON_CLONE);
-            if (fpsWeaponCloneType != null)
+            if (fpsWeaponCloneType == null)
             {
-                customWeaponOverridesField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CUSTOM_WEAPON_OVERRIDES, BindingFlags.Instance | BindingFlags.NonPublic);
-                customTexturesField = fpsWeaponCloneType.GetField(ModCompatKeys.TOB_FIELD_CUSTOM_TEXTURES, BindingFlags.Instance | BindingFlags.NonPublic);
-                currentTemplateIndexField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CURRENT_TEMPLATE_INDEX, BindingFlags.Instance | BindingFlags.NonPublic);
-                curCustomTextureField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CUR_CUSTOM_TEXTURE, BindingFlags.Instance | BindingFlags.NonPublic);
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomWeaponWidgetCompat.EnsureReflectionInitialized: FPSWeaponClone type not found.");
+                return;
             }
+
+            customWeaponOverridesField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CUSTOM_WEAPON_OVERRIDES, PRIVATE_INSTANCE_FLAGS);
+            customTexturesField = fpsWeaponCloneType.GetField(ModCompatKeys.TOB_FIELD_CUSTOM_TEXTURES, PRIVATE_INSTANCE_FLAGS);
+            currentTemplateIndexField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CURRENT_TEMPLATE_INDEX, PRIVATE_INSTANCE_FLAGS);
+            curCustomTextureField = fpsWeaponCloneType.GetField(ModCompatKeys.WW_FIELD_CUR_CUSTOM_TEXTURE, PRIVATE_INSTANCE_FLAGS);
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomWeaponWidgetCompat.EnsureReflectionInitialized: resolved fields (overrides={customWeaponOverridesField != null}, textures={customTexturesField != null}, templateIdx={currentTemplateIndexField != null}, curTex={curCustomTextureField != null}).");
         }
     }
 }

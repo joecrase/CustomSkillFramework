@@ -176,7 +176,7 @@ namespace CustomSkillFramework
             }
 
             var svaSnap = SvaLiveSettingsSnapshot.Capture();
-            SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
+            SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
             int hpBeforeArrow = state.EnemyA.CurrentHealth;
             DaggerfallMissile arrowPrefab = enemyAttack != null ? enemyAttack.ArrowMissilePrefab : null;
             Vector3 liveOrigin = state.Origin;

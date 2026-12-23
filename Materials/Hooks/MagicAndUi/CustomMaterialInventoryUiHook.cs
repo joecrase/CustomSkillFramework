@@ -34,8 +34,14 @@ namespace CustomSkillFramework
 
     internal static class CustomMaterialInventoryUiHook
     {
+        private const string FIELD_ITEM_INFO_PANEL_LABEL = "itemInfoPanelLabel";
+        private const string TOKEN_ZERO_TO_ARMOR = "0 to armor";
+        private const string TOKEN_TO_ARMOR_SUFFIX = " to armor";
+        private const int HASH_SEED = 17;
+        private const int HASH_PRIME = 31;
+
         private static readonly FieldInfo itemInfoPanelLabelField =
-            typeof(DaggerfallInventoryWindow).GetField("itemInfoPanelLabel", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            typeof(DaggerfallInventoryWindow).GetField(FIELD_ITEM_INFO_PANEL_LABEL, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
         private static bool isInitialized = false;
         private static int lastEquipTableSignature = 0;
@@ -45,6 +51,11 @@ namespace CustomSkillFramework
         /// <summary>Gets the most recently hovered item across inventory and trade grids.</summary>
         internal static DaggerfallUnityItem LastHoveredItem => lastHoveredItem;
 
+        /// <summary>
+        /// Registers UI window hooks, text provider wrappers, and attaches <see cref="CustomMaterialUiSyncBehaviour"/>
+        /// to <paramref name="hostObject"/> if not already initialized.
+        /// </summary>
+        /// <param name="hostObject">Optional persistent <see cref="GameObject"/> hosting the per-frame UI sync component.</param>
         public static void Initialize(GameObject hostObject = null)
         {
             if (isInitialized)
@@ -60,14 +71,25 @@ namespace CustomSkillFramework
             WindowRouter.OnMessageBoxOver<DaggerfallInventoryWindow>(OnItemInfoMessageBoxOpened);
             WindowRouter.OnMessageBoxOver<DaggerfallTradeWindow>(OnItemInfoMessageBoxOpened);
             isInitialized = true;
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CustomMaterialInventoryUiHook.Initialize: registered inventory/trade UI hooks.");
         }
 
+        /// <summary>
+        /// Clears the cached equipment table signature so the next tick forces a full sync.
+        /// </summary>
         public static void ResetEquipTracking()
         {
             hasEquipTableSignature = false;
             lastEquipTableSignature = 0;
         }
 
+        /// <summary>
+        /// Detects changes to <paramref name="player"/>'s equipped item table and resynchronizes
+        /// custom material modifiers and paperdoll sprites when changed.
+        /// </summary>
+        /// <param name="player">Active player entity.</param>
         public static void TickEquipChangeSync(PlayerEntity player)
         {
             if (player?.ItemEquipTable?.EquipTable == null)
@@ -87,24 +109,27 @@ namespace CustomSkillFramework
 
             if (DaggerfallUI.UIManager?.TopWindow is DaggerfallInventoryWindow invWin)
                 invWin.Refresh(refreshPaperDoll: true);
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialInventoryUiHook.TickEquipChangeSync: equipment signature changed (sig={sig}); synced equipped materials.");
         }
 
         private static int ComputeEquipTableSignature(DaggerfallUnityItem[] equipTable)
         {
             unchecked
             {
-                int hash = 17;
+                int hash = HASH_SEED;
                 for (int i = 0; i < equipTable.Length; i++)
                 {
                     DaggerfallUnityItem item = equipTable[i];
                     if (item != null)
                     {
-                        hash = hash * 31 + item.UID.GetHashCode();
-                        hash = hash * 31 + CustomMaterialRriCompat.ResolveRawMaterialValue(item);
+                        hash = hash * HASH_PRIME + item.UID.GetHashCode();
+                        hash = hash * HASH_PRIME + CustomMaterialRriCompat.ResolveRawMaterialValue(item);
                     }
                     else
                     {
-                        hash = hash * 31;
+                        hash = hash * HASH_PRIME;
                     }
                 }
                 return hash;
@@ -242,12 +267,7 @@ namespace CustomSkillFramework
             if (labels == null)
                 return false;
 
-            int baseShieldAr = item.IsShield ? item.GetShieldArmorValue() : 0;
-            int effectiveShieldAr = item.IsShield ? SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(item, mat) : 0;
-            string expectedToken = item.IsShield
-                ? (effectiveShieldAr != baseShieldAr ? $"{baseShieldAr:+0;-0;0} to armor" : null)
-                : "0 to armor";
-            if (string.IsNullOrEmpty(expectedToken))
+            if (!TryResolveArmorTokenReplacement(item, mat, out string expectedToken, out _))
                 return false;
 
             for (int i = 0; i < labels.Count; i++)
@@ -263,6 +283,9 @@ namespace CustomSkillFramework
         /// Expands <see cref="ItemHelper.GetItemInfo"/> tokens for <paramref name="item"/> and patches
         /// custom armor or shield armor rating lines onto <paramref name="label"/>.
         /// </summary>
+        /// <param name="label">Target info panel <see cref="MultiFormatTextLabel"/>.</param>
+        /// <param name="item">Hovered custom-material item.</param>
+        /// <param name="mat">Resolved custom material definition.</param>
         internal static void ApplyCustomMaterialInfoPanelTokens(
             MultiFormatTextLabel label,
             DaggerfallUnityItem item,
@@ -288,22 +311,7 @@ namespace CustomSkillFramework
             bool trimLeadingWhitespace)
         {
             bool patched = false;
-            int effectiveArmorAr = item.IsShield ? 0 : CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
-            int baseShieldAr = item.IsShield ? item.GetShieldArmorValue() : 0;
-            int effectiveShieldAr = item.IsShield ? SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(item, mat) : 0;
-
-            string oldSegment = null;
-            string newSegment = null;
-            if (item.IsShield && effectiveShieldAr != baseShieldAr)
-            {
-                oldSegment = $"{baseShieldAr:+0;-0;0} to armor";
-                newSegment = $"{effectiveShieldAr:+0;-0;0} to armor";
-            }
-            else if (!item.IsShield && item.ItemGroup == ItemGroups.Armor && effectiveArmorAr != 0)
-            {
-                oldSegment = "0 to armor";
-                newSegment = $"{effectiveArmorAr:+0;-0;0} to armor";
-            }
+            bool hasReplacement = TryResolveArmorTokenReplacement(item, mat, out string oldSegment, out string newSegment);
 
             for (int i = 0; i < tokens.Length; i++)
             {
@@ -315,7 +323,7 @@ namespace CustomSkillFramework
                     if (trimLeadingWhitespace)
                         tokens[i].text = tokens[i].text.TrimStart();
 
-                    if (oldSegment != null && tokens[i].text.IndexOf(oldSegment, StringComparison.Ordinal) >= 0)
+                    if (hasReplacement && tokens[i].text.IndexOf(oldSegment, StringComparison.Ordinal) >= 0)
                     {
                         tokens[i].text = tokens[i].text.Replace(oldSegment, newSegment);
                         patched = true;
@@ -323,6 +331,41 @@ namespace CustomSkillFramework
                 }
             }
             return patched;
+        }
+
+        private static bool TryResolveArmorTokenReplacement(
+            DaggerfallUnityItem item,
+            CustomMaterialDefinition mat,
+            out string oldSegment,
+            out string newSegment)
+        {
+            oldSegment = null;
+            newSegment = null;
+
+            if (item.IsShield)
+            {
+                int baseShieldAr = item.GetShieldArmorValue();
+                int effectiveShieldAr = SvaImprovedShieldsHelper.ResolveEffectiveShieldArmorValue(item, mat);
+                if (effectiveShieldAr == baseShieldAr)
+                    return false;
+
+                oldSegment = $"{baseShieldAr:+0;-0;0}{TOKEN_TO_ARMOR_SUFFIX}";
+                newSegment = $"{effectiveShieldAr:+0;-0;0}{TOKEN_TO_ARMOR_SUFFIX}";
+                return true;
+            }
+
+            if (item.ItemGroup == ItemGroups.Armor)
+            {
+                int effectiveArmorAr = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
+                if (effectiveArmorAr == 0)
+                    return false;
+
+                oldSegment = TOKEN_ZERO_TO_ARMOR;
+                newSegment = $"{effectiveArmorAr:+0;-0;0}{TOKEN_TO_ARMOR_SUFFIX}";
+                return true;
+            }
+
+            return false;
         }
     }
 }

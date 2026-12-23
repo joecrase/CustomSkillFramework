@@ -19,6 +19,9 @@ namespace CustomSkillFramework
     /// <seealso cref="TomeOfBattleOffHandVisualSync"/>
     internal static class CustomMaterialStandaloneWeaponAtlasHelper
     {
+        private const BindingFlags PRIVATE_INSTANCE_FLAGS = BindingFlags.Instance | BindingFlags.NonPublic;
+        private const BindingFlags ANY_INSTANCE_PROP_FLAGS = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
         private sealed class StandaloneRendererReflectionCache
         {
             public FieldInfo AtlasField;
@@ -45,7 +48,9 @@ namespace CustomSkillFramework
         private static DaggerfallUnityItem lastStandaloneWeapon;
         private static WeaponTypes lastStandaloneWeaponType = WeaponTypes.None;
 
-        /// <summary>Resets the zero-reflection steady-state guard for standalone renderers.</summary>
+        /// <summary>
+        /// Resets the zero-reflection steady-state guard for standalone renderers.
+        /// </summary>
         internal static void ResetFastPathGuard()
         {
             lastStandaloneRenderer = null;
@@ -58,6 +63,11 @@ namespace CustomSkillFramework
         /// Applies a cached or newly built blade-tinted <c>WeaponAtlas</c> onto a third-party standalone
         /// weapon renderer for <paramref name="weapon"/>.
         /// </summary>
+        /// <param name="renderer">Standalone first-person renderer component (<c>FPSWeaponStandalone</c> or <c>FPSWeaponClone</c>).</param>
+        /// <param name="weapon">Equipped custom-material weapon item.</param>
+        /// <param name="mat">Resolved custom material definition.</param>
+        /// <param name="tintColor">Parsed blade RGB tint color.</param>
+        /// <returns><see langword="true"/> if the custom blade-tinted atlas is active on <paramref name="renderer"/>; otherwise <see langword="false"/>.</returns>
         internal static bool TryApplyBladeOnlyTintToStandaloneRenderer(
             MonoBehaviour renderer,
             DaggerfallUnityItem weapon,
@@ -83,24 +93,66 @@ namespace CustomSkillFramework
             if (meta.AtlasField == null || meta.NestedAtlasType == null)
                 return false;
 
-            if (ReferenceEquals(lastStandaloneRenderer, renderer) &&
-                ReferenceEquals(lastStandaloneAtlasTexture, cached.AtlasTexture) &&
-                ReferenceEquals(lastStandaloneWeapon, weapon) &&
-                lastStandaloneWeaponType == weaponType)
+            if (IsStandaloneAtlasAlreadySynced(renderer, meta, cached, weapon, weaponType))
+                return true;
+
+            MetalTypes targetMetal = ResolveTargetMetalType(renderer, meta, mat);
+            InjectNativeStandaloneAtlas(renderer, meta, cached, weapon, weaponType, filename, targetMetal);
+
+            lastStandaloneRenderer = renderer;
+            lastStandaloneAtlasTexture = cached.AtlasTexture;
+            lastStandaloneWeapon = weapon;
+            lastStandaloneWeaponType = weaponType;
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialStandaloneWeaponAtlasHelper.TryApplyBladeOnlyTintToStandaloneRenderer: applied '{filename}' for '{mat.MaterialId}' on '{renderer.GetType().Name}'.");
+
+            return true;
+        }
+
+        private static bool IsStandaloneAtlasAlreadySynced(
+            MonoBehaviour renderer,
+            StandaloneRendererReflectionCache meta,
+            CachedBladeTintedAtlas cached,
+            DaggerfallUnityItem weapon,
+            WeaponTypes weaponType)
+        {
+            if (!ReferenceEquals(lastStandaloneRenderer, renderer) ||
+                !ReferenceEquals(lastStandaloneAtlasTexture, cached.AtlasTexture) ||
+                !ReferenceEquals(lastStandaloneWeapon, weapon) ||
+                lastStandaloneWeaponType != weaponType)
             {
-                object currentAtlasObj = meta.AtlasField.GetValue(renderer);
-                Texture2D currentTex = currentAtlasObj != null
-                    ? meta.AtlasTextureProp?.GetValue(currentAtlasObj, null) as Texture2D
-                    : null;
-                if (ReferenceEquals(currentTex, cached.AtlasTexture))
-                    return true;
+                return false;
             }
 
-            FPSWeapon linkedScreenWep = meta.ScreenWeaponField?.GetValue(renderer) as FPSWeapon;
-            MetalTypes targetMetal = linkedScreenWep != null
-                ? linkedScreenWep.MetalType
-                : (mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel);
+            object currentAtlasObj = meta.AtlasField.GetValue(renderer);
+            Texture2D currentTex = currentAtlasObj != null
+                ? meta.AtlasTextureProp?.GetValue(currentAtlasObj, null) as Texture2D
+                : null;
+            return ReferenceEquals(currentTex, cached.AtlasTexture);
+        }
 
+        private static MetalTypes ResolveTargetMetalType(
+            MonoBehaviour renderer,
+            StandaloneRendererReflectionCache meta,
+            CustomMaterialDefinition mat)
+        {
+            FPSWeapon linkedScreenWep = meta.ScreenWeaponField?.GetValue(renderer) as FPSWeapon;
+            if (linkedScreenWep != null)
+                return linkedScreenWep.MetalType;
+
+            return mat.VisualMetalType != MetalTypes.None ? mat.VisualMetalType : MetalTypes.Steel;
+        }
+
+        private static void InjectNativeStandaloneAtlas(
+            MonoBehaviour renderer,
+            StandaloneRendererReflectionCache meta,
+            CachedBladeTintedAtlas cached,
+            DaggerfallUnityItem weapon,
+            WeaponTypes weaponType,
+            string filename,
+            MetalTypes targetMetal)
+        {
             object nativeAtlas = Activator.CreateInstance(meta.NestedAtlasType);
             meta.FileNameProp?.SetValue(nativeAtlas, filename, null);
             meta.MetalTypeProp?.SetValue(nativeAtlas, targetMetal, null);
@@ -115,19 +167,17 @@ namespace CustomSkillFramework
             meta.CurrentTemplateIndexField?.SetValue(renderer, weapon.TemplateIndex);
             meta.WeaponAnimsField?.SetValue(renderer, (WeaponAnimation[])WeaponBasics.GetWeaponAnims(weaponType).Clone());
 
+            // Clear customTextures so standalone renderers use the injected blade-tinted atlas instead of stale custom frames
             if (meta.CustomTexturesField?.GetValue(renderer) is Dictionary<int, Texture2D> customDict && customDict.Count > 0)
                 customDict.Clear();
 
             meta.UpdateWeaponMethod?.Invoke(renderer, null);
-
-            lastStandaloneRenderer = renderer;
-            lastStandaloneAtlasTexture = cached.AtlasTexture;
-            lastStandaloneWeapon = weapon;
-            lastStandaloneWeaponType = weaponType;
-            return true;
         }
 
-        /// <summary>Clears any custom <c>WeaponAtlas</c> injected onto a third-party standalone weapon renderer.</summary>
+        /// <summary>
+        /// Clears any custom <c>WeaponAtlas</c> injected onto a third-party standalone weapon renderer.
+        /// </summary>
+        /// <param name="renderer">Standalone first-person renderer component to reset.</param>
         internal static void ClearStandaloneRendererAtlas(MonoBehaviour renderer)
         {
             ResetFastPathGuard();
@@ -136,9 +186,16 @@ namespace CustomSkillFramework
 
             StandaloneRendererReflectionCache meta = GetOrCreateStandaloneReflection(renderer.GetType());
             if (meta.AtlasField != null && meta.AtlasField.GetValue(renderer) != null)
+            {
                 meta.AtlasField.SetValue(renderer, null);
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomMaterialStandaloneWeaponAtlasHelper.ClearStandaloneRendererAtlas: cleared atlas on '{renderer.GetType().Name}'.");
+            }
         }
 
+        /// <summary>
+        /// Returns <see langword="true"/> when <paramref name="tex"/> is the currently injected custom standalone atlas texture.
+        /// </summary>
         internal static bool IsCustomStandaloneAtlas(Texture2D tex)
             => tex != null && ReferenceEquals(lastStandaloneAtlasTexture, tex);
 
@@ -147,27 +204,29 @@ namespace CustomSkillFramework
             if (standaloneReflectionCache.TryGetValue(rendererType, out StandaloneRendererReflectionCache cached))
                 return cached;
 
-            const BindingFlags instFlags = BindingFlags.Instance | BindingFlags.NonPublic;
-            const BindingFlags propFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             Type nestedAtlasType = rendererType.GetNestedType(ModCompatKeys.STANDALONE_NESTED_WEAPON_ATLAS, BindingFlags.NonPublic);
             cached = new StandaloneRendererReflectionCache
             {
-                AtlasField = rendererType.GetField(ModCompatKeys.TOB_FIELD_WEAPON_ATLAS, instFlags),
-                CurrentWeaponTypeField = rendererType.GetField(DfuReflectionKeys.FIELD_CURRENT_WEAPON_TYPE, instFlags),
-                CurrentMetalTypeField = rendererType.GetField(ModCompatKeys.TOB_FIELD_CURRENT_METAL_TYPE, instFlags),
-                CurrentTemplateIndexField = rendererType.GetField(ModCompatKeys.WW_FIELD_CURRENT_TEMPLATE_INDEX, instFlags),
-                WeaponAnimsField = rendererType.GetField(DfuReflectionKeys.FIELD_WEAPON_ANIMS, instFlags),
-                ScreenWeaponField = rendererType.GetField(DfuReflectionKeys.FIELD_SCREEN_WEAPON, instFlags),
+                AtlasField = rendererType.GetField(ModCompatKeys.TOB_FIELD_WEAPON_ATLAS, PRIVATE_INSTANCE_FLAGS),
+                CurrentWeaponTypeField = rendererType.GetField(DfuReflectionKeys.FIELD_CURRENT_WEAPON_TYPE, PRIVATE_INSTANCE_FLAGS),
+                CurrentMetalTypeField = rendererType.GetField(ModCompatKeys.TOB_FIELD_CURRENT_METAL_TYPE, PRIVATE_INSTANCE_FLAGS),
+                CurrentTemplateIndexField = rendererType.GetField(ModCompatKeys.WW_FIELD_CURRENT_TEMPLATE_INDEX, PRIVATE_INSTANCE_FLAGS),
+                WeaponAnimsField = rendererType.GetField(DfuReflectionKeys.FIELD_WEAPON_ANIMS, PRIVATE_INSTANCE_FLAGS),
+                ScreenWeaponField = rendererType.GetField(DfuReflectionKeys.FIELD_SCREEN_WEAPON, PRIVATE_INSTANCE_FLAGS),
                 NestedAtlasType = nestedAtlasType,
-                FileNameProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_FILE_NAME, propFlags),
-                MetalTypeProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_METAL_TYPE, propFlags),
-                AtlasTextureProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_ATLAS_TEXTURE, propFlags),
-                WeaponRectsProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_WEAPON_RECTS, propFlags),
-                WeaponIndicesProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_WEAPON_INDICES, propFlags),
-                CustomTexturesField = rendererType.GetField(ModCompatKeys.TOB_FIELD_CUSTOM_TEXTURES, instFlags),
-                UpdateWeaponMethod = rendererType.GetMethod(ModCompatKeys.TOB_METHOD_UPDATE_WEAPON, instFlags)
+                FileNameProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_FILE_NAME, ANY_INSTANCE_PROP_FLAGS),
+                MetalTypeProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_METAL_TYPE, ANY_INSTANCE_PROP_FLAGS),
+                AtlasTextureProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_ATLAS_TEXTURE, ANY_INSTANCE_PROP_FLAGS),
+                WeaponRectsProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_WEAPON_RECTS, ANY_INSTANCE_PROP_FLAGS),
+                WeaponIndicesProp = nestedAtlasType?.GetProperty(ModCompatKeys.STANDALONE_PROP_WEAPON_INDICES, ANY_INSTANCE_PROP_FLAGS),
+                CustomTexturesField = rendererType.GetField(ModCompatKeys.TOB_FIELD_CUSTOM_TEXTURES, PRIVATE_INSTANCE_FLAGS),
+                UpdateWeaponMethod = rendererType.GetMethod(ModCompatKeys.TOB_METHOD_UPDATE_WEAPON, PRIVATE_INSTANCE_FLAGS)
             };
             standaloneReflectionCache[rendererType] = cached;
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialStandaloneWeaponAtlasHelper.GetOrCreateStandaloneReflection: cached reflection metadata for '{rendererType.Name}' (nestedAtlasFound={nestedAtlasType != null}).");
+
             return cached;
         }
     }

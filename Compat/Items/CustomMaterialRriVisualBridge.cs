@@ -22,6 +22,38 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialItemTintHelper"/>
     internal static class CustomMaterialRriVisualBridge
     {
+        private const int COIF_METAL_RECORD_BAND = 4;
+        private const int MITTS_METAL_RECORD_BAND = 2;
+        private const int PAPERDOLL_BASE_OFFSET_X = 200;
+        private const int PAPERDOLL_BASE_OFFSET_Y = 8;
+        private const string SUFFIX_SILVER = "_Silver";
+        private const string SUFFIX_MASK = "_Mask";
+        private const string XML_KEY_RECT = "rect";
+
+        // DFU PlayerTextureArchive offsets relative to ItemBuilder.firstFemaleArchive (245..252)
+        private const int ARCHIVE_OFFSET_FEMALE_HUMAN = 0;      // 245
+        private const int MALE_ARCHIVE_OFFSET_START = 4;        // 249..252 = Male archives
+        private const int ARCHIVE_OFFSET_MALE_HUMAN = 4;        // 249
+        private const int ARCHIVE_OFFSET_MALE_ELF = 5;          // 250
+        private const int ARCHIVE_OFFSET_MALE_KHAJIIT = 6;      // 251
+        private const int ARCHIVE_OFFSET_MALE_ARGONIAN = 7;     // 252
+
+        // R&R-Items TEXTURE.520..526 record layout: 0..7 Fur, 8..15 Brigandine (+8), 16..19 Leather
+        private const int BRIGANDINE_RECORD_BAND_OFFSET = 8;
+        private const int BODY_FUR_RECORD_FEMALE = 2;
+        private const int BODY_FUR_RECORD_MALE = 6;
+        private const int BODY_LEATHER_RECORD_FEMALE = 16;
+        private const int BODY_LEATHER_RECORD_MALE = 17;
+
+        private const int HELMET_FUR_RECORD_FEMALE_HUMAN = 1;
+        private const int HELMET_FUR_RECORD_FEMALE_OTHER = 2;
+        private const int HELMET_FUR_RECORD_MALE_ELF_ARG = 5;
+        private const int HELMET_FUR_RECORD_MALE_HUMAN_KHJ = 6;
+        private const int HELMET_LEATHER_RECORD_FEMALE_OTHER = 16;
+        private const int HELMET_LEATHER_RECORD_MALE_HUMAN_KHJ = 17;
+        private const int HELMET_LEATHER_RECORD_FEMALE_HUMAN = 18;
+        private const int HELMET_LEATHER_RECORD_MALE_ELF_ARG = 19;
+
         private static readonly Dictionary<string, Texture2D> rriTextureCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
@@ -29,6 +61,9 @@ namespace CustomSkillFramework
         /// Applies configured <c>RoleplayRealism-Items</c> visual variants and/or metal-only tinting
         /// to <paramref name="item"/> when <paramref name="spec"/> is an R&amp;R-Items template.
         /// </summary>
+        /// <param name="item">Target R&amp;R-Items weapon or armor instance.</param>
+        /// <param name="spec">Resolved R&amp;R-Items template specification.</param>
+        /// <param name="def">Custom material definition being applied.</param>
         public static void ApplyRriVisuals(DaggerfallUnityItem item, RriTemplateSpec spec, CustomMaterialDefinition def)
         {
             if (item == null || spec == null || def == null)
@@ -89,12 +124,16 @@ namespace CustomSkillFramework
             // to Leather (+4/+2) or Chain (+8/+4) records; modulo onto the metal record band so custom
             // materials with MaterialValue 10..511 still resolve the metallic/tintable base sprites.
             if (spec.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_COIF)
-                sourceRecord = returnedRecord % 4;
+                sourceRecord = returnedRecord % COIF_METAL_RECORD_BAND;
             else if (spec.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_MITTS)
-                sourceRecord = returnedRecord % 2;
+                sourceRecord = returnedRecord % MITTS_METAL_RECORD_BAND;
 
             if (!TryBuildRriImageData(archive, sourceRecord, metalSuffix, metalTint, leatherTint, out ImageData builtData))
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomMaterialRriVisualBridge.SeedCustomRriArchiveRecords: asset missing for archive={archive}, record={sourceRecord}, suffix='{metalSuffix}'.");
                 return;
+            }
 
             CustomMaterialItemTintHelper.SeedCustomImageDataForItem(item, def, archive, returnedRecord, builtData);
 
@@ -106,6 +145,9 @@ namespace CustomSkillFramework
                 if (TryBuildRriImageData(archive, altRecord, metalSuffix, metalTint, leatherTint, out ImageData altData))
                     CustomMaterialItemTintHelper.SeedCustomImageDataForItem(item, def, archive, altRecord, altData);
             }
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialRriVisualBridge.SeedCustomRriArchiveRecords: seeded archive={archive}, rec={returnedRecord} (src={sourceRecord}, subVariant={subVariant}) for '{def.MaterialId}'.");
         }
 
         /// <summary>Clears cached R&amp;R-Items textures.</summary>
@@ -122,6 +164,11 @@ namespace CustomSkillFramework
         /// Maps <paramref name="subVariant"/> (<c>Fur</c>, <c>Brigandine</c>, or <c>Leather</c>) to the exact
         /// texture record index in R&amp;R-Items' <c>520..526</c> archive using the player's gender/race archive offset.
         /// </summary>
+        /// <param name="item">Armor item whose <c>PlayerTextureArchive</c> encodes gender and race.</param>
+        /// <param name="spec">Resolved R&amp;R-Items template specification.</param>
+        /// <param name="subVariant">Target visual sub-variant (<c>Fur</c>, <c>Brigandine</c>, or <c>Leather</c>).</param>
+        /// <param name="fallbackRecord">Record index returned when <paramref name="spec"/> has no sub-variants.</param>
+        /// <returns>Archive record index matching the gender/race and sub-variant.</returns>
         internal static int ResolveSourceRecordForSubVariant(
             DaggerfallUnityItem item,
             RriTemplateSpec spec,
@@ -132,55 +179,73 @@ namespace CustomSkillFramework
                 return fallbackRecord;
 
             int rawOffset = item.PlayerTextureArchive - ItemBuilder.firstFemaleArchive;
-            int offset;
+            int furRecord;
             int leatherRecord;
 
-            if (spec.TemplateIndex == 522)
+            if (spec.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_HELMET)
             {
-                // ItemHelmet maps race/gender archives across 1, 2, 5, 6 and leather records 16..19.
-                switch (rawOffset)
-                {
-                    case 4:
-                    case 6:
-                        offset = 6;
-                        leatherRecord = 17;
-                        break;
-                    case 0:
-                        offset = 1;
-                        leatherRecord = 18;
-                        break;
-                    case 5:
-                    case 7:
-                        offset = 5;
-                        leatherRecord = 19;
-                        break;
-                    default:
-                        offset = 2;
-                        leatherRecord = 16;
-                        break;
-                }
+                ResolveHelmetSubVariantRecords(rawOffset, out furRecord, out leatherRecord);
             }
             else
             {
-                // ItemJerkin, ItemCuisse, ItemBoots, ItemGloves, and ItemLeft/RightVambrace use 2/6 (10/14) and 16/17.
-                offset = (rawOffset < 4) ? 2 : 6;
-                leatherRecord = (rawOffset < 4) ? 16 : 17;
+                // Body/limb templates (520, 521, 523..526) split strictly by Female (245..248) vs. Male (249..252).
+                bool isMale = rawOffset >= MALE_ARCHIVE_OFFSET_START;
+                furRecord = isMale ? BODY_FUR_RECORD_MALE : BODY_FUR_RECORD_FEMALE;
+                leatherRecord = isMale ? BODY_LEATHER_RECORD_MALE : BODY_LEATHER_RECORD_FEMALE;
             }
 
             switch (subVariant)
             {
                 case RriSubVariant.Fur:
-                    return offset;
+                    return furRecord;
                 case RriSubVariant.Leather:
                     return leatherRecord;
                 default:
-                    return 8 + offset;
+                    return BRIGANDINE_RECORD_BAND_OFFSET + furRecord;
             }
         }
 
         /// <summary>
-        /// Loads R&amp;R-Items <see cref="Texture2D"/> assets from <c>RoleplayRealism-Items</c> and optionally
-        /// applies metal-only RGB tinting using <c>_Silver</c> highlights on neutral-grey metallic pixels.
+        /// Resolves the <c>Fur</c> (<c>1, 2, 5, 6</c>) and <c>Leather</c> (<c>16..19</c>) archive records
+        /// for <c>ItemHelmet</c> (<c>522</c>), which uses distinct head silhouettes for Female Human,
+        /// Female Non-Human, Male Human/Khajiit, and Male Elf/Argonian.
+        /// </summary>
+        /// <param name="rawOffset">Player archive offset relative to <see cref="ItemBuilder.firstFemaleArchive"/> (<c>0..7</c>).</param>
+        /// <param name="furRecord">Resolved Fur record index (also used as base for Brigandine <c>+8</c>).</param>
+        /// <param name="leatherRecord">Resolved Leather record index (<c>16..19</c>).</param>
+        private static void ResolveHelmetSubVariantRecords(int rawOffset, out int furRecord, out int leatherRecord)
+        {
+            switch (rawOffset)
+            {
+                case ARCHIVE_OFFSET_MALE_HUMAN:
+                case ARCHIVE_OFFSET_MALE_KHAJIIT:
+                    furRecord = HELMET_FUR_RECORD_MALE_HUMAN_KHJ;
+                    leatherRecord = HELMET_LEATHER_RECORD_MALE_HUMAN_KHJ;
+                    break;
+
+                case ARCHIVE_OFFSET_FEMALE_HUMAN:
+                    furRecord = HELMET_FUR_RECORD_FEMALE_HUMAN;
+                    leatherRecord = HELMET_LEATHER_RECORD_FEMALE_HUMAN;
+                    break;
+
+                case ARCHIVE_OFFSET_MALE_ELF:
+                case ARCHIVE_OFFSET_MALE_ARGONIAN:
+                    furRecord = HELMET_FUR_RECORD_MALE_ELF_ARG;
+                    leatherRecord = HELMET_LEATHER_RECORD_MALE_ELF_ARG;
+                    break;
+
+                default:
+                    // Female Elf (1), Female Khajiit (2), and Female Argonian (3)
+                    furRecord = HELMET_FUR_RECORD_FEMALE_OTHER;
+                    leatherRecord = HELMET_LEATHER_RECORD_FEMALE_OTHER;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Loads R&amp;R-Items <see cref="Texture2D"/> assets from <c>RoleplayRealism-Items</c>, applies
+        /// optional surface RGB tints, resolves paperdoll rect offsets and cutout masks, and packs the
+        /// result into an <see cref="ImageData"/> descriptor.
         /// </summary>
         private static bool TryBuildRriImageData(
             int archive,
@@ -200,49 +265,9 @@ namespace CustomSkillFramework
 
             int width = sourceTex.width;
             int height = sourceTex.height;
-            Color32[] pixels = sourceTex.GetPixels32();
-
-            if (metalTint.HasValue || leatherTint.HasValue)
-            {
-                Color32[] silverPixels = null;
-                if (metalTint.HasValue)
-                {
-                    Texture2D silverTex = LoadReadableRriTexture(baseAssetName + "_Silver");
-                    if (silverTex != null && silverTex.width == width && silverTex.height == height)
-                        silverPixels = silverTex.GetPixels32();
-                }
-
-                ApplyRriSurfaceTints(pixels, silverPixels, metalTint, leatherTint);
-            }
-
-            var outputTex = new Texture2D(width, height, TextureFormat.ARGB32, false);
-            outputTex.SetPixels32(pixels);
-            outputTex.Apply(false, false);
-            if (DaggerfallUI.Instance != null)
-                outputTex.filterMode = DaggerfallUI.Instance.GlobalFilterMode;
-
-            // Read R&R-Items' paperdoll rect from XMLManager (searches mods + loose files without warnings).
-            DFPosition paperdollOffset = new DFPosition(200, 8);
-            if (XMLManager.TryReadXml(TextureReplacement.TexturesPath, targetAssetName, out XMLManager xml) ||
-                XMLManager.TryReadXml(TextureReplacement.TexturesPath, baseAssetName, out xml))
-            {
-                Rect paperdollRect = xml.GetRect("rect", new Rect(0, 0, width, height), 1f);
-                paperdollOffset = new DFPosition(
-                    200 + Mathf.RoundToInt(paperdollRect.x),
-                    8 + Mathf.RoundToInt(paperdollRect.y));
-            }
-
-            Texture2D maskTex = null;
-            if (!TextureReplacement.TryImportTexture(archive, sourceRecord, 0, TextureMap.Mask, true, out maskTex) &&
-                !string.IsNullOrEmpty(metalSuffix))
-            {
-                TextureReplacement.TryImportTexture($"{targetAssetName}_Mask", true, out maskTex);
-            }
-            if (maskTex == null && (archive == ModCompatKeys.RRI_TEMPLATE_COIF || archive == 522))
-            {
-                maskTex = (!string.IsNullOrEmpty(metalSuffix) ? LoadRawRriOrAddonAsset($"{targetAssetName}_Mask") : null)
-                          ?? LoadRawRriOrAddonAsset($"{baseAssetName}_Mask");
-            }
+            Texture2D outputTex = BuildTintedRriOutputTexture(sourceTex, baseAssetName, metalTint, leatherTint);
+            DFPosition paperdollOffset = ResolveRriPaperdollOffset(targetAssetName, baseAssetName, width, height);
+            Texture2D maskTex = ResolveRriMaskTexture(archive, sourceRecord, targetAssetName, baseAssetName, metalSuffix);
 
             result = new ImageData
             {
@@ -259,6 +284,88 @@ namespace CustomSkillFramework
             return true;
         }
 
+        /// <summary>
+        /// Clones <paramref name="sourceTex"/> pixels, applies optional metal/leather surface tints
+        /// (using <c>_Silver</c> highlights when available), and uploads the final <see cref="Texture2D"/>.
+        /// </summary>
+        private static Texture2D BuildTintedRriOutputTexture(
+            Texture2D sourceTex,
+            string baseAssetName,
+            Color? metalTint,
+            Color? leatherTint)
+        {
+            int width = sourceTex.width;
+            int height = sourceTex.height;
+            Color32[] pixels = sourceTex.GetPixels32();
+
+            if (metalTint.HasValue || leatherTint.HasValue)
+            {
+                Color32[] silverPixels = null;
+                if (metalTint.HasValue)
+                {
+                    Texture2D silverTex = LoadReadableRriTexture(baseAssetName + SUFFIX_SILVER);
+                    if (silverTex != null && silverTex.width == width && silverTex.height == height)
+                        silverPixels = silverTex.GetPixels32();
+                }
+
+                CustomMaterialRriTintProcessor.ApplySurfaceTints(pixels, silverPixels, metalTint, leatherTint);
+            }
+
+            var outputTex = new Texture2D(width, height, TextureFormat.ARGB32, false);
+            outputTex.SetPixels32(pixels);
+            outputTex.Apply(false, false);
+            if (DaggerfallUI.Instance != null)
+                outputTex.filterMode = DaggerfallUI.Instance.GlobalFilterMode;
+
+            return outputTex;
+        }
+
+        /// <summary>
+        /// Reads R&amp;R-Items' paperdoll placement rect from <see cref="XMLManager"/> and converts it
+        /// into a paperdoll <see cref="DFPosition"/> offset relative to <c>(200, 8)</c>.
+        /// </summary>
+        private static DFPosition ResolveRriPaperdollOffset(string targetAssetName, string baseAssetName, int width, int height)
+        {
+            if (XMLManager.TryReadXml(TextureReplacement.TexturesPath, targetAssetName, out XMLManager xml) ||
+                XMLManager.TryReadXml(TextureReplacement.TexturesPath, baseAssetName, out xml))
+            {
+                Rect paperdollRect = xml.GetRect(XML_KEY_RECT, new Rect(0, 0, width, height), 1f);
+                return new DFPosition(
+                    PAPERDOLL_BASE_OFFSET_X + Mathf.RoundToInt(paperdollRect.x),
+                    PAPERDOLL_BASE_OFFSET_Y + Mathf.RoundToInt(paperdollRect.y));
+            }
+
+            return new DFPosition(PAPERDOLL_BASE_OFFSET_X, PAPERDOLL_BASE_OFFSET_Y);
+        }
+
+        /// <summary>
+        /// Resolves the paperdoll cutout mask <see cref="Texture2D"/> from <see cref="TextureReplacement"/>
+        /// or directly from the <c>RoleplayRealism-Items</c> / addon mod archive for headgear templates.
+        /// </summary>
+        private static Texture2D ResolveRriMaskTexture(
+            int archive,
+            int sourceRecord,
+            string targetAssetName,
+            string baseAssetName,
+            string metalSuffix)
+        {
+            if (TextureReplacement.TryImportTexture(archive, sourceRecord, 0, TextureMap.Mask, true, out Texture2D maskTex))
+                return maskTex;
+
+            if (!string.IsNullOrEmpty(metalSuffix) &&
+                TextureReplacement.TryImportTexture(targetAssetName + SUFFIX_MASK, true, out maskTex))
+            {
+                return maskTex;
+            }
+
+            if (archive == ModCompatKeys.RRI_TEMPLATE_COIF || archive == ModCompatKeys.RRI_TEMPLATE_HELMET)
+            {
+                return (!string.IsNullOrEmpty(metalSuffix) ? LoadRawRriOrAddonAsset(targetAssetName + SUFFIX_MASK) : null)
+                       ?? LoadRawRriOrAddonAsset(baseAssetName + SUFFIX_MASK);
+            }
+
+            return null;
+        }
 
         /// <summary>
         /// Tints strictly metallic studs, rivets, trim, and weapon blades while keeping warm brown
@@ -266,7 +373,7 @@ namespace CustomSkillFramework
         /// </summary>
         internal static void ApplyMetalOnlyTint(Color32[] basePixels, Color32[] silverPixels, Color tintColor)
         {
-            ApplyRriSurfaceTints(basePixels, silverPixels, tintColor, null);
+            CustomMaterialRriTintProcessor.ApplyMetalOnlyTint(basePixels, silverPixels, tintColor);
         }
 
         /// <summary>
@@ -279,52 +386,7 @@ namespace CustomSkillFramework
             Color? metalTint,
             Color? leatherTint)
         {
-            for (int i = 0; i < basePixels.Length; i++)
-            {
-                Color32 p = basePixels[i];
-                if (p.a == 0)
-                    continue;
-
-                int maxC = Mathf.Max(p.r, Mathf.Max(p.g, p.b));
-                int minC = Mathf.Min(p.r, Mathf.Min(p.g, p.b));
-                bool isNeutralMetal = (maxC - minC) <= 28;
-
-                if (isNeutralMetal && metalTint.HasValue)
-                    basePixels[i] = TintNeutralMetalPixel(p, silverPixels != null ? silverPixels[i] : p, silverPixels != null, metalTint.Value);
-                else if (!isNeutralMetal && leatherTint.HasValue)
-                    basePixels[i] = TintLeatherOrFurPixel(p, leatherTint.Value);
-            }
-        }
-
-        private static Color32 TintNeutralMetalPixel(Color32 basePixel, Color32 silverPixel, bool hasSilver, Color tintColor)
-        {
-            Color32 highlight = silverPixel;
-            if (hasSilver)
-            {
-                int hMax = Mathf.Max(highlight.r, Mathf.Max(highlight.g, highlight.b));
-                int hMin = Mathf.Min(highlight.r, Mathf.Min(highlight.g, highlight.b));
-                if ((hMax - hMin) > 32)
-                    highlight = basePixel;
-            }
-
-            float lum = Mathf.Clamp01((highlight.r * 0.299f + highlight.g * 0.587f + highlight.b * 0.114f) / 210f);
-            float boost = Mathf.Lerp(0.45f, 1.15f, lum);
-            return new Color32(
-                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.r * 255f * boost), 0, 255),
-                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.g * 255f * boost), 0, 255),
-                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.b * 255f * boost), 0, 255),
-                basePixel.a);
-        }
-
-        private static Color32 TintLeatherOrFurPixel(Color32 basePixel, Color tintColor)
-        {
-            float lum = Mathf.Clamp01((basePixel.r * 0.299f + basePixel.g * 0.587f + basePixel.b * 0.114f) / 180f);
-            float boost = Mathf.Lerp(0.40f, 1.15f, lum);
-            return new Color32(
-                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.r * 255f * boost), 0, 255),
-                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.g * 255f * boost), 0, 255),
-                (byte)Mathf.Clamp(Mathf.RoundToInt(tintColor.b * 255f * boost), 0, 255),
-                basePixel.a);
+            CustomMaterialRriTintProcessor.ApplySurfaceTints(basePixels, silverPixels, metalTint, leatherTint);
         }
 
         /// <summary>Loads an R&amp;R-Items <see cref="Texture2D"/> asset as a CPU-readable copy via <see cref="RenderTexture"/>.</summary>

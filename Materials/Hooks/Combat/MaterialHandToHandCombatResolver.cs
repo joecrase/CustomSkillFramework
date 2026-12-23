@@ -15,6 +15,12 @@ namespace CustomSkillFramework
     /// <seealso cref="CombatHudTelemetryRecorder"/>
     internal static class MaterialHandToHandCombatResolver
     {
+        private const int MONSTER_ATTACK_SLOT_COUNT = 3;
+        private const int REFLEX_BASE_THRESHOLD = 50;
+        private const int REFLEX_STEP_MULTIPLIER = 10;
+        private const int REFLEX_AVERAGE_INDEX = (int)PlayerReflexes.Average;
+        private const int D100_MODULO = 100;
+
         private struct MonsterMultiAttackState
         {
             public int ReflexesChance;
@@ -31,6 +37,8 @@ namespace CustomSkillFramework
         /// Dispatches unarmed combat described by <paramref name="ctx"/> to either humanoid hand-to-hand
         /// resolution or monster 3-slot natural multi-attack resolution, returning clamped non-negative damage.
         /// </summary>
+        /// <param name="ctx">Captured physical attack context.</param>
+        /// <returns>Clamped non-negative damage dealt.</returns>
         internal static int ResolveHandToHandOrMonsterAttack(in PhysicalAttackContext ctx)
         {
             if (ctx.Attacker == ctx.Player || (ctx.AiAttacker != null && ctx.AiAttacker.EntityType == EntityTypes.EnemyClass))
@@ -43,12 +51,16 @@ namespace CustomSkillFramework
                     ctx.ChanceToHitMod, ctx.StruckBodyPart, ctx.DefenderHasCustomArmor);
             }
 
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("MaterialHandToHandCombatResolver.ResolveHandToHandOrMonsterAttack: early exit (non-player attacker with null AiAttacker).");
             return 0;
         }
 
         /// <summary>
         /// Evaluates a single player or <see cref="EntityTypes.EnemyClass"/> hand-to-hand strike from <paramref name="ctx"/>.
         /// </summary>
+        /// <param name="ctx">Captured physical attack context.</param>
+        /// <returns>Clamped non-negative hand-to-hand damage dealt.</returns>
         private static int ResolveHumanoidHandToHand(in PhysicalAttackContext ctx)
         {
             var defBreakdown = ctx.DefenderHasCustomArmor
@@ -82,15 +94,7 @@ namespace CustomSkillFramework
 
                 // Scale Notice Boards elite boss damage BEFORE custom armor damage reduction runs
                 damage = NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(ctx.Attacker, damage, out eliteBossDelta);
-
-                if (damage > 0 && ctx.DefenderHasCustomArmor)
-                {
-                    damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
-                    float unarmedMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
-                        ctx.Target, ctx.StruckBodyPart, null);
-                    if (!Mathf.Approximately(unarmedMult, 1.0f))
-                        damage = Mathf.Max(0, Mathf.RoundToInt(damage * unarmedMult));
-                }
+                damage = ApplyCustomDefenderArmorMitigation(ctx.Target, ctx.StruckBodyPart, ctx.DefenderHasCustomArmor, in defBreakdown, damage);
 
                 if (damage > 0 && ctx.Attacker == ctx.Player && ctx.Target?.EntityBehaviour != null)
                     CombatAttributionTracker.RecordPlayerHitOnEnemy(ctx.Target.EntityBehaviour);
@@ -103,6 +107,37 @@ namespace CustomSkillFramework
             }
 
             damage = Mathf.Max(0, damage);
+            RecordHumanoidHandToHandTelemetry(in ctx, in defBreakdown, ref snap, hitSuccess, damage, eliteBossDelta);
+            return damage;
+        }
+
+        private static int ApplyCustomDefenderArmorMitigation(
+            DaggerfallEntity target,
+            int struckBodyPart,
+            bool defenderHasCustomArmor,
+            in CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown,
+            int damage)
+        {
+            if (damage <= 0 || !defenderHasCustomArmor)
+                return damage;
+
+            int mitigated = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
+            float unarmedMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
+                target, struckBodyPart, null);
+            if (!Mathf.Approximately(unarmedMult, 1.0f))
+                mitigated = Mathf.Max(0, Mathf.RoundToInt(mitigated * unarmedMult));
+
+            return mitigated;
+        }
+
+        private static void RecordHumanoidHandToHandTelemetry(
+            in PhysicalAttackContext ctx,
+            in CustomMaterialDefenseResolver.PhysicalDefenseBreakdown defBreakdown,
+            ref LastPlayerAttackSnapshot snap,
+            bool hitSuccess,
+            int damage,
+            int eliteBossDelta)
+        {
             if (ctx.Attacker == ctx.Player)
             {
                 snap.DamageDealt = damage;
@@ -125,7 +160,6 @@ namespace CustomSkillFramework
                 if (eliteBossDelta != 0)
                     NoticeBoardsCompat.UpdateIncomingHudForEliteBoss(ctx.Attacker, ctx.Target, damage - eliteBossDelta, damage);
             }
-            return damage;
         }
 
         /// <summary>
@@ -148,14 +182,16 @@ namespace CustomSkillFramework
             bool recordSlots = target == player && CombatIncomingHudOverlay.IsVisible;
             var state = new MonsterMultiAttackState
             {
-                ReflexesChance = player != null ? 50 - (10 * ((int)player.Reflexes - 2)) : 50,
+                ReflexesChance = player != null
+                    ? REFLEX_BASE_THRESHOLD - (REFLEX_STEP_MULTIPLIER * ((int)player.Reflexes - REFLEX_AVERAGE_INDEX))
+                    : REFLEX_BASE_THRESHOLD,
                 RecordSlots = recordSlots,
-                SlotRollEntries = recordSlots ? new List<string>(3) : null,
-                SlotDmgEntries = recordSlots ? new List<string>(3) : null,
+                SlotRollEntries = recordSlots ? new List<string>(MONSTER_ATTACK_SLOT_COUNT) : null,
+                SlotDmgEntries = recordSlots ? new List<string>(MONSTER_ATTACK_SLOT_COUNT) : null,
                 AllEvadedByReflexes = true
             };
 
-            for (int attackNumber = 0; attackNumber < 3; attackNumber++)
+            for (int attackNumber = 0; attackNumber < MONSTER_ATTACK_SLOT_COUNT; attackNumber++)
             {
                 GetMonsterAttackSlotRange(monster.MobileEnemy, attackNumber, out int minBase, out int maxBase);
                 if (minBase > 0)
@@ -164,15 +200,7 @@ namespace CustomSkillFramework
 
             // Scale Notice Boards elite boss natural attack damage BEFORE custom armor damage reduction runs
             int damage = NoticeBoardsCompat.ApplyPreArmorEliteBossDamage(monster, state.Damage, out int eliteBossDelta);
-
-            if (damage > 0 && defenderHasCustomArmor)
-            {
-                damage = Mathf.Max(0, damage - defBreakdown.TotalDamageReduction);
-                float monsterUnarmedMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
-                    target, struckBodyPart, null);
-                if (!Mathf.Approximately(monsterUnarmedMult, 1.0f))
-                    damage = Mathf.Max(0, Mathf.RoundToInt(damage * monsterUnarmedMult));
-            }
+            damage = ApplyCustomDefenderArmorMitigation(target, struckBodyPart, defenderHasCustomArmor, in defBreakdown, damage);
 
             damage = Mathf.Max(0, damage);
             if (recordSlots)
@@ -213,7 +241,7 @@ namespace CustomSkillFramework
             ref MonsterMultiAttackState state)
         {
             state.ActiveAttackCount++;
-            if ((DFRandom.rand() % 100) >= state.ReflexesChance)
+            if ((DFRandom.rand() % D100_MODULO) >= state.ReflexesChance)
             {
                 if (state.RecordSlots)
                 {

@@ -35,6 +35,12 @@ namespace CustomSkillFramework
     /// <seealso cref="CombatOutgoingHudRenderer"/>
     internal static class CombatCrosshairHitEvaluator
     {
+        private const int STAT_DIFF_DIVISOR = 10;
+        private const int DODGING_SKILL_DIVISOR = 4;
+        private const int MONSTER_HIT_BONUS = 40;
+        private const int BASE_DEFENDER_HIT_OFFSET = 50;
+        private const int BREAKDOWN_INITIAL_CAPACITY = 7;
+
         /// <summary>
         /// Computes the net target-dependent hit-chance modifier against <paramref name="target"/> and
         /// formats the comma-separated breakdown string displayed on HUD Line 2.
@@ -55,10 +61,18 @@ namespace CustomSkillFramework
             CrosshairBaseModifiers baseMods,
             out string breakdown)
         {
-            int agiDiff = (player.Stats.LiveAgility - target.Stats.LiveAgility) / 10;
-            int luckDiff = (player.Stats.LiveLuck - target.Stats.LiveLuck) / 10;
-            int dodgePenalty = -(target.Skills.GetLiveSkillValue(DFCareer.Skills.Dodging) / 4);
-            int monsterAdj = (target.EntityType == EntityTypes.EnemyMonster ? 40 : 0) - 50;
+            if (player == null || target == null)
+            {
+                breakdown = string.Empty;
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CombatCrosshairHitEvaluator.ComputeLiveCrosshairHitChance: early exit (player or target is null).");
+                return 0;
+            }
+
+            int agiDiff = (player.Stats.LiveAgility - target.Stats.LiveAgility) / STAT_DIFF_DIVISOR;
+            int luckDiff = (player.Stats.LiveLuck - target.Stats.LiveLuck) / STAT_DIFF_DIVISOR;
+            int dodgePenalty = -(target.Skills.GetLiveSkillValue(DFCareer.Skills.Dodging) / DODGING_SKILL_DIVISOR);
+            int monsterAdj = (target.EntityType == EntityTypes.EnemyMonster ? MONSTER_HIT_BONUS : 0) - BASE_DEFENDER_HIT_OFFSET;
             int adrenaline = FormulaHelper.CalculateAdrenalineRushToHit(player, target);
             SvaCombatHudTelemetry.ApplyCrosshairTargetModifiers(
                 player, target, ref agiDiff, ref luckDiff, ref dodgePenalty, ref monsterAdj, ref adrenaline);
@@ -70,14 +84,12 @@ namespace CustomSkillFramework
 
             int targetOnlyPreAdj = agiDiff + luckDiff + dodgePenalty + monsterAdj + weaponVsTarget + adrenaline;
 
-            string targetOverhaulBadge = SvaCompatBridge.IsActive
-                ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA)
-                : (PcaoCompatBridge.IsArmorHitFormulaActive ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO) : string.Empty);
+            string targetOverhaulBadge = ResolveTargetOverhaulBadge();
             string statOverhaulBadge = (SvaCompatBridge.IsActive && SvaReflectionCache.StatsToHitDelegate != null)
                 ? CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA)
                 : string.Empty;
 
-            var parts = new List<string>(7)
+            var parts = new List<string>(BREAKDOWN_INITIAL_CAPACITY)
             {
                 $"AgiDiff {agiDiff:+#;-#;0}%{statOverhaulBadge}",
                 $"LuckDiff {luckDiff:+#;-#;0}%{statOverhaulBadge}",
@@ -91,9 +103,25 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Returns the active overhaul badge (<c>[SVA]</c>, <c>[PCAO]</c>, or empty) for target dodge/monster terms.
+        /// </summary>
+        private static string ResolveTargetOverhaulBadge()
+        {
+            if (SvaCompatBridge.IsActive)
+                return CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA);
+            if (PcaoCompatBridge.IsArmorHitFormulaActive)
+                return CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_PCAO);
+            return string.Empty;
+        }
+
+        /// <summary>
         /// Appends non-zero conditional target matchup terms (adrenaline rush and custom material
         /// vs-target accuracy) to <paramref name="parts"/>.
         /// </summary>
+        /// <param name="parts">Mutable list of formatted HUD breakdown segments.</param>
+        /// <param name="adrenaline">Adrenaline rush hit bonus.</param>
+        /// <param name="weaponVsTarget">Custom material vs-target accuracy bonus.</param>
+        /// <param name="weaponMat">Resolved custom material definition, if any.</param>
         private static void AppendOptionalCrosshairTerms(
             List<string> parts,
             int adrenaline,

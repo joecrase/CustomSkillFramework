@@ -22,6 +22,36 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialItemTintHelper"/>
     internal static class CustomTomeOfBattleAddendumVisualBridge
     {
+        private const string SUFFIX_SILVER = "_Silver";
+        private const string SUFFIX_IRON = "_Iron";
+        private const string XML_KEY_RECT = "rect";
+
+        // Paperdoll dimensions and offsets (PaperDollRenderer subtracts paperDollOrigin = (200, 8))
+        private const int CROSSBOW_PAPERDOLL_WIDTH = 58;
+        private const int CROSSBOW_PAPERDOLL_HEIGHT = 62;
+        private const int CROSSBOW_PAPERDOLL_OFFSET_X = 210;
+        private const int CROSSBOW_PAPERDOLL_OFFSET_Y = 94;
+        private const int PAPERDOLL_BASE_OFFSET_X = 200;
+        private const int PAPERDOLL_BASE_OFFSET_Y = 8;
+        private const int FALLBACK_PAPERDOLL_OFFSET_X = 235;
+        private const int FALLBACK_PAPERDOLL_OFFSET_Y = 75;
+        private const int FEMALE_PAPERDOLL_WEAPON_BASE_ARCHIVE = 237;
+        private const int MALE_PAPERDOLL_WEAPON_BASE_ARCHIVE = 241;
+
+        // Rec. 601 luminance tinting and cool/neutral metallic pixel classification thresholds
+        private const float LUMA_WEIGHT_R = 0.299f;
+        private const float LUMA_WEIGHT_G = 0.587f;
+        private const float LUMA_WEIGHT_B = 0.114f;
+        private const float METAL_LUMA_REFERENCE_WHITE = 210f;
+        private const float LEATHER_LUMA_REFERENCE_WHITE = 180f;
+        private const float METAL_BOOST_MIN = 0.45f;
+        private const float LEATHER_BOOST_MIN = 0.40f;
+        private const float TINT_BOOST_MAX = 1.15f;
+        private const float BYTE_MAX_CHANNEL = 255f;
+        private const int MIN_METALLIC_CHANNEL_BRIGHTNESS = 28;
+        private const int MAX_METALLIC_CHANNEL_SPREAD = 28;
+        private const int MAX_WARM_RED_OVER_BLUE_BIAS = 4;
+
         private static readonly Dictionary<string, Texture2D> tobaTextureCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
@@ -29,6 +59,9 @@ namespace CustomSkillFramework
         /// Applies <paramref name="def"/>'s visual metal variant and/or custom RGB tinting onto
         /// <paramref name="item"/> when <paramref name="item"/> is a <c>TOBA</c> weapon (<c>1307..1309</c>).
         /// </summary>
+        /// <param name="item">Target weapon item.</param>
+        /// <param name="def">Custom material definition being applied.</param>
+        /// <returns><see langword="true"/> if <paramref name="item"/> is a <c>TOBA</c> weapon; otherwise <see langword="false"/>.</returns>
         internal static bool TryApplyItemVisuals(DaggerfallUnityItem item, CustomMaterialDefinition def)
         {
             if (item == null || def == null || !CustomTomeOfBattleAddendumCompat.IsTobaWeapon(item))
@@ -56,6 +89,9 @@ namespace CustomSkillFramework
         /// (<c>Crossbow</c> 1307, <c>Spear</c> 1308, <c>Cesti</c> 1309), keeping <see cref="FPSWeapon.Tint"/>
         /// at <see cref="Color.white"/> so metal-only custom sprite tinting handles visual coloring.
         /// </summary>
+        /// <param name="screenWeapon">First-person <see cref="FPSWeapon"/> component.</param>
+        /// <param name="specificWeapon">Equipped weapon item.</param>
+        /// <returns><see langword="true"/> if <paramref name="specificWeapon"/> is a <c>TOBA</c> weapon; otherwise <see langword="false"/>.</returns>
         internal static bool TryApplyFirstPersonVisuals(FPSWeapon screenWeapon, DaggerfallUnityItem specificWeapon)
         {
             if (screenWeapon == null || !CustomTomeOfBattleAddendumCompat.IsTobaWeapon(specificWeapon))
@@ -68,15 +104,21 @@ namespace CustomSkillFramework
             return true;
         }
 
-        /// <summary>Clears cached <c>TOBA</c> readable textures.</summary>
+        /// <summary>
+        /// Destroys and clears all cached <c>TOBA</c> readable textures.
+        /// </summary>
         internal static void ClearCache()
         {
+            int count = tobaTextureCache.Count;
             foreach (var kvp in tobaTextureCache)
             {
                 if (kvp.Value != null)
                     UnityEngine.Object.Destroy(kvp.Value);
             }
             tobaTextureCache.Clear();
+
+            if (CustomSkillFrameworkMod.VerboseLogging && count > 0)
+                CustomSkillFrameworkMod.LogTrace($"CustomTomeOfBattleAddendumVisualBridge.ClearCache: destroyed {count} cached texture(s).");
         }
 
         private static string ResolveMetalSuffix(MetalTypes visualMetal)
@@ -95,7 +137,7 @@ namespace CustomSkillFramework
                 case MetalTypes.Daedric:
                     return $"_{visualMetal}";
                 default:
-                    return "_Silver";
+                    return SUFFIX_SILVER;
             }
         }
 
@@ -111,13 +153,17 @@ namespace CustomSkillFramework
             result = default;
             string baseAssetName = $"{archive}_{record}-0";
             Texture2D sourceTex = LoadReadableTobaTexture(baseAssetName + metalSuffix)
-                ?? LoadReadableTobaTexture(baseAssetName + "_Silver")
-                ?? LoadReadableTobaTexture(baseAssetName + "_Iron")
+                ?? LoadReadableTobaTexture(baseAssetName + SUFFIX_SILVER)
+                ?? LoadReadableTobaTexture(baseAssetName + SUFFIX_IRON)
                 ?? LoadReadableTobaTexture(baseAssetName);
             if (sourceTex == null)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomTomeOfBattleAddendumVisualBridge.TryBuildTobaInventoryImageData: early exit (missing texture '{baseAssetName}').");
                 return false;
+            }
 
-            Texture2D silverTex = metalTint.HasValue ? LoadReadableTobaTexture(baseAssetName + "_Silver") : null;
+            Texture2D silverTex = metalTint.HasValue ? LoadReadableTobaTexture(baseAssetName + SUFFIX_SILVER) : null;
             Texture2D outputTex = BuildTintedCopy(sourceTex, silverTex, metalTint, leatherTint);
 
             // ItemHelper.GetItemImage uses InventoryTextureArchive/Record for both inventory icons and
@@ -127,8 +173,8 @@ namespace CustomSkillFramework
             int drawHeight = outputTex.height;
             if (item.TemplateIndex == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW)
             {
-                drawWidth = 58;
-                drawHeight = 62;
+                drawWidth = CROSSBOW_PAPERDOLL_WIDTH;
+                drawHeight = CROSSBOW_PAPERDOLL_HEIGHT;
             }
 
             result = new ImageData
@@ -155,37 +201,36 @@ namespace CustomSkillFramework
         {
             // Crossbow (1307) sits squarely in the character's right fist on the paperdoll
             if (item.TemplateIndex == ModCompatKeys.TOBA_TEMPLATE_CROSSBOW)
-                return new DFPosition(210, 94);
+                return new DFPosition(CROSSBOW_PAPERDOLL_OFFSET_X, CROSSBOW_PAPERDOLL_OFFSET_Y);
 
             if (XMLManager.TryReadXml(TextureReplacement.TexturesPath, baseAssetName + metalSuffix, out XMLManager xml) ||
-                XMLManager.TryReadXml(TextureReplacement.TexturesPath, baseAssetName + "_Silver", out xml) ||
+                XMLManager.TryReadXml(TextureReplacement.TexturesPath, baseAssetName + SUFFIX_SILVER, out xml) ||
                 XMLManager.TryReadXml(TextureReplacement.TexturesPath, baseAssetName, out xml))
             {
-                Rect rect = xml.GetRect("rect", new Rect(0, 0, texWidth, texHeight), 1f);
-                return new DFPosition(200 + Mathf.RoundToInt(rect.x), 8 + Mathf.RoundToInt(rect.y));
+                Rect rect = xml.GetRect(XML_KEY_RECT, new Rect(0, 0, texWidth, texHeight), 1f);
+                return new DFPosition(PAPERDOLL_BASE_OFFSET_X + Mathf.RoundToInt(rect.x), PAPERDOLL_BASE_OFFSET_Y + Mathf.RoundToInt(rect.y));
             }
 
             // Fallback to native paperdoll hand offset from TEXTURE.237..244 (Spear=5, Cestus=15)
             int raceWeaponArchive = ResolvePlayerPaperdollWeaponArchive();
             int rightHandRecord = item.ItemTemplate.playerTextureRecord + 1;
             ImageData refDoll = ImageReader.GetImageData($"TEXTURE.{raceWeaponArchive}", rightHandRecord, 0, hasAlpha: true, createTexture: false);
-            if (refDoll.type != ImageTypes.None && refDoll.offset.X >= 200)
+            if (refDoll.type != ImageTypes.None && refDoll.offset.X >= PAPERDOLL_BASE_OFFSET_X)
                 return refDoll.offset;
-
-            return new DFPosition(235, 75);
+            return new DFPosition(FALLBACK_PAPERDOLL_OFFSET_X, FALLBACK_PAPERDOLL_OFFSET_Y);
         }
-
-        /// <summary>
-        /// Resolves the active player's race/gender paperdoll weapon archive (<c>TEXTURE.237..244</c>)
-        /// matching DFU's <c>18020</c> virtual paperdoll weapon archive mapping.
-        /// </summary>
+        /// 
+        /// Resolves the active player's race/gender paperdoll weapon archive (TEXTURE.237..244)
+        /// matching DFU's 18020 virtual paperdoll weapon archive mapping.
+        /// 
         private static int ResolvePlayerPaperdollWeaponArchive()
         {
             var player = GameManager.Instance?.PlayerEntity;
             if (player == null)
-                return 241;
-
-            int baseArchive = player.Gender == DaggerfallWorkshop.Game.Entity.Genders.Female ? 237 : 241;
+                return MALE_PAPERDOLL_WEAPON_BASE_ARCHIVE;
+            int baseArchive = player.Gender == DaggerfallWorkshop.Game.Entity.Genders.Female
+            ? FEMALE_PAPERDOLL_WEAPON_BASE_ARCHIVE
+            : MALE_PAPERDOLL_WEAPON_BASE_ARCHIVE;
             switch (player.Race)
             {
                 case DaggerfallWorkshop.Game.Entity.Races.DarkElf:
@@ -200,7 +245,6 @@ namespace CustomSkillFramework
                     return baseArchive;
             }
         }
-
 
         private static Texture2D BuildTintedCopy(
             Texture2D sourceTex,
@@ -269,6 +313,10 @@ namespace CustomSkillFramework
         /// Applies metallic (<see cref="IsNeutralGreyPixel"/>) and leather tints to <c>TOBA</c> inventory
         /// and paperdoll textures without tinting warm brown wooden spear shafts or crossbow stocks.
         /// </summary>
+        /// <param name="basePixels">Mutable RGBA pixel buffer to tint in-place.</param>
+        /// <param name="silverPixels">Optional <c>_Silver</c> variant pixel buffer used for specular highlights.</param>
+        /// <param name="metalTint">Optional RGB tint applied to neutral-grey metallic pixels.</param>
+        /// <param name="leatherTint">Optional RGB tint applied to warm leather/wood/cloth pixels.</param>
         internal static void ApplyTobaSurfaceTints(
             Color32[] basePixels,
             Color32[] silverPixels,
@@ -286,29 +334,34 @@ namespace CustomSkillFramework
                     if (metalTint.HasValue)
                     {
                         Color32 hi = (silverPixels != null && IsNeutralGreyPixel(silverPixels[i])) ? silverPixels[i] : p;
-                        float lum = Mathf.Clamp01((hi.r * 0.299f + hi.g * 0.587f + hi.b * 0.114f) / 210f);
-                        float boost = Mathf.Lerp(0.45f, 1.15f, lum);
+                        float lum = Mathf.Clamp01((hi.r * LUMA_WEIGHT_R + hi.g * LUMA_WEIGHT_G + hi.b * LUMA_WEIGHT_B) / METAL_LUMA_REFERENCE_WHITE);
+                        float boost = Mathf.Lerp(METAL_BOOST_MIN, TINT_BOOST_MAX, lum);
                         basePixels[i] = new Color32(
-                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.r * 255f * boost), 0, 255),
-                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.g * 255f * boost), 0, 255),
-                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.b * 255f * boost), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.r * BYTE_MAX_CHANNEL * boost), 0, byte.MaxValue),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.g * BYTE_MAX_CHANNEL * boost), 0, byte.MaxValue),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(metalTint.Value.b * BYTE_MAX_CHANNEL * boost), 0, byte.MaxValue),
                             p.a);
                     }
                 }
                 else if (leatherTint.HasValue)
                 {
-                    float lum = Mathf.Clamp01((p.r * 0.299f + p.g * 0.587f + p.b * 0.114f) / 180f);
-                    float boost = Mathf.Lerp(0.40f, 1.15f, lum);
+                    float lum = Mathf.Clamp01((p.r * LUMA_WEIGHT_R + p.g * LUMA_WEIGHT_G + p.b * LUMA_WEIGHT_B) / LEATHER_LUMA_REFERENCE_WHITE);
+                    float boost = Mathf.Lerp(LEATHER_BOOST_MIN, TINT_BOOST_MAX, lum);
                     basePixels[i] = new Color32(
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.r * 255f * boost), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.g * 255f * boost), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.b * 255f * boost), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.r * BYTE_MAX_CHANNEL * boost), 0, byte.MaxValue),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.g * BYTE_MAX_CHANNEL * boost), 0, byte.MaxValue),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(leatherTint.Value.b * BYTE_MAX_CHANNEL * boost), 0, byte.MaxValue),
                         p.a);
                 }
             }
         }
 
-        /// <summary>Returns <see langword="true"/> when <paramref name="p"/> is an opaque, cool/neutral metallic grey pixel.</summary>
+        /// <summary>
+        /// Returns <see langword="true"/> when <paramref name="p"/> is an opaque, cool/neutral metallic grey pixel
+        /// (excluding dark shadow outlines and warm brown wood/skin tones).
+        /// </summary>
+        /// <param name="p">Pixel color to classify.</param>
+        /// <returns><see langword="true"/> if <paramref name="p"/> should receive metallic tinting; otherwise <see langword="false"/>.</returns>
         internal static bool IsNeutralGreyPixel(Color32 p)
         {
             if (p.a == 0)
@@ -316,7 +369,9 @@ namespace CustomSkillFramework
 
             int maxC = Mathf.Max(p.r, Mathf.Max(p.g, p.b));
             int minC = Mathf.Min(p.r, Mathf.Min(p.g, p.b));
-            return maxC >= 28 && (maxC - minC) <= 28 && p.r <= p.b + 4;
+            return maxC >= MIN_METALLIC_CHANNEL_BRIGHTNESS &&
+                   (maxC - minC) <= MAX_METALLIC_CHANNEL_SPREAD &&
+                   p.r <= p.b + MAX_WARM_RED_OVER_BLUE_BIAS;
         }
     }
 }

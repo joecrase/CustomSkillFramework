@@ -1,28 +1,36 @@
-﻿using System;
-using UnityEngine;
+﻿using UnityEngine;
 using DaggerfallConnect;
-using DaggerfallConnect.FallExe;
-using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
-using DaggerfallWorkshop.Game.Formulas;
 using DaggerfallWorkshop.Game.Items;
-using DaggerfallWorkshop.Game.MagicAndEffects;
-using DaggerfallWorkshop.Game.MagicAndEffects.MagicEffects;
-using DaggerfallWorkshop.Game.Utility;
 using DaggerfallWorkshop;
+using DaggerfallWorkshop.Game;
 
 namespace CustomSkillFramework
 {
     /// <summary>
-    /// Handles post-hit <c>SphincterVision Attacks!</c> (<c>SVA v2.9</c>) combat resolution:
-    /// equipment durability &amp; <c>ConditionLossMultiplier</c> wear, Ring of Namira reflection,
+    /// Coordinates post-hit <c>SphincterVision Attacks!</c> (<c>SVA v2.9</c>) combat resolution:
     /// <c>MinMetalToHit</c> penetration scaling, post-mitigation armor &amp; global damage multipliers,
-    /// <c>SkilledPoison</c> + custom material on-hit effects, and single VCEH event broadcasting.
+    /// and single VCEH event broadcasting, while delegating equipment durability wear to
+    /// <see cref="SvaEquipmentWearProcessor"/> and poison / Ring of Namira handling to
+    /// <see cref="SvaPoisonAndArtifactHelper"/>.
     /// </summary>
     /// <seealso cref="SvaAttackPipeline"/>
+    /// <seealso cref="SvaEquipmentWearProcessor"/>
+    /// <seealso cref="SvaPoisonAndArtifactHelper"/>
     internal static class SvaAttackPostProcessor
     {
         private const int SVA_ENEMY_EXPANSION_SKELETON_ID = 266;
+
+        // SVA MinMetalToHit penetration penalty constants
+        private const int MIN_METAL_DAMAGE_DIVISOR = 2;
+        private const int MIN_METAL_TIER_STEP_PENALTY = 3;
+
+        // SVA post-mitigation armor & Endurance scaling constants
+        private const int BLUNT_ARMOR_MIT_DIVISOR = 4;
+        private const int ENDURANCE_MIT_DIVISOR = 10;
+        private const int ENDURANCE_MIT_OFFSET = 5;
+        private const int MAX_ENDURANCE_MIT_BONUS = 5;
+        private const int ARMOR_TYPE_MOD_DIVISOR = 10;
 
         internal struct PostHitContext
         {
@@ -40,71 +48,22 @@ namespace CustomSkillFramework
             public CustomMaterialDefenseResolver.PhysicalDefenseBreakdown CustomDef;
         }
 
-        /// <summary>Applies SVA equipment durability wear to attacker weapon and struck shield or armor.</summary>
+        /// <summary>
+        /// Applies SVA equipment durability wear via <see cref="SvaEquipmentWearProcessor"/>.
+        /// </summary>
         internal static void ApplyEquipmentDurability(in PostHitContext ctx, int damage, int unmodifiedDmg)
         {
-            if (damage <= 0)
-                return;
-
-            if (ctx.Weapon != null)
-                ApplyItemConditionLoss(ctx.Weapon, ctx.Attacker, unmodifiedDmg, ctx.Weapon);
-
-            DaggerfallUnityItem shield = ctx.Target.ItemEquipTable.GetItem(EquipSlots.LeftHand);
-            if (shield != null && SvaDefenseAndSkillHelper.ShieldProtectsBodyPart(shield, ctx.StruckBodyPart))
-            {
-                ApplyItemConditionLoss(shield, ctx.Target, damage, ctx.Weapon);
-                return;
-            }
-
-            EquipSlots slot = DaggerfallUnityItem.GetEquipSlotForBodyPart((BodyParts)ctx.StruckBodyPart);
-            DaggerfallUnityItem struckArmor = ctx.Target.ItemEquipTable.GetItem(slot);
-            if (struckArmor != null)
-                ApplyItemConditionLoss(struckArmor, ctx.Target, damage, ctx.Weapon);
+            SvaEquipmentWearProcessor.ApplyEquipmentDurability(in ctx, damage, unmodifiedDmg);
         }
 
-        private static void ApplyItemConditionLoss(
-            DaggerfallUnityItem item,
-            DaggerfallEntity owner,
-            int damage,
-            DaggerfallUnityItem attackingWeapon)
-        {
-            int loss;
-            if (item.ItemGroup == ItemGroups.Armor)
-                loss = item.IsShield ? (damage * 4) : (damage * 2);
-            else if (item.ItemGroup == ItemGroups.MensClothing || item.ItemGroup == ItemGroups.WomensClothing)
-                loss = damage;
-            else if (item.GetWeaponSkillIDAsShort() == (short)DFCareer.Skills.Archery)
-                loss = 1;
-            else
-            {
-                loss = damage / 10;
-                if (item.GetWeaponSkillIDAsShort() == (short)DFCareer.Skills.ShortBlade)
-                    loss = (int)(loss / 1.5f);
-            }
-
-            if (loss < 1 && Dice100.SuccessRoll(20))
-                loss = 1;
-
-            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
-            if (mat != null)
-            {
-                float mult = CustomMaterialMultiplierResolver.ResolvePhysicalConditionLossMultiplier(item, mat, attackingWeapon);
-                loss = Mathf.RoundToInt(loss * mult);
-            }
-
-            if (loss <= 0)
-                return;
-
-            if (item.IsEnchanted && owner is PlayerEntity playerOwner)
-                item.LowerCondition(loss, owner, playerOwner.Items);
-            else
-                item.LowerCondition(loss, owner);
-
-            if (item.currentCondition <= 0 && owner is PlayerEntity brokenOwner)
-                CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: brokenOwner);
-        }
-
-        /// <summary>Evaluates <see cref="CustomMaterialDefinition.CanHitTargets"/> and SVA's <c>MinMetalToHit</c> damage penalty.</summary>
+        /// <summary>
+        /// Evaluates <see cref="CustomMaterialDefinition.CanHitTargets"/> and SVA's <c>MinMetalToHit</c> damage penalty.
+        /// </summary>
+        /// <param name="ctx">Post-hit SVA combat context.</param>
+        /// <param name="damage">Pre-penetration damage.</param>
+        /// <param name="materialBlocked">Outputs <see langword="true"/> when <c>CanHitTargets</c> rejects the target.</param>
+        /// <param name="tierBypassedByMaterial">Outputs <see langword="true"/> when a custom material bypasses vanilla <c>MinMetalToHit</c>.</param>
+        /// <returns>Adjusted damage after material penetration rules.</returns>
         internal static int ApplyMinMetalToHitPenalty(
             in PostHitContext ctx,
             int damage,
@@ -123,8 +82,9 @@ namespace CustomSkillFramework
                 if (!CustomMaterialTargetResolver.CanMaterialHitTarget(ctx.WeaponMat, ctx.Target))
                 {
                     materialBlocked = true;
-                    if (ctx.Attacker == ctx.Player && DaggerfallUI.Instance != null)
-                        DaggerfallUI.Instance.PopupMessage(TextManager.Instance.GetLocalizedText(ModCompatKeys.SVA_LOCALIZED_MATERIAL_INEFFECTIVE));
+                    ShowPlayerMaterialIneffectivePopupIfNeeded(in ctx);
+                    if (CustomSkillFrameworkMod.VerboseLogging)
+                        CustomSkillFrameworkMod.LogTrace($"SvaAttackPostProcessor.ApplyMinMetalToHitPenalty: early exit (CanHitTargets blocked '{ctx.Target.Name}' for '{ctx.WeaponMat.MaterialId}').");
                     return 0;
                 }
                 if (requiredTier > weaponTier)
@@ -139,25 +99,37 @@ namespace CustomSkillFramework
 
             if (requiredTier > weaponTier)
             {
-                if (ctx.Attacker == ctx.Player && DaggerfallUI.Instance != null)
-                    DaggerfallUI.Instance.PopupMessage(TextManager.Instance.GetLocalizedText(ModCompatKeys.SVA_LOCALIZED_MATERIAL_INEFFECTIVE));
-                damage = Mathf.Max(0, damage / 2 - (requiredTier - weaponTier) * 3);
+                ShowPlayerMaterialIneffectivePopupIfNeeded(in ctx);
+                damage = Mathf.Max(0, damage / MIN_METAL_DAMAGE_DIVISOR - (requiredTier - weaponTier) * MIN_METAL_TIER_STEP_PENALTY);
             }
             return damage;
         }
 
-        /// <summary>Applies SVA armor absorption, CSF physical/weapon-type DR, global damage multipliers, and <c>AlwaysHit</c> floor.</summary>
+        private static void ShowPlayerMaterialIneffectivePopupIfNeeded(in PostHitContext ctx)
+        {
+            if (ctx.Attacker == ctx.Player && DaggerfallUI.Instance != null)
+                DaggerfallUI.Instance.PopupMessage(TextManager.Instance.GetLocalizedText(ModCompatKeys.SVA_LOCALIZED_MATERIAL_INEFFECTIVE));
+        }
+
+        /// <summary>
+        /// Applies SVA armor absorption, Endurance mitigation, CSF physical/weapon-type DR, global damage multipliers,
+        /// and <c>AlwaysHit</c> minimum damage floor.
+        /// </summary>
+        /// <param name="ctx">Post-hit SVA combat context.</param>
+        /// <param name="damage">Pre-armor damage.</param>
+        /// <param name="materialBlocked">Whether <c>CanHitTargets</c> blocked the weapon material.</param>
+        /// <returns>Final post-mitigation damage.</returns>
         internal static int ApplyPostMitigationArmorAndScaling(in PostHitContext ctx, int damage, bool materialBlocked)
         {
             if (damage > 0)
             {
                 int armorMit = ctx.ArmorHit.ArmorDmgMod;
                 if (ctx.SkillId == (short)DFCareer.Skills.BluntWeapon)
-                    armorMit /= 4;
-                armorMit += Mathf.Clamp(ctx.Target.Stats.LiveEndurance / 10 - 5, -5, 5);
+                    armorMit /= BLUNT_ARMOR_MIT_DIVISOR;
+                armorMit += Mathf.Clamp(ctx.Target.Stats.LiveEndurance / ENDURANCE_MIT_DIVISOR - ENDURANCE_MIT_OFFSET, -MAX_ENDURANCE_MIT_BONUS, MAX_ENDURANCE_MIT_BONUS);
                 armorMit += ctx.CustomDef.TotalDamageReduction;
                 damage -= armorMit;
-                damage *= 1 - ctx.ArmorHit.ArmorTypeMod / 10;
+                damage *= 1 - ctx.ArmorHit.ArmorTypeMod / ARMOR_TYPE_MOD_DIVISOR;
 
                 float wepTypeMult = CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier(
                     ctx.Target, ctx.StruckBodyPart, ctx.Weapon);
@@ -180,89 +152,26 @@ namespace CustomSkillFramework
             return damage;
         }
 
-        /// <summary>Evaluates SVA <c>SkilledPoison</c> blade poison and CSF innate material on-hit poison/spell effects.</summary>
+        /// <summary>
+        /// Evaluates SVA <c>SkilledPoison</c> blade poison and CSF innate material on-hit poison/spell effects
+        /// via <see cref="SvaPoisonAndArtifactHelper"/>.
+        /// </summary>
         internal static void EvaluateSvaAndMaterialPoison(in PostHitContext ctx)
         {
-            if (ctx.WeaponMat != null && !ctx.WeaponMat.AllowPoison && ctx.Weapon.poisonType != Poisons.None)
-                ctx.Weapon.poisonType = Poisons.None;
-
-            if (ctx.Weapon.poisonType != Poisons.None)
-            {
-                if (SvaReflectionCache.SkilledPoison)
-                {
-                    if (RollSkilledPoisonSuccess(in ctx))
-                    {
-                        InflictPoisonViaSvaOrVanilla(ctx.Attacker, ctx.Target, ctx.Weapon.poisonType, false);
-                        ctx.Weapon.poisonType = Poisons.None;
-                        if (ctx.Attacker == ctx.Player && DaggerfallUI.Instance != null)
-                            DaggerfallUI.Instance.PopupMessage(ModCompatKeys.SVA_POPUP_POISON_STRIKE);
-                    }
-                    else if (Dice100.SuccessRoll(25))
-                    {
-                        ctx.Weapon.poisonType = Poisons.None;
-                        if (ctx.Attacker == ctx.Player && DaggerfallUI.Instance != null)
-                            DaggerfallUI.Instance.PopupMessage(ModCompatKeys.SVA_POPUP_POISON_EXPIRED);
-                    }
-                }
-                else
-                {
-                    InflictPoisonViaSvaOrVanilla(ctx.Attacker, ctx.Target, ctx.Weapon.poisonType, false);
-                    ctx.Weapon.poisonType = Poisons.None;
-                    if (ctx.Attacker == ctx.Player && DaggerfallUI.Instance != null)
-                        DaggerfallUI.Instance.PopupMessage(ModCompatKeys.SVA_POPUP_POISON_STRIKE);
-                }
-            }
-
-            if (ctx.WeaponMat != null)
-                CustomMaterialHitEffects.HandleCustomMaterialWeaponHitEffects(ctx.Attacker, ctx.Target, ctx.WeaponMat);
+            SvaPoisonAndArtifactHelper.EvaluateSvaAndMaterialPoison(in ctx);
         }
 
-        private static bool RollSkilledPoisonSuccess(in PostHitContext ctx)
-        {
-            int bsSkill = ctx.Attacker == ctx.Player
-            ? SvaDefenseAndSkillHelper.GetTrueSkillValue(ctx.Player, DFCareer.Skills.Backstabbing)
-            : ctx.AttackerLevelSkill;
-            bool isClass = ctx.Attacker == ctx.Player || ctx.EnemyAttacker?.EntityType == EntityTypes.EnemyClass;
-            if (isClass)
-                bsSkill = (int)(bsSkill * SvaDefenseAndSkillHelper.GetTrueCareerSkillMultiplier(ctx.Attacker, DFCareer.Skills.Backstabbing));
-            int chance = 20 + bsSkill / 4;
-            if (isClass)
-                chance += SvaAttackHitEvaluator.CountForbiddenShieldBonus(ctx.Attacker);
-            if (ctx.SkillId == (short)DFCareer.Skills.ShortBlade)
-                chance *= 2;
-            chance += ctx.Attacker.Stats.LiveAgility / 10 - 5 + ctx.Attacker.Stats.LiveLuck / 10 - 5;
-            if ((ctx.TwoHandBonus > 0 && ctx.SkillId != (short)DFCareer.Skills.Archery) ||
-            ctx.SkillId == (short)DFCareer.Skills.BluntWeapon)
-            {
-                chance /= 2;
-            }
-            if (Dice100.SuccessRoll(chance))
-            {
-                if (ctx.Attacker == ctx.Player && Dice100.SuccessRoll(50))
-                    ctx.Player.TallySkill(DFCareer.Skills.Backstabbing, 1);
-                return true;
-            }
-            return false;
-        }
-        /// Triggers Ring of Namira melee damage reflection when equipped on the player defender.
+        /// <summary>
+        /// Triggers Ring of Namira melee damage reflection via <see cref="SvaPoisonAndArtifactHelper"/>.
+        /// </summary>
         internal static void ApplyRingOfNamiraIfEquipped(in PostHitContext ctx, int damage)
         {
-            if (ctx.Target != ctx.Player || ctx.EnemyAttacker?.EntityBehaviour == null)
-                return;
-            DaggerfallUnityItem[] equip = ctx.Target.ItemEquipTable.EquipTable;
-            if (equip == null || equip.Length < 6)
-                return;
-            bool hasNamira = SvaReflectionCache.IsRingOfNamiraDelegate != null
-            ? (SvaReflectionCache.IsRingOfNamiraDelegate(equip[4]) || SvaReflectionCache.IsRingOfNamiraDelegate(equip[5]))
-            : ((equip[4]?.ContainsEnchantment(EnchantmentTypes.SpecialArtifactEffect, 7) ?? false) ||
-            (equip[5]?.ContainsEnchantment(EnchantmentTypes.SpecialArtifactEffect, 7) ?? false));
-            if (hasNamira)
-            {
-                GameManager.Instance?.EntityEffectBroker?.GetEffectTemplate(RingOfNamiraEffect.EffectKey)
-                ?.EnchantmentPayloadCallback(EnchantmentPayloadFlags.None, null, null, ctx.EnemyAttacker.EntityBehaviour, null, damage);
-            }
+            SvaPoisonAndArtifactHelper.ApplyRingOfNamiraIfEquipped(in ctx, damage);
         }
-        /// Broadcasts a single OnAttackDamageCalculated event through test subscribers or SVA's event hook.
+
+        /// <summary>
+        /// Broadcasts a single <c>OnAttackDamageCalculated</c> event through test subscribers or SVA's event hook.
+        /// </summary>
         internal static void BroadcastSingleVcehEvent(in PostHitContext ctx, int damage)
         {
             if (CustomCombatEventHandlerCompat.HasTestSubscribersForSelfTest)
@@ -274,13 +183,11 @@ namespace CustomSkillFramework
                 return;
             SvaReflectionCache.InvokeSvaAttackDamageCalculated(ctx.Attacker, ctx.Target, ctx.Weapon, ctx.StruckBodyPart, damage);
         }
-        private static void InflictPoisonViaSvaOrVanilla(DaggerfallEntity attacker, DaggerfallEntity target, Poisons poison, bool bypass)
-        {
-            if (SvaReflectionCache.InflictPoisonDelegate != null)
-                SvaReflectionCache.InflictPoisonDelegate(attacker, target, poison, bypass);
-            else
-                FormulaHelper.InflictPoison(attacker, target, poison, bypass);
-        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> when SVA's <c>EnemyExpansion</c> module is enabled and
+        /// <paramref name="mobileId"/> matches the custom Enemy Expansion skeleton ID (<c>266</c>).
+        /// </summary>
         internal static bool IsEnemyExpansionSkeleton(int mobileId)
         {
             return SvaReflectionCache.EnemyExpansion && mobileId == SVA_ENEMY_EXPANSION_SKELETON_ID;

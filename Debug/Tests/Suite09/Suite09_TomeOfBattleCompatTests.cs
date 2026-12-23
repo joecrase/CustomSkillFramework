@@ -465,7 +465,7 @@ namespace CustomSkillFramework
                     // Execute polearm haft follow-up swing via WeaponManager.WeaponDamage(poleStaff, ...) + TOB CriticalStrike tally
                     LiveCombatTestFixtures.SetPermissiveHitAc(orc);
                     var svaSnap = SvaLiveSettingsSnapshot.Capture();
-                    SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
+                    SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
                     int hpBefore = orc.CurrentHealth;
                     bool hit;
                     try

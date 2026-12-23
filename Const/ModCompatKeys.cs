@@ -13,6 +13,20 @@
         internal const string MOD_ROLEPLAY_REALISM_ITEMS_ADDON = "Roleplay and Realism Items Armor Adds";
         internal const string GUID_ROLEPLAY_REALISM_ITEMS_ADDON = "7f966a92-95ed-44ad-b3b9-5fca9a7b6b65";
         internal const string RRI_ADDON_NAMESPACE = "RRIArmorAddMod";
+        internal const int RRI_TEMPLATE_ARCHERS_AXE = 513;
+        internal const int RRI_TEMPLATE_LIGHT_FLAIL = 514;
+        internal const int RRI_TEMPLATE_HAUBERK = 515;
+        internal const int RRI_TEMPLATE_CHAUSSES = 516;
+        internal const int RRI_TEMPLATE_LEFT_SPAULDER = 517;
+        internal const int RRI_TEMPLATE_RIGHT_SPAULDER = 518;
+        internal const int RRI_TEMPLATE_SOLLERETS = 519;
+        internal const int RRI_TEMPLATE_JERKIN = 520;
+        internal const int RRI_TEMPLATE_CUISSE = 521;
+        internal const int RRI_TEMPLATE_HELMET = 522;
+        internal const int RRI_TEMPLATE_BOOTS = 523;
+        internal const int RRI_TEMPLATE_GLOVES = 524;
+        internal const int RRI_TEMPLATE_LEFT_VAMBRACE = 525;
+        internal const int RRI_TEMPLATE_RIGHT_VAMBRACE = 526;
         internal const int RRI_TEMPLATE_COIF = 7580;
         internal const int RRI_TEMPLATE_MITTS = 7581;
         internal const string RRI_NAME_COIF = "Coif";
@@ -23,8 +37,13 @@
         internal const string RRI_TAG_AXE = "Axe";
         internal const string RRI_TAG_SPAULDER = "Spaulder";
         internal const string RRI_TAG_VAMBRACE = "Vambrace";
+        internal const string RRI_TOKEN_FUR = "fur";
+        internal const string RRI_TOKEN_HIDE = "hide";
+        internal const string RRI_TOKEN_LEATHER = "leather";
+        internal const string RRI_TOKEN_BRIGANDINE = "brigandine";
         internal const string RRI_TEX_FOLDER_WEAPONS = "Textures";
         internal const string RRI_TEX_FOLDER_ARMOR_PREFIX = "Textures/ArmorLeather/";
+
         internal const string MOD_VIEWABLE_SKILL_PROGRESS = "Viewable Skill Progress";
         internal const string GUID_VIEWABLE_SKILL_PROGRESS = "b3c70fb9-8d3d-4361-a6e7-f21c3332db2a";
         internal const string MOD_TRAINING_SERVICE_OVERHAUL = "TrainingServiceOverhaul";
@@ -190,6 +209,12 @@
         internal const string MM_KEY_ENABLE = "Enabled";
         internal const string MM_KEY_MULTIPLIER = "Multiplier";
         internal const string MM_KEY_CALCULATE_WITH_RESISTANCES = "CalculateWithResistances";
+
+        // Notice Boards
+        internal const string MOD_NOTICE_BOARDS = "Notice Boards";
+        internal const string NB_TYPE_ELITE_FOE = "NoticeBoardMod.EliteFoe";
+        internal const string NB_FIELD_HITS = "Hits";
+        internal const string NB_FIELD_DAMAGE_BY = "DamageBy";
 
         // Shared Formula & Telemetry Provider Labels
         internal const string LABEL_VCEH = "VCEH";

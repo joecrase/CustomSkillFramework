@@ -14,74 +14,160 @@ namespace CustomSkillFramework
     /// </summary>
     internal static class CustomMaterialMultiplierResolver
     {
-        private static readonly List<DaggerfallUnityItem> reusableEquipped = new List<DaggerfallUnityItem>(16);
-        private static readonly List<DaggerfallUnityItem> reusableStruckItems = new List<DaggerfallUnityItem>(4);
-        private static readonly List<string> reusableElementKeys = new List<string>(6);
+        private const float NEUTRAL_MULTIPLIER = 1.0f;
+        private const float NO_ELEMENTAL_WEAR_RULE = -1f;
+
+        // DFU proportional body-coverage weights (sum = 1.0 across 7 armor slots; Shield = 0.15)
+        private const float SHIELD_COVERAGE_WEIGHT = 0.15f;
+        private const float CHEST_COVERAGE_WEIGHT = 0.25f;
+        private const float LEGS_COVERAGE_WEIGHT = 0.20f;
+        private const float MINOR_SLOT_COVERAGE_WEIGHT = 0.11f;
+
+        private const int REUSABLE_EQUIPPED_CAPACITY = 16;
+        private const int REUSABLE_STRUCK_CAPACITY = 4;
+        private const int REUSABLE_ELEMENT_KEYS_CAPACITY = 6;
+
+        private static readonly List<DaggerfallUnityItem> reusableEquipped = new List<DaggerfallUnityItem>(REUSABLE_EQUIPPED_CAPACITY);
+        private static readonly List<DaggerfallUnityItem> reusableStruckItems = new List<DaggerfallUnityItem>(REUSABLE_STRUCK_CAPACITY);
+        private static readonly List<string> reusableElementKeys = new List<string>(REUSABLE_ELEMENT_KEYS_CAPACITY);
 
         /// <summary>
         /// Resolves a floating-point multiplier from <paramref name="dict"/> using CSF's 3-tier
         /// weapon specificity cascade, returning <c>1.0f</c> when no key matches.
         /// </summary>
+        /// <param name="dict">Weapon-keyed multiplier dictionary.</param>
+        /// <param name="weapon">Equipped weapon item, or <see langword="null"/> for unarmed attacks.</param>
+        /// <returns>Clamped non-negative multiplier, or <c>1.0f</c> when no rule matches.</returns>
         public static float ResolveWeaponTypeMultiplierValue(Dictionary<string, float> dict, DaggerfallUnityItem weapon)
         {
             if (dict == null || dict.Count == 0)
-                return 1.0f;
+                return NEUTRAL_MULTIPLIER;
 
             if (weapon == null)
-            {
-                if (dict.TryGetValue(CombatDomainKeys.WEAPON_UNARMED, out float byUnarmed))
-                    return Mathf.Max(0f, byUnarmed);
-                return dict.TryGetValue(CombatDomainKeys.WEAPON_MELEE, out float byMelee) ? Mathf.Max(0f, byMelee) : 1.0f;
-            }
+                return ResolveUnarmedMultiplier(dict);
 
+            if (TryResolveExplicitWeaponKeyMultiplier(dict, weapon, out float byExplicit))
+                return byExplicit;
+
+            if (TryResolveWeaponDamageCategoryMultiplier(dict, weapon, out float byCategory))
+                return byCategory;
+
+            if (TryResolveWeaponRangeOrEdgedMultiplier(dict, weapon, out float byRangeOrEdged))
+                return byRangeOrEdged;
+
+            return NEUTRAL_MULTIPLIER;
+        }
+
+        private static float ResolveUnarmedMultiplier(Dictionary<string, float> dict)
+        {
+            if (dict.TryGetValue(CombatDomainKeys.WEAPON_UNARMED, out float byUnarmed))
+                return Mathf.Max(0f, byUnarmed);
+            return dict.TryGetValue(CombatDomainKeys.WEAPON_MELEE, out float byMelee)
+                ? Mathf.Max(0f, byMelee)
+                : NEUTRAL_MULTIPLIER;
+        }
+
+        private static bool TryResolveExplicitWeaponKeyMultiplier(
+            Dictionary<string, float> dict,
+            DaggerfallUnityItem weapon,
+            out float value)
+        {
+            value = NEUTRAL_MULTIPLIER;
             string enumName = WeaponClassificationHelper.GetCachedWeaponEnumName(weapon.TemplateIndex);
             if (!string.IsNullOrEmpty(enumName) && dict.TryGetValue(enumName, out float byEnum))
-                return Mathf.Max(0f, byEnum);
+            {
+                value = Mathf.Max(0f, byEnum);
+                return true;
+            }
 
             string templateName = weapon.ItemTemplate.name;
             if (!string.IsNullOrWhiteSpace(templateName))
             {
                 string trimmed = templateName.Trim();
                 if (!string.Equals(trimmed, enumName, StringComparison.OrdinalIgnoreCase) && dict.TryGetValue(trimmed, out float byTemplate))
-                    return Mathf.Max(0f, byTemplate);
+                {
+                    value = Mathf.Max(0f, byTemplate);
+                    return true;
+                }
             }
 
             CustomMaterialDefinition weaponMat = CustomMaterialRegistry.GetMaterialForItem(weapon);
             if (WeaponClassificationHelper.TryResolveMaterialWeaponTags(dict, weaponMat, out float byTag))
-                return Mathf.Max(0f, byTag);
+            {
+                value = Mathf.Max(0f, byTag);
+                return true;
+            }
 
-            bool isBlunt = weapon.ItemTemplate.isBluntWeapon;
-            if (isBlunt)
+            return false;
+        }
+
+        private static bool TryResolveWeaponDamageCategoryMultiplier(
+            Dictionary<string, float> dict,
+            DaggerfallUnityItem weapon,
+            out float value)
+        {
+            value = NEUTRAL_MULTIPLIER;
+            if (weapon.ItemTemplate.isBluntWeapon)
             {
                 if (dict.TryGetValue(CombatDomainKeys.WEAPON_BLUNT, out float byBlunt))
-                    return Mathf.Max(0f, byBlunt);
+                {
+                    value = Mathf.Max(0f, byBlunt);
+                    return true;
+                }
                 if (dict.TryGetValue(CombatDomainKeys.WEAPON_CRUSHING, out float byCrush))
-                    return Mathf.Max(0f, byCrush);
-            }
-            else if (WeaponClassificationHelper.IsPiercingWeapon(weapon))
-            {
-                if (dict.TryGetValue(CombatDomainKeys.WEAPON_PIERCING, out float byPierce))
-                    return Mathf.Max(0f, byPierce);
-            }
-            else if (dict.TryGetValue(CombatDomainKeys.WEAPON_SLASHING, out float bySlash))
-            {
-                return Mathf.Max(0f, bySlash);
+                {
+                    value = Mathf.Max(0f, byCrush);
+                    return true;
+                }
+                return false;
             }
 
+            if (WeaponClassificationHelper.IsPiercingWeapon(weapon))
+            {
+                if (dict.TryGetValue(CombatDomainKeys.WEAPON_PIERCING, out float byPierce))
+                {
+                    value = Mathf.Max(0f, byPierce);
+                    return true;
+                }
+                return false;
+            }
+
+            if (dict.TryGetValue(CombatDomainKeys.WEAPON_SLASHING, out float bySlash))
+            {
+                value = Mathf.Max(0f, bySlash);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryResolveWeaponRangeOrEdgedMultiplier(
+            Dictionary<string, float> dict,
+            DaggerfallUnityItem weapon,
+            out float value)
+        {
+            value = NEUTRAL_MULTIPLIER;
             if (WeaponClassificationHelper.IsRangedWeapon(weapon))
             {
                 if (dict.TryGetValue(CombatDomainKeys.WEAPON_RANGED, out float byRanged))
-                    return Mathf.Max(0f, byRanged);
+                {
+                    value = Mathf.Max(0f, byRanged);
+                    return true;
+                }
             }
             else if (dict.TryGetValue(CombatDomainKeys.WEAPON_MELEE, out float byMelee))
             {
-                return Mathf.Max(0f, byMelee);
+                value = Mathf.Max(0f, byMelee);
+                return true;
             }
 
-            if (!isBlunt && dict.TryGetValue(CombatDomainKeys.WEAPON_EDGED, out float byEdged))
-                return Mathf.Max(0f, byEdged);
+            if (!weapon.ItemTemplate.isBluntWeapon && dict.TryGetValue(CombatDomainKeys.WEAPON_EDGED, out float byEdged))
+            {
+                value = Mathf.Max(0f, byEdged);
+                return true;
+            }
 
-            return 1.0f;
+            return false;
         }
 
         /// <summary>
@@ -89,105 +175,133 @@ namespace CustomSkillFramework
         /// for <paramref name="weaponMat"/> against <paramref name="target"/>, multiplying any matching
         /// creature-specific and creature-group entries.
         /// </summary>
+        /// <param name="weaponMat">Attacking weapon's custom material definition.</param>
+        /// <param name="target">Defending entity.</param>
+        /// <returns>Combined target damage multiplier (<c>1.0f</c> when unaffected).</returns>
         public static float ResolveTargetDamageMultiplier(CustomMaterialDefinition weaponMat, DaggerfallEntity target)
         {
             Dictionary<string, float> dict = weaponMat?.DamageMultiplierVsTarget;
             if (dict == null || dict.Count == 0 || target == null)
-                return 1.0f;
+                return NEUTRAL_MULTIPLIER;
 
-            float mult = 1.0f;
             if (target is EnemyEntity enemy)
-            {
-                int mobileId = enemy.MobileEnemy.ID;
-                string idStr = EntityTargetClassificationHelper.GetCachedMobileIdString(mobileId);
-                string enumStr = EntityTargetClassificationHelper.GetCachedMobileTypeName(mobileId);
-                if (dict.TryGetValue(idStr, out float byId))
-                    mult *= Mathf.Max(0f, byId);
-                else if (dict.TryGetValue(enumStr, out float byEnum))
-                    mult *= Mathf.Max(0f, byEnum);
+                return ResolveEnemyTargetDamageMultiplier(dict, enemy);
 
-                string locName = EntityTargetClassificationHelper.GetCachedLocalizedEnemyName(mobileId);
-                string rawName = !string.IsNullOrWhiteSpace(enemy.Name) ? enemy.Name.Trim() : null;
-                if (locName != null && !string.Equals(locName, enumStr, StringComparison.OrdinalIgnoreCase) && dict.TryGetValue(locName, out float byLoc))
-                    mult *= Mathf.Max(0f, byLoc);
-                else if (rawName != null && !string.Equals(rawName, enumStr, StringComparison.OrdinalIgnoreCase) && dict.TryGetValue(rawName, out float byRaw))
-                    mult *= Mathf.Max(0f, byRaw);
-
-                DFCareer.EnemyGroups group = EntityTargetClassificationHelper.GetEffectiveEnemyGroup(enemy);
-                if (dict.TryGetValue(EntityTargetClassificationHelper.GetCachedEnemyGroupName(group), out float byGroup))
-                    mult *= Mathf.Max(0f, byGroup);
-                else if (group == DFCareer.EnemyGroups.Animals && dict.TryGetValue(MonsterGroupNames.ANIMAL, out float byAnimal))
-                    mult *= Mathf.Max(0f, byAnimal);
-
-                if (group == DFCareer.EnemyGroups.None && EntityTargetClassificationHelper.IsAtronach(enemy.CareerIndex) && dict.TryGetValue(MonsterGroupNames.ATRONACHS, out float byAtronach))
-                    mult *= Mathf.Max(0f, byAtronach);
-                if (EntityTargetClassificationHelper.IsFey(enemy.CareerIndex) && dict.TryGetValue(MonsterGroupNames.FEY, out float byFey))
-                    mult *= Mathf.Max(0f, byFey);
-            }
-            else if (target is PlayerEntity)
+            if (target is PlayerEntity)
             {
                 string playerGroup = EntityTargetClassificationHelper.ResolvePlayerTargetGroupKey();
                 if (dict.TryGetValue(playerGroup, out float byPlayerGroup))
-                    mult *= Mathf.Max(0f, byPlayerGroup);
+                    return Mathf.Max(0f, byPlayerGroup);
             }
+
+            return NEUTRAL_MULTIPLIER;
+        }
+
+        private static float ResolveEnemyTargetDamageMultiplier(Dictionary<string, float> dict, EnemyEntity enemy)
+        {
+            float mult = NEUTRAL_MULTIPLIER;
+            int mobileId = enemy.MobileEnemy.ID;
+            string idStr = EntityTargetClassificationHelper.GetCachedMobileIdString(mobileId);
+            string enumStr = EntityTargetClassificationHelper.GetCachedMobileTypeName(mobileId);
+            if (dict.TryGetValue(idStr, out float byId))
+                mult *= Mathf.Max(0f, byId);
+            else if (dict.TryGetValue(enumStr, out float byEnum))
+                mult *= Mathf.Max(0f, byEnum);
+
+            string locName = EntityTargetClassificationHelper.GetCachedLocalizedEnemyName(mobileId);
+            string rawName = !string.IsNullOrWhiteSpace(enemy.Name) ? enemy.Name.Trim() : null;
+            if (locName != null && !string.Equals(locName, enumStr, StringComparison.OrdinalIgnoreCase) && dict.TryGetValue(locName, out float byLoc))
+                mult *= Mathf.Max(0f, byLoc);
+            else if (rawName != null && !string.Equals(rawName, enumStr, StringComparison.OrdinalIgnoreCase) && dict.TryGetValue(rawName, out float byRaw))
+                mult *= Mathf.Max(0f, byRaw);
+
+            DFCareer.EnemyGroups group = EntityTargetClassificationHelper.GetEffectiveEnemyGroup(enemy);
+            if (dict.TryGetValue(EntityTargetClassificationHelper.GetCachedEnemyGroupName(group), out float byGroup))
+                mult *= Mathf.Max(0f, byGroup);
+            else if (group == DFCareer.EnemyGroups.Animals && dict.TryGetValue(MonsterGroupNames.ANIMAL, out float byAnimal))
+                mult *= Mathf.Max(0f, byAnimal);
+
+            if (group == DFCareer.EnemyGroups.None && EntityTargetClassificationHelper.IsAtronach(enemy.CareerIndex) && dict.TryGetValue(MonsterGroupNames.ATRONACHS, out float byAtronach))
+                mult *= Mathf.Max(0f, byAtronach);
+            if (EntityTargetClassificationHelper.IsFey(enemy.CareerIndex) && dict.TryGetValue(MonsterGroupNames.FEY, out float byFey))
+                mult *= Mathf.Max(0f, byFey);
+
             return mult;
         }
         /// <summary>
         /// Computes the combined defender <see cref="CustomMaterialDefinition.DamageMultiplierVsWeaponType"/>
         /// across unbroken custom armor/shield pieces according to each piece's <see cref="DefenseStackMode"/>.
         /// </summary>
+        /// <param name="defender">Defending entity.</param>
+        /// <param name="struckBodyPart">Struck <see cref="BodyParts"/> integer index.</param>
+        /// <param name="weapon">Attacking weapon item, or <see langword="null"/> for unarmed attacks.</param>
+        /// <returns>Combined defender weapon-type multiplier (<c>1.0f</c> when unaffected).</returns>
         public static float ComputeDefenderWeaponTypeDamageMultiplier(
             DaggerfallEntity defender,
             int struckBodyPart,
             DaggerfallUnityItem weapon)
         {
             if (defender == null || !CustomMaterialRegistry.HasAnyMaterials)
-                return 1.0f;
+                return NEUTRAL_MULTIPLIER;
 
             CustomMaterialDefenseStacker.FillDistinctEquippedItems(defender, reusableEquipped);
             if (reusableEquipped.Count == 0)
-                return 1.0f;
+                return NEUTRAL_MULTIPLIER;
 
             CustomMaterialDefenseStacker.FillPhysicalDefenseItemsForBodyPart(defender, struckBodyPart, reusableStruckItems);
-            float combined = 1.0f;
-            float highestDeviationMult = 1.0f;
+            float combined = NEUTRAL_MULTIPLIER;
+            float highestDeviationMult = NEUTRAL_MULTIPLIER;
             bool hasHighestCandidate = false;
 
             for (int i = 0; i < reusableEquipped.Count; i++)
             {
-                DaggerfallUnityItem item = reusableEquipped[i];
-                if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
-                    continue;
-
-                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
-                if (mat?.DamageMultiplierVsWeaponType == null || mat.DamageMultiplierVsWeaponType.Count == 0)
-                    continue;
-
-                if (mat.DefenseStackMode == DefenseStackMode.VanillaParity && !reusableStruckItems.Contains(item))
-                    continue;
-
-                float pieceMult = ResolveWeaponTypeMultiplierValue(mat.DamageMultiplierVsWeaponType, weapon);
-                if (Mathf.Approximately(pieceMult, 1.0f))
-                    continue;
-
-                if (mat.DefenseStackMode == DefenseStackMode.HighestOnly)
-                {
-                    if (!hasHighestCandidate || Mathf.Abs(pieceMult - 1.0f) > Mathf.Abs(highestDeviationMult - 1.0f))
-                    {
-                        highestDeviationMult = pieceMult;
-                        hasHighestCandidate = true;
-                    }
-                }
-                else
-                {
-                    combined *= pieceMult;
-                }
+                AccumulateDefenderWeaponTypePiece(
+                    reusableEquipped[i], weapon, ref combined, ref highestDeviationMult, ref hasHighestCandidate);
             }
 
             if (hasHighestCandidate)
                 combined *= highestDeviationMult;
 
-            return Mathf.Max(0f, combined);
+            float result = Mathf.Max(0f, combined);
+            if (CustomSkillFrameworkMod.VerboseLogging && !Mathf.Approximately(result, NEUTRAL_MULTIPLIER))
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialMultiplierResolver.ComputeDefenderWeaponTypeDamageMultiplier: defender='{defender.Name}', part={struckBodyPart} -> {result:F2}x.");
+
+            return result;
+        }
+
+        private static void AccumulateDefenderWeaponTypePiece(
+            DaggerfallUnityItem item,
+            DaggerfallUnityItem weapon,
+            ref float combined,
+            ref float highestDeviationMult,
+            ref bool hasHighestCandidate)
+        {
+            if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
+                return;
+
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+            if (mat?.DamageMultiplierVsWeaponType == null || mat.DamageMultiplierVsWeaponType.Count == 0)
+                return;
+
+            if (mat.DefenseStackMode == DefenseStackMode.VanillaParity && !reusableStruckItems.Contains(item))
+                return;
+
+            float pieceMult = ResolveWeaponTypeMultiplierValue(mat.DamageMultiplierVsWeaponType, weapon);
+            if (Mathf.Approximately(pieceMult, NEUTRAL_MULTIPLIER))
+                return;
+
+            if (mat.DefenseStackMode == DefenseStackMode.HighestOnly)
+            {
+                if (!hasHighestCandidate || Mathf.Abs(pieceMult - NEUTRAL_MULTIPLIER) > Mathf.Abs(highestDeviationMult - NEUTRAL_MULTIPLIER))
+                {
+                    highestDeviationMult = pieceMult;
+                    hasHighestCandidate = true;
+                }
+            }
+            else
+            {
+                combined *= pieceMult;
+            }
         }
 
         /// <summary>
@@ -195,6 +309,11 @@ namespace CustomSkillFramework
         /// using slot-weighted full-set scaling under <see cref="DefenseStackMode.VanillaParity"/>,
         /// strongest-piece selection under <see cref="DefenseStackMode.HighestOnly"/>, or raw product under <see cref="DefenseStackMode.PerPiece"/>.
         /// </summary>
+        /// <param name="target">Defending entity.</param>
+        /// <param name="elementType">DFU <see cref="DFCareer.Elements"/> category.</param>
+        /// <param name="effectFlags">DFU <see cref="DFCareer.EffectFlags"/> bitmask.</param>
+        /// <param name="effectKey">Optional specific spell effect key.</param>
+        /// <returns>Combined elemental damage multiplier (<c>1.0f</c> when unaffected).</returns>
         public static float ComputeElementalDamageMultiplier(
             DaggerfallEntity target,
             DFCareer.Elements elementType,
@@ -202,54 +321,69 @@ namespace CustomSkillFramework
             string effectKey = null)
         {
             if (target == null || !CustomMaterialRegistry.HasAnyMaterials)
-                return 1.0f;
+                return NEUTRAL_MULTIPLIER;
 
             CustomMaterialDefenseStacker.FillDistinctEquippedItems(target, reusableEquipped);
             if (reusableEquipped.Count == 0)
-                return 1.0f;
+                return NEUTRAL_MULTIPLIER;
 
             FillElementAndEffectLookupKeys(elementType, effectFlags, effectKey, reusableElementKeys);
             float weightedDeltaSum = 0f;
-            float perPieceProduct = 1.0f;
-            float highestDeviationMult = 1.0f;
+            float perPieceProduct = NEUTRAL_MULTIPLIER;
+            float highestDeviationMult = NEUTRAL_MULTIPLIER;
             bool hasHighestCandidate = false;
 
             for (int i = 0; i < reusableEquipped.Count; i++)
             {
-                DaggerfallUnityItem item = reusableEquipped[i];
-                if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
-                    continue;
-
-                CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
-                if (mat?.ElementalDamageMultiplier == null || mat.ElementalDamageMultiplier.Count == 0)
-                    continue;
-
-                float pieceMult = LookupBestElementMultiplier(mat.ElementalDamageMultiplier, reusableElementKeys);
-                if (Mathf.Approximately(pieceMult, 1.0f))
-                    continue;
-
-                if (mat.DefenseStackMode == DefenseStackMode.HighestOnly)
-                {
-                    if (!hasHighestCandidate || Mathf.Abs(pieceMult - 1.0f) > Mathf.Abs(highestDeviationMult - 1.0f))
-                    {
-                        highestDeviationMult = pieceMult;
-                        hasHighestCandidate = true;
-                    }
-                }
-                else if (mat.DefenseStackMode == DefenseStackMode.PerPiece)
-                {
-                    perPieceProduct *= pieceMult;
-                }
-                else
-                {
-                    // VanillaParity: 7-piece full-set slot weights (Cuirass 25%, Greaves 20%, other slots 11%, Shield 15%)
-                    weightedDeltaSum += GetArmorSlotCoverageWeight(item) * (pieceMult - 1.0f);
-                }
+                AccumulateElementalPieceMultiplier(
+                    reusableEquipped[i], ref weightedDeltaSum, ref perPieceProduct, ref highestDeviationMult, ref hasHighestCandidate);
             }
 
-            float weightedMult = Mathf.Max(0f, 1.0f + weightedDeltaSum);
-            float finalMult = weightedMult * perPieceProduct * (hasHighestCandidate ? highestDeviationMult : 1.0f);
-            return Mathf.Max(0f, finalMult);
+            float weightedMult = Mathf.Max(0f, NEUTRAL_MULTIPLIER + weightedDeltaSum);
+            float finalMult = weightedMult * perPieceProduct * (hasHighestCandidate ? highestDeviationMult : NEUTRAL_MULTIPLIER);
+            float clamped = Mathf.Max(0f, finalMult);
+
+            if (CustomSkillFrameworkMod.VerboseLogging && !Mathf.Approximately(clamped, NEUTRAL_MULTIPLIER))
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialMultiplierResolver.ComputeElementalDamageMultiplier: target='{target.Name}', element={elementType} -> {clamped:F2}x.");
+
+            return clamped;
+        }
+
+        private static void AccumulateElementalPieceMultiplier(
+            DaggerfallUnityItem item,
+            ref float weightedDeltaSum,
+            ref float perPieceProduct,
+            ref float highestDeviationMult,
+            ref bool hasHighestCandidate)
+        {
+            if (item.ItemGroup != ItemGroups.Armor && !item.IsShield)
+                return;
+
+            CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
+            if (mat?.ElementalDamageMultiplier == null || mat.ElementalDamageMultiplier.Count == 0)
+                return;
+
+            float pieceMult = LookupBestElementMultiplier(mat.ElementalDamageMultiplier, reusableElementKeys);
+            if (Mathf.Approximately(pieceMult, NEUTRAL_MULTIPLIER))
+                return;
+
+            if (mat.DefenseStackMode == DefenseStackMode.HighestOnly)
+            {
+                if (!hasHighestCandidate || Mathf.Abs(pieceMult - NEUTRAL_MULTIPLIER) > Mathf.Abs(highestDeviationMult - NEUTRAL_MULTIPLIER))
+                {
+                    highestDeviationMult = pieceMult;
+                    hasHighestCandidate = true;
+                }
+            }
+            else if (mat.DefenseStackMode == DefenseStackMode.PerPiece)
+            {
+                perPieceProduct *= pieceMult;
+            }
+            else
+            {
+                // VanillaParity: 7-piece full-set slot weights (Cuirass 25%, Greaves 20%, other slots 11%, Shield 15%)
+                weightedDeltaSum += GetArmorSlotCoverageWeight(item) * (pieceMult - NEUTRAL_MULTIPLIER);
+            }
         }
 
         /// <summary>
@@ -289,37 +423,38 @@ namespace CustomSkillFramework
             string effectKey)
         {
             if (mat?.ConditionLossMultiplierVsElement == null || mat.ConditionLossMultiplierVsElement.Count == 0)
-                return -1f;
+                return NO_ELEMENTAL_WEAR_RULE;
 
             FillElementAndEffectLookupKeys(elementType, effectFlags, effectKey, reusableElementKeys);
             if (!TryLookupBestElementMultiplier(mat.ConditionLossMultiplierVsElement, reusableElementKeys, out float elementMult))
-                return -1f;
+                return NO_ELEMENTAL_WEAR_RULE;
 
             return Mathf.Max(0f, mat.ConditionLossMultiplier * elementMult);
         }
 
-        /// <summary>Returns DFU's proportional body-coverage weight for <paramref name="item"/> (clamped to 1.0 across a full set).</summary>
+        /// <summary>
+        /// Returns DFU's proportional body-coverage weight for <paramref name="item"/> (summing to <c>1.0</c> across a 7-piece armor set).
+        /// </summary>
         private static float GetArmorSlotCoverageWeight(DaggerfallUnityItem item)
         {
             if (item == null)
                 return 0f;
             if (item.IsShield)
-                return 0.15f;
+                return SHIELD_COVERAGE_WEIGHT;
 
             switch (item.EquipSlot)
             {
                 case EquipSlots.ChestArmor:
-                    return 0.25f;
+                    return CHEST_COVERAGE_WEIGHT;
                 case EquipSlots.LegsArmor:
-                    return 0.20f;
+                    return LEGS_COVERAGE_WEIGHT;
                 case EquipSlots.Head:
                 case EquipSlots.Gloves:
                 case EquipSlots.Feet:
                 case EquipSlots.LeftArm:
                 case EquipSlots.RightArm:
-                    return 0.11f;
                 default:
-                    return 0.11f;
+                    return MINOR_SLOT_COVERAGE_WEIGHT;
             }
         }
 

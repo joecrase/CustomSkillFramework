@@ -15,10 +15,38 @@ namespace CustomSkillFramework
     /// </summary>
     internal static class SvaCombatHudTelemetry
     {
+        private const int SVA_TWO_HANDED_HIT_BONUS = 6;
+        private const int SVA_H2H_AGILITY_DIVISOR = 5;
+        private const int SVA_H2H_AGILITY_OFFSET = 10;
+        private const int SVA_H2H_AGILITY_MAX_BONUS = 10;
+        private const int SVA_COMBAT_PROWESS_DIVISOR = 15;
+        private const int ONE_HANDED_STR_PENALTY_DIVISOR = 2;
+
         /// <summary>
-        /// Formats Line 1's base skill segment when SVA is active, separating and labeling Career Multiplier,
-        /// Two-Handed/Unarmed Agility, Forbidden Proficiencies, Weapon Attribute, and Combat Prowess bonuses.
+        /// Decomposed SVA player offensive hit bonuses displayed on Outgoing Combat HUD Line 1.
         /// </summary>
+        private struct SvaOffenseBreakdown
+        {
+            public int CareerDelta;
+            public int TwoHandOrH2hBonus;
+            public int ForbiddenProfBonus;
+            public int WeaponAttributeBonus;
+            public int CombatProwessBonus;
+            public int EffectiveSkill;
+        }
+
+        /// <summary>
+        /// Formats Line 1's base skill segment when SVA is active and outputs the player's
+        /// total SVA-scaled <paramref name="effectiveSkill"/> (including Career Multiplier,
+        /// Two-Handed/Unarmed Agility, Forbidden Proficiencies, Weapon Attribute, and Combat Prowess).
+        /// </summary>
+        /// <param name="player">Active player entity.</param>
+        /// <param name="activeWeapon">Equipped weapon, or <see langword="null"/> for unarmed Hand-to-Hand.</param>
+        /// <param name="weaponSkillId">Governing <see cref="DFCareer.Skills"/> ID.</param>
+        /// <param name="skillName">Localized display name of the weapon skill.</param>
+        /// <param name="liveSkill">Player's unscaled skill value.</param>
+        /// <param name="effectiveSkill">Outputs total SVA-adjusted effective skill value.</param>
+        /// <returns>Formatted <c>"SkillName XX%"</c> label for Line 1.</returns>
         internal static string FormatOutgoingBaseSkillDisplay(
             PlayerEntity player,
             DaggerfallUnityItem activeWeapon,
@@ -31,23 +59,20 @@ namespace CustomSkillFramework
             if (!SvaCompatBridge.IsActive || player == null)
                 return $"{skillName} {liveSkill}%";
 
-            DFCareer.Skills dfSkill = (DFCareer.Skills)weaponSkillId;
-            int careerScaled = (int)(liveSkill * SvaDefenseAndSkillHelper.GetTrueCareerSkillMultiplier(player, dfSkill));
-            int careerDelta = careerScaled - liveSkill;
-            int twoHandOrH2h = activeWeapon != null
-                ? (ItemEquipTable.GetItemHands(activeWeapon) == ItemHands.Both ? 6 : 0)
-                : Mathf.Clamp(player.Stats.LiveAgility / 5 - 10, 0, 10);
-            int totalWithProfAndAttr = SvaAttackHitEvaluator.ComputeAttackerSkillAndOffenseBonuses(
-                player, activeWeapon, dfSkill, liveSkill, useCareerMult: true, out _);
-            int wepAttrBonus = SvaAttackHitEvaluator.ComputeWeaponSkillAttributeBonuses(player, dfSkill, liveSkill, out _);
-            int forbProfBonus = totalWithProfAndAttr - careerScaled - twoHandOrH2h - wepAttrBonus;
-            int prowessBonus = SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / 15;
-
-            effectiveSkill = totalWithProfAndAttr + prowessBonus;
+            SvaOffenseBreakdown breakdown = ComputePlayerOffenseBreakdown(
+                player, activeWeapon, (DFCareer.Skills)weaponSkillId, liveSkill);
+            effectiveSkill = breakdown.EffectiveSkill;
             return $"{skillName} {liveSkill}%";
         }
 
-        /// <summary>Formats SVA's flat pipe-separated player offense terms for Line 1 (<c>Base</c>).</summary>
+        /// <summary>
+        /// Formats SVA's flat pipe-separated player offense terms for Line 1 (<c>Base</c>).
+        /// </summary>
+        /// <param name="player">Active player entity.</param>
+        /// <param name="activeWeapon">Equipped weapon, or <see langword="null"/> for unarmed Hand-to-Hand.</param>
+        /// <param name="weaponSkillId">Governing <see cref="DFCareer.Skills"/> ID.</param>
+        /// <param name="liveSkill">Player's unscaled skill value.</param>
+        /// <returns>Pipe-separated <c>Career | 2H/H2H | ForbProf | WepAttr | Prowess</c> HUD segment.</returns>
         internal static string FormatOutgoingExtraTerms(
             PlayerEntity player,
             DaggerfallUnityItem activeWeapon,
@@ -57,21 +82,50 @@ namespace CustomSkillFramework
             if (!SvaCompatBridge.IsActive || player == null)
                 return string.Empty;
 
-            DFCareer.Skills dfSkill = (DFCareer.Skills)weaponSkillId;
+            SvaOffenseBreakdown breakdown = ComputePlayerOffenseBreakdown(
+                player, activeWeapon, (DFCareer.Skills)weaponSkillId, liveSkill);
+
+            string badge = CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA);
+            string handLabel = activeWeapon != null
+                ? $"2H {breakdown.TwoHandOrH2hBonus:+#;-#;0}%{badge}"
+                : $"H2H {breakdown.TwoHandOrH2hBonus:+#;-#;0}%{badge}";
+            return $"Career {breakdown.CareerDelta:+#;-#;0}%{badge} | {handLabel} | ForbProf {breakdown.ForbiddenProfBonus:+#;-#;0}%{badge} | WepAttr {breakdown.WeaponAttributeBonus:+#;-#;0}%{badge} | Prowess {breakdown.CombatProwessBonus:+#;-#;0}%{badge}";
+        }
+
+        private static SvaOffenseBreakdown ComputePlayerOffenseBreakdown(
+            PlayerEntity player,
+            DaggerfallUnityItem activeWeapon,
+            DFCareer.Skills dfSkill,
+            int liveSkill)
+        {
             int careerScaled = (int)(liveSkill * SvaDefenseAndSkillHelper.GetTrueCareerSkillMultiplier(player, dfSkill));
-            int careerDelta = careerScaled - liveSkill;
-            int twoHandOrH2h = activeWeapon != null
-                ? (ItemEquipTable.GetItemHands(activeWeapon) == ItemHands.Both ? 6 : 0)
-                : Mathf.Clamp(player.Stats.LiveAgility / 5 - 10, 0, 10);
+            int twoHandOrH2h = ComputeTwoHandOrUnarmedBonus(player, activeWeapon);
             int totalWithProfAndAttr = SvaAttackHitEvaluator.ComputeAttackerSkillAndOffenseBonuses(
                 player, activeWeapon, dfSkill, liveSkill, useCareerMult: true, out _);
             int wepAttrBonus = SvaAttackHitEvaluator.ComputeWeaponSkillAttributeBonuses(player, dfSkill, liveSkill, out _);
             int forbProfBonus = totalWithProfAndAttr - careerScaled - twoHandOrH2h - wepAttrBonus;
-            int prowessBonus = SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / 15;
+            int prowessBonus = SvaDefenseAndSkillHelper.ComputeCombatProwessSum(player) / SVA_COMBAT_PROWESS_DIVISOR;
 
-            string badge = CombatFormulaPanelRenderer.FormatModBadge(ModCompatKeys.MOD_SVA);
-            string handLabel = activeWeapon != null ? $"2H {twoHandOrH2h:+#;-#;0}%{badge}" : $"H2H {twoHandOrH2h:+#;-#;0}%{badge}";
-            return $"Career {careerDelta:+#;-#;0}%{badge} | {handLabel} | ForbProf {forbProfBonus:+#;-#;0}%{badge} | WepAttr {wepAttrBonus:+#;-#;0}%{badge} | Prowess {prowessBonus:+#;-#;0}%{badge}";
+            return new SvaOffenseBreakdown
+            {
+                CareerDelta = careerScaled - liveSkill,
+                TwoHandOrH2hBonus = twoHandOrH2h,
+                ForbiddenProfBonus = forbProfBonus,
+                WeaponAttributeBonus = wepAttrBonus,
+                CombatProwessBonus = prowessBonus,
+                EffectiveSkill = totalWithProfAndAttr + prowessBonus
+            };
+        }
+
+        private static int ComputeTwoHandOrUnarmedBonus(PlayerEntity player, DaggerfallUnityItem activeWeapon)
+        {
+            if (activeWeapon != null)
+                return ItemEquipTable.GetItemHands(activeWeapon) == ItemHands.Both ? SVA_TWO_HANDED_HIT_BONUS : 0;
+
+            return Mathf.Clamp(
+                player.Stats.LiveAgility / SVA_H2H_AGILITY_DIVISOR - SVA_H2H_AGILITY_OFFSET,
+                0,
+                SVA_H2H_AGILITY_MAX_BONUS);
         }
 
         /// <summary>Applies SVA's dodging weight scaling, stat differentials, monster/base adjustments, and adrenaline delegates to crosshair target preview values.</summary>
@@ -130,6 +184,15 @@ namespace CustomSkillFramework
             public int DamageDealt;
         }
 
+        /// <summary>
+        /// Captures and forwards an SVA player-outgoing strike snapshot to <see cref="CombatToHitHudOverlay"/>.
+        /// </summary>
+        /// <param name="player">Attacking player entity.</param>
+        /// <param name="target">Defending entity.</param>
+        /// <param name="weapon">Equipped weapon, or <see langword="null"/> for unarmed Hand-to-Hand.</param>
+        /// <param name="weaponMat">Resolved custom material definition, or <see langword="null"/> for vanilla weapons.</param>
+        /// <param name="isEnemyFacingAway">Whether the target enemy has its back turned to the player.</param>
+        /// <param name="cap">Captured SVA pipeline telemetry breakdown.</param>
         internal static void RecordPlayerOutgoing(
             PlayerEntity player,
             DaggerfallEntity target,
@@ -150,7 +213,7 @@ namespace CustomSkillFramework
 
             int strDmg = FormulaHelper.DamageModifier(player.Stats.LiveStrength);
             if (weapon != null && ItemEquipTable.GetItemHands(weapon) != ItemHands.Both)
-                strDmg -= FormulaHelper.DamageModifier(player.Stats.LiveStrength) / 2;
+                strDmg -= FormulaHelper.DamageModifier(player.Stats.LiveStrength) / ONE_HANDED_STR_PENALTY_DIVISOR;
 
             var snap = new LastPlayerAttackSnapshot
             {
@@ -207,6 +270,15 @@ namespace CustomSkillFramework
             CombatToHitHudOverlay.RecordLastPlayerAttack(snap);
         }
 
+        /// <summary>
+        /// Captures and forwards an SVA enemy-incoming strike snapshot to <see cref="CombatIncomingHudOverlay"/>.
+        /// </summary>
+        /// <param name="attacker">Attacking enemy entity.</param>
+        /// <param name="player">Defending player entity.</param>
+        /// <param name="weapon">Enemy weapon, or <see langword="null"/> for monster natural attacks.</param>
+        /// <param name="weaponMat">Resolved custom material definition, or <see langword="null"/> for vanilla weapons.</param>
+        /// <param name="skillId">Governing <see cref="DFCareer.Skills"/> ID of the enemy attack.</param>
+        /// <param name="cap">Captured SVA pipeline telemetry breakdown.</param>
         internal static void RecordPlayerIncoming(
             DaggerfallEntity attacker,
             PlayerEntity player,

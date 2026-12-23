@@ -85,7 +85,9 @@ namespace CustomSkillFramework
             knightAttacker.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
             knightAttacker.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
 
-            SvaLiveSettingsSnapshot.Apply(1f, 0.5f, 18, false, true, false, false, false);
+            SvaTestSettingsPreset enemyScalePreset = SvaTestSettingsPreset.CreateAlwaysHit();
+            enemyScalePreset.EnemyDamage = 0.5f;
+            SvaLiveSettingsSnapshot.Apply(in enemyScalePreset);
             player.ItemEquipTable.EquipItem(wardCuirass, alwaysEquip: true);
             int lowEnemyMultDmg = 0;
             for (int i = 0; i < 15; i++)
@@ -93,7 +95,8 @@ namespace CustomSkillFramework
                 wardCuirass.currentCondition = wardCuirass.maxCondition;
                 lowEnemyMultDmg = Mathf.Max(lowEnemyMultDmg, FormulaHelper.CalculateAttackDamage(knightAttacker, player, false, 0, enemySword));
             }
-            SvaLiveSettingsSnapshot.Apply(1f, 2.5f, 18, false, true, false, false, false);
+            enemyScalePreset.EnemyDamage = 2.5f;
+            SvaLiveSettingsSnapshot.Apply(in enemyScalePreset);
             int highEnemyMultDmg = 0;
             for (int i = 0; i < 15; i++)
             {
@@ -114,7 +117,7 @@ namespace CustomSkillFramework
             EnemyEntity daedroth = Suite15_SvaCompatTests.CreateIsolatedEnemy(MobileTypes.Daedroth, DFCareer.EnemyGroups.Daedra, WeaponMaterialTypes.Daedric);
             daedroth.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 1);
             LiveCombatTestFixtures.SetPermissiveHitAc(daedroth);
-            SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, false, false, false, false);
+            SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateNeutral());
             int slayerDmg = 0;
             for (int i = 0; i < 15 && slayerDmg <= 0; i++)
                 slayerDmg = FormulaHelper.CalculateAttackDamage(player, daedroth, false, 0, slayerSword);
@@ -134,7 +137,9 @@ namespace CustomSkillFramework
             var effMgr = targetGo.GetComponent<EntityEffectManager>();
             try
             {
-                SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, true);
+                SvaTestSettingsPreset skilledPoisonPreset = SvaTestSettingsPreset.CreateAlwaysHit();
+                skilledPoisonPreset.SkilledPoison = true;
+                SvaLiveSettingsSnapshot.Apply(in skilledPoisonPreset);
                 FormulaHelper.CalculateAttackDamage(player, targetEnemy, false, 0, venomSword);
                 bool bladeStripped = venomSword.poisonType == Poisons.None;
                 bool innateApplied = effMgr != null && effMgr.PoisonCount > 0;
@@ -183,7 +188,7 @@ namespace CustomSkillFramework
             highAcTarget.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 100);
             highAcTarget.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 100);
             // 15J.1: AlwaysHit toggle ON -> both vanilla SVA & custom SVA guarantee >= 1 damage every swing
-            SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
+            SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
             int vanillaAlwaysHits = 0;
             int customAlwaysHits = 0;
             for (int i = 0; i < 12; i++)
@@ -197,12 +202,16 @@ namespace CustomSkillFramework
             if (!alwaysHitOk)
                 Debug.LogWarning($"[15J.1-Diag] AlwaysHit=true toggle failed: vanillaHits={vanillaAlwaysHits}/12, customHits={customAlwaysHits}/12.");
             CustomSkillTestHarness.Assert(alwaysHitOk,
-            "15J.1: SVA AlwaysHit=true toggle across both vanilla SVA and custom material pipelines", ref passed, ref total, failures);
+                "15J.1: SVA AlwaysHit=true toggle across both vanilla SVA and custom material pipelines", ref passed, ref total, failures);
+
             // 15J.2: PlayerDamage & EnemySkill toggles across both vanilla SVA & custom SVA pipelines
             EnemyEntity standardTarget = Suite15_SvaCompatTests.CreateIsolatedEnemy(MobileTypes.OrcWarlord, DFCareer.EnemyGroups.None, WeaponMaterialTypes.Iron);
             standardTarget.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 1);
             LiveCombatTestFixtures.SetPermissiveHitAc(standardTarget);
-            SvaLiveSettingsSnapshot.Apply(0.5f, 1f, 5, false, true, false, false, false);
+            SvaTestSettingsPreset scalingPreset = SvaTestSettingsPreset.CreateAlwaysHit();
+            scalingPreset.PlayerDamage = 0.5f;
+            scalingPreset.EnemySkill = 5;
+            SvaLiveSettingsSnapshot.Apply(in scalingPreset);
             int vanLowSum = 0;
             int custLowSum = 0;
             for (int i = 0; i < 12; i++)
@@ -210,7 +219,9 @@ namespace CustomSkillFramework
                 vanLowSum += FormulaHelper.CalculateAttackDamage(player, standardTarget, false, 0, vanillaIronSword);
                 custLowSum += FormulaHelper.CalculateAttackDamage(player, standardTarget, false, 0, customSlayerSword);
             }
-            SvaLiveSettingsSnapshot.Apply(3.0f, 1f, 40, false, true, false, false, false);
+            scalingPreset.PlayerDamage = 3.0f;
+            scalingPreset.EnemySkill = 40;
+            SvaLiveSettingsSnapshot.Apply(in scalingPreset);
             int vanHighSum = 0;
             int custHighSum = 0;
             for (int i = 0; i < 12; i++)
@@ -222,14 +233,26 @@ namespace CustomSkillFramework
             if (!scalingOk)
                 Debug.LogWarning($"[15J.2-Diag] PlayerDamage/EnemySkill toggle scaling failed: vanilla={vanLowSum}->{vanHighSum}, custom={custLowSum}->{custHighSum}.");
             CustomSkillTestHarness.Assert(scalingOk,
-            "15J.2: SVA PlayerDamage (0.5x vs 3.0x) & EnemySkill toggles across vanilla and custom pipelines", ref passed, ref total, failures);
+                "15J.2: SVA PlayerDamage (0.5x vs 3.0x) & EnemySkill toggles across vanilla and custom pipelines", ref passed, ref total, failures);
+
             // 15J.3: MaterialsAccuracy & MaxDmgCrit toggles
-            SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, false, false, false, false);
+            SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateNeutral());
             DaggerfallUnityItem heavyCustomSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
             CustomMaterialRegistry.ApplyMaterial(heavyCustomSword, "csf_test_sva_high");
             CustomMaterialDefinition heavyDef = CustomMaterialRegistry.GetById("csf_test_sva_high");
             int unClampedAcc = SvaAttackPipeline.ComputeSvaWeaponMaterialToHit(heavyCustomSword, heavyDef);
-            SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, true, false, true, true, true);
+            var enabledTogglesPreset = new SvaTestSettingsPreset
+            {
+                PlayerDamage = SvaTestSettingsPreset.DEFAULT_DAMAGE_MULTIPLIER,
+                EnemyDamage = SvaTestSettingsPreset.DEFAULT_DAMAGE_MULTIPLIER,
+                EnemySkill = SvaTestSettingsPreset.DEFAULT_ENEMY_SKILL,
+                MonsterCriticals = true,
+                AlwaysHit = false,
+                MaxDmgCrit = true,
+                MaterialsAccuracy = true,
+                SkilledPoison = true
+            };
+            SvaLiveSettingsSnapshot.Apply(in enabledTogglesPreset);
             int clampedAcc = SvaAttackPipeline.ComputeSvaWeaponMaterialToHit(heavyCustomSword, heavyDef);
             bool togglesOk = unClampedAcc == -8 && clampedAcc == 0 && SvaReflectionCache.MaxDmgCrit && SvaReflectionCache.MonsterCriticals && SvaReflectionCache.SkilledPoison;
             if (!togglesOk)
@@ -313,7 +336,7 @@ namespace CustomSkillFramework
                 if (chestAcDelta != expectedAcDelta || rightArmAcDelta != 0)
                     shieldIssues.Add($"ActiveAcSync(Chest={chestAcDelta}/{expectedAcDelta}, RightArm={rightArmAcDelta}/0)");
 
-                SvaLiveSettingsSnapshot.Apply(1f, 1f, 18, false, true, false, false, false);
+                SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
                 var svaChestHit = SvaDefenseAndSkillHelper.EvaluateArmorAndShield(player, (int)BodyParts.Chest, player);
                 var svaRightArmHit = SvaDefenseAndSkillHelper.EvaluateArmorAndShield(player, (int)BodyParts.RightArm, player);
                 if (svaChestHit.ArmorToHitDelta != 40 || svaRightArmHit.ArmorToHitDelta != 50)

@@ -19,6 +19,12 @@ namespace CustomSkillFramework
     {
         private const string LABEL_SHIELD = "Shield";
 
+        // DFU AC baseline & estimated mitigation constants
+        private const int UNARMORED_AC_BASELINE = 100;
+        private const int MAX_AC_POINTS = 120;
+        private const float MITIGATION_PER_AC_POINT = 0.005f;
+        private const float MAX_AC_MITIGATION_RATIO = 0.60f;
+
         private static readonly HashSet<string> emittedTypesThisHit =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, int> mitigatedByTypeThisHit =
@@ -29,6 +35,11 @@ namespace CustomSkillFramework
         /// <paramref name="player"/> and dispatches incoming armor, mitigation, armor-material,
         /// or unarmored-slot events.
         /// </summary>
+        /// <param name="player">Defending player entity.</param>
+        /// <param name="attacker">Attacking entity.</param>
+        /// <param name="attackerWeapon">Attacking weapon item, or <see langword="null"/> if unarmed.</param>
+        /// <param name="struckBodyPart">Struck <see cref="BodyParts"/> integer index.</param>
+        /// <param name="finalDamageTaken">Net post-mitigation damage dealt to <paramref name="player"/>.</param>
         internal static void EmitPlayerStruckArmorEvents(
             PlayerEntity player,
             DaggerfallEntity attacker,
@@ -37,7 +48,11 @@ namespace CustomSkillFramework
             int finalDamageTaken)
         {
             if (player == null || finalDamageTaken <= 0)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents: early exit (player null or finalDamageTaken <= 0).");
                 return;
+            }
 
             short damageTakenShort = (short)Mathf.Clamp(finalDamageTaken, 1, short.MaxValue);
             string slotName = ResolveBodyPartName(struckBodyPart);
@@ -46,9 +61,7 @@ namespace CustomSkillFramework
 
             if (protectingItems == null || protectingItems.Count == 0)
             {
-                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_UNARMORED_HIT, damageTakenShort);
-                if (!string.IsNullOrEmpty(slotName))
-                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_UNARMORED_HIT_SLOT}:{slotName}", damageTakenShort);
+                EmitUnarmoredHitEvents(slotName, damageTakenShort);
                 return;
             }
 
@@ -63,26 +76,8 @@ namespace CustomSkillFramework
             emittedTypesThisHit.Clear();
             for (int i = 0; i < protectingItems.Count; i++)
             {
-                DaggerfallUnityItem piece = protectingItems[i];
-                CustomMaterialDefinition pieceMat = CustomMaterialRegistry.GetMaterialForItem(piece);
-                int pieceDr = ComputeSingleItemDamageReduction(pieceMat, attacker, attackerWeapon);
-                int pieceMitigated = Mathf.Clamp(pieceDr + perPieceAcShare, 0, short.MaxValue);
-                totalMitigatedAllPieces += pieceMitigated;
-
-                string armorTypeLabel = ResolveArmorTypeLabel(piece, pieceMat);
-                if (!string.IsNullOrEmpty(armorTypeLabel) && emittedTypesThisHit.Add(armorTypeLabel))
-                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{armorTypeLabel}", damageTakenShort);
-
-                if (pieceMat != null)
-                {
-                    EmitCustomArmorMaterialEvents(pieceMat.MaterialId, damageTakenShort, (short)pieceMitigated);
-                }
-                else
-                {
-                    string vanillaMaterialName = ResolveVanillaArmorMaterialName(piece);
-                    if (!string.IsNullOrEmpty(vanillaMaterialName))
-                        EmitVanillaArmorMaterialEvents(vanillaMaterialName, damageTakenShort, (short)pieceMitigated);
-                }
+                totalMitigatedAllPieces += EmitSinglePieceArmorEvents(
+                    protectingItems[i], attacker, attackerWeapon, damageTakenShort, perPieceAcShare);
             }
 
             if (totalMitigatedAllPieces > 0)
@@ -91,6 +86,45 @@ namespace CustomSkillFramework
                 SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ARMOR_MITIGATED, clampedTotalMitigated);
                 EmitMitigatedByType(protectingItems, attacker, attackerWeapon, perPieceAcShare);
             }
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"PlayerArmorHitEventEmitter.EmitPlayerStruckArmorEvents: slot='{slotName}', dmgTaken={damageTakenShort}, totalMitigated={totalMitigatedAllPieces}, pieces={protectingItems.Count}.");
+        }
+
+        private static void EmitUnarmoredHitEvents(string slotName, short damageTakenShort)
+        {
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_UNARMORED_HIT, damageTakenShort);
+            if (!string.IsNullOrEmpty(slotName))
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_UNARMORED_HIT_SLOT}:{slotName}", damageTakenShort);
+        }
+
+        private static int EmitSinglePieceArmorEvents(
+            DaggerfallUnityItem piece,
+            DaggerfallEntity attacker,
+            DaggerfallUnityItem attackerWeapon,
+            short damageTakenShort,
+            int perPieceAcShare)
+        {
+            CustomMaterialDefinition pieceMat = CustomMaterialRegistry.GetMaterialForItem(piece);
+            int pieceDr = ComputeSingleItemDamageReduction(pieceMat, attacker, attackerWeapon);
+            int pieceMitigated = Mathf.Clamp(pieceDr + perPieceAcShare, 0, short.MaxValue);
+
+            string armorTypeLabel = ResolveArmorTypeLabel(piece, pieceMat);
+            if (!string.IsNullOrEmpty(armorTypeLabel) && emittedTypesThisHit.Add(armorTypeLabel))
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_ARMOR_HIT_TYPE}:{armorTypeLabel}", damageTakenShort);
+
+            if (pieceMat != null)
+            {
+                EmitCustomArmorMaterialEvents(pieceMat.MaterialId, damageTakenShort, (short)pieceMitigated);
+            }
+            else
+            {
+                string vanillaMaterialName = ResolveVanillaArmorMaterialName(piece);
+                if (!string.IsNullOrEmpty(vanillaMaterialName))
+                    EmitVanillaArmorMaterialEvents(vanillaMaterialName, damageTakenShort, (short)pieceMitigated);
+            }
+
+            return pieceMitigated;
         }
 
         private static void EmitCustomArmorMaterialEvents(string materialId, short damageTaken, short damageMitigated)
@@ -211,13 +245,13 @@ namespace CustomSkillFramework
             if (armorValues == null || struckBodyPart < 0 || struckBodyPart >= armorValues.Length)
                 return 0;
 
-            int acPoints = Mathf.Clamp(100 - armorValues[struckBodyPart], 0, 120);
+            int acPoints = Mathf.Clamp(UNARMORED_AC_BASELINE - armorValues[struckBodyPart], 0, MAX_AC_POINTS);
             if (acPoints <= 0)
                 acPoints = PcaoDefenseAndArmorHelper.EstimateAcEquivalentPoints(player, struckBodyPart);
             if (acPoints <= 0)
                 return 0;
 
-            float mitigationRatio = Mathf.Clamp(acPoints * 0.005f, 0f, 0.60f);
+            float mitigationRatio = Mathf.Clamp(acPoints * MITIGATION_PER_AC_POINT, 0f, MAX_AC_MITIGATION_RATIO);
             return Mathf.Max(1, Mathf.RoundToInt(finalDamageTaken * (mitigationRatio / (1f - mitigationRatio))));
         }
 

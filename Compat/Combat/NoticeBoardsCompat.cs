@@ -16,10 +16,8 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialCombatHooks"/>
     internal static class NoticeBoardsCompat
     {
-        private const string MOD_TITLE_NOTICE_BOARDS = "Notice Boards";
-        private const string TYPE_ELITE_FOE = "NoticeBoardMod.EliteFoe";
-        private const string FIELD_HITS = "Hits";
-        private const string FIELD_DAMAGE_BY = "DamageBy";
+        private const float NEUTRAL_MULTIPLIER = 1.0f;
+        private const BindingFlags REFLECTION_FIELD_FLAGS = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
         private static bool initialized = false;
         private static bool isModActive = false;
@@ -30,7 +28,7 @@ namespace CustomSkillFramework
         private static bool? selfTestActiveOverride = null;
         private static bool? selfTestChainPresentOverride = null;
         private static DaggerfallEntity selfTestEliteAttacker = null;
-        private static float selfTestEliteMultiplier = 1f;
+        private static float selfTestEliteMultiplier = NEUTRAL_MULTIPLIER;
 
         /// <summary>Gets whether the <c>Notice Boards</c> mod is loaded and enabled (or simulated in Suite 09).</summary>
         public static bool IsActive
@@ -76,21 +74,30 @@ namespace CustomSkillFramework
             initialized = true;
 
             if (ModManager.Instance == null)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("NoticeBoardsCompat.EnsureInitialized: early exit (ModManager.Instance is null).");
                 return;
+            }
 
-            Mod nbMod = ModManager.Instance.GetMod(MOD_TITLE_NOTICE_BOARDS);
+            Mod nbMod = ModManager.Instance.GetMod(ModCompatKeys.MOD_NOTICE_BOARDS);
             if (nbMod == null || !nbMod.Enabled)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("NoticeBoardsCompat.EnsureInitialized: Notice Boards mod not enabled.");
                 return;
+            }
 
             isModActive = true;
-            eliteFoeType = ModCompatHelper.FindLoadedType(TYPE_ELITE_FOE);
+            eliteFoeType = ModCompatHelper.FindLoadedType(ModCompatKeys.NB_TYPE_ELITE_FOE);
             if (eliteFoeType != null)
-
             {
-                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-                hitsField = eliteFoeType.GetField(FIELD_HITS, flags);
-                damageByField = eliteFoeType.GetField(FIELD_DAMAGE_BY, flags);
+                hitsField = eliteFoeType.GetField(ModCompatKeys.NB_FIELD_HITS, REFLECTION_FIELD_FLAGS);
+                damageByField = eliteFoeType.GetField(ModCompatKeys.NB_FIELD_DAMAGE_BY, REFLECTION_FIELD_FLAGS);
             }
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"NoticeBoardsCompat.EnsureInitialized: active=true, eliteTypeFound={eliteFoeType != null}, hitsField={hitsField != null}, damageByField={damageByField != null}.");
         }
 
         /// <summary>
@@ -133,14 +140,18 @@ namespace CustomSkillFramework
             return scaled;
         }
 
-        /// <summary>Appends <see cref="MOD_TITLE_NOTICE_BOARDS"/> to <paramref name="existingProvider"/> without duplicates.</summary>
+        /// <summary>
+        /// Appends <see cref="ModCompatKeys.MOD_NOTICE_BOARDS"/> to <paramref name="existingProvider"/> without duplicates.
+        /// </summary>
+        /// <param name="existingProvider">Existing upstream damage provider label, or <see langword="null"/>/empty.</param>
+        /// <returns>Combined provider label containing <c>Notice Boards</c>.</returns>
         private static string AppendNoticeBoardsProvider(string existingProvider)
         {
             if (string.IsNullOrEmpty(existingProvider))
-                return MOD_TITLE_NOTICE_BOARDS;
-            if (existingProvider.IndexOf(MOD_TITLE_NOTICE_BOARDS, StringComparison.OrdinalIgnoreCase) >= 0)
+                return ModCompatKeys.MOD_NOTICE_BOARDS;
+            if (existingProvider.IndexOf(ModCompatKeys.MOD_NOTICE_BOARDS, StringComparison.OrdinalIgnoreCase) >= 0)
                 return existingProvider;
-            return $"{existingProvider} + {MOD_TITLE_NOTICE_BOARDS}";
+            return $"{existingProvider} + {ModCompatKeys.MOD_NOTICE_BOARDS}";
         }
 
         /// <summary>
@@ -148,35 +159,36 @@ namespace CustomSkillFramework
         /// is an active <c>Notice Boards</c> elite boss and <c>Notice Boards</c> is not already chained
         /// in <c>CalculateAttackDamage</c>.
         /// </summary>
+        /// <param name="attacker">Attacking entity being evaluated for <c>EliteFoe</c>.</param>
+        /// <param name="damage">Pre-multiplier attack damage.</param>
+        /// <returns>Scaled damage rounded up with <see cref="Mathf.CeilToInt"/>, or <paramref name="damage"/> unchanged.</returns>
         public static int ApplyEliteBossDamageMultiplier(DaggerfallEntity attacker, int damage)
         {
-            if (damage <= 0 || !TryGetEliteBossMultiplier(attacker, out float mult) || Mathf.Approximately(mult, 1f))
+            if (damage <= 0 || !TryGetEliteBossMultiplier(attacker, out float mult) || Mathf.Approximately(mult, NEUTRAL_MULTIPLIER))
                 return damage;
 
-            return Mathf.CeilToInt(damage * mult);
+            int scaled = Mathf.CeilToInt(damage * mult);
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"NoticeBoardsCompat.ApplyEliteBossDamageMultiplier: attacker='{attacker?.Name}', baseDamage={damage}, mult={mult:F2}x -> scaled={scaled}.");
+
+            return scaled;
         }
 
         /// <summary>
         /// Resolves the active <c>EliteFoe.DamageBy</c> multiplier on <paramref name="attacker"/> when
         /// <c>Notice Boards</c> is active and not already chained in <c>CalculateAttackDamage</c>.
         /// </summary>
+        /// <param name="attacker">Attacking entity to inspect.</param>
+        /// <param name="multiplier">Resolved <c>DamageBy</c> multiplier, or <c>1.0f</c> when inactive.</param>
+        /// <returns><see langword="true"/> if an active <c>EliteFoe</c> multiplier applies; otherwise <see langword="false"/>.</returns>
         private static bool TryGetEliteBossMultiplier(DaggerfallEntity attacker, out float multiplier)
         {
-            multiplier = 1f;
+            multiplier = NEUTRAL_MULTIPLIER;
             if (attacker == null)
                 return false;
 
             if (selfTestActiveOverride.HasValue)
-            {
-                if (!selfTestActiveOverride.Value || IsNoticeBoardsAlreadyInDamageChain())
-                    return false;
-                if (ReferenceEquals(attacker, selfTestEliteAttacker) && selfTestEliteMultiplier > 0f)
-                {
-                    multiplier = selfTestEliteMultiplier;
-                    return true;
-                }
-                return false;
-            }
+                return TryGetSelfTestEliteMultiplier(attacker, out multiplier);
 
             if (attacker.EntityBehaviour == null)
                 return false;
@@ -193,13 +205,33 @@ namespace CustomSkillFramework
             if (eliteComp == null)
                 return false;
 
-            object hitsObj = hitsField.GetValue(eliteComp);
-            if (!(hitsObj is bool hits) || !hits)
+            // EliteFoe.Hits gates whether the spawned boss uses DamageBy scaling
+            if (!(hitsField.GetValue(eliteComp) is bool hits) || !hits)
                 return false;
 
             object multObj = damageByField.GetValue(eliteComp);
-            multiplier = (multObj is float f && f > 0f) ? f : 1f;
+            multiplier = (multObj is float f && f > 0f) ? f : NEUTRAL_MULTIPLIER;
             return true;
+        }
+
+        /// <summary>
+        /// Evaluates simulated <c>Notice Boards</c> elite-boss overrides configured by Suite 09 tests.
+        /// </summary>
+        /// <param name="attacker">Attacking entity under test.</param>
+        /// <param name="multiplier">Simulated multiplier if matched; otherwise <c>1.0f</c>.</param>
+        /// <returns><see langword="true"/> when the simulated override applies; otherwise <see langword="false"/>.</returns>
+        private static bool TryGetSelfTestEliteMultiplier(DaggerfallEntity attacker, out float multiplier)
+        {
+            multiplier = NEUTRAL_MULTIPLIER;
+            if (!selfTestActiveOverride.Value || IsNoticeBoardsAlreadyInDamageChain())
+                return false;
+
+            if (ReferenceEquals(attacker, selfTestEliteAttacker) && selfTestEliteMultiplier > 0f)
+            {
+                multiplier = selfTestEliteMultiplier;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -207,6 +239,10 @@ namespace CustomSkillFramework
         /// elite boss strikes the player so <c>DamageDealt</c>, <c>ExternalDamageDelta</c>, and
         /// <c>ExternalDamageProvider</c> (<c>[Notice Boards]</c>) reflect the post-multiplier hit.
         /// </summary>
+        /// <param name="attacker">Elite boss attacker.</param>
+        /// <param name="target">Defending entity (only updates HUD when target is the player).</param>
+        /// <param name="baseDamage">Damage before <c>EliteFoe</c> scaling.</param>
+        /// <param name="finalDamage">Damage after <c>EliteFoe</c> scaling.</param>
         public static void UpdateIncomingHudForEliteBoss(
             DaggerfallEntity attacker,
             DaggerfallEntity target,
@@ -223,11 +259,7 @@ namespace CustomSkillFramework
 
             snap.DamageDealt = finalDamage;
             snap.ExternalDamageDelta += delta;
-            if (string.IsNullOrEmpty(snap.ExternalDamageProvider))
-                snap.ExternalDamageProvider = MOD_TITLE_NOTICE_BOARDS;
-            else if (snap.ExternalDamageProvider.IndexOf(MOD_TITLE_NOTICE_BOARDS, StringComparison.OrdinalIgnoreCase) < 0)
-                snap.ExternalDamageProvider = $"{snap.ExternalDamageProvider} + {MOD_TITLE_NOTICE_BOARDS}";
-
+            snap.ExternalDamageProvider = AppendNoticeBoardsProvider(snap.ExternalDamageProvider);
             CombatIncomingHudOverlay.RecordLastEnemyAttack(snap);
         }
 
@@ -235,6 +267,7 @@ namespace CustomSkillFramework
         /// Checks whether <c>Notice Boards</c> is already present in the active <c>CalculateAttackDamage</c> chain
         /// AND will actually be invoked by the vanilla fast-path (i.e., neither SVA nor PCAO pipeline is active).
         /// </summary>
+        /// <returns><see langword="true"/> if <c>Notice Boards</c> already handles damage in the active chain; otherwise <see langword="false"/>.</returns>
         public static bool IsNoticeBoardsAlreadyInDamageChain()
         {
             if (selfTestChainPresentOverride.HasValue)
@@ -247,8 +280,8 @@ namespace CustomSkillFramework
                 return false;
 
             string activeProvider = CombatFormulaPanelRenderer.GetFormulaOverrideProviderTitle(FormulaHookNames.CALCULATE_ATTACK_DAMAGE);
-            return string.Equals(activeProvider, MOD_TITLE_NOTICE_BOARDS, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(CustomMaterialCombatHooks.chainedAttackDamageProviderTitle, MOD_TITLE_NOTICE_BOARDS, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(activeProvider, ModCompatKeys.MOD_NOTICE_BOARDS, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(CustomMaterialCombatHooks.chainedAttackDamageProviderTitle, ModCompatKeys.MOD_NOTICE_BOARDS, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

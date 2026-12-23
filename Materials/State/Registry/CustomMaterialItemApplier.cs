@@ -17,6 +17,10 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialEquipmentTracker"/>
     internal static class CustomMaterialItemApplier
     {
+        private const float MIN_ITEM_WEIGHT_KG = 0.01f;
+        private const float MIN_MULTIPLIER_DIVISOR = 0.0001f;
+        private const string FALLBACK_ITEM_NAME = "Item";
+
         /// <summary>
         /// Configures <paramref name="item"/> with <paramref name="def"/>'s material value, armor
         /// silhouette, tint, scaled gold value, scaled weight, scaled durability, and poison rules.
@@ -27,7 +31,11 @@ namespace CustomSkillFramework
         public static bool ApplyDefinitionToItem(DaggerfallUnityItem item, CustomMaterialDefinition def)
         {
             if (item == null || def == null)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomMaterialItemApplier.ApplyDefinitionToItem: early exit (item or def is null).");
                 return false;
+            }
 
             // Strip any previously applied custom material prefix and restore baseline template stats
             // so re-applying a new custom material never compounds names or multipliers.
@@ -50,26 +58,11 @@ namespace CustomSkillFramework
                 CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(item, def);
 
             item.nativeMaterialValue = def.MaterialValue;
-            bool isStackableAmmo = item.IsStackable() || item.IsOfTemplate(ItemGroups.Weapons, (int)Weapons.Arrow);
-            if (isStackableAmmo)
-            {
-                // DFU ItemCollection.FindExistingStack compares item.message (unused on arrows/ammo) to merge stacks.
-                item.message = def.MaterialValue;
-            }
-            item.shortName = (isStackableAmmo && !string.IsNullOrWhiteSpace(def.DisplayName))
-                ? $"{def.DisplayName.Trim()} {baseItemName}"
-                : baseItemName;
-
-            if (!CustomMaterialRriCompat.TryApplyItemVisuals(item, def))
-            {
-                if (def.MetalDyeColor != DyeColors.Unchanged)
-                    item.dyeColor = def.MetalDyeColor;
-
-                CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
-            }
+            ApplyItemNameAndStackKey(item, def, baseItemName);
+            ApplyItemVisualsAndTint(item, def);
 
             item.value = Mathf.Max(0, Mathf.RoundToInt(baseValue * def.ValueMultiplier));
-            item.weightInKg = Mathf.Max(0.01f, baseWeight * def.WeightMultiplier);
+            item.weightInKg = Mathf.Max(MIN_ITEM_WEIGHT_KG, baseWeight * def.WeightMultiplier);
 
             int newMaxCond = Mathf.Max(1, Mathf.RoundToInt(baseMaxCond * def.ConditionMultiplier));
             item.maxCondition = newMaxCond;
@@ -84,6 +77,31 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialItemApplier.ApplyDefinitionToItem: applied '{def.MaterialId}' to '{item.shortName}' (uid={item.UID}).");
 
             return true;
+        }
+
+        private static void ApplyItemNameAndStackKey(DaggerfallUnityItem item, CustomMaterialDefinition def, string baseItemName)
+        {
+            bool isStackableAmmo = item.IsStackable() || item.IsOfTemplate(ItemGroups.Weapons, (int)Weapons.Arrow);
+            if (isStackableAmmo)
+            {
+                // DFU ItemCollection.FindExistingStack compares item.message (unused on arrows/ammo) to merge stacks.
+                item.message = def.MaterialValue;
+            }
+
+            item.shortName = (isStackableAmmo && !string.IsNullOrWhiteSpace(def.DisplayName))
+                ? $"{def.DisplayName.Trim()} {baseItemName}"
+                : baseItemName;
+        }
+
+        private static void ApplyItemVisualsAndTint(DaggerfallUnityItem item, CustomMaterialDefinition def)
+        {
+            if (CustomMaterialRriCompat.TryApplyItemVisuals(item, def))
+                return;
+
+            if (def.MetalDyeColor != DyeColors.Unchanged)
+                item.dyeColor = def.MetalDyeColor;
+
+            CustomMaterialItemTintHelper.ApplyCustomItemTintIfConfigured(item, def);
         }
 
         /// <summary>
@@ -106,12 +124,13 @@ namespace CustomSkillFramework
                 return;
 
             if (template.basePrice <= 0)
-                baseValue = Mathf.Max(1, Mathf.RoundToInt(item.value / Mathf.Max(0.0001f, prevDef.ValueMultiplier)));
+                baseValue = Mathf.Max(1, Mathf.RoundToInt(item.value / Mathf.Max(MIN_MULTIPLIER_DIVISOR, prevDef.ValueMultiplier)));
             if (template.baseWeight <= 0f)
-                baseWeight = Mathf.Max(0.01f, item.weightInKg / Mathf.Max(0.0001f, prevDef.WeightMultiplier));
+                baseWeight = Mathf.Max(MIN_ITEM_WEIGHT_KG, item.weightInKg / Mathf.Max(MIN_MULTIPLIER_DIVISOR, prevDef.WeightMultiplier));
             if (template.hitPoints <= 0)
-                baseMaxCond = Mathf.Max(1, Mathf.RoundToInt(item.maxCondition / Mathf.Max(0.0001f, prevDef.ConditionMultiplier)));
+                baseMaxCond = Mathf.Max(1, Mathf.RoundToInt(item.maxCondition / Mathf.Max(MIN_MULTIPLIER_DIVISOR, prevDef.ConditionMultiplier)));
         }
+
 
         /// <summary>
         /// Removes any leading custom material display-name prefix from <paramref name="currentShortName"/>
@@ -157,7 +176,7 @@ namespace CustomSkillFramework
             if (!string.IsNullOrWhiteSpace(template.name))
                 return template.name.Trim();
 
-            return "Item";
+            return FALLBACK_ITEM_NAME;
         }
     }
 }
