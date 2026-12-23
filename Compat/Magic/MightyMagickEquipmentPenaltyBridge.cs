@@ -67,6 +67,9 @@ namespace CustomSkillFramework
         private const int CSF_ARMOR_RATING_LEATHER_MAX = 3;
         private const int CSF_ARMOR_RATING_CHAIN_MAX = 6;
         private const float PERCENT_SCALE = 100f;
+        private const float MIN_SPELL_COST_FACTOR = 0.10f;
+        private const float DEFAULT_NEUTRAL_MULTIPLIER = 1.0f;
+        private const int MIN_ADJUSTED_SPELL_COST = 1;
 
         /// <summary>
         /// Represents a single equipped item's spell-cost penalty or arcane focus discount contribution.
@@ -100,8 +103,13 @@ namespace CustomSkillFramework
             if (Mathf.Approximately(netPenaltyPercent, 0f))
                 return costs;
 
-            float factor = Mathf.Max(0.10f, 1f + (netPenaltyPercent / PERCENT_SCALE));
-            costs.spellPointCost = Mathf.Max(1, Mathf.RoundToInt(costs.spellPointCost * factor));
+            int baseCost = costs.spellPointCost;
+            float factor = Mathf.Max(MIN_SPELL_COST_FACTOR, DEFAULT_NEUTRAL_MULTIPLIER + (netPenaltyPercent / PERCENT_SCALE));
+            costs.spellPointCost = Mathf.Max(MIN_ADJUSTED_SPELL_COST, Mathf.RoundToInt(baseCost * factor));
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty: baseCost={baseCost}, netPenalty={netPenaltyPercent:+0.0;-0.0;0.0}%, factor={factor:F2}x -> finalCost={costs.spellPointCost}.");
+
             return costs;
         }
 
@@ -249,10 +257,18 @@ namespace CustomSkillFramework
         {
             if (CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec rriSpec))
             {
-                if (rriSpec.ArmorTier == RriArmorTier.Brigandine &&
-                (item.CurrentVariant == (int)RriSubVariant.Fur || item.CurrentVariant == (int)RriSubVariant.Leather))
+                if (rriSpec.ArmorTier == RriArmorTier.Brigandine)
                 {
-                    return ARMOR_SET_BASE_LEATHER_PERCENT;
+                    if (mat != null)
+                    {
+                        RriSubVariant subVariant = CustomMaterialRriClassifier.ResolveRriSubVariant(rriSpec, mat);
+                        if (subVariant == RriSubVariant.Fur || subVariant == RriSubVariant.Leather)
+                            return ARMOR_SET_BASE_LEATHER_PERCENT;
+                    }
+                    else if (item.nativeMaterialValue == DFU_NATIVE_LEATHER_MATERIAL)
+                    {
+                        return ARMOR_SET_BASE_LEATHER_PERCENT;
+                    }
                 }
                 return ARMOR_SET_BASE_CHAIN_PERCENT;
             }
@@ -269,7 +285,7 @@ namespace CustomSkillFramework
             if (item.NativeMaterialValue == DFU_NATIVE_LEATHER_MATERIAL)
                 return ARMOR_SET_BASE_LEATHER_PERCENT;
             if (item.NativeMaterialValue == DFU_NATIVE_CHAIN_MATERIAL ||
-            item.NativeMaterialValue == DFU_NATIVE_CHAIN2_MATERIAL)
+                item.NativeMaterialValue == DFU_NATIVE_CHAIN2_MATERIAL)
             {
                 return ARMOR_SET_BASE_CHAIN_PERCENT;
             }

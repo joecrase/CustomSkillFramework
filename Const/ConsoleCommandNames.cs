@@ -31,7 +31,27 @@
         internal const string CSF_TEST_RRI_ARMOR = "csf_test_rri_armor";
         internal const string TEST_LEATHER_DYE = "csf_test_leather_dye";
         internal const string TEST_MAT_EFFECTS = "csf_test_mat_effects";
+        internal const string CSF_COMBAT_HUD = "csf_combat_hud";
+        internal const string CSF_HIT_HUD = "csf_hit_hud";
+        internal const string CSF_SPAWN_WARDED_ORC = "csf_spawn_warded_orc";
 
+        // Combat HUD Sub-Modes
+        internal const string HUD_MODE_TOGGLE = "toggle";
+        internal const string HUD_MODE_ALL = "all";
+        internal const string HUD_MODE_ON = "on";
+        internal const string HUD_MODE_OUTGOING = "outgoing";
+        internal const string HUD_MODE_OUT = "out";
+        internal const string HUD_MODE_PLAYER = "player";
+        internal const string HUD_MODE_INCOMING = "incoming";
+        internal const string HUD_MODE_IN = "in";
+        internal const string HUD_MODE_ENEMY = "enemy";
+        internal const string HUD_MODE_FORMULAS = "formulas";
+        internal const string HUD_MODE_FORMULA = "formula";
+        internal const string HUD_MODE_MAGIC = "magic";
+        internal const string HUD_MODE_SPELL = "spell";
+        internal const string HUD_MODE_OFF = "off";
+        internal const string HUD_MODE_CLOSE = "close";
+        internal const string HUD_MODE_HIDE = "hide";
 
         internal const string PRESET_HYBRID = "hybrid";
         internal const string PRESET_BOTH = "both";

@@ -172,23 +172,23 @@ namespace CustomSkillFramework
             int mask = playerLayer >= 0 ? ~(1 << playerLayer) : ~0;
             CombatCrosshairScanner.SetPlayerLayerMask(mask);
 
-            if (GameManager.Instance?.PlayerEffectManager != null)
-                GameManager.Instance.PlayerEffectManager.OnCastReadySpell += CombatMagicPanelRenderer.NotifyPlayerCastReadySpell;
-            DaggerfallMissile.OnComplete += CombatMagicPanelRenderer.NotifyMissileCompleted;
+            CombatMagicTelemetryTracker.EnsurePlayerCastListenerAttached();
         }
 
         private void Update()
         {
             if (showMagic)
-                CombatMagicPanelRenderer.EvaluatePendingSpellChanceFailure();
+                CombatMagicTelemetryTracker.EvaluatePendingSpellChanceFailure();
         }
 
         private void OnDestroy()
         {
             if (GameManager.Instance?.PlayerEffectManager != null)
-                GameManager.Instance.PlayerEffectManager.OnCastReadySpell -= CombatMagicPanelRenderer.NotifyPlayerCastReadySpell;
-            DaggerfallMissile.OnComplete -= CombatMagicPanelRenderer.NotifyMissileCompleted;
+                GameManager.Instance.PlayerEffectManager.OnCastReadySpell -= CombatMagicTelemetryTracker.NotifyPlayerCastReadySpell;
+            DaggerfallMissile.OnComplete -= CombatMagicTelemetryTracker.NotifyMissileCompleted;
         }
+
+
 
         /// <summary>
         /// Renders the bottom-center outgoing player attack panel and/or the right-hand active

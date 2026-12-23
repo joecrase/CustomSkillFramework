@@ -81,14 +81,14 @@ namespace CustomSkillFramework
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
-                "csf_combat_hud",
+                ConsoleCommandNames.CSF_COMBAT_HUD,
                 "Controls Combat HUD overlays. Usage: csf_combat_hud [all|outgoing|incoming|formulas|magic|off] (no args toggles all four).",
                 "csf_combat_hud [all|outgoing|incoming|formulas|magic|off]",
                 HandleCombatHudCommand
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
-                "csf_hit_hud",
+                ConsoleCommandNames.CSF_HIT_HUD,
                 "Alias for csf_combat_hud.",
                 "csf_hit_hud [all|outgoing|incoming|formulas|magic|off]",
                 HandleCombatHudCommand
@@ -96,82 +96,76 @@ namespace CustomSkillFramework
 
             ConsoleCommandsDatabase.RegisterCommand(
                 ConsoleCommandNames.TEST_LEATHER_DYE,
-                "Spawns full dyed sets of Vanilla Leather and all 4 RoleplayRealism-Items armor sets (Mail, Brigandine, Leather, Fur) in distinct colors.",
-                "csf_test_leather_dye",
+                "Spawns a full set of Custom Leather/Fur armor in your inventory to preview two-tone LeatherTintColor vs MetalTintColor dyeing.",
+                ConsoleCommandNames.TEST_LEATHER_DYE,
                 SpawnDyedLeatherAndRriSetsCommand
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
-                "csf_test_tob_kit",
-                "Registers two Tome of Battle test materials (with obvious on-hit spell/poison effects) and spawns a 2H Warhammer, dual-wield 1H weapons, Claymore, Long Bow, and arrows.",
-                "csf_test_tob_kit",
-                args => CustomTomeOfBattleCompat.SpawnLiveTestKit()
-            );
-
-            ConsoleCommandsDatabase.RegisterCommand(
                 ConsoleCommandNames.TEST_MAT_EFFECTS,
-                "Registers showcase Titanweave (equipped Fortify-Strength + WaterBreathing) and Trihexblade (multi on-hit) materials and spawns sample gear.",
-                "csf_test_mat_effects",
+                "Registers and spawns 'Titanweave Cuirass' (Equipped: +15 Strength, WaterBreathing) and 'Trihexblade Longsword' (On-Hit: Damage-Health, Silence, Paralyze).",
+                ConsoleCommandNames.TEST_MAT_EFFECTS,
                 SpawnMaterialEffectsDemoCommand
             );
 
             ConsoleCommandsDatabase.RegisterCommand(
-                "csf_spawn_warded_orc",
+                ConsoleCommandNames.CSF_SPAWN_WARDED_ORC,
                 "Spawns an Orc in front of you wearing custom Fire-warded Cuirass (+40 Fire save, +12 Fire DR) and Paralysis-warded Helm (+40 Paralysis save) to test MM + CSF magic telemetry.",
-                "csf_spawn_warded_orc",
-                SpawnWardedOrcCommand
+                ConsoleCommandNames.CSF_SPAWN_WARDED_ORC,
+                MightyMagickDemoSpawner.SpawnWardedOrcCommand
             );
 
         }
 
         internal static string HandleCombatHudCommand(params string[] rawArgs)
         {
-            string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
-            string mode = args.Length > 0 ? args[0].Trim().ToLowerInvariant() : "toggle";
+            string mode = (rawArgs != null && rawArgs.Length > 0 && !string.IsNullOrWhiteSpace(rawArgs[0]))
+                ? rawArgs[0].Trim().ToLowerInvariant()
+                : ConsoleCommandNames.HUD_MODE_TOGGLE;
 
             switch (mode)
             {
-                case "toggle":
+                case ConsoleCommandNames.HUD_MODE_TOGGLE:
                     bool targetState = !CombatToHitHudOverlay.IsAnyHudVisible;
                     CombatToHitHudOverlay.SetPanelsVisible(outgoing: targetState, formulas: targetState, magic: targetState);
                     CombatIncomingHudOverlay.SetVisible(targetState);
                     return $"Combat HUD (Outgoing + Incoming + Formulas + Magic) {(targetState ? "OPENED" : "CLOSED")}.";
 
-                case "all":
-                case "on":
+                case ConsoleCommandNames.HUD_MODE_ALL:
+                case ConsoleCommandNames.HUD_MODE_ON:
                     CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: true, magic: true);
                     CombatIncomingHudOverlay.SetVisible(true);
                     return "Combat HUD set to ALL (Outgoing + Incoming + Formulas + Magic).";
 
-                case "outgoing":
-                case "out":
-                case "player":
+                case ConsoleCommandNames.HUD_MODE_OUTGOING:
+                case ConsoleCommandNames.HUD_MODE_OUT:
+                case ConsoleCommandNames.HUD_MODE_PLAYER:
                     CombatToHitHudOverlay.SetPanelsVisible(outgoing: true, formulas: false, magic: false);
                     CombatIncomingHudOverlay.SetVisible(false);
                     return "Combat HUD set to OUTGOING ONLY (Player -> Enemy).";
 
-                case "incoming":
-                case "in":
-                case "enemy":
+                case ConsoleCommandNames.HUD_MODE_INCOMING:
+                case ConsoleCommandNames.HUD_MODE_IN:
+                case ConsoleCommandNames.HUD_MODE_ENEMY:
                     CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false, magic: false);
                     CombatIncomingHudOverlay.SetVisible(true);
                     return "Combat HUD set to INCOMING ONLY (Enemy -> Player).";
 
-                case "formulas":
-                case "formula":
+                case ConsoleCommandNames.HUD_MODE_FORMULAS:
+                case ConsoleCommandNames.HUD_MODE_FORMULA:
                     CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: true, magic: false);
                     CombatIncomingHudOverlay.SetVisible(false);
                     return "Combat HUD set to FORMULAS ONLY.";
 
-                case "magic":
-                case "spell":
+                case ConsoleCommandNames.HUD_MODE_MAGIC:
+                case ConsoleCommandNames.HUD_MODE_SPELL:
                     CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false, magic: true);
                     CombatIncomingHudOverlay.SetVisible(false);
                     return "Combat HUD set to MAGIC & MIGHTYMAGICK ONLY.";
 
-                case "off":
-                case "close":
-                case "hide":
+                case ConsoleCommandNames.HUD_MODE_OFF:
+                case ConsoleCommandNames.HUD_MODE_CLOSE:
+                case ConsoleCommandNames.HUD_MODE_HIDE:
                     CombatToHitHudOverlay.SetPanelsVisible(outgoing: false, formulas: false, magic: false);
                     CombatIncomingHudOverlay.SetVisible(false);
                     return "Combat HUD CLOSED.";
@@ -180,6 +174,7 @@ namespace CustomSkillFramework
                     return "Unknown mode. Usage: csf_combat_hud [all|outgoing|incoming|formulas|magic|off]";
             }
         }
+
 
 
         internal static CustomMaterialDefinition FindMaterialByIdOrName(string query)
@@ -469,7 +464,8 @@ namespace CustomSkillFramework
         }
 
         /// <summary>Dispatches <see cref="ModMessageNames.APPLY_MATERIAL"/> for <paramref name="targetItem"/> and returns whether it succeeded.</summary>
-        private static bool SendApplyMaterialMessage(DaggerfallUnityItem targetItem, string materialId)
+        internal static bool SendApplyMaterialMessage(DaggerfallUnityItem targetItem, string materialId)
+
         {
             bool applied = false;
             ModManager.Instance.SendModMessage(
@@ -879,88 +875,5 @@ namespace CustomSkillFramework
 
             return "Spawned 'Titanweave Cuirass' (Equipped: +15 Strength, WaterBreathing) and 'Trihexblade Longsword' (On-Hit: Damage-Health, Silence, Paralyze) into your inventory.";
         }
-
-        /// <summary>
-        /// Registers Fire-warded and Paralysis-warded custom armor materials and spawns an Orc
-        /// wearing both pieces in front of the player so <c>[MM + CSF]</c> and <c>[CSF (MatSave)]</c>
-        /// tags can be tested live.
-        /// </summary>
-        private static string SpawnWardedOrcCommand(params string[] args)
-        {
-            PlayerEntity player = GameManager.Instance?.PlayerEntity;
-            DaggerfallEntityBehaviour playerBeh = GameManager.Instance?.PlayerEntityBehaviour;
-            if (player == null || playerBeh == null)
-                return "No active player found.";
-
-            const string fireWardId = "csf_demo_emberward";
-            const string paraWardId = "csf_demo_freeplate";
-
-            if (CustomMaterialRegistry.GetById(fireWardId) == null)
-            {
-                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                {
-                    MaterialId = fireWardId,
-                    DisplayName = "Emberward",
-                    ArmorRating = 12,
-                    DefenseStackMode = DefenseStackMode.HighestOnly,
-                    SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        { CombatDomainKeys.ELEMENT_FIRE, 40 }
-                    },
-                    ElementalDamageReduction = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        { CombatDomainKeys.ELEMENT_FIRE, 12 }
-                    },
-                    AllowLoot = false,
-                    AllowShops = false
-                });
-            }
-
-            if (CustomMaterialRegistry.GetById(paraWardId) == null)
-            {
-                CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
-                {
-                    MaterialId = paraWardId,
-                    DisplayName = "Freeplate",
-                    ArmorRating = 12,
-                    DefenseStackMode = DefenseStackMode.HighestOnly,
-                    SavingThrowModifiers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        { CombatDomainKeys.ELEMENT_PARALYSIS, 40 }
-                    },
-                    AllowLoot = false,
-                    AllowShops = false
-                });
-            }
-
-            Vector3 fwd = playerBeh.transform.forward;
-            if (fwd.sqrMagnitude < 0.01f)
-                fwd = Vector3.forward;
-            fwd.Normalize();
-
-            Vector3 spawnPos = playerBeh.transform.position + fwd * 3.0f;
-            GameObject orcGo = GameObjectHelper.CreateEnemy("Warded Orc", MobileTypes.Orc, spawnPos, MobileGender.Unspecified, playerBeh.transform.parent);
-            if (orcGo == null)
-                return "Failed to instantiate Orc.";
-
-            DaggerfallEntityBehaviour orcBeh = orcGo.GetComponent<DaggerfallEntityBehaviour>();
-            EnemyEntity orcEnt = orcBeh != null ? orcBeh.Entity as EnemyEntity : null;
-            if (orcEnt == null)
-                return "Spawned Orc has no EnemyEntity.";
-
-            orcEnt.MaxHealth = 500;
-            orcEnt.CurrentHealth = 500;
-
-            DaggerfallUnityItem fireCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
-            if (fireCuirass != null && SendApplyMaterialMessage(fireCuirass, fireWardId))
-                orcEnt.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
-
-            DaggerfallUnityItem paraHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Steel);
-            if (paraHelm != null && SendApplyMaterialMessage(paraHelm, paraWardId))
-                orcEnt.ItemEquipTable.EquipItem(paraHelm, alwaysEquip: true, playEquipSounds: false);
-
-            return "Spawned 'Warded Orc' (HP=500) wearing Emberward Cuirass (+40 Fire save, +12 Fire DR) and Freeplate Helm (+40 Paralysis save).";
-        }
-
     }
 }

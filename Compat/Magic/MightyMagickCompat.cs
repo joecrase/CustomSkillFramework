@@ -215,17 +215,28 @@ namespace CustomSkillFramework
             int bonusDelta = Mathf.RoundToInt((matSaveBonus * willpowerFactor) * multiplier / MM_PERCENT_SCALE);
             return Mathf.Max(0, upstreamPct - bonusDelta);
         }
-        /// Configures deterministic MightyMagick state for automated regression tests.
+        /// <summary>
+        /// Configures deterministic <c>MightyMagick</c> module states for automated regression tests.
+        /// </summary>
+        /// <param name="installed">Simulated active state of <c>MightyMagick</c>, or <see langword="null"/> to use live detection.</param>
+        /// <param name="equipmentPenalty">Simulated <c>SpellCostModule.EquipmentPenalty</c> flag.</param>
+        /// <param name="spellCostMultiplier">Simulated <c>SpellCostModule.UseCostMultiplier</c> value.</param>
+        /// <param name="limitSpellCastBySkill">Simulated <c>SpellCostModule.LimitSpellCastBySkill</c> flag.</param>
+        /// <param name="limitSpellBuyBySkill">Simulated <c>SpellCostModule.LimitSpellBuyBySkill</c> flag.</param>
+        /// <param name="savingThrowEnabled">Simulated <c>SavingThrowModule.Enabled</c> flag.</param>
+        /// <param name="savingThrowMultiplier">Simulated <c>SavingThrowModule.Multiplier</c> value.</param>
+        /// <param name="spellAbsorbEnabled">Simulated <c>SpellAbsorbModule.Enabled</c> flag.</param>
+        /// <param name="absorbCalculateWithResistances">Simulated <c>SpellAbsorbModule.CalculateWithResistances</c> flag.</param>
         internal static void SetSelfTestOverrides(
-        bool? installed,
-        bool? equipmentPenalty = null,
-        float? spellCostMultiplier = null,
-        bool? limitSpellCastBySkill = null,
-        bool? limitSpellBuyBySkill = null,
-        bool? savingThrowEnabled = null,
-        float? savingThrowMultiplier = null,
-        bool? spellAbsorbEnabled = null,
-        bool? absorbCalculateWithResistances = null)
+            bool? installed,
+            bool? equipmentPenalty = null,
+            float? spellCostMultiplier = null,
+            bool? limitSpellCastBySkill = null,
+            bool? limitSpellBuyBySkill = null,
+            bool? savingThrowEnabled = null,
+            float? savingThrowMultiplier = null,
+            bool? spellAbsorbEnabled = null,
+            bool? absorbCalculateWithResistances = null)
         {
             overrideInstalled = installed;
             overrideEquipmentPenalty = equipmentPenalty;
@@ -237,7 +248,10 @@ namespace CustomSkillFramework
             overrideSpellAbsorbEnabled = spellAbsorbEnabled;
             overrideAbsorbCalculateWithResistances = absorbCalculateWithResistances;
         }
-        /// Clears any self-test overrides so normal runtime mod detection resumes.
+
+        /// <summary>
+        /// Clears all self-test overrides so normal runtime mod detection and cached settings resume.
+        /// </summary>
         internal static void ClearSelfTestOverrides()
         {
             overrideInstalled = null;
@@ -250,6 +264,7 @@ namespace CustomSkillFramework
             overrideSpellAbsorbEnabled = null;
             overrideAbsorbCalculateWithResistances = null;
         }
+
         private static void EnsureDetected()
         {
             if (detectionAttempted)
@@ -259,6 +274,9 @@ namespace CustomSkillFramework
             mightyMagickMod = ModCompatHelper.FindEnabledMod(
                 ModCompatKeys.GUID_MIGHTY_MAGICK,
                 ModCompatKeys.MOD_MIGHTY_MAGICK);
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"MightyMagickCompat.EnsureDetected: active={mightyMagickMod != null && mightyMagickMod.Enabled}.");
         }
 
         private static void EnsureSettingsCached()
@@ -282,6 +300,12 @@ namespace CustomSkillFramework
             cachedSavingThrowMultiplier = ModCompatHelper.TryGetFloat(settings, ModCompatKeys.MM_SECTION_SAVING_THROW_MODULE, ModCompatKeys.MM_KEY_MULTIPLIER, out float saveMult) ? saveMult : MM_DEFAULT_MULTIPLIER;
             cachedSpellAbsorbEnabled = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SPELL_ABSORB_MODULE, ModCompatKeys.MM_KEY_ENABLE, out bool absEn) && absEn;
             cachedAbsorbCalculateWithResistances = ModCompatHelper.TryGetBool(settings, ModCompatKeys.MM_SECTION_SPELL_ABSORB_MODULE, ModCompatKeys.MM_KEY_CALCULATE_WITH_RESISTANCES, out bool absRes) && absRes;
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+            {
+                CustomSkillFrameworkMod.LogTrace(
+                    $"MightyMagickCompat.EnsureSettingsCached: equipPenalty={cachedEquipmentPenalty}, costMult={cachedSpellCostMultiplier:F2}, skillGate={(cachedLimitSpellCastBySkill || cachedLimitSpellBuyBySkill)}, savingThrow={cachedSavingThrowEnabled} ({cachedSavingThrowMultiplier:F2}x), spellAbsorb={cachedSpellAbsorbEnabled}.");
+            }
         }
     }
 }

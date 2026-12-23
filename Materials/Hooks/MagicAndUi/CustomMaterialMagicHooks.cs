@@ -48,7 +48,7 @@ namespace CustomSkillFramework
                     bundleAdded.bundleType == BundleTypes.Spell &&
                     (bundleAdded.liveEffects == null || bundleAdded.liveEffects.Count == 0))
                 {
-                    CombatMagicPanelRenderer.RecordIncumbentAlreadyActive(bundleAdded, effMgr.EntityBehaviour?.Entity);
+                    CombatMagicTelemetryTracker.RecordIncumbentAlreadyActive(bundleAdded, effMgr.EntityBehaviour?.Entity);
                 }
             };
         }
@@ -128,13 +128,13 @@ namespace CustomSkillFramework
             if (prevSavingThrow != null)
             {
                 string upstreamTitle = ResolveDelegateModTitle(prevSavingThrow);
-                string saveHandler = matSaveBonus != 0 ? $"CSF (MatSave) -> {upstreamTitle}" : upstreamTitle;
-                CombatMagicPanelRenderer.RecordSavingThrowHandler(saveHandler);
+                string saveHandler = matSaveBonus != 0 ? $"{ModCompatKeys.LABEL_CSF_MAT_SAVE} -> {upstreamTitle}" : upstreamTitle;
+                CombatMagicTelemetryTracker.RecordSavingThrowHandler(saveHandler);
                 result = prevSavingThrow(elementType, effectFlags, target, adjustedMod);
             }
             else
             {
-                CombatMagicPanelRenderer.RecordSavingThrowHandler(matSaveBonus != 0 ? "CSF (MatSave)" : "Vanilla (DFU)");
+                CombatMagicTelemetryTracker.RecordSavingThrowHandler(matSaveBonus != 0 ? ModCompatKeys.LABEL_CSF_MAT_SAVE : ModCompatKeys.LABEL_VANILLA_DFU);
                 result = EvaluateVanillaSavingThrow(elementType, effectFlags, target, adjustedMod);
             }
 
@@ -299,9 +299,9 @@ namespace CustomSkillFramework
                     ? $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x + CSF"
                     : $"MM {MightyMagickCompat.SavingThrowMultiplier:F2}x";
             }
-            else if (!string.IsNullOrEmpty(CombatMagicPanelRenderer.ConsumePendingSavingThrowHandler()))
+            else if (!string.IsNullOrEmpty(CombatMagicTelemetryTracker.ConsumePendingSavingThrowHandler()))
             {
-                handlerLabel = CombatMagicPanelRenderer.LastConsumedHandlerLabel;
+                handlerLabel = CombatMagicTelemetryTracker.LastConsumedHandlerLabel;
             }
             else if (prevSavingThrowSpellEffect != null)
             {
@@ -310,10 +310,10 @@ namespace CustomSkillFramework
             }
             else
             {
-                handlerLabel = hasCsfEffectMod ? "CSF (MatSave)" : "Vanilla (DFU)";
+                handlerLabel = hasCsfEffectMod ? ModCompatKeys.LABEL_CSF_MAT_SAVE : ModCompatKeys.LABEL_VANILLA_DFU;
             }
 
-            CombatMagicPanelRenderer.RecordPlayerInvolvedSpellSave(
+            CombatMagicTelemetryTracker.RecordPlayerInvolvedSpellSave(
                 sourceEffect,
                 target,
                 elementType,
@@ -425,7 +425,7 @@ namespace CustomSkillFramework
                     ? 100 - 5 * (savingThrow - roll)
                     : 0;
             }
-            CombatMagicPanelRenderer.RecordClassicSavingThrowRoll(target, roll, savingThrow);
+            CombatMagicTelemetryTracker.RecordClassicSavingThrowRoll(target, roll, savingThrow);
             return Mathf.Clamp(percentDamageOrDuration, 0, 100);
         }
 
@@ -534,14 +534,14 @@ namespace CustomSkillFramework
             string modTitle = CombatFormulaPanelRenderer.ResolveModTitleFromDelegate(del);
             if (!string.IsNullOrEmpty(modTitle))
             {
-                if (string.Equals(modTitle, "Vanilla Combat Event Handler", StringComparison.OrdinalIgnoreCase))
-                    return "VCEH";
+                if (string.Equals(modTitle, ModCompatKeys.MOD_VANILLA_COMBAT_EVENT_HANDLER, StringComparison.OrdinalIgnoreCase))
+                    return ModCompatKeys.LABEL_VCEH;
                 return modTitle;
             }
 
             Type declaringType = del?.Method?.DeclaringType;
             if (declaringType == null)
-                return "Upstream Mod";
+                return ModCompatKeys.LABEL_UPSTREAM_MOD;
 
             return !string.IsNullOrEmpty(declaringType.Namespace) ? declaringType.Namespace : declaringType.Name;
         }

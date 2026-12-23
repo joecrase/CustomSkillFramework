@@ -85,6 +85,7 @@
         internal const string CONDITION_LOSS_MULTIPLIER_VS_WEAPON_TYPE = "ConditionLossMultiplierVsWeaponType";
         internal const string CONDITION_LOSS_MULTIPLIER_VS_ELEMENT = "ConditionLossMultiplierVsElement";
         internal const string REPAIR_COST_MULTIPLIER = "RepairCostMultiplier";
+        internal const string SPELL_COST_PENALTY_MULTIPLIER = "SpellCostPenaltyMultiplier";
         internal const string CAN_BE_REPAIRED = "CanBeRepaired";
         internal const string UNREPAIRABLE_MESSAGE = "UnrepairableMessage";
         internal const string MIN_PLAYER_LEVEL = "MinPlayerLevel";

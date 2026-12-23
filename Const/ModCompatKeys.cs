@@ -190,6 +190,13 @@
         internal const string MM_KEY_ENABLE = "Enabled";
         internal const string MM_KEY_MULTIPLIER = "Multiplier";
         internal const string MM_KEY_CALCULATE_WITH_RESISTANCES = "CalculateWithResistances";
+
+        // Shared Formula & Telemetry Provider Labels
+        internal const string LABEL_VCEH = "VCEH";
+        internal const string LABEL_SVA = "SVA";
+        internal const string LABEL_VANILLA_DFU = "Vanilla (DFU)";
+        internal const string LABEL_CSF_MAT_SAVE = "CSF (MatSave)";
+        internal const string LABEL_UPSTREAM_MOD = "Upstream Mod";
     }
 }
 

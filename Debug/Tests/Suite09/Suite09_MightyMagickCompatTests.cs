@@ -13,15 +13,22 @@ using DaggerfallWorkshop.Game.MagicAndEffects.MagicEffects;
 namespace CustomSkillFramework
 {
     /// <summary>
-    /// Runs Section 9M of Suite 09, verifying compatibility with <c>MightyMagick</c>:
-    /// mod/settings detection and absent-mod invariance (9M.1), <c>EquipmentPenalty</c> custom-armor
-    /// <see cref="CustomMaterialDefinition.EquivalentTier"/> spell-cost scaling (9M.2),
-    /// <c>SavingThrowOverride</c> additive <c>TotalResistance</c> blending and null-caster safety (9M.3),
-    /// <c>SpellAbsorb</c> equipped-effect support and non-double-counting (9M.4),
-    /// non-magic placeholder allocation and legacy magic-school placeholder migration (9M.5),
-    /// and <see cref="FormulaHelper"/> override chaining (9M.6).
+    /// Runs Section 9M of Suite 09, verifying compatibility with <c>MightyMagick</c>.
     /// </summary>
+    /// <remarks>
+    /// <code>
+    /// Test ID | Scenario / Input                                        | Expected Behavior
+    /// --------|---------------------------------------------------------|--------------------------------------------------------------
+    /// 9M.1    | MightyMagick installed=false vs all modules active      | Absent returns all false; active reflects module flags
+    /// 9M.2    | EquipmentPenalty across Armor, Shields, Weapons, Staves | Scales by slot weight, material tier, weight ratio &amp; floor
+    /// 9M.3    | SavingThrowOverride blending &amp; null-caster safety       | Blends material save bonus additively; null caster safe
+    /// 9M.4    | SpellAbsorb &amp; elemental resistance isolation            | Fire ward applies +50 Fire without leaking to Frost
+    /// 9M.5    | Custom class placeholder allocation &amp; magic migration   | Picks non-magic placeholder; migrates legacy magic skill
+    /// 9M.6    | FormulaHelper override chaining &amp; ReverifyOverrides     | Installs/chains CSF formula overrides when MM is active
+    /// </code>
+    /// </remarks>
     /// <seealso cref="MightyMagickCompat"/>
+    /// <seealso cref="MightyMagickEquipmentPenaltyBridge"/>
     /// <seealso cref="Suite09_ThirdPartyCompatibilitiesTests"/>
     internal static class Suite09_MightyMagickCompatTests
     {
@@ -31,20 +38,20 @@ namespace CustomSkillFramework
         private const int EXPECTED_DAEDRIC_STAFF_COST = 80;
         private const int EXPECTED_IRON_STAFF_COST = 95;
         private const int EXPECTED_DAEDRIC_2H_COST = 120;
+        private const int EXPECTED_IRON_1H_FREE_OFFHAND_COST = 106;
+        private const int EXPECTED_DUAL_IRON_1H_COST = 116;
+        private const int EXPECTED_IRON_TOWER_SHIELD_COST = 115;
+        private const int EXPECTED_IRON_BUCKLER_COST = 103;
+        private const int EXPECTED_RRI_MAIL_CUIRASS_COST = 112;
+        private const int EXPECTED_RRI_FUR_BRIG_CUIRASS_COST = 105;
         private const float GLASS_WEIGHT_MULTIPLIER = 0.55f;
         private const float ARCANE_ZERO_COST_MULTIPLIER = 0.0f;
 
         private const int WARD_FIRE_SAVE_BONUS = 50;
         private const int VULN_FROST_SAVE_PENALTY = -50;
-        private const int ABSORB_EQUIP_MAGNITUDE = 35;
-        private const int TEST_CASTER_HIGH_WILLPOWER = 80;
-        private const int TEST_BASELINE_WILLPOWER = 50;
         private const short LEVELED_DESTRUCTION_SKILL = 28;
-        private const short DEFAULT_MISC_SKILL_VALUE = 10;
-        private const int TEST_LEATHER_ARMOR_RATING = 3;
         private const int TEST_CHAIN_ARMOR_RATING = 6;
         private const int TEST_PLATE_ARMOR_RATING = 12;
-        private const string TEST_FIRE_SPELL_KEY = "DamageHealth";
 
         private static readonly MethodInfo findUnusedPlaceholderMethod =
             typeof(CustomCreateCharCustomClassHook).GetMethod(
@@ -173,7 +180,66 @@ namespace CustomSkillFramework
                     $"[9M.2-Diag] Staff/2H weapon scaling mismatch: expected ironStaff={EXPECTED_IRON_STAFF_COST}, daedricStaff={EXPECTED_DAEDRIC_STAFF_COST}, daedric2H={EXPECTED_DAEDRIC_2H_COST}; observed ironStaff={ironStaffCost.spellPointCost}, daedricStaff={daedricStaffCost.spellPointCost}, daedric2H={daedric2HCost.spellPointCost}",
                     ref passed, ref total, failures);
 
-                // 5. Verify EquipmentPenalty = false produces zero delta
+                // 5. Verify 1H free off-hand (+6% -> 106 SP), Dual-Wield 1H (+8% + +8% -> 116 SP),
+                //    Buckler (+3% -> 103 SP), and Tower Shield (+15% -> 115 SP)
+                Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.RightHand] = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                FormulaHelper.SpellCost single1HCost = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
+
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                FormulaHelper.SpellCost dual1HCost = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
+
+                Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Buckler, ArmorMaterialTypes.Iron);
+                FormulaHelper.SpellCost bucklerCost = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
+
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.LeftHand] = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Tower_Shield, ArmorMaterialTypes.Iron);
+                FormulaHelper.SpellCost towerShieldCost = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
+
+                CustomSkillTestHarness.Assert(
+                    single1HCost.spellPointCost == EXPECTED_IRON_1H_FREE_OFFHAND_COST &&
+                    dual1HCost.spellPointCost == EXPECTED_DUAL_IRON_1H_COST &&
+                    bucklerCost.spellPointCost == EXPECTED_IRON_BUCKLER_COST &&
+                    towerShieldCost.spellPointCost == EXPECTED_IRON_TOWER_SHIELD_COST,
+                    $"[9M.2-Diag] 1H/Dual/Shield scaling mismatch: expected 1H={EXPECTED_IRON_1H_FREE_OFFHAND_COST}, dual1H={EXPECTED_DUAL_IRON_1H_COST}, buckler={EXPECTED_IRON_BUCKLER_COST}, tower={EXPECTED_IRON_TOWER_SHIELD_COST}; observed 1H={single1HCost.spellPointCost}, dual1H={dual1HCost.spellPointCost}, buckler={bucklerCost.spellPointCost}, tower={towerShieldCost.spellPointCost}",
+                    ref passed, ref total, failures);
+
+                // 6. Verify RRI Mail Hauberk (515: 45% * 4/15 = +12% -> 112 SP) vs RRI Brigandine (Chain mat -> 112 SP)
+                //    vs RRI Fur/Leather Jerkin (520 with Leather mat -> 20% * 4/15 = +5.3% -> 105 SP)
+                const int rriHauberkTemplateId = 515;
+                const int rriJerkinTemplateId = 520;
+                bool rriActive = CustomMaterialRriClassifier.IsRoleplayRealismItemsActive();
+                int expectedMailOrBrigCost = rriActive ? EXPECTED_RRI_MAIL_CUIRASS_COST : EXPECTED_RRI_FUR_BRIG_CUIRASS_COST;
+
+                Array.Clear(player.ItemEquipTable.EquipTable, 0, player.ItemEquipTable.EquipTable.Length);
+                DaggerfallUnityItem rriMailCuirass = rriActive
+                    ? ItemBuilder.CreateItem(ItemGroups.Armor, rriHauberkTemplateId)
+                    : new DaggerfallUnityItem(ItemGroups.Armor, rriHauberkTemplateId);
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.ChestArmor] = rriMailCuirass;
+                FormulaHelper.SpellCost rriMailCost = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
+
+                DaggerfallUnityItem rriBrigCuirass = rriActive
+                    ? ItemBuilder.CreateItem(ItemGroups.Armor, rriJerkinTemplateId)
+                    : new DaggerfallUnityItem(ItemGroups.Armor, rriJerkinTemplateId);
+                rriBrigCuirass.nativeMaterialValue = (int)ArmorMaterialTypes.Chain;
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.ChestArmor] = rriBrigCuirass;
+                FormulaHelper.SpellCost rriBrigCost = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
+
+                DaggerfallUnityItem rriFurCuirass = rriActive
+                    ? ItemBuilder.CreateItem(ItemGroups.Armor, rriJerkinTemplateId)
+                    : new DaggerfallUnityItem(ItemGroups.Armor, rriJerkinTemplateId);
+                rriFurCuirass.nativeMaterialValue = (int)ArmorMaterialTypes.Leather;
+                player.ItemEquipTable.EquipTable[(int)EquipSlots.ChestArmor] = rriFurCuirass;
+                FormulaHelper.SpellCost rriFurCost = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
+
+                CustomSkillTestHarness.Assert(
+                    rriMailCost.spellPointCost == expectedMailOrBrigCost &&
+                    rriBrigCost.spellPointCost == expectedMailOrBrigCost &&
+                    rriFurCost.spellPointCost == EXPECTED_RRI_FUR_BRIG_CUIRASS_COST,
+                    $"[9M.2-Diag] RRI Mail/Brigandine/Fur spell cost mismatch (rriActive={rriActive}): expected mail={expectedMailOrBrigCost}, brig={expectedMailOrBrigCost}, fur={EXPECTED_RRI_FUR_BRIG_CUIRASS_COST}; observed mail={rriMailCost.spellPointCost}, brig={rriBrigCost.spellPointCost}, fur={rriFurCost.spellPointCost}",
+                    ref passed, ref total, failures);
+
+                // 7. Verify EquipmentPenalty = false produces zero delta
                 MightyMagickCompat.SetSelfTestOverrides(installed: true, equipmentPenalty: false);
                 FormulaHelper.SpellCost disabledAdjusted = MightyMagickEquipmentPenaltyBridge.ApplyEquipmentPenalty(baseCosts, casterEntity: null);
                 CustomSkillTestHarness.Assert(
@@ -204,7 +270,7 @@ namespace CustomSkillFramework
             int savedTargetWill = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
             try
             {
-                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, TEST_BASELINE_WILLPOWER);
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, CustomSkillTestConstants.MM_BASELINE_WILLPOWER);
                 // 1. Equal willpower (50 vs 50), +50 Fire resistance on upstream 50% (e.g. Nord/Resistant) -> 0% damage taken
                 int blendedImmunity = MightyMagickCompat.BlendMaterialBonusIntoMightyMagickSavingThrow(
                 upstreamPct: 50,
