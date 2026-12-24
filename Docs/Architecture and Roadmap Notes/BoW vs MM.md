@@ -51,19 +51,23 @@ Because both `BoW` and `MM` call `FormulaHelper.RegisterOverride(..., "SavingThr
 
 Instead of relying on fragile `FormulaHelper` delegate chaining or physical `.dfmod` load order, `CustomSkillFramework` (`CSF`) will use a **Direct / Diverting Pipeline** (matching the `SVA v2.9` compatibility pattern):
 
-1. **Startup Capture & Wrapper Ownership (`Start()`):**
-   * `CSF` detects `BoW` (`ae98230f-7085-4f1d-b5cb-86738830d16b`) and `MM` after `Awake()`, captures both mods' original `SavingThrowSpellEffect` delegates (and `MM`'s `SavingThrowModule` settings), and registers `CSF`'s central dispatcher for `SavingThrowSpellEffect`.
+1. **Startup Capture, Module State Inspection & Wrapper Ownership (`Start()`):**
+   * `CSF` detects `BoW` (`ae98230f-7085-4f1d-b5cb-86738830d16b`) and `MM` after `Awake()`, inspects `MM`'s live `SavingThrowModule.Enabled` state (cached via reflection and refreshed on settings reload), captures both mods' original `SavingThrowSpellEffect` delegates when active, and registers `CSF`'s central dispatcher for `SavingThrowSpellEffect`.
+   * **Runtime `MM` Module Gate (`SavingThrowModule.Enabled == false`):**
+     * When `MightyMagick` is installed with its **Saving Throw Module unchecked/disabled**, `MM` does not register `SavingThrowOverride` at all—leaving `BoW` in full control regardless of physical load order.
+     * `CSF` explicitly checks `MightyMagickSavingThrowBridge.IsMightyMagickSavingThrowActive` (both mod presence **and** `SavingThrowModule.Enabled == true`). If `SavingThrowModule.Enabled` is `false`, `CSF` bypasses the `BoW + MM` selector modes and routes directly through the **Standalone `BoW`** pipeline (or vanilla if `BoW` is also absent), while `MM`'s other enabled modules (spell costs, magicka regen, spell absorption) continue running normally.
    * `FormulaHelper.MagicResist` remains `BoW`'s `Floor(WIL / 5f - 10f)` implementation so `BoW`'s `50 = 0` scaling stays active for non-magnitude spells, weapon poisons/diseases, and external mods.
-2. **Standalone `BoW` Support (`BoW` Installed, `MM` Absent):**
+2. **Standalone `BoW` Support (`BoW` Installed, and `MM` Absent or `SavingThrowModule` Disabled):**
    * Guards `sourceEffect.Caster == null` before invoking `BoW`'s `svSavingThrow` so synthetic/environmental effects never crash.
    * Applies custom material `SavingThrowModifiers` (`Fire`, `Frost`, `Shock`, `Magic`, `Poison`, `Disease`, `Paralysis`) onto `BoW`'s save threshold, followed by `ElementalDamageReduction` and `ElementalDamageMultiplier`.
    * Ensures `Vanilla Combat Event Handler` (`OnSavingThrow`) fires cleanly once per evaluation.
    * Attributes `MagicResist` and `SavingThrowSpellEffect` cleanly to `"SphincterVision Battle of Wills"` in `FormulaOverrideWatchdog` and the Combat HUD.
 3. **Player-Configurable Precedence Setting (`MultipleChoice` Selector in CSF `modsettings.json`):**
-   * When **both** `BoW` and `MM` are active, a `MultipleChoice` selector in CSF's Mod Settings lets the player switch modes at runtime without changing load order:
+   * Active whenever **both** `BoW` and `MM` (`SavingThrowModule.Enabled == true`) are active, letting the player switch modes at runtime without changing load order:
      * **Mode `0` (Default) — `Hybrid (BoW + MightyMagick)`**
      * **Mode `1` — `Battle of Wills Priority`**
      * **Mode `2` — `MightyMagick Priority`**
+
 
 
 ## 4. Detailed Specification of the Three Runtime Modes (When Both `BoW` & `MM` Are Active)
