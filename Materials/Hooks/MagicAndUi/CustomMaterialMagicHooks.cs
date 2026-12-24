@@ -127,14 +127,20 @@ namespace CustomSkillFramework
             if (prevSavingThrow != null)
             {
                 string upstreamTitle = ResolveDelegateModTitle(prevSavingThrow);
-                string saveHandler = matSaveBonus != 0 ? $"{ModCompatKeys.LABEL_CSF_MAT_SAVE} -> {upstreamTitle}" : upstreamTitle;
+                string saveHandler = matSaveBonus != 0 ? $"CSF + {upstreamTitle}" : upstreamTitle;
                 CombatMagicTelemetryTracker.RecordSavingThrowHandler(saveHandler);
+                if (target != null)
+                {
+                    SpellSaveBreakdown externalBreakdown = VanillaSavingThrowEvaluator.BuildClassicFactorBreakdown(
+                        elementType, effectFlags, target, modifier, matSaveBonus, rollNativeResistFlag: false);
+                    CombatMagicTelemetryTracker.RecordClassicSavingThrowBreakdown(target, externalBreakdown);
+                }
                 result = prevSavingThrow(elementType, effectFlags, target, adjustedMod);
             }
             else
             {
                 CombatMagicTelemetryTracker.RecordSavingThrowHandler(matSaveBonus != 0 ? ModCompatKeys.LABEL_CSF_MAT_SAVE : ModCompatKeys.LABEL_VANILLA_DFU);
-                result = VanillaSavingThrowEvaluator.EvaluateVanillaSavingThrow(elementType, effectFlags, target, adjustedMod);
+                result = VanillaSavingThrowEvaluator.EvaluateVanillaSavingThrow(elementType, effectFlags, target, modifier, matSaveBonus);
             }
 
             bool poisonScaled = false;
@@ -144,6 +150,7 @@ namespace CustomSkillFramework
                 if (!Mathf.Approximately(poisonMult, 1.0f))
                 {
                     result = Mathf.Max(0, Mathf.RoundToInt(result * poisonMult));
+                    CombatMagicTelemetryTracker.RecordPoisonDurationMultiplier(target, poisonMult);
                     poisonScaled = true;
                 }
             }
@@ -179,13 +186,14 @@ namespace CustomSkillFramework
 
             int percentDamageOrDuration = EvaluateSpellSavingThrowChain(
                 sourceEffect, target, elementType, effectFlags, matSaveBonus, out int upstreamRecordedPct);
+            int postMatSavePct = percentDamageOrDuration;
 
             bool isDamageSpell = ElementalSpellMitigationHelper.IsDamageSpellEffect(sourceEffect);
             int recordedBaseDmg = isDamageSpell ? ElementalSpellMitigationHelper.EstimateCasterScaledMagnitude(sourceEffect) : 0;
             var mitigation = new ElementalSpellMitigationHelper.ElementalMitigationResult
             {
                 FinalDamage = isDamageSpell
-                    ? Mathf.Max(0, Mathf.RoundToInt(recordedBaseDmg * (percentDamageOrDuration / FULL_SPELL_EFFECT_PERCENT_F)))
+                    ? Mathf.Max(0, Mathf.RoundToInt(recordedBaseDmg * (postMatSavePct / FULL_SPELL_EFFECT_PERCENT_F)))
                     : 0,
                 ElementalMultiplier = 1.0f
             };
@@ -220,6 +228,7 @@ namespace CustomSkillFramework
                 target,
                 elementType,
                 upstreamRecordedPct,
+                postMatSavePct,
                 percentDamageOrDuration,
                 matSaveBonus,
                 recordedFlatDr,

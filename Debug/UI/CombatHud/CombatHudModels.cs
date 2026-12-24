@@ -166,4 +166,38 @@
             PlayerArmorSourceDamage = breakdown.ContributingMaterials;
         }
     }
+
+    /// <summary>
+    /// Identifies why a classic saving throw resolved to immediate <c>0%</c> immunity without a <c>d100</c> roll.
+    /// </summary>
+    internal enum SpellImmunityReason
+    {
+        None = 0,
+        NativeResistFlag = 1,
+        RacialImmunity = 2,
+        ThresholdCap = 3
+    }
+
+    /// <summary>
+    /// Captures the itemized factor stack behind a classic <c>SavingThrow</c> evaluation
+    /// (Base 50, Racial, Career tolerance, Biography, active effect resistance, <c>MagicResist</c>,
+    /// custom material save bonus, clamped threshold, and <c>d100</c> roll).
+    /// </summary>
+    internal struct SpellSaveBreakdown
+    {
+        public bool HasClassicBreakdown;
+        public SpellImmunityReason ImmunityReason;
+        public int NativeResistChance;
+        public int BaseThreshold;
+        public int RacialMod;
+        public int CareerToleranceMod;
+        public int BiographyMod;
+        public int BaseResistanceMod;
+        public int MaterialSaveBonus;
+        public int MagicResistMod;
+        public int UnclampedThreshold;
+        public int ClampedThreshold;
+        public bool HasRoll;
+        public int Roll;
+    }
 }

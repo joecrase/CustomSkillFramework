@@ -156,42 +156,7 @@ namespace CustomSkillFramework
 
         private static void AppendLastSpellSaveLines(LastSpellSaveSnapshot lastSpellSave)
         {
-            if (!lastSpellSave.HasSnapshot)
-            {
-                cachedMagicPanelLines.Add("<b>Last Player Spell Save:</b> <color=#AAAAAA>None recorded yet</color>");
-                return;
-            }
-
-            string dirTag = lastSpellSave.IsPlayerCaster ? "<color=#77CCFF>[You -> Enemy]</color>" : "<color=#FFAA77>[Enemy -> You]</color>";
-            cachedMagicPanelLines.Add(
-                $"<b>Last Spell Save #{lastSpellSave.SequenceNumber} {dirTag}:</b> {lastSpellSave.EffectKey} ({lastSpellSave.Element}) on {lastSpellSave.TargetName}");
-
-            if (lastSpellSave.IsSpellChanceFailed)
-            {
-                cachedMagicPanelLines.Add(
-                    "  Save%: <color=#FF9977><b>N/A (Spell failed to cast)</b></color> <color=#AAAAAA>[No Saving Throw Rolled]</color>");
-                return;
-            }
-
-            if (lastSpellSave.IsAlreadyActiveMerge)
-            {
-                cachedMagicPanelLines.Add(
-                    "  Save%: <color=#FFD27F><b>N/A (Already Active / Merged)</b></color> <color=#AAAAAA>[No Saving Throw Rolled]</color>");
-                return;
-            }
-
-            string badgeColor = lastSpellSave.HandledByMightyMagickFormula
-                ? "#88FF88"
-                : (lastSpellSave.HandlerLabel != null && lastSpellSave.HandlerLabel.StartsWith("CSF") ? "#77CCFF" : "#FFD27F");
-            string srcBadge = $"<color={badgeColor}>[{lastSpellSave.HandlerLabel}]</color>";
-            string rollSegment = lastSpellSave.HasClassicRoll
-                ? $" | Roll: <b>{lastSpellSave.ClassicRoll}</b> vs {lastSpellSave.ClassicSaveThreshold}"
-                : string.Empty;
-            string dmgSegment = lastSpellSave.IsDamageSpell
-                ? $" | Dmg: ~{lastSpellSave.BaseDamageEst} -> <color=#FF9977><b>{lastSpellSave.FinalDamageEst}</b></color>"
-                : string.Empty;
-            cachedMagicPanelLines.Add(
-            $"  Save%: {lastSpellSave.UpstreamPercent}% -> {lastSpellSave.FinalPercent}% {srcBadge}{rollSegment}{dmgSegment} | MatSave: {lastSpellSave.MaterialSaveBonus:+#;-#;0} | ElemDR: {lastSpellSave.FlatElementalDr:+#;-#;0} | Mult: {lastSpellSave.ElementalMultiplier:F2}x");
+            CombatMagicHudFormatter.AppendSpellSaveBreakdownLines(cachedMagicPanelLines, lastSpellSave);
         }
     }
 }

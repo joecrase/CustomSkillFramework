@@ -16,12 +16,12 @@ namespace CustomSkillFramework
 {
     /// <summary>
     /// Tests on-hit poison/spell effects, emitted material hit/kill events, outgoing and
-    /// incoming Combat HUD overlays, die-roll reconstruction, and third-party combat overhaul
-    /// override spying across Sections 11X, 11Z, 11AA, and 11AB.
+    /// incoming Combat HUD overlays, die-roll reconstruction, third-party combat overhaul
+    /// override spying, and Magic HUD saving-throw breakdowns across Sections 11X–11AC.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Test Matrix Overview (Sections 11X, 11Z, 11AA &amp; 11AB):
+    /// Test Matrix Overview (Sections 11X, 11Z, 11AA, 11AB &amp; 11AC):
     /// </para>
     /// <code>
     /// +---------+--------------------------------------------+--------------------------------------------------+
@@ -31,6 +31,7 @@ namespace CustomSkillFramework
     /// | 11Z.1   | Scanning enemies &amp; swinging in Outgoing HUD| Retains crosshair lock &amp; reconstructs base rolls |
     /// | 11AA.1  | Receiving enemy attacks &amp; toggling HUD modes| Records incoming combos &amp; switches all/out/in/off|
     /// | 11AB.1  | Chaining mock third-party combat overrides | Attributes hit/damage deltas to MockCombatOverhaul|
+    /// | 11AC.1  | Recording non-magnitude, native-immune, MM | Formats itemized save factors without durability |
     /// +---------+--------------------------------------------+--------------------------------------------------+
     /// </code>
     /// </remarks>
@@ -51,6 +52,7 @@ namespace CustomSkillFramework
                 RunSection11Z(player, ref passed, ref total, failures);
                 RunSection11AA(player, origChest, origLegs, ref passed, ref total, failures);
                 RunSection11AB(player, ref passed, ref total, failures);
+                RunSection11AC(player, ref passed, ref total, failures);
             }
             finally
             {
@@ -452,5 +454,182 @@ namespace CustomSkillFramework
             CustomMaterialCombatHooks.prevAdjustWeaponAttackDamage = snap.SavedPrevDmgDel;
             CustomMaterialCombatHooks.chainedAdjustWeaponAttackDamageProviderTitle = snap.SavedPrevDmgProv;
         }
+
+        private static void RunSection11AC(PlayerEntity player, ref int passed, ref int total, List<string> failures)
+        {
+            CustomSkillFrameworkMod.LogTrace("[Suite11][11AC] Testing Magic HUD saving-throw factor breakdown across non-magnitude, native-immune, and MightyMagick spells...");
+            var targetGo = new GameObject("CSF_Suite11_MagicHudTarget");
+            var failedChecks = new List<string>();
+            try
+            {
+                var targetBeh = targetGo.AddComponent<DaggerfallEntityBehaviour>();
+                targetBeh.enabled = false;
+                var targetEnemy = new EnemyEntity(targetBeh);
+                targetBeh.Entity = targetEnemy;
+                targetEnemy.SetEnemyCareer(new MobileEnemy
+                {
+                    ID = (int)MobileTypes.SkeletalWarrior,
+                    MinMetalToHit = WeaponMaterialTypes.Iron,
+                    MinHealth = 100,
+                    MaxHealth = 100,
+                    Level = 3,
+                    LootTableKey = string.Empty
+                }, EntityTypes.EnemyMonster);
+                targetEnemy.Career.Paralysis = DFCareer.Tolerance.Resistant;
+                targetEnemy.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 100);
+                int expectedMagicResist = targetEnemy.MagicResist;
+
+                // 1. Non-magnitude spell (Paralyze) classic saving throw breakdown
+                var paralyze = new DaggerfallWorkshop.Game.MagicAndEffects.MagicEffects.Paralyze();
+                paralyze.ParentBundle = new LiveEffectBundle
+                {
+                    caster = player.EntityBehaviour,
+                    elementType = ElementTypes.None
+                };
+                paralyze.Settings = BaseEntityEffect.DefaultEffectSettings();
+                _ = VanillaSavingThrowEvaluator.EvaluateVanillaSavingThrow(
+                    DFCareer.Elements.None,
+                    DFCareer.EffectFlags.Paralysis,
+                    targetEnemy,
+                    baseResistanceMod: 5,
+                    matSaveBonus: 12);
+                CombatMagicTelemetryTracker.RecordPlayerInvolvedSpellSave(
+                    paralyze, targetEnemy, DFCareer.Elements.None,
+                    upstreamPct: 100, postMatSavePct: 100, finalPct: 100, matSaveBonus: 12,
+                    flatElemDr: 0, elemMult: 1.0f);
+
+                LastSpellSaveSnapshot nonMagSnap = CombatMagicTelemetryTracker.LastSpellSave;
+                var nonMagLines = new List<string>();
+                CombatMagicHudFormatter.AppendSpellSaveBreakdownLines(nonMagLines, nonMagSnap);
+                string joinedNonMag = string.Join(" | ", nonMagLines);
+
+                if (nonMagSnap.SupportsMagnitude) failedChecks.Add("NonMag.SupportsMagnitude!=false");
+                if (!nonMagSnap.ClassicBreakdown.HasClassicBreakdown) failedChecks.Add("NonMag.HasClassicBreakdown!=true");
+                if (nonMagSnap.ClassicBreakdown.CareerToleranceMod != 25) failedChecks.Add($"NonMag.CareerMod={nonMagSnap.ClassicBreakdown.CareerToleranceMod}/25");
+                if (nonMagSnap.ClassicBreakdown.MagicResistMod != expectedMagicResist) failedChecks.Add($"NonMag.MagicResist={nonMagSnap.ClassicBreakdown.MagicResistMod}/{expectedMagicResist}");
+                if (nonMagSnap.ClassicBreakdown.MaterialSaveBonus != 12) failedChecks.Add($"NonMag.MatSave={nonMagSnap.ClassicBreakdown.MaterialSaveBonus}/12");
+                if (!joinedNonMag.Contains("Non-Magnitude") || !joinedNonMag.Contains("Base 50") || !joinedNonMag.Contains("Career +25") ||
+                    !joinedNonMag.Contains($"MagicRes {expectedMagicResist:+#;-#;0}") || !joinedNonMag.Contains("MatSave +12") || !joinedNonMag.Contains("(duration)"))
+                    failedChecks.Add($"NonMag.LinesMismatch='{joinedNonMag}'");
+                if (joinedNonMag.Contains("Durability") || joinedNonMag.Contains("Condition"))
+                    failedChecks.Add("NonMag.UnexpectedDurabilityText");
+
+                // 2. Native resistance flag instant immunity breakdown (100% Fire resist chance)
+                targetEnemy.SetResistanceFlag(DFCareer.Elements.Fire, true);
+                targetEnemy.RaiseResistanceChance(DFCareer.Elements.Fire, 100);
+                var fireDmg = new DaggerfallWorkshop.Game.MagicAndEffects.MagicEffects.DamageHealth();
+                fireDmg.ParentBundle = new LiveEffectBundle
+                {
+                    caster = player.EntityBehaviour,
+                    elementType = ElementTypes.Fire
+                };
+                fireDmg.Settings = BaseEntityEffect.DefaultEffectSettings();
+                int immunePct = VanillaSavingThrowEvaluator.EvaluateVanillaSavingThrow(
+                    DFCareer.Elements.Fire,
+                    DFCareer.EffectFlags.Fire,
+                    targetEnemy,
+                    baseResistanceMod: 0,
+                    matSaveBonus: 0);
+                CombatMagicTelemetryTracker.RecordPlayerInvolvedSpellSave(
+                    fireDmg, targetEnemy, DFCareer.Elements.Fire,
+                    upstreamPct: immunePct, postMatSavePct: immunePct, finalPct: immunePct, matSaveBonus: 0,
+                    flatElemDr: 3, elemMult: 0.5f, isDamageSpell: true, baseDamageEst: 20, finalDamageEst: 0);
+
+                var immuneLines = new List<string>();
+                CombatMagicHudFormatter.AppendSpellSaveBreakdownLines(immuneLines, CombatMagicTelemetryTracker.LastSpellSave);
+                string joinedImmune = string.Join(" | ", immuneLines);
+                if (immunePct != 0 || !joinedImmune.Contains("Native Resist Flag (100%)") || !joinedImmune.Contains("ElemDR +3") || !joinedImmune.Contains("Mult x0.50"))
+                    failedChecks.Add($"Immune.LinesMismatch(pct={immunePct})='{joinedImmune}'");
+
+                // 3. MightyMagick Willpower + MatSave + None resistance formatting
+                var mmSnap = new LastSpellSaveSnapshot
+                {
+                    HasSnapshot = true,
+                    SequenceNumber = 99,
+                    IsPlayerCaster = true,
+                    CasterName = "You",
+                    TargetName = "Daedroth",
+                    EffectKey = CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH,
+                    Element = DFCareer.Elements.Frost,
+                    UpstreamPercent = 80,
+                    PostMatSavePercent = 56,
+                    FinalPercent = 40,
+                    MaterialSaveBonus = 20,
+                    FlatElementalDr = 2,
+                    ElementalMultiplier = 0.75f,
+                    IsDamageSpell = true,
+                    BaseDamageEst = 30,
+                    FinalDamageEst = 16,
+                    SupportsMagnitude = true,
+                    HandledByMightyMagickFormula = true,
+                    HandlerLabel = "MM 1.00x + CSF",
+                    CasterWillpower = 70,
+                    TargetWillpower = 50,
+                    MightyMagickMultiplier = 1.0f,
+                    PoisonDurationMultiplier = 1.0f
+                };
+                var mmLines = new List<string>();
+                CombatMagicHudFormatter.AppendSpellSaveBreakdownLines(mmLines, mmSnap);
+                string joinedMm = string.Join(" | ", mmLines);
+                if (!joinedMm.Contains("Willpower [MM]: 100 + 70 (Caster) - 50 (Target) = 120%") ||
+                    !joinedMm.Contains("MatSave +20 (-24%)") ||
+                    !joinedMm.Contains("Save%: 80% -> <b>56%</b>"))
+                    failedChecks.Add($"MM.LinesMismatch='{joinedMm}'");
+
+                mmSnap.MaterialSaveBonus = 0;
+                mmSnap.PostMatSavePercent = 80;
+                var mmNoResLines = new List<string>();
+                CombatMagicHudFormatter.AppendSpellSaveBreakdownLines(mmNoResLines, mmSnap);
+                string joinedMmNoRes = string.Join(" | ", mmNoResLines);
+                if (!joinedMmNoRes.Contains("Resistance: None"))
+                    failedChecks.Add($"MM.NoResMismatch='{joinedMmNoRes}'");
+
+                // 4. External SavingThrow delegate ([VCEH]) verdict formatting (Partial Save vs Resisted)
+                var vcehSnap = new LastSpellSaveSnapshot
+                {
+                    HasSnapshot = true,
+                    SequenceNumber = 100,
+                    IsPlayerCaster = true,
+                    CasterName = "You",
+                    TargetName = "Orc",
+                    EffectKey = CombatDomainKeys.HIT_EFFECT_PARALYZE,
+                    Element = DFCareer.Elements.Magic,
+                    UpstreamPercent = 30,
+                    PostMatSavePercent = 30,
+                    FinalPercent = 30,
+                    SupportsMagnitude = false,
+                    HandledByMightyMagickFormula = false,
+                    HandlerLabel = ModCompatKeys.LABEL_VCEH,
+                    HasClassicRoll = false,
+                    ClassicBreakdown = new SpellSaveBreakdown
+                    {
+                        HasClassicBreakdown = true,
+                        BaseThreshold = 50,
+                        MagicResistMod = 8,
+                        ClampedThreshold = 58
+                    },
+                    PoisonDurationMultiplier = 1.0f
+                };
+                var vcehLines = new List<string>();
+                CombatMagicHudFormatter.AppendSpellSaveBreakdownLines(vcehLines, vcehSnap);
+                string joinedVceh = string.Join(" | ", vcehLines);
+                if (!joinedVceh.Contains("Partial Save</color> [VCEH] => <b>30%</b>"))
+                    failedChecks.Add($"VCEH.LinesMismatch='{joinedVceh}'");
+
+                bool section11ACOk = failedChecks.Count == 0;
+
+                if (!section11ACOk)
+                    Debug.LogWarning($"[11AC.1-Diag] Magic HUD saving-throw breakdown failed: [{string.Join("; ", failedChecks)}].");
+
+                CustomSkillTestHarness.Assert(section11ACOk,
+                    "11AC.1: Magic HUD saving-throw factor breakdown or non-magnitude formatting failed", ref passed, ref total, failures);
+            }
+            finally
+            {
+                CombatMagicTelemetryTracker.ResetLastSpellSaveForTest();
+                UnityEngine.Object.DestroyImmediate(targetGo);
+            }
+        }
     }
 }
+

@@ -23,6 +23,7 @@ namespace CustomSkillFramework
         public string EffectKey;
         public DFCareer.Elements Element;
         public int UpstreamPercent;
+        public int PostMatSavePercent;
         public int FinalPercent;
         public int MaterialSaveBonus;
         public int FlatElementalDr;
@@ -30,11 +31,17 @@ namespace CustomSkillFramework
         public bool IsDamageSpell;
         public int BaseDamageEst;
         public int FinalDamageEst;
+        public bool SupportsMagnitude;
         public bool HandledByMightyMagickFormula;
         public string HandlerLabel;
         public bool HasClassicRoll;
         public int ClassicRoll;
         public int ClassicSaveThreshold;
+        public SpellSaveBreakdown ClassicBreakdown;
+        public int CasterWillpower;
+        public int TargetWillpower;
+        public float MightyMagickMultiplier;
+        public float PoisonDurationMultiplier;
     }
 
     /// <summary>
@@ -46,6 +53,7 @@ namespace CustomSkillFramework
     internal static class CombatMagicTelemetryTracker
     {
         private const int TOUCH_CAST_FALLBACK_FRAMES = 2;
+        private const int BASELINE_WILLPOWER = 50;
 
         private static int spellSaveSequenceCounter;
         private static LastSpellSaveSnapshot lastSpellSave;
@@ -58,9 +66,10 @@ namespace CustomSkillFramework
         private static int frameAtCast;
         private static bool pendingMissileImpactCheck;
 
-        private static DaggerfallEntity pendingClassicRollTarget;
-        private static int pendingClassicRoll;
-        private static int pendingClassicThreshold;
+        private static DaggerfallEntity pendingClassicBreakdownTarget;
+        private static SpellSaveBreakdown pendingClassicBreakdown;
+        private static DaggerfallEntity pendingPoisonMultTarget;
+        private static float pendingPoisonDurationMultiplier = 1.0f;
         private static string pendingSavingThrowHandler;
 
         /// <summary>Gets the most recent player-involved spell-save snapshot.</summary>
@@ -96,9 +105,33 @@ namespace CustomSkillFramework
         /// </summary>
         internal static void RecordClassicSavingThrowRoll(DaggerfallEntity target, int roll, int threshold)
         {
-            pendingClassicRollTarget = target;
-            pendingClassicRoll = roll;
-            pendingClassicThreshold = threshold;
+            pendingClassicBreakdownTarget = target;
+            pendingClassicBreakdown = new SpellSaveBreakdown
+            {
+                HasClassicBreakdown = true,
+                ClampedThreshold = threshold,
+                HasRoll = true,
+                Roll = roll
+            };
+        }
+
+        /// <summary>
+        /// Captures the full itemized factor breakdown from <see cref="VanillaSavingThrowEvaluator"/>
+        /// for display in <see cref="CombatMagicHudFormatter"/>.
+        /// </summary>
+        internal static void RecordClassicSavingThrowBreakdown(DaggerfallEntity target, SpellSaveBreakdown breakdown)
+        {
+            pendingClassicBreakdownTarget = target;
+            pendingClassicBreakdown = breakdown;
+        }
+
+        /// <summary>
+        /// Records a custom material <c>PoisonDurationMultiplier</c> applied during <c>OnSavingThrow</c>.
+        /// </summary>
+        internal static void RecordPoisonDurationMultiplier(DaggerfallEntity target, float multiplier)
+        {
+            pendingPoisonMultTarget = target;
+            pendingPoisonDurationMultiplier = multiplier;
         }
 
         /// <summary>
@@ -110,6 +143,7 @@ namespace CustomSkillFramework
             DaggerfallEntity target,
             DFCareer.Elements element,
             int upstreamPct,
+            int postMatSavePct,
             int finalPct,
             int matSaveBonus,
             int flatElemDr,
@@ -120,6 +154,7 @@ namespace CustomSkillFramework
             bool handledByMightyMagickFormula = false,
             string handlerLabel = ModCompatKeys.LABEL_VANILLA_DFU)
         {
+
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player == null || target == null)
                 return;
@@ -136,10 +171,19 @@ namespace CustomSkillFramework
                 ? sourceEffect.Properties.Key
                 : (sourceEffect?.GetType().Name ?? "SpellEffect");
 
-            bool hasRoll = !handledByMightyMagickFormula && pendingClassicRollTarget == target;
-            int classicRoll = hasRoll ? pendingClassicRoll : 0;
-            int classicThreshold = hasRoll ? pendingClassicThreshold : 0;
-            pendingClassicRollTarget = null;
+            bool hasClassic = !handledByMightyMagickFormula && pendingClassicBreakdownTarget == target && pendingClassicBreakdown.HasClassicBreakdown;
+            SpellSaveBreakdown classicBreakdown = hasClassic ? pendingClassicBreakdown : default(SpellSaveBreakdown);
+            bool hasRoll = hasClassic && classicBreakdown.HasRoll;
+            int classicRoll = hasRoll ? classicBreakdown.Roll : 0;
+            int classicThreshold = hasClassic ? classicBreakdown.ClampedThreshold : 0;
+            pendingClassicBreakdownTarget = null;
+
+            float poisonDurMult = pendingPoisonMultTarget == target ? pendingPoisonDurationMultiplier : 1.0f;
+            pendingPoisonMultTarget = null;
+            pendingPoisonDurationMultiplier = 1.0f;
+
+            int casterWill = casterEntity?.Stats != null ? casterEntity.Stats.LiveWillpower : BASELINE_WILLPOWER;
+            int targetWill = target.Stats != null ? target.Stats.LiveWillpower : BASELINE_WILLPOWER;
 
             spellSaveSequenceCounter++;
             lastSpellSave = new LastSpellSaveSnapshot
@@ -152,6 +196,7 @@ namespace CustomSkillFramework
                 EffectKey = effectKey,
                 Element = element,
                 UpstreamPercent = upstreamPct,
+                PostMatSavePercent = postMatSavePct,
                 FinalPercent = finalPct,
                 MaterialSaveBonus = matSaveBonus,
                 FlatElementalDr = flatElemDr,
@@ -159,11 +204,17 @@ namespace CustomSkillFramework
                 IsDamageSpell = isDamageSpell,
                 BaseDamageEst = baseDamageEst,
                 FinalDamageEst = finalDamageEst,
+                SupportsMagnitude = sourceEffect != null && sourceEffect.Properties.SupportMagnitude,
                 HandledByMightyMagickFormula = handledByMightyMagickFormula,
                 HandlerLabel = !string.IsNullOrEmpty(handlerLabel) ? handlerLabel : ModCompatKeys.LABEL_VANILLA_DFU,
                 HasClassicRoll = hasRoll,
                 ClassicRoll = classicRoll,
-                ClassicSaveThreshold = classicThreshold
+                ClassicSaveThreshold = classicThreshold,
+                ClassicBreakdown = classicBreakdown,
+                CasterWillpower = casterWill,
+                TargetWillpower = targetWill,
+                MightyMagickMultiplier = handledByMightyMagickFormula ? MightyMagickCompat.SavingThrowMultiplier : 1.0f,
+                PoisonDurationMultiplier = poisonDurMult
             };
             cacheDirty = true;
         }

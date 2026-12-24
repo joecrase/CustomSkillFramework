@@ -27,19 +27,28 @@ namespace CustomSkillFramework
         private const int D100_MAX_EXCLUSIVE = 101;
 
         /// <summary>
-        /// Evaluates DFU's baseline saving-throw roll for <paramref name="target"/> and records
-        /// the classic roll in <see cref="CombatMagicTelemetryTracker"/>.
+        /// Evaluates DFU's baseline saving-throw roll for <paramref name="target"/> when callers
+        /// pass a single pre-combined modifier.
         /// </summary>
-        /// <param name="elementType">Spell element category.</param>
-        /// <param name="effectFlags">Spell effect flags bitmask.</param>
-        /// <param name="target">Defending entity.</param>
-        /// <param name="modifier">Combined base resistance and custom material saving-throw modifier.</param>
-        /// <returns>Resulting spell effect percentage (<c>0..100</c>).</returns>
         internal static int EvaluateVanillaSavingThrow(
             DFCareer.Elements elementType,
             DFCareer.EffectFlags effectFlags,
             DaggerfallEntity target,
             int modifier)
+        {
+            return EvaluateVanillaSavingThrow(elementType, effectFlags, target, modifier, 0);
+        }
+
+        /// <summary>
+        /// Evaluates DFU's baseline saving-throw roll for <paramref name="target"/> and records
+        /// the itemized factor breakdown in <see cref="CombatMagicTelemetryTracker"/>.
+        /// </summary>
+        internal static int EvaluateVanillaSavingThrow(
+            DFCareer.Elements elementType,
+            DFCareer.EffectFlags effectFlags,
+            DaggerfallEntity target,
+            int baseResistanceMod,
+            int matSaveBonus)
         {
             if (target == null)
             {
@@ -48,26 +57,16 @@ namespace CustomSkillFramework
                 return FULL_SPELL_EFFECT_PERCENT;
             }
 
-            if (elementType >= DFCareer.Elements.Fire && elementType <= DFCareer.Elements.Magic &&
-                target.HasResistanceFlag(elementType) &&
-                UnityEngine.Random.Range(D100_MIN_ROLL, D100_MAX_EXCLUSIVE) <= target.GetResistanceChance(elementType))
+            SpellSaveBreakdown breakdown = BuildClassicFactorBreakdown(
+                elementType, effectFlags, target, baseResistanceMod, matSaveBonus, rollNativeResistFlag: true);
+
+            if (breakdown.ImmunityReason != SpellImmunityReason.None)
             {
+                CombatMagicTelemetryTracker.RecordClassicSavingThrowBreakdown(target, breakdown);
                 return 0;
             }
 
-            int savingThrow = BASE_SAVING_THROW_CHANCE;
-            PlayerEntity playerEntity = GameManager.Instance?.PlayerEntity;
-            if (target == playerEntity && playerEntity != null)
-                ApplyPlayerRacialSavingThrowModifiers(playerEntity, elementType, effectFlags, ref savingThrow);
-
-            DFCareer.ToleranceFlags toleranceFlags = CollectCareerToleranceAndBiographyMod(
-                target, playerEntity, effectFlags, out int biographyMod);
-            savingThrow = ApplyToleranceFlagsOffset(toleranceFlags, savingThrow) + biographyMod + modifier;
-
-            if (savingThrow >= FULL_SPELL_EFFECT_PERCENT)
-                return 0;
-
-            savingThrow = Mathf.Clamp(savingThrow + target.MagicResist, MIN_SAVING_THROW_CHANCE, MAX_SAVING_THROW_CHANCE);
+            int savingThrow = breakdown.ClampedThreshold;
             int percentDamageOrDuration = FULL_SPELL_EFFECT_PERCENT;
             int roll = UnityEngine.Random.Range(D100_MIN_ROLL, D100_MAX_EXCLUSIVE);
             if (roll <= savingThrow)
@@ -77,8 +76,81 @@ namespace CustomSkillFramework
                     : 0;
             }
 
-            CombatMagicTelemetryTracker.RecordClassicSavingThrowRoll(target, roll, savingThrow);
+            breakdown.HasRoll = true;
+            breakdown.Roll = roll;
+            CombatMagicTelemetryTracker.RecordClassicSavingThrowBreakdown(target, breakdown);
             return Mathf.Clamp(percentDamageOrDuration, 0, FULL_SPELL_EFFECT_PERCENT);
+        }
+
+        /// <summary>
+        /// Computes the deterministic classic saving-throw factor breakdown (<c>Base 50</c>, Racial,
+        /// Career tolerance, Biography, active effect resistance, <c>MagicResist</c>, and custom material
+        /// bonus) without rolling <c>d100</c> when <paramref name="rollNativeResistFlag"/> is <see langword="false"/>.
+        /// </summary>
+        internal static SpellSaveBreakdown BuildClassicFactorBreakdown(
+            DFCareer.Elements elementType,
+            DFCareer.EffectFlags effectFlags,
+            DaggerfallEntity target,
+            int baseResistanceMod,
+            int matSaveBonus,
+            bool rollNativeResistFlag)
+        {
+            var breakdown = new SpellSaveBreakdown
+            {
+                HasClassicBreakdown = true,
+                BaseThreshold = BASE_SAVING_THROW_CHANCE,
+                BaseResistanceMod = baseResistanceMod,
+                MaterialSaveBonus = matSaveBonus,
+                MagicResistMod = target.MagicResist
+            };
+
+            if (rollNativeResistFlag &&
+                elementType >= DFCareer.Elements.Fire && elementType <= DFCareer.Elements.Magic &&
+                target.HasResistanceFlag(elementType))
+            {
+                int nativeChance = target.GetResistanceChance(elementType);
+                if (UnityEngine.Random.Range(D100_MIN_ROLL, D100_MAX_EXCLUSIVE) <= nativeChance)
+                {
+                    breakdown.ImmunityReason = SpellImmunityReason.NativeResistFlag;
+                    breakdown.NativeResistChance = nativeChance;
+                    breakdown.ClampedThreshold = FULL_SPELL_EFFECT_PERCENT;
+                    return breakdown;
+                }
+            }
+
+            int savingThrow = BASE_SAVING_THROW_CHANCE;
+            PlayerEntity playerEntity = GameManager.Instance?.PlayerEntity;
+            if (target == playerEntity && playerEntity != null)
+            {
+                int beforeRace = savingThrow;
+                ApplyPlayerRacialSavingThrowModifiers(playerEntity, elementType, effectFlags, ref savingThrow);
+                if (savingThrow >= FULL_SPELL_EFFECT_PERCENT)
+                    breakdown.ImmunityReason = SpellImmunityReason.RacialImmunity;
+                else
+                    breakdown.RacialMod = savingThrow - beforeRace;
+            }
+
+            DFCareer.ToleranceFlags toleranceFlags = CollectCareerToleranceAndBiographyMod(
+                target, playerEntity, effectFlags, out int biographyMod);
+            int beforeTolerance = savingThrow;
+            savingThrow = ApplyToleranceFlagsOffset(toleranceFlags, savingThrow);
+            breakdown.CareerToleranceMod = savingThrow - beforeTolerance;
+            breakdown.BiographyMod = biographyMod;
+
+            int combinedMod = baseResistanceMod + matSaveBonus;
+            savingThrow += biographyMod + combinedMod;
+            breakdown.UnclampedThreshold = savingThrow + target.MagicResist;
+
+            if (savingThrow >= FULL_SPELL_EFFECT_PERCENT)
+            {
+                if (breakdown.ImmunityReason == SpellImmunityReason.None)
+                    breakdown.ImmunityReason = SpellImmunityReason.ThresholdCap;
+                breakdown.ClampedThreshold = FULL_SPELL_EFFECT_PERCENT;
+                return breakdown;
+            }
+
+            breakdown.ClampedThreshold = Mathf.Clamp(savingThrow + target.MagicResist, MIN_SAVING_THROW_CHANCE, MAX_SAVING_THROW_CHANCE);
+            return breakdown;
         }
 
         /// <summary>
