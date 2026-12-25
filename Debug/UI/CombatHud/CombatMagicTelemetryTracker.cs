@@ -42,6 +42,13 @@ namespace CustomSkillFramework
         public int TargetWillpower;
         public float MightyMagickMultiplier;
         public float PoisonDurationMultiplier;
+        public bool HasHybridBoWBreakdown;
+        public bool UsesTargetEndurance;
+        public int TargetDefenseStatValue;
+        public int LuckDifferential;
+        public int EnemyTraitResistance;
+        public int HybridBaseResistance;
+        public BoWSaveBreakdown BoWBreakdown;
     }
 
     /// <summary>
@@ -71,6 +78,16 @@ namespace CustomSkillFramework
         private static DaggerfallEntity pendingPoisonMultTarget;
         private static float pendingPoisonDurationMultiplier = 1.0f;
         private static string pendingSavingThrowHandler;
+
+        private static DaggerfallEntity pendingHybridTarget;
+        private static bool pendingHybridUsesEndurance;
+        private static int pendingHybridTargetStat;
+        private static int pendingHybridLuckDiff;
+        private static int pendingHybridTraitRes;
+        private static int pendingHybridBaseRes;
+
+        private static DaggerfallEntity pendingBoWBreakdownTarget;
+        private static BoWSaveBreakdown pendingBoWBreakdown;
 
         /// <summary>Gets the most recent player-involved spell-save snapshot.</summary>
         internal static LastSpellSaveSnapshot LastSpellSave => lastSpellSave;
@@ -135,6 +152,35 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Captures the <c>Hybrid (BoW + MightyMagick)</c> stat, Luck, and Bonus/Phobia resistance
+        /// breakdown from <see cref="BattleOfWillsHybridEvaluator"/>.
+        /// </summary>
+        internal static void RecordHybridBoWBreakdown(
+            DaggerfallEntity target,
+            bool usesEndurance,
+            int targetDefStat,
+            int luckDiff,
+            int enemyTraitResistance,
+            int baseResistance)
+        {
+            pendingHybridTarget = target;
+            pendingHybridUsesEndurance = usesEndurance;
+            pendingHybridTargetStat = targetDefStat;
+            pendingHybridLuckDiff = luckDiff;
+            pendingHybridTraitRes = enemyTraitResistance;
+            pendingHybridBaseRes = baseResistance;
+        }
+
+        /// <summary>
+        /// Captures the reconstructed <see cref="BoWSaveBreakdown"/> from <see cref="BattleOfWillsCompat"/>.
+        /// </summary>
+        internal static void RecordBoWSavingThrowBreakdown(DaggerfallEntity target, BoWSaveBreakdown breakdown)
+        {
+            pendingBoWBreakdownTarget = target;
+            pendingBoWBreakdown = breakdown;
+        }
+
+        /// <summary>
         /// Records a player-involved <c>SavingThrowSpellEffect</c> evaluation (either cast by the
         /// player or targeting the player).
         /// </summary>
@@ -185,6 +231,18 @@ namespace CustomSkillFramework
             int casterWill = casterEntity?.Stats != null ? casterEntity.Stats.LiveWillpower : BASELINE_WILLPOWER;
             int targetWill = target.Stats != null ? target.Stats.LiveWillpower : BASELINE_WILLPOWER;
 
+            bool hasHybrid = pendingHybridTarget == target;
+            bool hybridUsesEnd = hasHybrid && pendingHybridUsesEndurance;
+            int hybridTargetStat = hasHybrid ? pendingHybridTargetStat : targetWill;
+            int hybridLuckDiff = hasHybrid ? pendingHybridLuckDiff : 0;
+            int hybridTraitRes = hasHybrid ? pendingHybridTraitRes : 0;
+            int hybridBaseRes = hasHybrid ? pendingHybridBaseRes : 0;
+            pendingHybridTarget = null;
+
+            bool hasBoW = pendingBoWBreakdownTarget == target && pendingBoWBreakdown.HasBoWBreakdown;
+            BoWSaveBreakdown bowBreakdown = hasBoW ? pendingBoWBreakdown : default(BoWSaveBreakdown);
+            pendingBoWBreakdownTarget = null;
+
             spellSaveSequenceCounter++;
             lastSpellSave = new LastSpellSaveSnapshot
             {
@@ -214,7 +272,14 @@ namespace CustomSkillFramework
                 CasterWillpower = casterWill,
                 TargetWillpower = targetWill,
                 MightyMagickMultiplier = handledByMightyMagickFormula ? MightyMagickCompat.SavingThrowMultiplier : 1.0f,
-                PoisonDurationMultiplier = poisonDurMult
+                PoisonDurationMultiplier = poisonDurMult,
+                HasHybridBoWBreakdown = hasHybrid,
+                UsesTargetEndurance = hybridUsesEnd,
+                TargetDefenseStatValue = hybridTargetStat,
+                LuckDifferential = hybridLuckDiff,
+                EnemyTraitResistance = hybridTraitRes,
+                HybridBaseResistance = hybridBaseRes,
+                BoWBreakdown = bowBreakdown
             };
             cacheDirty = true;
         }

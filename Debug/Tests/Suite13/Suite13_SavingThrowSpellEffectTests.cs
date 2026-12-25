@@ -328,6 +328,7 @@ namespace CustomSkillFramework
 
             try
             {
+                BattleOfWillsCompat.SetSelfTestOverrides(installed: false);
                 target.Level = 5;
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
                 CustomMaterialMagicHooks.prevSavingThrowSpellEffect = (fx, tgt) => simulatedUpstreamReturn;
@@ -355,6 +356,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                BattleOfWillsCompat.ClearSelfTestOverrides();
                 CustomMaterialMagicHooks.prevSavingThrowSpellEffect = savedPrev;
                 targetEffMgr?.ClearSpellBundles();
             }

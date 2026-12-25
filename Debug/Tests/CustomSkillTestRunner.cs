@@ -69,7 +69,7 @@ namespace CustomSkillFramework
             if (ranCount == 0 && !runUi && !runPhysicsCoroutine)
             {
                 CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: early exit (no suite matched filter='{filter}').");
-                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..16, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat, magic, physics, sva, pcao.";
+                return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..17, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat, magic, physics, sva, pcao, vampire.";
             }
 
             if (ranCount > 0)

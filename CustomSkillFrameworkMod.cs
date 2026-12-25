@@ -23,6 +23,8 @@ namespace CustomSkillFramework
         private const string SETTINGS_KEY_VERBOSE_LOGGING = "VerboseLogging";
         private const string SETTINGS_KEY_REGISTER_TEST_SKILLS = "RegisterDefaultTestSkills";
         private const string SETTINGS_KEY_AUTO_RUN_TESTS = "AutoRunTestsOnLoad";
+        private const string SETTINGS_SECTION_COMPATIBILITY = "Compatibility";
+        private const string SETTINGS_KEY_BOW_MM_HYBRID = "EnableBoWMightyMagickHybrid";
 
         private static Mod mod;
         private static CustomSkillFrameworkMod hostBehaviour;
@@ -47,6 +49,12 @@ namespace CustomSkillFramework
         /// Gets a value indicating whether the automated self-test runner executes automatically on save load.
         /// </summary>
         public static bool AutoRunTestsOnLoad { get; private set; }
+
+        /// <summary>
+        /// Gets whether Hybrid mode is enabled when both <c>SphincterVision Battle of Wills</c>
+        /// and <c>MightyMagick</c>'s Saving Throw module are active.
+        /// </summary>
+        public static bool EnableBoWMightyMagickHybrid { get; private set; } = true;
 
         /// <summary>
         /// Writes a <c>[CustomSkillFramework][TRACE]</c> entry to the Unity log when <see cref="VerboseLogging"/> is active.
@@ -206,6 +214,7 @@ namespace CustomSkillFramework
                     VerboseLogging = settings.GetBool(SETTINGS_SECTION_GENERAL, SETTINGS_KEY_VERBOSE_LOGGING);
                     RegisterDefaultTestSkills = settings.GetBool(SETTINGS_SECTION_GENERAL, SETTINGS_KEY_REGISTER_TEST_SKILLS);
                     AutoRunTestsOnLoad = settings.GetBool(SETTINGS_SECTION_GENERAL, SETTINGS_KEY_AUTO_RUN_TESTS);
+                    EnableBoWMightyMagickHybrid = settings.GetBool(SETTINGS_SECTION_COMPATIBILITY, SETTINGS_KEY_BOW_MM_HYBRID);
                 }
             }
             catch (Exception ex)

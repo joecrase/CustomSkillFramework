@@ -184,8 +184,24 @@ namespace CustomSkillFramework
             DFCareer.Elements elementType = FormulaHelper.GetElementType(sourceEffect);
             int matSaveBonus = CustomMaterialDefenseResolver.ComputeSavingThrowMaterialBonus(target, elementType, effectFlags);
 
-            int percentDamageOrDuration = EvaluateSpellSavingThrowChain(
-                sourceEffect, target, elementType, effectFlags, matSaveBonus, out int upstreamRecordedPct);
+            int percentDamageOrDuration;
+            int upstreamRecordedPct;
+            bool handledByBoWDirect = BattleOfWillsCompat.TryEvaluateSavingThrowSpellEffect(
+                sourceEffect,
+                target,
+                elementType,
+                effectFlags,
+                matSaveBonus,
+                out percentDamageOrDuration,
+                out upstreamRecordedPct,
+                out bool handledByHybridMagnitude,
+                out string bowHandlerLabel);
+
+            if (!handledByBoWDirect)
+            {
+                percentDamageOrDuration = EvaluateSpellSavingThrowChain(
+                    sourceEffect, target, elementType, effectFlags, matSaveBonus, out upstreamRecordedPct);
+            }
             int postMatSavePct = percentDamageOrDuration;
 
             bool isDamageSpell = ElementalSpellMitigationHelper.IsDamageSpellEffect(sourceEffect);
@@ -214,14 +230,17 @@ namespace CustomSkillFramework
             float recordedElemMult = mitigation.ElementalMultiplier;
             int recordedFinalDmg = mitigation.FinalDamage;
 
-            bool handledByMightyMagickFormula =
-                prevSavingThrowSpellEffect != null &&
-                MightyMagickCompat.IsSavingThrowActive &&
-                sourceEffect.Caster != null &&
-                sourceEffect.Properties.SupportMagnitude;
+            bool handledByMightyMagickFormula = handledByHybridMagnitude ||
+                (!handledByBoWDirect &&
+                 prevSavingThrowSpellEffect != null &&
+                 MightyMagickCompat.IsSavingThrowActive &&
+                 sourceEffect.Caster != null &&
+                 sourceEffect.Properties.SupportMagnitude);
 
             bool hasCsfEffectMod = matSaveBonus != 0 || recordedFlatDr != 0 || !Mathf.Approximately(recordedElemMult, 1.0f);
-            string handlerLabel = ResolveSpellSaveHandlerLabel(handledByMightyMagickFormula, hasCsfEffectMod);
+            string handlerLabel = !string.IsNullOrEmpty(bowHandlerLabel)
+                ? bowHandlerLabel
+                : ResolveSpellSaveHandlerLabel(handledByMightyMagickFormula, hasCsfEffectMod);
 
             CombatMagicTelemetryTracker.RecordPlayerInvolvedSpellSave(
                 sourceEffect,

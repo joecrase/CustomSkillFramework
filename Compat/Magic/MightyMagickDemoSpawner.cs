@@ -63,22 +63,31 @@ namespace CustomSkillFramework
 
             orcEnt.MaxHealth = DEMO_ORC_HP;
             orcEnt.CurrentHealth = DEMO_ORC_HP;
+            orcEnt.ItemEquipTable.Clear();
 
             DaggerfallUnityItem fireCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Steel);
-            if (fireCuirass != null && CustomMaterialConsoleCommands.SendApplyMaterialMessage(fireCuirass, DEMO_FIRE_WARD_ID))
+            if (fireCuirass != null && CustomMaterialRegistry.ApplyMaterial(fireCuirass, DEMO_FIRE_WARD_ID))
+            {
+                orcEnt.Items.AddItem(fireCuirass);
                 orcEnt.ItemEquipTable.EquipItem(fireCuirass, alwaysEquip: true, playEquipSounds: false);
+            }
 
             DaggerfallUnityItem paraHelm = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Helm, ArmorMaterialTypes.Steel);
-            if (paraHelm != null && CustomMaterialConsoleCommands.SendApplyMaterialMessage(paraHelm, DEMO_PARA_WARD_ID))
+            if (paraHelm != null && CustomMaterialRegistry.ApplyMaterial(paraHelm, DEMO_PARA_WARD_ID))
+            {
+                orcEnt.Items.AddItem(paraHelm);
                 orcEnt.ItemEquipTable.EquipItem(paraHelm, alwaysEquip: true, playEquipSounds: false);
+            }
 
+            CustomMaterialEntityArmorSync.SyncEnemyArmorValues(orcEnt);
             CustomSkillFrameworkMod.LogTrace($"MightyMagickDemoSpawner.SpawnWardedOrcCommand: spawned '{DEMO_ORC_NAME}' at {spawnPos}.");
             return $"Spawned '{DEMO_ORC_NAME}' (HP={DEMO_ORC_HP}) wearing Emberward Cuirass (+{DEMO_SAVE_BONUS} Fire save, +{DEMO_FIRE_DR} Fire DR) and Freeplate Helm (+{DEMO_SAVE_BONUS} Paralysis save).";
         }
 
         private static void EnsureDemoMaterialsRegistered()
         {
-            if (CustomMaterialRegistry.GetById(DEMO_FIRE_WARD_ID) == null)
+            CustomMaterialDefinition existingFire = CustomMaterialRegistry.GetById(DEMO_FIRE_WARD_ID);
+            if (existingFire == null || existingFire.IsFallback || existingFire.SavingThrowModifiers == null || existingFire.SavingThrowModifiers.Count == 0)
             {
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {
@@ -99,7 +108,8 @@ namespace CustomSkillFramework
                 });
             }
 
-            if (CustomMaterialRegistry.GetById(DEMO_PARA_WARD_ID) == null)
+            CustomMaterialDefinition existingPara = CustomMaterialRegistry.GetById(DEMO_PARA_WARD_ID);
+            if (existingPara == null || existingPara.IsFallback || existingPara.SavingThrowModifiers == null || existingPara.SavingThrowModifiers.Count == 0)
             {
                 CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
                 {

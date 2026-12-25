@@ -47,7 +47,11 @@ namespace CustomSkillFramework
                 return;
             }
 
-            lines.Add(BuildSaveFactorLine(snap));
+            if (snap.BoWBreakdown.HasBoWBreakdown)
+                AppendBoWFactorLines(lines, snap);
+            else
+                lines.Add(BuildSaveFactorLine(snap));
+
             lines.Add(BuildSaveOutcomeAndMitigationLine(snap));
         }
 
@@ -57,6 +61,9 @@ namespace CustomSkillFramework
         /// </summary>
         internal static string BuildSaveFactorLine(LastSpellSaveSnapshot snap)
         {
+            if (snap.HandledByMightyMagickFormula && snap.HasHybridBoWBreakdown)
+                return BuildHybridFactorLine(snap);
+
             if (snap.HandledByMightyMagickFormula)
             {
                 int wilFactor = 100 + snap.CasterWillpower - snap.TargetWillpower;
@@ -116,12 +123,20 @@ namespace CustomSkillFramework
                 string rollVerdict = ResolveClassicRollVerdict(snap.ClassicRoll, snap.ClassicSaveThreshold);
                 outcomeText = $"Roll <b>{snap.ClassicRoll}</b> vs {snap.ClassicSaveThreshold} ({rollVerdict}) => <b>{snap.PostMatSavePercent}%</b>";
             }
+            else if (snap.BoWBreakdown.HasBoWBreakdown && snap.BoWBreakdown.ImmunityReason == SpellImmunityReason.None)
+            {
+                string handlerName = !string.IsNullOrEmpty(snap.HandlerLabel) ? snap.HandlerLabel : ModCompatKeys.LABEL_BOW;
+                string verdict = ResolvePercentOutcomeVerdict(snap.PostMatSavePercent);
+                string rollInfo = ResolveBoWRollReconstructionText(snap.PostMatSavePercent, snap.BoWBreakdown.ClampedThreshold);
+                outcomeText = $"{verdict} [{handlerName}] ({rollInfo}) => <b>{snap.PostMatSavePercent}%</b>";
+            }
             else if (snap.ClassicBreakdown.HasClassicBreakdown && snap.ClassicBreakdown.ImmunityReason == SpellImmunityReason.None && !snap.HandledByMightyMagickFormula)
             {
                 string handlerName = !string.IsNullOrEmpty(snap.HandlerLabel) ? snap.HandlerLabel : ModCompatKeys.LABEL_UPSTREAM_MOD;
                 string verdict = ResolvePercentOutcomeVerdict(snap.PostMatSavePercent);
                 outcomeText = $"{verdict} [{handlerName}] => <b>{snap.PostMatSavePercent}%</b>";
             }
+
             else
             {
                 outcomeText = snap.PostMatSavePercent != snap.FinalPercent
@@ -167,6 +182,102 @@ namespace CustomSkillFramework
             return "<color=#88FF88>Resisted</color>";
         }
 
+        private static string BuildHybridFactorLine(LastSpellSaveSnapshot snap)
+        {
+            string targetStatLabel = snap.UsesTargetEndurance ? "Target End" : "Target Wil";
+            string luckPart = snap.LuckDifferential != 0 ? $" {snap.LuckDifferential:+#;-#;0} (Luck)" : string.Empty;
+            int statFactor = 100 + snap.CasterWillpower - snap.TargetDefenseStatValue + snap.LuckDifferential;
+            string multTag = !Mathf.Approximately(snap.MightyMagickMultiplier, 1.0f)
+                ? $" (x{snap.MightyMagickMultiplier:F2})"
+                : string.Empty;
+            string statText = $"Stat [Hybrid]: 100 + {snap.CasterWillpower} (Caster) - {snap.TargetDefenseStatValue} ({targetStatLabel}){luckPart} = {statFactor}%{multTag}";
+
+            var resParts = new List<string>(3);
+            if (snap.HybridBaseResistance != 0)
+                resParts.Add($"Base {snap.HybridBaseResistance:+#;-#;0}%");
+            if (snap.EnemyTraitResistance != 0)
+            {
+                string traitLabel = snap.EnemyTraitResistance < 0 ? "Bonus" : "Phobia";
+                resParts.Add($"{traitLabel} {snap.EnemyTraitResistance:+#;-#;0}%");
+            }
+            if (snap.MaterialSaveBonus != 0)
+                resParts.Add($"MatSave {snap.MaterialSaveBonus:+#;-#;0}%");
+
+            int totalResist = snap.HybridBaseResistance + snap.EnemyTraitResistance + snap.MaterialSaveBonus;
+            int takenFactorPct = Mathf.Max(0, 100 - totalResist);
+            string resText = resParts.Count > 0
+                ? $"Resistance: {string.Join(" | ", resParts)} (x{takenFactorPct}%)"
+                : "Resistance: None";
+
+            string saveStage = snap.PostMatSavePercent != snap.UpstreamPercent
+                ? $"Save%: {snap.UpstreamPercent}% -> <b>{snap.PostMatSavePercent}%</b>"
+                : $"Save%: <b>{snap.PostMatSavePercent}%</b>";
+            return $"  {statText} | {resText} => {saveStage}";
+        }
+
+        private static void AppendBoWFactorLines(List<string> lines, LastSpellSaveSnapshot snap)
+        {
+            BoWSaveBreakdown bd = snap.BoWBreakdown;
+            if (bd.ImmunityReason == SpellImmunityReason.NativeResistFlag)
+            {
+                lines.Add($"  Resistance: Native Resist Flag ({bd.NativeResistChance}%) => <color=#88FF88><b>Auto-Immune (0%)</b></color>");
+                return;
+            }
+
+            string statLabel = bd.UsesTargetEndurance ? "TargetEnd" : "TargetWil";
+            string opposedLabel = bd.UsesTargetEndurance ? "End vs Wil" : "Wil vs Wil";
+            string selfModText = bd.TargetStatSelfMod.ToString("+#;-#;+0");
+            string opposedText = bd.OpposedStatMod.ToString("+#;-#;+0");
+            string luckText = bd.LuckDifferential.ToString("+#;-#;+0");
+            int totalStatMod = bd.TargetStatSelfMod + bd.OpposedStatMod + bd.LuckDifferential;
+            string totalStatText = totalStatMod.ToString("+#;-#;+0");
+
+            lines.Add(
+                $"  Stat [BoW]: {statLabel} {bd.TargetStatValue} ({selfModText}) | Opposed {opposedLabel} ({bd.TargetStatValue} - {bd.CasterWillpower})/2 ({opposedText}) | Luck ({bd.TargetLuck} - {bd.CasterLuck})/10 ({luckText}) => Stat {totalStatText}");
+
+            var resParts = new List<string>(6);
+            if (bd.RacialMod != 0) resParts.Add($"Race {bd.RacialMod:+#;-#;0}");
+            if (bd.CareerToleranceMod != 0) resParts.Add($"Career {bd.CareerToleranceMod:+#;-#;0}");
+            if (bd.BiographyMod != 0) resParts.Add($"Bio {bd.BiographyMod:+#;-#;0}");
+            if (bd.BaseResistanceMod != 0) resParts.Add($"BaseRes {bd.BaseResistanceMod:+#;-#;0}");
+            if (bd.EnemyTraitMod != 0)
+            {
+                string traitLabel = bd.EnemyTraitMod < 0 ? "Bonus" : "Phobia";
+                resParts.Add($"{traitLabel} {bd.EnemyTraitMod:+#;-#;0}");
+            }
+            if (snap.MaterialSaveBonus != 0) resParts.Add($"MatSave {snap.MaterialSaveBonus:+#;-#;0}");
+
+            string resText = resParts.Count > 0 ? $"Resistance: {string.Join(" | ", resParts)}" : "Resistance: None";
+            if (bd.ImmunityReason == SpellImmunityReason.RacialImmunity)
+            {
+                lines.Add($"  {resText} | Racial Immunity => <color=#88FF88><b>Auto-Immune (0%)</b></color>");
+                return;
+            }
+            if (bd.ImmunityReason == SpellImmunityReason.ThresholdCap)
+            {
+                lines.Add($"  {resText} | Base {bd.BaseThreshold} + Stat {totalStatText} => Raw {bd.UnclampedThreshold}% >= 100 (<color=#88FF88><b>Auto-Immune 0%</b></color>)");
+                return;
+            }
+
+            string clampNote = bd.UnclampedThreshold != bd.ClampedThreshold ? $" (raw {bd.UnclampedThreshold}%)" : string.Empty;
+            lines.Add($"  {resText} | Base {bd.BaseThreshold} + Stat {totalStatText} => Save Threshold: <b>{bd.ClampedThreshold}%</b>{clampNote}");
+        }
+
+        private static string ResolveBoWRollReconstructionText(int effectPercent, int threshold)
+        {
+            if (effectPercent <= 0)
+            {
+                int maxFullSaveRoll = Mathf.Max(1, threshold - 50);
+                return $"Roll <= {maxFullSaveRoll} vs {threshold}";
+            }
+            if (effectPercent < 100)
+            {
+                int impliedRoll = threshold - ((100 - effectPercent) / 2);
+                return $"Roll ~<b>{impliedRoll}</b> vs {threshold}";
+            }
+            return $"Roll > {threshold} vs {threshold}";
+        }
+
         private static string ResolvePercentOutcomeVerdict(int effectPercent)
         {
             if (effectPercent <= 0)
@@ -177,3 +288,4 @@ namespace CustomSkillFramework
         }
     }
 }
+

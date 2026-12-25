@@ -200,4 +200,33 @@
         public bool HasRoll;
         public int Roll;
     }
+
+    /// <summary>
+    /// Captures the itemized factor stack behind a <c>SphincterVision Battle of Wills</c>
+    /// (<c>svSavingThrow</c>) evaluation, including opposed Willpower/Endurance, Luck differential,
+    /// <c>Bonus to Hit</c>/<c>Phobia</c> traits, custom material save bonus, and threshold clamping.
+    /// </summary>
+    internal struct BoWSaveBreakdown
+    {
+        public bool HasBoWBreakdown;
+        public SpellImmunityReason ImmunityReason;
+        public int NativeResistChance;
+        public bool UsesTargetEndurance;
+        public int TargetStatValue;
+        public int TargetStatSelfMod;
+        public int CasterWillpower;
+        public int OpposedStatMod;
+        public int TargetLuck;
+        public int CasterLuck;
+        public int LuckDifferential;
+        public int BaseThreshold;
+        public int RacialMod;
+        public int CareerToleranceMod;
+        public int BiographyMod;
+        public int BaseResistanceMod;
+        public int EnemyTraitMod;
+        public int MaterialSaveBonus;
+        public int UnclampedThreshold;
+        public int ClampedThreshold;
+    }
 }

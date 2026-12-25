@@ -20,6 +20,7 @@ namespace CustomSkillFramework
         public int Number;
         public string Key;
         public Func<SuiteOutcome> Runner;
+        public bool OptInOnly;
     }
 
     internal static class CustomSkillTestHarness

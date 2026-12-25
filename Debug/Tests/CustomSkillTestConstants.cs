@@ -229,6 +229,7 @@ namespace CustomSkillFramework
         internal const string MM_TEST_WARD_MAT = "csf_test_mm_ward";
         internal const string MM_TEST_VULN_MAT = "csf_test_mm_vuln";
         internal const string MM_TEST_ABSORB_MAT = "csf_test_mm_absorb";
+        internal const string BOW_TEST_WARD_MAT = "csf_test_bow_ward";
         internal const int MM_BASELINE_WILLPOWER = 50;
         internal const int VANILLA_SAVE_SUPPRESSION_BONUS = -200;
 

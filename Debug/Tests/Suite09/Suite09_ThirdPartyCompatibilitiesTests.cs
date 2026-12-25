@@ -100,7 +100,11 @@ namespace CustomSkillFramework
                 // SpellAbsorb equipped effects & placeholder magic-skill migration
                 Suite09_MightyMagickCompatTests.Run(ref passed, ref total, failures);
 
+                // Section 9N: SphincterVision Battle of Wills standalone & Hybrid (BoW + MightyMagick)
+                Suite09_BattleOfWillsCompatTests.Run(ref passed, ref total, failures);
+
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
+
 
 
             }
@@ -134,6 +138,7 @@ namespace CustomSkillFramework
             CustomTomeOfBattleAddendumCompat.ClearSelfTestOverrides();
             NoticeBoardsCompat.ClearSelfTestOverrides();
             MightyMagickCompat.ClearSelfTestOverrides();
+            BattleOfWillsCompat.ClearSelfTestOverrides();
             CombatToHitHudOverlay.ResetCrosshairTargetForTest();
             CombatToHitHudOverlay.ResetLastAttackForTest();
             CombatAttributionTracker.Clear();

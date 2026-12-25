@@ -50,6 +50,8 @@ namespace CustomSkillFramework
             Suite13_MaterialCatalog.RegisterSpellDefenseOrderMaterials();
 
             int savedPlayerWil = player.Stats.GetPermanentStatValue(DFCareer.Stats.Willpower);
+            int savedPlayerEnd = player.Stats.GetPermanentStatValue(DFCareer.Stats.Endurance);
+            int savedPlayerLck = player.Stats.GetPermanentStatValue(DFCareer.Stats.Luck);
             GameObject atkGo = null;
             GameObject defGo = null;
             try
@@ -65,11 +67,22 @@ namespace CustomSkillFramework
                 EntityEffectManager defMgr = defBeh.GetComponent<EntityEffectManager>();
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(atkEnt, includeElements: true);
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(defEnt, includeElements: true);
-                if (MightyMagickCompat.IsSavingThrowActive)
+                if (MightyMagickCompat.IsSavingThrowActive || BattleOfWillsCompat.IsActive)
                 {
                     player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, MM_BASELINE_WILLPOWER);
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, MM_BASELINE_WILLPOWER);
                     atkEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                    atkEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, MM_BASELINE_WILLPOWER);
+                    atkEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, MM_BASELINE_WILLPOWER);
                     defEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, MM_BASELINE_WILLPOWER);
+                    defEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, MM_BASELINE_WILLPOWER);
+                    defEnt.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, MM_BASELINE_WILLPOWER);
+                }
+                if (BattleOfWillsCompat.IsActive && !MightyMagickCompat.IsSavingThrowActive)
+                {
+                    atkEnt.Career.Poison = DFCareer.Tolerance.CriticalWeakness;
+                    defEnt.Career.Poison = DFCareer.Tolerance.CriticalWeakness;
                 }
 
                 var arena = new SpellDefenseArena
@@ -91,6 +104,8 @@ namespace CustomSkillFramework
             finally
             {
                 player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, (short)savedPlayerWil);
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, (short)savedPlayerEnd);
+                player.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, (short)savedPlayerLck);
                 if (atkGo != null) UnityEngine.Object.DestroyImmediate(atkGo);
                 if (defGo != null) UnityEngine.Object.DestroyImmediate(defGo);
             }

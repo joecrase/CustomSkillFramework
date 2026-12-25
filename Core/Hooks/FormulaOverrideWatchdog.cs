@@ -111,8 +111,12 @@ namespace CustomSkillFramework
             }
             else if (expectCsfInChain)
             {
-                Debug.Log($"{LOG_PREFIX} CSF formula '{key}' active chain: {chainText}");
+                string compatNote = key == FormulaHookNames.SAVING_THROW_SPELL_EFFECT && BattleOfWillsCompat.IsActive
+                    ? (BattleOfWillsCompat.IsHybridModeActive ? " [Direct Pipeline: Hybrid BoW + MM]" : " [Direct Pipeline: Standalone BoW]")
+                    : string.Empty;
+                Debug.Log($"{LOG_PREFIX} CSF formula '{key}' active chain: {chainText}{compatNote}");
             }
+
             else
             {
                 Debug.Log($"{LOG_PREFIX} External formula '{key}' active chain: {chainText}");

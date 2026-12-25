@@ -210,6 +210,15 @@
         internal const string MM_KEY_MULTIPLIER = "Multiplier";
         internal const string MM_KEY_CALCULATE_WITH_RESISTANCES = "CalculateWithResistances";
 
+        // SphincterVision Battle of Wills (BoW)
+        internal const string MOD_BATTLE_OF_WILLS = "SphincterVision Battle of Wills";
+        internal const string GUID_BATTLE_OF_WILLS = "ae98230f-7085-4f1d-b5cb-86738830d16b";
+        internal const string BOW_TYPE_SAVING_THROWS = "SavingThrowsMod.SavingThrows";
+        internal const string BOW_METHOD_SAVING_THROW = "SavingThrow";
+        internal const string BOW_METHOD_SV_SAVING_THROW = "svSavingThrow";
+        internal const string LABEL_BOW = "BoW";
+        internal const string LABEL_HYBRID_BOW_MM = "Hybrid: BoW + MM";
+
         // Notice Boards
         internal const string MOD_NOTICE_BOARDS = "Notice Boards";
         internal const string NB_TYPE_ELITE_FOE = "NoticeBoardMod.EliteFoe";

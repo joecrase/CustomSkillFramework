@@ -13,25 +13,27 @@ using UnityEngine;
 namespace CustomSkillFramework
 {
     /// <summary>
-    /// Section 12N: Live player transformation target-group verification across Mortal (<c>"Humanoid"</c>),
-    /// Vampiric (<c>"Undead"</c>), and Lycanthropic (<c>"Humanoid"</c> in human &amp; beast forms) states,
-    /// testing all 4 target-keyed modifiers (<c>DamageVsTarget</c>, <c>ToHitVsTarget</c>,
-    /// <c>DamageReductionVsTarget</c>, <c>DefenseToHitVsTarget</c>) back-and-forth across <c>P-&gt;E</c>
-    /// and <c>E-&gt;P</c>, including simultaneous opposing gear loadouts.
+    /// Section 12N: Live player transformation target-group verification across Mortal (<c>"Humanoid"</c>)
+    /// and Lycanthropic (<c>"Humanoid"</c> in human &amp; beast forms) states, testing all 4 target-keyed
+    /// modifiers (<c>DamageVsTarget</c>, <c>ToHitVsTarget</c>, <c>DamageReductionVsTarget</c>,
+    /// <c>DefenseToHitVsTarget</c>) back-and-forth across <c>P-&gt;E</c> and <c>E-&gt;P</c>.
+    /// Vampirism tests live in <see cref="Suite17_VampireTransformationTests"/> (<c>OptInOnly</c>)
+    /// to avoid triggering third-party vampire overhauls during default runs.
     /// </summary>
     /// <remarks>
     /// <code>
     /// Test ID | Scenario / Input                                      | Expected Behavior
     /// --------+-------------------------------------------------------+----------------------------------------------------
     /// 12N.1   | Mortal Player ("Humanoid") back-and-forth matrix      | Humanoid slayer/ward active; Undead slayer/ward == 0
-    /// 12N.2   | Vampire Player ("Undead") + simultaneous cross-gear   | Undead slayer/ward active on player; Humanoid == 0
     /// 12N.3   | Lycanthrope Player (human &amp; beast) + cure restoration | Stays "Humanoid" in both forms; Silver MinMetal in beast
     /// </code>
     /// </remarks>
     internal static class Suite12_PlayerTransformationTargetTests
     {
-        private struct TransformationLoadout
+        internal struct TransformationLoadout
         {
+            public GameObject KnightGo;
+            public GameObject SkelGo;
             public EnemyEntity Knight;
             public DaggerfallEntityBehaviour KnightBeh;
             public EnemyEntity Skeleton;
@@ -48,11 +50,11 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Executes all Section 12N live player transformation target-group checks.
+        /// Executes all Section 12N live player Mortal and Lycanthrope target-group checks.
         /// </summary>
         internal static void Run(PlayerEntity player, ref int passed, ref int total, List<string> failures)
         {
-            CustomSkillFrameworkMod.LogTrace("[Suite12][12N] Running Mortal / Vampire / Lycanthrope back-and-forth target-group tests...");
+            CustomSkillFrameworkMod.LogTrace("[Suite12][12N] Running Mortal / Lycanthrope back-and-forth target-group tests...");
 
             EntityEffectManager playerEffMgr = GameManager.Instance?.PlayerEffectManager;
             if (playerEffMgr == null)
@@ -78,44 +80,14 @@ namespace CustomSkillFramework
             player.MaxHealth = Math.Max(player.MaxHealth, 3000);
             player.CurrentHealth = 3000;
 
-            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
-                "CSF_S12_XformKnight", MobileTypes.Knight, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
-            GameObject skelGo = LiveCombatTestFixtures.SpawnEnemyMonster(
-                "CSF_S12_XformSkeleton", MobileTypes.SkeletalWarrior, 3000, new Vector3(2f, 0f, 3f), out DaggerfallEntityBehaviour skelBeh, out EnemyEntity skeleton);
-
+            TransformationLoadout loadout = CreateTransformationLoadout(player);
             try
             {
-                knight.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
-                knight.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
-                knight.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 100);
-                knight.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 100);
-                skeleton.SetEnemyCareer(new MobileEnemy { ID = (int)MobileTypes.SkeletalWarrior, MinMetalToHit = WeaponMaterialTypes.Iron, MinHealth = 3000, MaxHealth = 3000, MinDamage = 15, MaxDamage = 20, Level = 5, LootTableKey = string.Empty }, EntityTypes.EnemyMonster);
-                skeleton.Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
-                var loadout = new TransformationLoadout
-                {
-                    Knight = knight,
-                    KnightBeh = knightBeh,
-                    Skeleton = skeleton,
-                    SkeletonBeh = skelBeh,
-                    HumSlayerWep = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_XFORM_HUM_SLAYER),
-                    UndSlayerWep = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_XFORM_UND_SLAYER),
-                    DualSlayerWep = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Silver),
-                    HumWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_HUM_WARD),
-                    UndWardHelm = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite12_MaterialCatalog.MAT_XFORM_UND_WARD),
-                    DualWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_DUAL_WARD),
-                    EnemyHumWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_HUM_WARD),
-                    EnemyUndWardHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite12_MaterialCatalog.MAT_XFORM_UND_WARD),
-                    EnemyDualWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_DUAL_WARD)
-                };
-                CustomMaterialRegistry.ApplyMaterial(loadout.DualSlayerWep, Suite12_MaterialCatalog.MAT_XFORM_DUAL_SLAYER);
-
                 VerifyMortalBackAndForth(player, loadout, ref passed, ref total, failures);
-                VerifyVampireBackAndForthAndCrossGear(player, playerEffMgr, loadout, ref passed, ref total, failures);
                 VerifyLycanthropeAndCureRestoration(player, playerEffMgr, loadout, ref passed, ref total, failures);
             }
             finally
             {
-                if (playerEffMgr.HasVampirism()) playerEffMgr.EndVampirism();
                 if (playerEffMgr.HasLycanthropy()) playerEffMgr.EndLycanthropy();
                 LiveCombatAssertionHelpers.FlushEffectManager(playerEffMgr, rounds: 2, secondsPerRound: 60);
                 playerEffMgr.ClearSpellBundles();
@@ -123,9 +95,50 @@ namespace CustomSkillFramework
                 player.MinMetalToHit = WeaponMaterialTypes.Iron;
                 player.IsImmuneToDisease = false;
                 LiveCombatTestFixtures.UnequipAllPlayerGear(player);
-                UnityEngine.Object.DestroyImmediate(knightGo);
-                UnityEngine.Object.DestroyImmediate(skelGo);
+                DestroyTransformationLoadout(loadout);
             }
+        }
+
+        internal static TransformationLoadout CreateTransformationLoadout(PlayerEntity player)
+        {
+            GameObject knightGo = LiveCombatTestFixtures.SpawnEnemyClass(
+                "CSF_S12_XformKnight", MobileTypes.Knight, 3000, new Vector3(0f, 0f, 3f), out DaggerfallEntityBehaviour knightBeh, out EnemyEntity knight);
+            GameObject skelGo = LiveCombatTestFixtures.SpawnEnemyMonster(
+                "CSF_S12_XformSkeleton", MobileTypes.SkeletalWarrior, 3000, new Vector3(2f, 0f, 3f), out DaggerfallEntityBehaviour skelBeh, out EnemyEntity skeleton);
+
+            knight.Skills.SetPermanentSkillValue(DFCareer.Skills.LongBlade, 100);
+            knight.Stats.SetPermanentStatValue(DFCareer.Stats.Strength, 100);
+            knight.Stats.SetPermanentStatValue(DFCareer.Stats.Agility, 100);
+            knight.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 100);
+            skeleton.SetEnemyCareer(new MobileEnemy { ID = (int)MobileTypes.SkeletalWarrior, MinMetalToHit = WeaponMaterialTypes.Iron, MinHealth = 3000, MaxHealth = 3000, MinDamage = 15, MaxDamage = 20, Level = 5, LootTableKey = string.Empty }, EntityTypes.EnemyMonster);
+            skeleton.Skills.SetPermanentSkillValue(DFCareer.Skills.HandToHand, 100);
+
+            var loadout = new TransformationLoadout
+            {
+                KnightGo = knightGo,
+                SkelGo = skelGo,
+                Knight = knight,
+                KnightBeh = knightBeh,
+                Skeleton = skeleton,
+                SkeletonBeh = skelBeh,
+                HumSlayerWep = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_XFORM_HUM_SLAYER),
+                UndSlayerWep = LiveCombatAssertionHelpers.CreateCustomWeapon(Weapons.Longsword, Suite12_MaterialCatalog.MAT_XFORM_UND_SLAYER),
+                DualSlayerWep = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Silver),
+                HumWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_HUM_WARD),
+                UndWardHelm = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Helm, Suite12_MaterialCatalog.MAT_XFORM_UND_WARD),
+                DualWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(player.Gender, player.Race, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_DUAL_WARD),
+                EnemyHumWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_HUM_WARD),
+                EnemyUndWardHelm = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Helm, Suite12_MaterialCatalog.MAT_XFORM_UND_WARD),
+                EnemyDualWardCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_XFORM_DUAL_WARD)
+            };
+            CustomMaterialRegistry.ApplyMaterial(loadout.DualSlayerWep, Suite12_MaterialCatalog.MAT_XFORM_DUAL_SLAYER);
+            return loadout;
+        }
+
+        internal static void DestroyTransformationLoadout(TransformationLoadout loadout)
+        {
+            if (loadout.KnightGo != null) UnityEngine.Object.DestroyImmediate(loadout.KnightGo);
+            if (loadout.SkelGo != null) UnityEngine.Object.DestroyImmediate(loadout.SkelGo);
         }
 
         private static void VerifyMortalBackAndForth(PlayerEntity player, TransformationLoadout loadout, ref int passed, ref int total, List<string> failures)
@@ -134,31 +147,6 @@ namespace CustomSkillFramework
             if (!ok)
                 Debug.LogWarning($"[12N.1-Diag] Mortal ('Humanoid') back-and-forth matrix failed: {detail}");
             CustomSkillTestHarness.Assert(ok, $"12N.1: Mortal ('Humanoid') transformation matrix failed ({detail})", ref passed, ref total, failures);
-        }
-
-        private static void VerifyVampireBackAndForthAndCrossGear(PlayerEntity player, EntityEffectManager playerEffMgr, TransformationLoadout loadout, ref int passed, ref int total, List<string> failures)
-        {
-            var vampBundle = new EntityEffectBundle(new EffectBundleSettings
-            {
-                Version = EntityEffectBroker.CurrentSpellVersion,
-                Name = "CSF_VampirismTest",
-                BundleType = BundleTypes.Spell,
-                TargetType = TargetTypes.CasterOnly,
-                ElementType = ElementTypes.Magic,
-                Effects = new EffectEntry[] { new EffectEntry(VampirismEffect.VampirismCurseKey, new EffectSettings()) }
-            }, player.EntityBehaviour);
-            playerEffMgr.AssignBundle(vampBundle, AssignBundleFlags.BypassSavingThrows);
-            LiveCombatAssertionHelpers.FlushEffectManager(playerEffMgr, rounds: 1, secondsPerRound: 5);
-
-            string detail = string.Empty;
-            bool ok = playerEffMgr.HasVampirism() && VerifyFullStateMatrix(player, loadout, expectPlayerUndead: true, out detail);
-            if (!ok)
-                Debug.LogWarning($"[12N.2-Diag] Vampire ('Undead') back-and-forth matrix failed (hasVamp={playerEffMgr.HasVampirism()}): {detail}");
-
-            CustomSkillTestHarness.Assert(ok, $"12N.2: Vampire ('Undead') transformation matrix failed (hasVamp={playerEffMgr.HasVampirism()}, {detail})", ref passed, ref total, failures);
-
-            playerEffMgr.EndVampirism();
-            playerEffMgr.ClearSpellBundles();
         }
 
         private static void VerifyLycanthropeAndCureRestoration(PlayerEntity player, EntityEffectManager playerEffMgr, TransformationLoadout loadout, ref int passed, ref int total, List<string> failures)
@@ -211,7 +199,7 @@ namespace CustomSkillFramework
                 ref passed, ref total, failures);
         }
 
-        private static bool VerifyFullStateMatrix(PlayerEntity player, TransformationLoadout loadout, bool expectPlayerUndead, out string detail)
+        internal static bool VerifyFullStateMatrix(PlayerEntity player, TransformationLoadout loadout, bool expectPlayerUndead, out string detail)
         {
             detail = "OK";
             string expectedGroup = expectPlayerUndead ? MonsterGroupNames.UNDEAD : CombatDomainKeys.TARGET_HUMANOID;

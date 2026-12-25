@@ -40,7 +40,8 @@ namespace CustomSkillFramework
                 new NamedSuite { Number = 12, Key = "combat", Runner = Suite12_LivePhysicalCombatTests.Run },
                 new NamedSuite { Number = 13, Key = "magic", Runner = Suite13_LiveMagicTests.Run },
                 new NamedSuite { Number = 15, Key = "sva", Runner = Suite15_SvaCompatTests.Run },
-                new NamedSuite { Number = 16, Key = "pcao", Runner = Suite16_PcaoCompatTests.Run }
+                new NamedSuite { Number = 16, Key = "pcao", Runner = Suite16_PcaoCompatTests.Run },
+                new NamedSuite { Number = 17, Key = "vampire", Runner = Suite17_VampireTransformationTests.Run, OptInOnly = true }
             };
         }
 
@@ -82,9 +83,10 @@ namespace CustomSkillFramework
                 for (int i = 0; i < allSuites.Length; i++)
                 {
                     NamedSuite s = allSuites[i];
-                    bool shouldRun = filterMatchesAllSync ||
-                                     string.Equals(filter, s.Number.ToString(), StringComparison.OrdinalIgnoreCase) ||
-                                     s.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool explicitMatch = !string.IsNullOrEmpty(filter) &&
+                                         (string.Equals(filter, s.Number.ToString(), StringComparison.OrdinalIgnoreCase) ||
+                                          s.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
+                    bool shouldRun = s.OptInOnly ? explicitMatch : (filterMatchesAllSync || explicitMatch);
 
                     if (!shouldRun)
                         continue;

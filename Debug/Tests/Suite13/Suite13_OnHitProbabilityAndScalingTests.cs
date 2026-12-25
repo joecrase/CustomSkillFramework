@@ -488,17 +488,21 @@ namespace CustomSkillFramework
             int cursedMagicLoss = LiveCombatAssertionHelpers.CastTouchDamageAndMeasure(player.EntityBehaviour, enemyBeh, enemy, ElementTypes.Magic, 40);
             float cursedPoisonMult = CustomMaterialDefenseResolver.ComputePoisonDurationMaterialMultiplier(enemy);
 
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(20, 30, out int singleMin, out int singleMax);
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(10, 20, out int ppMin, out int ppMax);
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(45, 55, out int cursedMin, out int cursedMax);
+
             bool defOk =
-                singleFireBlocks >= 30 && singleMagicLoss >= 20 && singleMagicLoss <= 30 && Mathf.Approximately(singlePoisonMult, 0.50f) &&
-                perPieceMagicLoss >= 10 && perPieceMagicLoss <= 20 && perPieceMagicLoss < highestMagicLoss && Mathf.Approximately(perPiecePoisonMult, 0.25f) &&
-                highestMagicLoss >= 20 && highestMagicLoss <= 30 && Mathf.Approximately(highestPoisonMult, 0.50f) &&
-                mixedBrokenMagicLoss >= 20 && mixedBrokenMagicLoss <= 30 && Mathf.Approximately(mixedBrokenPoisonMult, 0.50f) &&
-                cursedMagicLoss >= 45 && cursedMagicLoss <= 55 && Mathf.Approximately(cursedPoisonMult, 1.50f);
+                singleFireBlocks >= 30 && singleMagicLoss >= singleMin && singleMagicLoss <= singleMax && Mathf.Approximately(singlePoisonMult, 0.50f) &&
+                perPieceMagicLoss >= ppMin && perPieceMagicLoss <= ppMax && perPieceMagicLoss < highestMagicLoss && Mathf.Approximately(perPiecePoisonMult, 0.25f) &&
+                highestMagicLoss >= singleMin && highestMagicLoss <= singleMax && Mathf.Approximately(highestPoisonMult, 0.50f) &&
+                mixedBrokenMagicLoss >= singleMin && mixedBrokenMagicLoss <= singleMax && Mathf.Approximately(mixedBrokenPoisonMult, 0.50f) &&
+                cursedMagicLoss >= cursedMin && cursedMagicLoss <= cursedMax && Mathf.Approximately(cursedPoisonMult, 1.50f);
 
             if (!defOk)
-                Debug.LogWarning($"[13I.4-Diag] Progressive defense failed: single=(blocks={singleFireBlocks}/{fireTrials},{singleMagicLoss},{singlePoisonMult}), pp=({perPieceMagicLoss},{perPiecePoisonMult}), hi=({highestMagicLoss},{highestPoisonMult}), mixBrk=({mixedBrokenMagicLoss},{mixedBrokenPoisonMult}), cursed=({cursedMagicLoss},{cursedPoisonMult})");
+                Debug.LogWarning($"[13I.4-Diag] Progressive defense failed: single=(blocks={singleFireBlocks}/{fireTrials},{singleMagicLoss}/{singleMin}..{singleMax},{singlePoisonMult}), pp=({perPieceMagicLoss}/{ppMin}..{ppMax},{perPiecePoisonMult}), hi=({highestMagicLoss}/{singleMin}..{singleMax},{highestPoisonMult}), mixBrk=({mixedBrokenMagicLoss}/{singleMin}..{singleMax},{mixedBrokenPoisonMult}), cursed=({cursedMagicLoss}/{cursedMin}..{cursedMax},{cursedPoisonMult},enemyWil={enemy.Stats.LiveWillpower})");
 
-            CustomSkillTestHarness.Assert(defOk, $"13I.4: Progressive custom magic/poison defense layers failed (pp={perPieceMagicLoss}/20, hi={highestMagicLoss}/30, mixBrk={mixedBrokenMagicLoss}/30, cursed={cursedMagicLoss}/55)", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(defOk, $"13I.4: Progressive custom magic/poison defense layers failed (pp={perPieceMagicLoss}/{ppMax}, hi={highestMagicLoss}/{singleMax}, mixBrk={mixedBrokenMagicLoss}/{singleMax}, cursed={cursedMagicLoss}/{cursedMax})", ref passed, ref total, failures);
         }
 
 

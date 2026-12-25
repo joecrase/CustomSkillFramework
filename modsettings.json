@@ -55,6 +55,21 @@
                 }
             ],
             "$version": "v1"
+        },
+        {
+            "Name": "Compatibility",
+            "Description": "Cross-mod compatibility options for magic and combat overhauls.",
+            "IsAdvanced": false,
+            "Keys": [
+                {
+                    "Value": true,
+                    "Name": "EnableBoWMightyMagickHybrid",
+                    "Description": "When both SphincterVision Battle of Wills and MightyMagick's Saving Throw Module are active, combine MightyMagick's magnitude scaling with Battle of Wills' stats, Phobia/Bonus traits, and non-magnitude saving throws.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
+                }
+            ],
+            "$version": "v1"
         }
     ]
 }

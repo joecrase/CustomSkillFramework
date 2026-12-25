@@ -112,10 +112,14 @@ namespace CustomSkillFramework
             }
             arena.NearA.CurrentHealth = 800;
 
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(30, 40, out int fireMinB, out int fireMaxB);
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(15, 30, out int shockMinA, out int shockMaxA);
+            Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(45, 60, out int shockMinB, out int shockMaxB);
+
             int hpB0 = arena.NearB.CurrentHealth;
             LiveCombatTestFixtures.CastTouchSpell(playerBeh, arena.NearBBeh, ElementTypes.Fire, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             int fireLossB = hpB0 - arena.NearB.CurrentHealth;
-            bool touchFireOk = fireBlocksA >= 30 && fireLossB >= 30 && fireLossB <= 40;
+            bool touchFireOk = fireBlocksA >= 30 && fireLossB >= fireMinB && fireLossB <= fireMaxB;
 
             int hpA1 = arena.NearA.CurrentHealth;
             int hpB1 = arena.NearB.CurrentHealth;
@@ -123,7 +127,7 @@ namespace CustomSkillFramework
             LiveCombatTestFixtures.CastRangedSpell(playerBeh, arena.NearBBeh, ElementTypes.Shock, CombatDomainKeys.SPELL_EFFECT_DAMAGE_HEALTH, 40);
             int shockLossA = hpA1 - arena.NearA.CurrentHealth;
             int shockLossB = hpB1 - arena.NearB.CurrentHealth;
-            bool rangedShockOk = shockLossA >= 15 && shockLossA <= 30 && shockLossB >= 45 && shockLossB <= 60;
+            bool rangedShockOk = shockLossA >= shockMinA && shockLossA <= shockMaxA && shockLossB >= shockMinB && shockLossB <= shockMaxB;
 
             int hpA2 = arena.NearA.CurrentHealth;
             int hpB2 = arena.NearB.CurrentHealth;
@@ -147,7 +151,7 @@ namespace CustomSkillFramework
 
             bool allTargetingOk = touchFireOk && rangedShockOk && aoeContinuousOk && aroundCasterOk;
             if (!allTargetingOk)
-                Debug.LogWarning($"[13D.1-Diag] Targeting/Elemental ward check failed: touch={touchFireOk} (blocksA={fireBlocksA}/{fireTrials}, lossB={fireLossB}/30..40), shock={rangedShockOk} (lossA={shockLossA}/15..30, lossB={shockLossB}/45..60), aoe={aoeContinuousOk} (hpA={arena.NearA.CurrentHealth}/{hpA2}, hpB={arena.NearB.CurrentHealth}/{hpB2}, far={arena.Far.CurrentHealth}/{hpFar0}), selfAoe={aroundCasterOk} (hpA={arena.NearA.CurrentHealth}/{hpA3}, hpB={arena.NearB.CurrentHealth}/{hpB3})");
+                Debug.LogWarning($"[13D.1-Diag] Targeting/Elemental ward check failed: touch={touchFireOk} (blocksA={fireBlocksA}/{fireTrials}, lossB={fireLossB}/{fireMinB}..{fireMaxB}), shock={rangedShockOk} (lossA={shockLossA}/{shockMinA}..{shockMaxA}, lossB={shockLossB}/{shockMinB}..{shockMaxB}), aoe={aoeContinuousOk} (hpA={arena.NearA.CurrentHealth}/{hpA2}, hpB={arena.NearB.CurrentHealth}/{hpB2}, far={arena.Far.CurrentHealth}/{hpFar0}), selfAoe={aroundCasterOk} (hpA={arena.NearA.CurrentHealth}/{hpA3}, hpB={arena.NearB.CurrentHealth}/{hpB3}, enemyWil={arena.NearB.Stats.LiveWillpower})");
 
             CustomSkillTestHarness.Assert(allTargetingOk, $"13D.1: Destruction targeting types & elemental wards failed (touch={touchFireOk}[{fireBlocksA}/{fireTrials},{fireLossB}], shock={rangedShockOk}[{shockLossA},{shockLossB}], aoe={aoeContinuousOk}, selfAoe={aroundCasterOk})", ref passed, ref total, failures);
         }

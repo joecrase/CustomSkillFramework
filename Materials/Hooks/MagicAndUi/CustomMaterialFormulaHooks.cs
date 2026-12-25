@@ -62,7 +62,8 @@ namespace CustomSkillFramework
                 !CustomCombatEventHandlerCompat.IsVanillaCombatEventHandlerActive() &&
                 !SvaCompatBridge.IsActive &&
                 !PcaoCompatBridge.IsActive &&
-                !MightyMagickCompat.IsActive)
+                !MightyMagickCompat.IsActive &&
+                !BattleOfWillsCompat.IsActive)
             {
                 return;
             }

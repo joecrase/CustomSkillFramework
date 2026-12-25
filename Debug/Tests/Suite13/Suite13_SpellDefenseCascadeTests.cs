@@ -197,12 +197,14 @@ namespace CustomSkillFramework
             try
             {
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(player, includeElements: true);
-                if (MightyMagickCompat.IsSavingThrowActive)
+                if (MightyMagickCompat.IsSavingThrowActive || BattleOfWillsCompat.IsActive)
                 {
                     // Redguard has zero racial Fire/Cold/Shock/Magic resistance (Breton has +30% Magic resistance)
                     player.BirthRaceTemplate = CharacterDocument.GetRaceTemplate(Races.Redguard);
                     player.BiographyResistMagicMod = 0;
                     player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, 50);
+                    player.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 50);
                 }
                 Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(30, 40, out int reflectMin, out int reflectMax);
                 Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(45, 60, out int vulnMin, out int vulnMax);
@@ -234,8 +236,12 @@ namespace CustomSkillFramework
                     if (player.CurrentHealth != playerSafeHp || enemyReflectLoss < reflectMin || enemyReflectLoss > reflectMax)
                         failed.Add($"eToP_L2Reflect({elem}):pHp={player.CurrentHealth},eLoss={enemyReflectLoss}/{reflectMin}..{reflectMax}");
                     Suite13_SpellDefenseOrderTests.ResetDefenderWithBuffs(player, playerMgr, 500, 100);
-                    if (MightyMagickCompat.IsSavingThrowActive)
+                    if (MightyMagickCompat.IsSavingThrowActive || BattleOfWillsCompat.IsActive)
+                    {
                         player.Stats.SetPermanentStatValue(DFCareer.Stats.Willpower, 50);
+                        player.Stats.SetPermanentStatValue(DFCareer.Stats.Endurance, 50);
+                        player.Stats.SetPermanentStatValue(DFCareer.Stats.Luck, 50);
+                    }
                     player.MaxHealth = playerSafeHp;
                     player.CurrentHealth = playerSafeHp;
                     player.CurrentMagicka = 100;

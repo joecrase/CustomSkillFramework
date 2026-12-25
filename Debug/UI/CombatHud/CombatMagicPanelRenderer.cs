@@ -18,11 +18,11 @@ namespace CustomSkillFramework
         private const int SLOT_BREAKDOWN_CAPACITY = 8;
         private const int PANEL_LINES_CAPACITY = 14;
         private const int MAX_VISIBLE_EQUIP_ROWS = 8;
-        private const float PANEL_WIDTH_RATIO = 0.42f;
-        private const float PANEL_MIN_WIDTH = 470f;
-        private const float PANEL_MAX_WIDTH = 550f;
-        private const float PANEL_HEADER_HEIGHT = 40f;
-        private const float PANEL_ROW_HEIGHT = 20f;
+        private const float PANEL_WIDTH_RATIO = 0.48f;
+        private const float PANEL_MIN_WIDTH = 520f;
+        private const float PANEL_MAX_WIDTH = 640f;
+        private const float PANEL_HEADER_HEIGHT = 56f;
+        private const float PANEL_ROW_HEIGHT = 23f;
         private const float PANEL_LEFT_MARGIN = 10f;
         private const float PANEL_VERTICAL_MARGIN = 12f;
         private const float BOX_HORIZONTAL_PAD = 6f;
@@ -67,7 +67,7 @@ namespace CustomSkillFramework
 
             GUI.Box(new Rect(panelX - BOX_HORIZONTAL_PAD, panelY - BOX_VERTICAL_PAD, panelWidth + (BOX_HORIZONTAL_PAD * 2f), panelHeight + (BOX_VERTICAL_PAD * 2f)), GUIContent.none);
             GUILayout.BeginArea(new Rect(panelX, panelY, panelWidth, panelHeight));
-            GUILayout.Label("<b>Magic & MightyMagick Telemetry</b>", DebugGuiStyleCache.GetRichLabel(13, wordWrap: false));
+            GUILayout.Label("<b>Magic Telemetry</b>", DebugGuiStyleCache.GetRichLabel(13, wordWrap: false));
             for (int i = 0; i < cachedMagicPanelLines.Count; i++)
             {
                 GUILayout.Label(cachedMagicPanelLines[i], DebugGuiStyleCache.GetRichLabel(11, wordWrap: false));
@@ -106,21 +106,30 @@ namespace CustomSkillFramework
             if (!MightyMagickCompat.IsActive)
             {
                 cachedMagicPanelLines.Add("<b>MightyMagick:</b> <color=#AAAAAA>Inactive (Vanilla DFU Magic)</color>");
-                return;
+            }
+            else
+            {
+                var badges = new List<string>(4);
+                if (MightyMagickCompat.IsEquipmentPenaltyActive)
+                    badges.Add("<color=#88FF88>EquipPenalty</color>");
+                if (MightyMagickCompat.IsSavingThrowActive)
+                    badges.Add($"<color=#88FF88>SavingThrow ({MightyMagickCompat.SavingThrowMultiplier:F2}x)</color>");
+                if (MightyMagickCompat.IsSpellAbsorbActive)
+                    badges.Add("<color=#88FF88>SpellAbsorb</color>");
+                if (MightyMagickCompat.IsSpellProgressionActive)
+                    badges.Add("<color=#88FF88>SkillGate</color>");
+
+                string modulesText = badges.Count > 0 ? string.Join(" | ", badges) : "<color=#CCCCCC>No Overhaul Modules Active</color>";
+                cachedMagicPanelLines.Add($"<b>MightyMagick:</b> {modulesText}");
             }
 
-            var badges = new List<string>(4);
-            if (MightyMagickCompat.IsEquipmentPenaltyActive)
-                badges.Add("<color=#88FF88>EquipPenalty</color>");
-            if (MightyMagickCompat.IsSavingThrowActive)
-                badges.Add($"<color=#88FF88>SavingThrow ({MightyMagickCompat.SavingThrowMultiplier:F2}x)</color>");
-            if (MightyMagickCompat.IsSpellAbsorbActive)
-                badges.Add("<color=#88FF88>SpellAbsorb</color>");
-            if (MightyMagickCompat.IsSpellProgressionActive)
-                badges.Add("<color=#88FF88>SkillGate</color>");
-
-            string modulesText = badges.Count > 0 ? string.Join(" | ", badges) : "<color=#CCCCCC>No Overhaul Modules Active</color>";
-            cachedMagicPanelLines.Add($"<b>MightyMagick:</b> {modulesText}");
+            if (BattleOfWillsCompat.IsActive)
+            {
+                string bowMode = BattleOfWillsCompat.IsHybridModeActive
+                    ? "Active (Hybrid: BoW + MM)"
+                    : "Active (Standalone BoW)";
+                cachedMagicPanelLines.Add($"<b>Battle of Wills:</b> <color=#88FF88>{bowMode}</color>");
+            }
         }
 
         private static void AppendEquipmentSpellCostLines(float netPenaltyPct)
