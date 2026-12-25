@@ -19,6 +19,13 @@
                     "Description": "Automatically register built-in test skills (Foraging & Astrology) at startup.",
                     "$version": "v1",
                     "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
+                },
+                {
+                    "Value": false,
+                    "Name": "AutoRunTestsOnLoad",
+                    "Description": "Automatically run all automated regression tests (csf_run_all_tests all) immediately after loading a save.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
                 }
             ],
             "$version": "v1"
@@ -45,6 +52,21 @@
                     "Description": "Vertical position offset (in classic pixels) applied only to progress bars in the Miscellaneous Skills popup.",
                     "$version": "v1",
                     "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.SliderIntKey"
+                }
+            ],
+            "$version": "v1"
+        },
+        {
+            "Name": "Compatibility",
+            "Description": "Cross-mod compatibility options for magic and combat overhauls.",
+            "IsAdvanced": false,
+            "Keys": [
+                {
+                    "Value": true,
+                    "Name": "EnableBoWMightyMagickHybrid",
+                    "Description": "When both SphincterVision Battle of Wills and MightyMagick's Saving Throw Module are active, combine MightyMagick's magnitude scaling with Battle of Wills' stats, Phobia/Bonus traits, and non-magnitude saving throws.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
                 }
             ],
             "$version": "v1"

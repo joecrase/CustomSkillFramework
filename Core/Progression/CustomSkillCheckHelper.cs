@@ -9,11 +9,11 @@ namespace CustomSkillFramework
     {
         public static Dictionary<string, object> RollSkillCheck(Dictionary<string, object> dict)
         {
-            string skillId = ModPayloadMapper.GetString(dict, "SkillId", null);
-            int difficulty = ModPayloadMapper.GetInt(dict, "Difficulty", 0);
-            short tallyOnSuccess = ModPayloadMapper.GetShort(dict, "TallyOnSuccess", 0);
-            short tallyOnFail = ModPayloadMapper.GetShort(dict, "TallyOnFail", 0);
-            bool includeStats = ModPayloadMapper.GetBool(dict, "IncludeStats", true);
+            string skillId = ModPayloadMapper.GetString(dict, ModPayloadKeys.SKILL_ID, null);
+            int difficulty = ModPayloadMapper.GetInt(dict, ModPayloadKeys.DIFFICULTY, 0);
+            short tallyOnSuccess = ModPayloadMapper.GetShort(dict, ModPayloadKeys.TALLY_ON_SUCCESS, 0);
+            short tallyOnFail = ModPayloadMapper.GetShort(dict, ModPayloadKeys.TALLY_ON_FAIL, 0);
+            bool includeStats = ModPayloadMapper.GetBool(dict, ModPayloadKeys.INCLUDE_STATS, true);
 
             CustomSkillFrameworkMod.LogTrace($"CustomSkillCheckHelper.RollSkillCheck: enter (SkillId='{skillId ?? "null"}', difficulty={difficulty}, tallyOnSuccess={tallyOnSuccess}, tallyOnFail={tallyOnFail}, includeStats={includeStats}).");
 
@@ -54,15 +54,15 @@ namespace CustomSkillFramework
         {
             var result = new Dictionary<string, object>
             {
-                { "Success", success }
+                { ModPayloadKeys.SUCCESS, success }
             };
 
             if (includeStats)
             {
-                result["Roll"] = roll;
-                result["Chance"] = chance;
-                result["EffectiveSkill"] = effectiveSkill;
-                result["BaseSkill"] = baseSkill;
+                result[ModPayloadKeys.ROLL] = roll;
+                result[ModPayloadKeys.CHANCE] = chance;
+                result[ModPayloadKeys.EFFECTIVE_SKILL] = effectiveSkill;
+                result[ModPayloadKeys.BASE_SKILL] = baseSkill;
             }
 
             return result;

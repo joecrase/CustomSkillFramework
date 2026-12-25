@@ -1,4 +1,5 @@
-# CustomSkillFramework (v1.2) — Built-In Event Keys Reference
+# CustomSkillFramework (v1.3) — Built-In Event Keys Reference
+
 
 Custom skills and vanilla Daggerfall skills can subscribe to any of the built-in gameplay event keys below via `RegisterSkill` (`Triggers`), `RegisterTrigger`, or `RegisterVanillaTrigger`, use them as hidden skill unlock triggers (`UnlockEventKey`, `UnlockEventKeys`, `UnlockConditionGroups`), or react to custom mod events fired with `SendModMessage("CustomSkillFramework", "FireEvent", ...)`.
 
@@ -41,12 +42,29 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnCombatEnded`** | Enemy alert state clears | `1` | Survival, Composure |
 | **`OnWeaponAttack`** | Player swings a melee weapon or fires a bow | `1` | Weapon Mastery, Martial Arts |
 | **`OnWeaponHit`** | Player lands a confirmed weapon or unarmed hit (`CriticalStrike` tally) | `1` | Combat Technique, Precision |
+| **`OnMaterialHit`** | Player lands a hit with any registered custom-material weapon | `1` | Metallurgy, Exotic Weapons |
+| **`OnMaterialHit:<MaterialId>`** | Player lands a hit with a specific custom material `MaterialId` | `1` | Material Mastery, Rune Lore |
+| **`OnMaterialKill`** | Player scores an attributed kill with any registered custom-material weapon | `1` | Relic Hunter, Slayer |
+| **`OnMaterialKill:<MaterialId>`** | Player scores an attributed kill with a specific custom material `MaterialId` | `1` | Specialized Bane Mastery |
+| **`OnMaterialEquip`** | Player equips any registered custom-material weapon, armor, or shield | `1` | Metallurgy, Attunement |
+| **`OnMaterialUnequip`** | Player unequips (or breaks) a registered custom-material item | `1` | Quartermaster |
 | **`OnMissileImpact`** | Player-cast spell missile or arrow impacts a target/surface | Player impacts (`1+`) | Marksmanship, Ballistics |
 | **`OnPlayerDamaged`** | Player loses health | Damage taken | Toughness, Pain Tolerance, Armor |
+| **`OnArmorHit`** | Player is struck while wearing armor or a shield on the struck body part | Damage taken | Heavy Armor, Shield Mastery |
+| **`OnArmorHitSlot:<BodyPart>`** | Player is struck on a specific armored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`) | Damage taken | Helmet/Cuirass Specialization |
+| **`OnArmorHitType:<ArmorType>`** | Player is struck while protected by an armor family or shield (`Leather`, `Chain`, `Plate`, `Shield`, `Mail`, `Brigandine`, or custom `VisualArmorTypes`) | Damage taken | Light/Medium/Heavy Armor, Shield |
+| **`OnArmorMitigated`** | Equipped armor or shield reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Armor Mastery, Defense |
+| **`OnArmorMitigatedType:<ArmorType>`** | Equipped armor of a specific family/type reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Light/Medium/Heavy Armor, Shield |
+| **`OnArmorMaterialHit`** | Player is struck while protected by any custom-material armor piece or shield | Damage taken | Metallurgy, Warding |
+| **`OnArmorMaterialHit:<Material>`** | Player is struck while protected by a specific custom `MaterialId` or vanilla material (`Leather`, `Chain`, `Iron`..`Daedric`) | Damage taken | Material Attunement |
+| **`OnArmorMaterialMitigated`** | Any equipped custom-material armor piece or shield reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Metallurgy, Defense |
+| **`OnArmorMaterialMitigated:<Material>`** | A specific equipped custom `MaterialId` or vanilla material (`Leather`, `Chain`, `Iron`..`Daedric`) reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Material Mastery |
+| **`OnUnarmoredHit`** | Player is struck by a physical attack on an unarmored body part | Damage taken | Unarmored Defense, Monk |
+| **`OnUnarmoredHitSlot:<BodyPart>`** | Player is struck on a specific unarmored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`) | Damage taken | Unarmored Defense |
 | **`OnPlayerHealed`** | Player regains health | Health healed | First Aid, Regeneration |
 | **`OnPlayerDeath`** | Player health reaches `0` | `1` | Necromancy, Resurrection |
 | **`OnEnemyKilled`** | Any player-attributed enemy dies | `1` | Slayer, Soul Harvest |
-| **`OnEnemyKilled:<Group>`** | Specific enemy group dies (`Undead`, `Daedra`, `Humanoid`, `Animals`) | `1` | Turn Undead, Demonology, Hunting |
+| **`OnEnemyKilled:<Group>`** | Specific enemy group dies (`Undead`, `Daedra`, `Humanoid`, `Animals`; supports **Daggerfall Enemy Expansion** custom monsters & classes) | `1` | Turn Undead, Demonology, Hunting |
 | **`OnEnemyKilledType:<MobileTypes>`** | Specific `MobileTypes` enum dies (e.g., `Skeleton`, `VampireAncient`, `Daedroth`, `Dragonling`) | `1` | Monster Lore, Vampire Hunter |
 | **`OnEnemyKilledId:<MobileId>`** | Specific numeric `MobileEnemy.ID` dies (e.g., `OnEnemyKilledId:15` for Skeleton) | `1` | Monster Lore, Custom Bestiary |
 | **`OnEnemyKilledName:<Name>`** | Specific localized or internal enemy name dies (e.g., `Orc Sergeant`, `Fire Atronach`) | `1` | Bounty Hunting, Boss Slayer |
@@ -147,6 +165,8 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnAutomapOpened`** | Player opens the interior/dungeon Automap | `1` | Cartography, Dungeoneering |
 | **`OnExteriorMapOpened`** | Player opens the town/exterior Automap | `1` | Cartography, Navigation |
 | **`OnJournalOpened`** | Player opens the Quest Journal / Notebook | `1` | Scholarship, Investigation |
+| **`OnInventoryOpened`** | Player opens the Inventory window | `1` | Quartermaster, Appraisal |
+| **`OnCharacterSheetOpened`** | Player opens the Character Sheet window | `1` | Self-Reflection, Discipline |
 | **`OnBuildingDiscovered`** | Player discovers a named building in a town | `1` | Cartography, Scouting, Urban Lore |
 | **`OnBuildingDiscovered:<BuildingTypes>`** | Specific `DFLocation.BuildingTypes` discovered (`Tavern`, `GuildHall`, `Temple`, `GeneralStore`, `Alchemist`, `Armorer`, `WeaponSmith`, `Bank`, `Library`, `Bookseller`, `ClothingStore`, `FurnitureStore`, `GemStore`, `PawnShop`, `Palace`, etc.) | `1` | Urban Exploration, Merchant Lore, Religion |
 | **`OnRegionChanged`** | Player crosses into a different province/region | `1` | Geography, Lore, Diplomacy |
@@ -217,5 +237,6 @@ When any base event above fires, `CompositeEventEvaluator` automatically checks 
 
 | Event Key | When It Fires | `incomingAmount` | Ideal Custom Skills |
 | :--- | :--- | :--- | :--- |
+| **`OnVanillaSkill`** | Any vanilla skill gains uses | Delta uses | Polymath, Discipline |
 | **`OnVanillaSkill:<Skill>`** | Specific vanilla skill gains uses (`ShortBlade`, `LongBlade`, `Destruction`, `Medical`, etc.) | Delta uses | Hybrid / Synergy skills |
 | **`<AnyCustomEventKey>`** | Fired by third-party mods via `SendModMessage("CustomSkillFramework", "FireEvent", ...)` | Custom `short` | Mod-specific mechanics |

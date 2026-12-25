@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using DaggerfallConnect;
 using DaggerfallWorkshop;
@@ -9,12 +8,13 @@ using DaggerfallWorkshop.Game.Entity;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Tracks active enemy hostility/pacification transitions and player-attributed enemy death events,
+    /// while delegating player combat and projectile tracking to <see cref="PlayerCombatAndMissileTracker"/>.
+    /// </summary>
     internal static class CombatAndEnemyEventTracker
     {
-        private static readonly FieldInfo missileImpactDetectedField =
-            typeof(DaggerfallMissile).GetField("impactDetected", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo missileImpactAssignedField =
-            typeof(DaggerfallMissile).GetField("impactAssigned", BindingFlags.Instance | BindingFlags.NonPublic);
+        private const float COMBAT_SCAN_INTERVAL_SECONDS = 0.25f;
 
         private struct CachedEnemyComponents
         {
@@ -29,45 +29,62 @@ namespace CustomSkillFramework
         private static readonly HashSet<int> autoPacifiedEnemyIds = new HashSet<int>();
 
         private static PlayerEntity trackedPlayer;
-        private static int lastHealth = 0;
-        private static bool wasEnemyAlert = false;
-        private static WeaponStates lastWeaponState = WeaponStates.Idle;
-        private static float nextCombatScanTime = 0f;
+        private static float nextCombatScanTime;
 
+        /// <summary>
+        /// Subscribes to enemy death and player projectile completion events and resets combat tracking state.
+        /// </summary>
         public static void RegisterAll()
         {
-            CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.RegisterAll: enter.");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.RegisterAll: enter.");
+
             trackedPlayer = null;
             cachedEnemyComponents.Clear();
             trackedEnemyHostility.Clear();
             autoPacifiedEnemyIds.Clear();
-            lastWeaponState = WeaponStates.Idle;
             nextCombatScanTime = 0f;
 
             EnemyDeath.OnEnemyDeath += HandleEnemyDeath;
-            DaggerfallMissile.OnComplete += HandleMissileComplete;
-            CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.RegisterAll: exit.");
+            PlayerCombatAndMissileTracker.RegisterAll();
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.RegisterAll: exit.");
         }
 
+        /// <summary>
+        /// Unsubscribes from enemy death and player projectile completion events and clears cached enemy state.
+        /// </summary>
         public static void UnregisterAll()
         {
-            CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.UnregisterAll: enter.");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.UnregisterAll: enter.");
+
             EnemyDeath.OnEnemyDeath -= HandleEnemyDeath;
-            DaggerfallMissile.OnComplete -= HandleMissileComplete;
+            PlayerCombatAndMissileTracker.UnregisterAll();
             cachedEnemyComponents.Clear();
             trackedEnemyHostility.Clear();
             autoPacifiedEnemyIds.Clear();
             trackedPlayer = null;
-            CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.UnregisterAll: exit.");
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CombatAndEnemyEventTracker.UnregisterAll: exit.");
         }
 
-
+        /// <summary>
+        /// Marks an enemy <see cref="EnemyMotor"/> instance ID as already handled by auto-pacify
+        /// so its hostility drop does not double-fire generic pacify events.
+        /// </summary>
+        /// <param name="enemyInstanceId">The <see cref="UnityEngine.Object.GetInstanceID"/> of the enemy's <see cref="EnemyMotor"/>.</param>
         public static void MarkAutoPacified(int enemyInstanceId)
         {
             autoPacifiedEnemyIds.Add(enemyInstanceId);
             trackedEnemyHostility[enemyInstanceId] = false;
         }
 
+        /// <summary>
+        /// Polls per-frame player combat transitions and periodic active-enemy hostility/auto-pacify scans.
+        /// </summary>
         public static void TickUpdate()
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
@@ -76,58 +93,16 @@ namespace CustomSkillFramework
 
             if (!ReferenceEquals(trackedPlayer, player))
             {
-                trackedPlayer = player;
-                cachedEnemyComponents.Clear();
-                trackedEnemyHostility.Clear();
-                autoPacifiedEnemyIds.Clear();
-                CustomSkillAutoPacifySystem.ClearCycleCache();
-                lastHealth = player.CurrentHealth;
-                wasEnemyAlert = player.EnemyAlertActive;
-                lastWeaponState = WeaponStates.Idle;
-                nextCombatScanTime = Time.unscaledTime + 0.25f;
+                ResetTrackingForNewPlayer(player);
                 return;
             }
 
-
-            FPSWeapon screenWeapon = GameManager.Instance?.WeaponManager?.ScreenWeapon;
-            if (screenWeapon != null)
-            {
-                WeaponStates curState = screenWeapon.WeaponState;
-                if (curState != lastWeaponState && curState != WeaponStates.Idle)
-                {
-                    SkillEventTriggerSystem.FireEvent("OnWeaponAttack", 1);
-                    CombatAttributionTracker.RecordAimedEnemyHit();
-                }
-                lastWeaponState = curState;
-            }
-
-            int curHealth = player.CurrentHealth;
-            if (curHealth < lastHealth)
-            {
-                short dmg = (short)Mathf.Clamp(lastHealth - curHealth, 1, short.MaxValue);
-                SkillEventTriggerSystem.FireEvent("OnPlayerDamaged", dmg);
-            }
-            else if (curHealth > lastHealth)
-            {
-                short healed = (short)Mathf.Clamp(curHealth - lastHealth, 1, short.MaxValue);
-                SkillEventTriggerSystem.FireEvent("OnPlayerHealed", healed);
-            }
-            lastHealth = curHealth;
-
-            if (player.EnemyAlertActive && !wasEnemyAlert)
-            {
-                CustomSkillAutoPacifySystem.ClearCycleCache();
-                SkillEventTriggerSystem.FireEvent("OnCombatStarted", 1);
-            }
-            else if (!player.EnemyAlertActive && wasEnemyAlert)
-            {
-                SkillEventTriggerSystem.FireEvent("OnCombatEnded", 1);
-            }
-            wasEnemyAlert = player.EnemyAlertActive;
+            PlayerCombatAndMissileTracker.TickPlayerCombat(player);
+            CustomTomeOfBattleCompat.TickOffHandAttackTracker();
 
             if (Time.unscaledTime >= nextCombatScanTime)
             {
-                nextCombatScanTime = Time.unscaledTime + 0.25f;
+                nextCombatScanTime = Time.unscaledTime + COMBAT_SCAN_INTERVAL_SECONDS;
                 CombatAttributionTracker.RefreshActivePlayerTargetsAndPrune();
 
                 if (SkillEventTriggerSystem.HasAnyPacifyTriggers || CustomSkillAutoPacifySystem.HasRules)
@@ -135,117 +110,122 @@ namespace CustomSkillFramework
             }
         }
 
+        private static void ResetTrackingForNewPlayer(PlayerEntity player)
+        {
+            trackedPlayer = player;
+            cachedEnemyComponents.Clear();
+            trackedEnemyHostility.Clear();
+            autoPacifiedEnemyIds.Clear();
+            CustomSkillAutoPacifySystem.ClearCycleCache();
+            PlayerCombatAndMissileTracker.ResetForPlayer(player);
+            nextCombatScanTime = Time.unscaledTime + COMBAT_SCAN_INTERVAL_SECONDS;
+        }
+
         private static void ScanEnemyHostilityAndAutoPacify()
         {
             IEnumerable<GameObject> activeEnemies = ActiveGameObjectDatabase.GetActiveEnemyObjects();
             if (activeEnemies == null)
             {
-                if (trackedEnemyHostility.Count > 0)
-                    trackedEnemyHostility.Clear();
-                if (cachedEnemyComponents.Count > 0)
-                    cachedEnemyComponents.Clear();
+                trackedEnemyHostility.Clear();
+                cachedEnemyComponents.Clear();
                 return;
             }
 
             activeEnemyIds.Clear();
             foreach (GameObject enemyObj in activeEnemies)
             {
-                if (enemyObj == null)
-                    continue;
-
-                int objId = enemyObj.GetInstanceID();
-                if (!cachedEnemyComponents.TryGetValue(objId, out CachedEnemyComponents cached))
-                {
-                    cached = new CachedEnemyComponents
-                    {
-                        Motor = enemyObj.GetComponent<EnemyMotor>(),
-                        Behaviour = enemyObj.GetComponent<DaggerfallEntityBehaviour>()
-                    };
-                    cachedEnemyComponents[objId] = cached;
-                }
-
-                EnemyMotor motor = cached.Motor;
-                if (motor == null || !motor.isActiveAndEnabled)
-                    continue;
-
-                int id = motor.GetInstanceID();
-                activeEnemyIds.Add(id);
-                bool curHostile = motor.IsHostile;
-
-                EnemyEntity enemy = cached.Behaviour?.Entity as EnemyEntity;
-
-                if (curHostile && enemy != null && enemy.CurrentHealth > 0 && CustomSkillAutoPacifySystem.HasRules)
-                {
-                    CustomSkillAutoPacifySystem.EvaluateNewlyAlertedEnemy(motor, enemy, id);
-                    curHostile = motor.IsHostile;
-                }
-
-                if (trackedEnemyHostility.TryGetValue(id, out bool prevHostile) && prevHostile && !curHostile)
-                {
-                    if (!autoPacifiedEnemyIds.Contains(id) &&
-                        SkillEventTriggerSystem.HasAnyPacifyTriggers &&
-                        enemy != null && enemy.CurrentHealth > 0)
-                    {
-                        FireEnemyPacifiedEvents(id, enemy);
-                    }
-                }
-
-                trackedEnemyHostility[id] = curHostile;
+                if (enemyObj != null)
+                    ProcessSingleActiveEnemy(enemyObj);
             }
 
-            if (trackedEnemyHostility.Count > activeEnemyIds.Count)
+            PruneStaleHostilityEntries();
+            PruneDestroyedCachedComponents();
+        }
+
+        private static CachedEnemyComponents GetOrCacheEnemyComponents(GameObject enemyObj)
+        {
+            int objId = enemyObj.GetInstanceID();
+            if (!cachedEnemyComponents.TryGetValue(objId, out CachedEnemyComponents cached))
             {
-                staleEnemyIds.Clear();
-                foreach (int key in trackedEnemyHostility.Keys)
+                cached = new CachedEnemyComponents
                 {
-                    if (!activeEnemyIds.Contains(key))
-                        staleEnemyIds.Add(key);
-                }
-                for (int i = 0; i < staleEnemyIds.Count; i++)
-                {
-                    trackedEnemyHostility.Remove(staleEnemyIds[i]);
-                    autoPacifiedEnemyIds.Remove(staleEnemyIds[i]);
-                }
+                    Motor = enemyObj.GetComponent<EnemyMotor>(),
+                    Behaviour = enemyObj.GetComponent<DaggerfallEntityBehaviour>()
+                };
+                cachedEnemyComponents[objId] = cached;
+            }
+            return cached;
+        }
+
+        private static void ProcessSingleActiveEnemy(GameObject enemyObj)
+        {
+            CachedEnemyComponents cached = GetOrCacheEnemyComponents(enemyObj);
+            EnemyMotor motor = cached.Motor;
+            if (motor == null || !motor.isActiveAndEnabled)
+                return;
+
+            int id = motor.GetInstanceID();
+            activeEnemyIds.Add(id);
+            bool curHostile = motor.IsHostile;
+            EnemyEntity enemy = cached.Behaviour?.Entity as EnemyEntity;
+
+            if (curHostile && enemy != null && enemy.CurrentHealth > 0 && CustomSkillAutoPacifySystem.HasRules)
+            {
+                CustomSkillAutoPacifySystem.EvaluateNewlyAlertedEnemy(motor, enemy, id);
+                curHostile = motor.IsHostile;
             }
 
-            if (cachedEnemyComponents.Count > activeEnemyIds.Count + 16)
+            if (trackedEnemyHostility.TryGetValue(id, out bool prevHostile) &&
+                prevHostile && !curHostile &&
+                !autoPacifiedEnemyIds.Contains(id) &&
+                SkillEventTriggerSystem.HasAnyPacifyTriggers &&
+                enemy != null && enemy.CurrentHealth > 0)
             {
-                staleEnemyIds.Clear();
-                foreach (var kvp in cachedEnemyComponents)
-                {
-                    if (kvp.Value.Motor == null)
-                        staleEnemyIds.Add(kvp.Key);
-                }
-                for (int i = 0; i < staleEnemyIds.Count; i++)
-                {
-                    cachedEnemyComponents.Remove(staleEnemyIds[i]);
-                }
+                FireEnemyPacifiedEvents(id, enemy);
+            }
+
+            trackedEnemyHostility[id] = curHostile;
+        }
+
+        private static void PruneStaleHostilityEntries()
+        {
+            if (trackedEnemyHostility.Count <= activeEnemyIds.Count)
+                return;
+
+            staleEnemyIds.Clear();
+            foreach (int key in trackedEnemyHostility.Keys)
+            {
+                if (!activeEnemyIds.Contains(key))
+                    staleEnemyIds.Add(key);
+            }
+            for (int i = 0; i < staleEnemyIds.Count; i++)
+            {
+                trackedEnemyHostility.Remove(staleEnemyIds[i]);
+                autoPacifiedEnemyIds.Remove(staleEnemyIds[i]);
             }
         }
 
+        private static void PruneDestroyedCachedComponents()
+        {
+            if (cachedEnemyComponents.Count <= activeEnemyIds.Count + 16)
+                return;
 
+            staleEnemyIds.Clear();
+            foreach (var kvp in cachedEnemyComponents)
+            {
+                if (kvp.Value.Motor == null)
+                    staleEnemyIds.Add(kvp.Key);
+            }
+            for (int i = 0; i < staleEnemyIds.Count; i++)
+                cachedEnemyComponents.Remove(staleEnemyIds[i]);
+        }
 
         private static void FireEnemyPacifiedEvents(int instanceId, EnemyEntity enemy)
         {
-            CustomSkillFrameworkMod.LogTrace($"Enemy pacified: instanceId={instanceId}, type={(MobileTypes)enemy.MobileEnemy.ID}, group={enemy.GetEnemyGroup()}");
-            SkillEventTriggerSystem.FireEvent("OnEnemyPacified", 1);
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"Enemy pacified: instanceId={instanceId}, type={(MobileTypes)enemy.MobileEnemy.ID}, group={enemy.GetEnemyGroup()}");
 
-            DFCareer.EnemyGroups group = enemy.GetEnemyGroup();
-            SkillEventTriggerSystem.FireEvent($"OnEnemyPacified:{group}", 1);
-
-            MobileTypes mobileType = (MobileTypes)enemy.MobileEnemy.ID;
-            SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedType:{mobileType}", 1);
-            SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedId:{enemy.MobileEnemy.ID}", 1);
-
-            string localizedName = TextManager.Instance.GetLocalizedEnemyName(enemy.MobileEnemy.ID);
-            if (!string.IsNullOrWhiteSpace(localizedName))
-                SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedName:{localizedName}", 1);
-
-            if (!string.IsNullOrWhiteSpace(enemy.Name) &&
-                !string.Equals(enemy.Name, localizedName, StringComparison.OrdinalIgnoreCase))
-            {
-                SkillEventTriggerSystem.FireEvent($"OnEnemyPacifiedName:{enemy.Name}", 1);
-            }
+            FireEnemyScopeEvents(EventTriggerKeys.ON_ENEMY_PACIFIED, enemy);
         }
 
         private static void HandleEnemyDeath(object sender, EventArgs e)
@@ -253,69 +233,50 @@ namespace CustomSkillFramework
             if (!(sender is Component comp))
                 return;
 
-            DaggerfallEntityBehaviour behaviour = comp.GetComponent<DaggerfallEntityBehaviour>();
+            DaggerfallEntityBehaviour behaviour = ResolveEnemyBehaviour(comp);
             if (!(behaviour?.Entity is EnemyEntity enemy))
                 return;
 
             if (!CombatAttributionTracker.IsPlayerAttributedKill(behaviour, enemy))
             {
-                CustomSkillFrameworkMod.LogTrace($"CombatAndEnemyEventTracker.HandleEnemyDeath: early exit (non-player kill: '{enemy.Name}', type={(MobileTypes)enemy.MobileEnemy.ID}).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CombatAndEnemyEventTracker.HandleEnemyDeath: early exit (non-player kill: '{enemy.Name}', type={(MobileTypes)enemy.MobileEnemy.ID}).");
                 return;
             }
 
-            CustomSkillFrameworkMod.LogTrace($"CombatAndEnemyEventTracker.HandleEnemyDeath: player-attributed kill '{enemy.Name}' (type={(MobileTypes)enemy.MobileEnemy.ID}, group={enemy.GetEnemyGroup()}).");
-            SkillEventTriggerSystem.FireEvent("OnEnemyKilled", 1);
-
-            DFCareer.EnemyGroups group = enemy.GetEnemyGroup();
-            SkillEventTriggerSystem.FireEvent($"OnEnemyKilled:{group}", 1);
-
-            MobileTypes mobileType = (MobileTypes)enemy.MobileEnemy.ID;
-            SkillEventTriggerSystem.FireEvent($"OnEnemyKilledType:{mobileType}", 1);
-            SkillEventTriggerSystem.FireEvent($"OnEnemyKilledId:{enemy.MobileEnemy.ID}", 1);
-
-            string localizedName = TextManager.Instance.GetLocalizedEnemyName(enemy.MobileEnemy.ID);
-            if (!string.IsNullOrWhiteSpace(localizedName))
-                SkillEventTriggerSystem.FireEvent($"OnEnemyKilledName:{localizedName}", 1);
-
-            if (!string.IsNullOrWhiteSpace(enemy.Name) &&
-                !string.Equals(enemy.Name, localizedName, StringComparison.OrdinalIgnoreCase))
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CombatAndEnemyEventTracker.HandleEnemyDeath: player-attributed kill '{enemy.Name}' (type={(MobileTypes)enemy.MobileEnemy.ID}, group={enemy.GetEnemyGroup()}).");
+            FireEnemyScopeEvents(EventTriggerKeys.ON_ENEMY_KILLED, enemy);
+            string killingMaterialId = CustomMaterialHitEffects.ConsumeKillingMaterialIdForEnemy(behaviour.GetInstanceID());
+            if (!string.IsNullOrEmpty(killingMaterialId))
             {
-                SkillEventTriggerSystem.FireEvent($"OnEnemyKilledName:{enemy.Name}", 1);
+                SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MATERIAL_KILL, 1);
+                SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_MATERIAL_KILL}:{killingMaterialId}", 1);
             }
         }
-
-        private static void HandleMissileComplete()
+        private static DaggerfallEntityBehaviour ResolveEnemyBehaviour(Component comp)
         {
-            DaggerfallEntityBehaviour playerBehaviour = GameManager.Instance?.PlayerEntityBehaviour;
-            if (playerBehaviour == null)
-                return;
-            DaggerfallMissile[] missiles = UnityEngine.Object.FindObjectsOfType<DaggerfallMissile>();
-            int playerImpactCount = 0;
-            for (int i = 0; i < missiles.Length; i++)
+            int objId = comp.gameObject != null ? comp.gameObject.GetInstanceID() : 0;
+            if (objId != 0 && cachedEnemyComponents.TryGetValue(objId, out CachedEnemyComponents cached) && cached.Behaviour != null)
+                return cached.Behaviour;
+
+            return comp.GetComponent<DaggerfallEntityBehaviour>();
+        }
+        private static void FireEnemyScopeEvents(string baseEventKey, EnemyEntity enemy)
+        {
+            SkillEventTriggerSystem.FireEvent(baseEventKey, 1);
+            DFCareer.EnemyGroups group = enemy.GetEnemyGroup();
+            SkillEventTriggerSystem.FireEvent($"{baseEventKey}:{group}", 1);
+            MobileTypes mobileType = (MobileTypes)enemy.MobileEnemy.ID;
+            SkillEventTriggerSystem.FireEvent($"{baseEventKey}Type:{mobileType}", 1);
+            SkillEventTriggerSystem.FireEvent($"{baseEventKey}Id:{enemy.MobileEnemy.ID}", 1);
+            string localizedName = TextManager.Instance.GetLocalizedEnemyName(enemy.MobileEnemy.ID);
+            if (!string.IsNullOrWhiteSpace(localizedName))
+                SkillEventTriggerSystem.FireEvent($"{baseEventKey}Name:{localizedName}", 1);
+            if (!string.IsNullOrWhiteSpace(enemy.Name) &&
+            !string.Equals(enemy.Name, localizedName, StringComparison.OrdinalIgnoreCase))
             {
-                DaggerfallMissile missile = missiles[i];
-                if (missile == null)
-                    continue;
-                bool impactDetected = missileImpactDetectedField != null && (bool)missileImpactDetectedField.GetValue(missile);
-                bool impactAssigned = missileImpactAssignedField != null && (bool)missileImpactAssignedField.GetValue(missile);
-                if (!impactDetected || impactAssigned)
-                    continue;
-                if (missile.Caster != playerBehaviour)
-                    continue;
-                playerImpactCount++;
-                DaggerfallEntityBehaviour[] targets = missile.Targets;
-                if (targets != null)
-                {
-                    for (int t = 0; t < targets.Length; t++)
-                    {
-                        if (targets[t] != null && targets[t] != playerBehaviour)
-                            CombatAttributionTracker.RecordPlayerHitOnEnemy(targets[t]);
-                    }
-                }
-            }
-            if (playerImpactCount > 0)
-            {
-                SkillEventTriggerSystem.FireEvent("OnMissileImpact", (short)Mathf.Clamp(playerImpactCount, 1, short.MaxValue));
+                SkillEventTriggerSystem.FireEvent($"{baseEventKey}Name:{enemy.Name}", 1);
             }
         }
     }
