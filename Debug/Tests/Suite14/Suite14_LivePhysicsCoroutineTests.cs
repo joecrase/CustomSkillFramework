@@ -177,6 +177,12 @@ namespace CustomSkillFramework
 
             var svaSnap = SvaLiveSettingsSnapshot.Capture();
             SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
+            LiveCombatTestFixtures.SetPermissiveHitAc(state.EnemyA);
+            EnemyMotor motorA = state.EnemyAGo.GetComponent<EnemyMotor>();
+            bool prevMotorEnabled = motorA != null && motorA.enabled;
+            if (motorA != null)
+                motorA.enabled = false;
+
             int hpBeforeArrow = state.EnemyA.CurrentHealth;
             DaggerfallMissile arrowPrefab = enemyAttack != null ? enemyAttack.ArrowMissilePrefab : null;
             Vector3 liveOrigin = state.Origin;
@@ -187,9 +193,9 @@ namespace CustomSkillFramework
                 {
                     for (int shot = 0; shot != 6 && state.EnemyA.CurrentHealth == hpBeforeArrow; shot++)
                     {
-                        state.EnemyAGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 3.5f;
+                        state.EnemyAGo.transform.position = state.PlayerBeh.transform.position + state.Forward * 2.5f;
                         Physics.SyncTransforms();
-                        liveOrigin = state.PlayerBeh.transform.position + state.Forward * 1.0f + Vector3.up * 1.0f;
+                        liveOrigin = state.PlayerBeh.transform.position + state.Forward * 0.9f + Vector3.up * 1.0f;
                         liveAimDir = (state.EnemyABeh.transform.position + Vector3.up * 0.9f - liveOrigin).normalized;
 
                         state.ActiveMissile = GameObject.Instantiate(arrowPrefab);
@@ -209,12 +215,14 @@ namespace CustomSkillFramework
             }
             finally
             {
+                if (motorA != null)
+                    motorA.enabled = prevMotorEnabled;
                 svaSnap.Restore();
             }
 
             bool arrowHitOk = state.EnemyA.CurrentHealth != hpBeforeArrow;
             if (!arrowHitOk)
-                UnityEngine.Debug.LogWarning($"[14A.1-Diag] Arrow missile failed: hp={state.EnemyA.CurrentHealth}/{hpBeforeArrow}, arrowPrefabNull={arrowPrefab == null}, origin={state.Origin}, enemyAPos={state.EnemyABeh.transform.position}, aimDir={aimDirA}, timeScale={Time.timeScale}");
+                UnityEngine.Debug.LogWarning($"[14A.1-Diag] Arrow missile failed: hp={state.EnemyA.CurrentHealth}/{hpBeforeArrow}, arrowPrefabNull={arrowPrefab == null}, liveOrigin={liveOrigin}, enemyAPos={state.EnemyABeh.transform.position}, liveAimDir={liveAimDir}, chestAc={state.EnemyA.ArmorValues[(int)BodyParts.Chest]}, timeScale={Time.timeScale}");
 
             CustomSkillTestHarness.Assert(
                 arrowHitOk,
