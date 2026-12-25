@@ -20,12 +20,12 @@ An extensible, zero-dependency skill and material framework for **Daggerfall Uni
 
 ## Documentation & SDK Guides
 
-* **[`Registering & Integrating Custom Skills Guide.md`](Docs/Registering%20&%20Integrating%20Custom%20Skills%20Guide.md)** — Full `RegisterSkill` payload schema, hidden/unlockable skill configuration, starting tier values, advancement multipliers, loot eligibility, Skill Books configuration, and guild setup.
-* **[`Custom Material API.md`](Docs/Custom%20Material%20API.md)** — Complete `RegisterMaterial` payload schema, offensive/defensive target, weapon-type, and material modifiers, elemental/poison resistances, visual tinting/silhouettes, and loot/shop integration.
+* **[`RegisteringIntegratingCustomSkillsGuide.md`](Docs/RegisteringIntegratingCustomSkillsGuide.md)** — Full `RegisterSkill` payload schema, hidden/unlockable skill configuration, starting tier values, advancement multipliers, loot eligibility, Skill Books configuration, and guild setup.
+* **[`CustomMaterialAPI.md`](Docs/CustomMaterialAPI.md)** — Complete `RegisterMaterial` payload schema, offensive/defensive target, weapon-type, and material modifiers, elemental/poison resistances, visual tinting/silhouettes, and loot/shop integration.
 * **[`EventKeysReference.md`](Docs/EventKeysReference.md)** — Complete catalog of all **190+ built-in gameplay event keys** (including all 29 composite contextual events and incoming armor/unarmored hit events) and the XP calculation formula.
 * **[`CustomEventsGuide.md`](Docs/CustomEventsGuide.md)** — How to emit your own custom event keys via `FireEvent`, hook vanilla skills with `RegisterVanillaTrigger`, unlock hidden skills, and dynamically unbind triggers at runtime.
 * **[`ConsoleCommand.md`](Docs/ConsoleCommand.md)** — Full reference for all `csf_*` developer, material, HUD, and regression runner console commands.
-* **[`Automated & Player Regression Test Guide.md`](Docs/Automated%20&%20Player%20Regression%20Test%20Guide.md)** — Technical and player-focused verification guide for all **17 automated test suites** (`csf_run_all_tests`, including opt-in **Suite 17** `vampire`).
+* **[`AutomatedPlayerRegressionTestGuide.md`](Docs/AutomatedPlayerRegressionTestGuide.md)** — Technical and player-focused verification guide for all **17 automated test suites** (`csf_run_all_tests`, including opt-in **Suite 17** `vampire`).
 * **[`ExampleCustomSkillMod.cs`](Docs/ExampleCustomSkillMod.cs)** — Complete zero-dependency C# custom skill integration template.
 * **[`ExampleCustomMaterialMod.cs`](Docs/ExampleCustomMaterialMod.cs)** — Complete zero-dependency C# custom weapon & armor material integration template.
 

@@ -30,20 +30,6 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnMagickaDepleted`** | Player's magicka reaches `0` | `1` | Mana Mastery, Meditation |
 | **`OnMagicRound`** | Every active magic tick/round (suppressed during rest/loiter/load) | `1` | Concentration, Channeling |
 
-#### Incoming Armor & Unarmored Hit/Mitigation Events
-* `OnArmorHit` — Player was struck by a physical attack while wearing armor or a shield on the struck body part (`rawEventValue` = `damageTaken`).
-* `OnArmorHitSlot:<BodyPart>` — Player was struck on a specific armored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`; `rawEventValue` = `damageTaken`).
-* `OnArmorHitType:<ArmorType>` — Player was struck while protected by an armor family or shield (`Leather`, `Chain`, `Plate`, `Shield`, `Mail`, `Brigandine`, or custom `VisualArmorTypes`; `rawEventValue` = `damageTaken`).
-* `OnArmorMitigated` — Equipped armor or shield reduced incoming physical damage (`rawEventValue` = total damage mitigated; fires only when mitigated > 0).
-* `OnArmorMitigatedType:<ArmorType>` — Equipped armor of a specific family/type reduced incoming physical damage (`rawEventValue` = damage mitigated by that armor type; fires only when mitigated > 0).
-* `OnArmorMaterialHit` — Player was struck while protected by any custom-material armor piece or shield (`rawEventValue` = `damageTaken`).
-* `OnArmorMaterialHit:<Material>` — Player was struck while protected by a specific custom `MaterialId` or vanilla armor material (`Leather`, `Chain`, `Iron`, `Steel`, `Silver`, `Elven`, `Dwarven`, `Mithril`, `Adamantium`, `Ebony`, `Orcish`, `Daedric`; `rawEventValue` = `damageTaken`).
-* `OnArmorMaterialMitigated` — Any equipped custom-material armor piece or shield reduced incoming physical damage (`rawEventValue` = damage mitigated; fires only when mitigated > 0).
-* `OnArmorMaterialMitigated:<Material>` — A specific equipped custom `MaterialId` or vanilla armor material (`Leather`, `Chain`, `Iron`..`Daedric`) reduced incoming physical damage (`rawEventValue` = damage mitigated; fires only when mitigated > 0).
-* `OnUnarmoredHit` — Player was struck by a physical attack on an unarmored body part (`rawEventValue` = `damageTaken`).
-* `OnUnarmoredHitSlot:<BodyPart>` — Player was struck on a specific unarmored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`; `rawEventValue` = `damageTaken`).
-
-
 ---
 
 ## 2. Combat, Damage, Enemy Kills & Pacification
@@ -64,6 +50,17 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnMaterialUnequip`** | Player unequips (or breaks) a registered custom-material item | `1` | Quartermaster |
 | **`OnMissileImpact`** | Player-cast spell missile or arrow impacts a target/surface | Player impacts (`1+`) | Marksmanship, Ballistics |
 | **`OnPlayerDamaged`** | Player loses health | Damage taken | Toughness, Pain Tolerance, Armor |
+| **`OnArmorHit`** | Player is struck while wearing armor or a shield on the struck body part | Damage taken | Heavy Armor, Shield Mastery |
+| **`OnArmorHitSlot:<BodyPart>`** | Player is struck on a specific armored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`) | Damage taken | Helmet/Cuirass Specialization |
+| **`OnArmorHitType:<ArmorType>`** | Player is struck while protected by an armor family or shield (`Leather`, `Chain`, `Plate`, `Shield`, `Mail`, `Brigandine`, or custom `VisualArmorTypes`) | Damage taken | Light/Medium/Heavy Armor, Shield |
+| **`OnArmorMitigated`** | Equipped armor or shield reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Armor Mastery, Defense |
+| **`OnArmorMitigatedType:<ArmorType>`** | Equipped armor of a specific family/type reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Light/Medium/Heavy Armor, Shield |
+| **`OnArmorMaterialHit`** | Player is struck while protected by any custom-material armor piece or shield | Damage taken | Metallurgy, Warding |
+| **`OnArmorMaterialHit:<Material>`** | Player is struck while protected by a specific custom `MaterialId` or vanilla material (`Leather`, `Chain`, `Iron`..`Daedric`) | Damage taken | Material Attunement |
+| **`OnArmorMaterialMitigated`** | Any equipped custom-material armor piece or shield reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Metallurgy, Defense |
+| **`OnArmorMaterialMitigated:<Material>`** | A specific equipped custom `MaterialId` or vanilla material (`Leather`, `Chain`, `Iron`..`Daedric`) reduces incoming physical damage (`> 0` mitigated) | Damage mitigated | Material Mastery |
+| **`OnUnarmoredHit`** | Player is struck by a physical attack on an unarmored body part | Damage taken | Unarmored Defense, Monk |
+| **`OnUnarmoredHitSlot:<BodyPart>`** | Player is struck on a specific unarmored body part (`Head`, `RightArm`, `LeftArm`, `Chest`, `Hands`, `Legs`, `Feet`) | Damage taken | Unarmored Defense |
 | **`OnPlayerHealed`** | Player regains health | Health healed | First Aid, Regeneration |
 | **`OnPlayerDeath`** | Player health reaches `0` | `1` | Necromancy, Resurrection |
 | **`OnEnemyKilled`** | Any player-attributed enemy dies | `1` | Slayer, Soul Harvest |

@@ -323,6 +323,7 @@ Applies a registered custom material via the `ApplyMaterial` `ModMessage` API to
   * `optionalItemType` *(optional)* — If specified, spawns a new item of that type in your inventory with the material applied. Supported keywords:
     * **Vanilla:** `sword` (`longsword`), `dagger`, `axe` (`battleaxe`), `mace`, `bow` (`longbow`), `cuirass` (`armor`), `helm` (`helmet`), `shield` (`kiteshield`), `boots`, `gauntlets` (`gloves`), `greaves` (`legs`), `pauldrons`.
     * **`RoleplayRealism-Items` (when active):** `archersaxe` (`archeraxe`), `lightflail`, `hauberk`, `chausses`, `leftspaulder`, `rightspaulder`, `sollerets`, `jerkin`, `cuisse`, `brighelmet`, `brigboots`, `briggloves`, `leftvambrace`, `rightvambrace`.
+    * **`Roleplay and Realism Items Armor Adds` (when active):** `coif`, `mitts`.
   * *(Omitted `optionalItemType`)* — Applies the material to your **currently equipped right-hand weapon** (or your **first equipped armor/shield piece** if the material is armor-only), or spawns a fresh Longsword / Cuirass in your inventory if nothing suitable is equipped.
 * **Examples:**
   ```text

@@ -47,12 +47,12 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`ApplyPoisonOnHit`** | `Poisons` / `string` / `int` | Optional | `Poisons.None` | Innate poison inflicted on damaging hits (`Nux_Vomica`, `Arsenic`, `Serpent_Venom`, etc., without consuming the weapon). |
 | **`PoisonChance`** | `int` | Optional | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyPoisonOnHit`. |
 | **`BypassPoisonResistance`** | `bool` | Optional | `false` | If `true`, innate `ApplyPoisonOnHit` bypasses the target's poison saving throw. |
-| **`ApplyEffectOnHit`** | `string` | `null` | Optional single DFU `IEntityEffect` key (e.g., `"Paralyze"`, `"Drain-Health"`, `"Silence"`, or custom effect key) triggered on damaging hits (kept for backward compatibility; evaluates alongside `OnHitEffects`). |
-| **`EffectChance`** | `int` | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyEffectOnHit`. |
-| **`EffectMagnitude`** | `int` | `5` | Base magnitude/potency passed to `ApplyEffectOnHit`. |
-| **`EffectDuration`** | `int` | `1` | Base duration (in magic rounds) passed to `ApplyEffectOnHit`. |
-| **`OnHitEffects`** | `List<Dictionary<string, object>>` | `[]` | Declarative list of multi-effect on-hit entries (`EffectKey`, `Chance`, `Magnitude`, `Duration`, `BypassSavingThrows`). Each entry rolls independently on damaging hits. |
-| **`EquippedEffects`** | `List<Dictionary<string, object>>` | `[]` | Declarative list of constant/equipped magic effect entries (`EffectKey`, `Magnitude`, `Duration`, `RequireWielded`, `StackAcrossPieces`). Automatically activated while an unbroken (`currentCondition > 0`) item of this material is equipped or wielded, and automatically removed when unequipped or broken. |
+| **`ApplyEffectOnHit`** | `string` | Optional | `null` | Optional single DFU `IEntityEffect` key (e.g., `"Paralyze"`, `"Drain-Health"`, `"Silence"`, or custom effect key) triggered on damaging hits (kept for backward compatibility; evaluates alongside `OnHitEffects`). |
+| **`EffectChance`** | `int` | Optional | `0` | Percentage chance (`0–100`) per damaging hit to inflict `ApplyEffectOnHit`. |
+| **`EffectMagnitude`** | `int` | Optional | `5` | Base magnitude/potency passed to `ApplyEffectOnHit`. |
+| **`EffectDuration`** | `int` | Optional | `1` | Base duration (in magic rounds) passed to `ApplyEffectOnHit`. |
+| **`OnHitEffects`** | `List<Dictionary<string, object>>` | Optional | `[]` | Declarative list of multi-effect on-hit entries (`EffectKey`, `Chance`, `Magnitude`, `Duration`, `BypassSavingThrows`). Each entry rolls independently on damaging hits. |
+| **`EquippedEffects`** | `List<Dictionary<string, object>>` | Optional | `[]` | Declarative list of constant/equipped magic effect entries (`EffectKey`, `Magnitude`, `Duration`, `RequireWielded`, `StackAcrossPieces`). Automatically activated while an unbroken (`currentCondition > 0`) item of this material is equipped or wielded, and automatically removed when unequipped or broken. |
 | **`ValueMultiplier`** | `float` | Optional | `1.0f` | Gold value multiplier applied by `ApplyMaterial`. |
 | **`WeightMultiplier`** | `float` | Optional | `1.0f` | Weight multiplier applied by `ApplyMaterial`. |
 | **`ConditionMultiplier`** | `float` | Optional | `1.0f` | Max/current hit-point condition multiplier applied by `ApplyMaterial`. |
@@ -61,6 +61,7 @@ Send a `Dictionary<string, object>` (or `CustomMaterialDefinition`) to `"CustomS
 | **`ConditionLossMultiplierVsWeaponType`** | `Dictionary<string, float>` | Optional | Empty | Granular physical condition-loss multiplier resolved via the 3-tier Specific -> General weapon hierarchy (`ConditionLossMultiplier * typeMult` for armor/shields matching the incoming weapon; `EffectiveWeaponConditionLossMultiplier * typeMult` for weapons matching their own type/tags). Negative entries log a warning and clamp to `1.0f`. |
 | **`ConditionLossMultiplierVsElement`** | `Dictionary<string, float>` | Optional | Empty | Granular elemental/magical condition-loss multiplier applied per equipped armor/shield piece on every hostile damage tick (`ConditionLossMultiplier * elementMult`, matched by `EffectKey`, `ElementType`, or `"Elemental"`/`"All"`). Negative entries log a warning and clamp to `1.0f`. |
 | **`RepairCostMultiplier`** | `float` | Optional | `1.0f` | Gold repair cost multiplier at Smiths/Temples (`CalculateItemRepairCost`). |
+| **`SpellCostPenaltyMultiplier`** | `float` | Optional | `1.0f` | Scales armor/weapon spell-cost penalties (and inverts staff arcane focus discounts) when **MightyMagick**'s `EquipmentPenalty` module is active (`0.0f` = no penalty). |
 | **`CanBeRepaired`** | `bool` | Optional | `true` | If `false`, blocks Smiths/Temples from repairing items of this material and displays `UnrepairableMessage`. |
 | **`UnrepairableMessage`** | `string` | Optional | `"This item cannot be repaired."` | Custom feedback message shown when a player attempts to repair an item with `CanBeRepaired = false`. |
 | **`MinPlayerLevel`** | `int` | Optional | `1` | Minimum player level for random loot/shop material rolls. |
@@ -100,14 +101,14 @@ Custom materials support symmetric defensive bonuses and vulnerabilities for equ
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| **`DefenseToHitVsTarget`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection bonus (`> 0` = harder to hit) or penalty (`< 0` = easier to hit) against matching attacker (`DefenseToHitVsGroup` accepted as alias). |
-| **`DamageReductionVsTarget`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) against matching attacker (`DamageReductionVsGroup` accepted as alias). |
-| **`DefenseToHitVsWeaponType`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) resolved via 3-tier Specific -> General First-Match-Wins: (1) weapon template name or custom `DamageTags`/`Tags`, (2) `"Blunt"`/`"Crushing"`, `"Slashing"`, `"Piercing"`, `"Unarmed"`, (3) `"Ranged"`/`"Melee"` or `"Edged"` (`DefenseToHitVsDamageType` accepted as alias). |
-| **`DamageReductionVsWeaponType`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) resolved via the same 3-tier Specific -> General First-Match-Wins weapon/damage-type hierarchy (`DamageReductionVsDamageType` accepted as alias). |
-| **`DamageMultiplierVsWeaponType`** | `Dictionary<string, float>` | Optional | Empty | Multiplicative physical damage scaler applied **after** flat `DamageReductionVsWeaponType` (`< 1.0f` = resistance, `> 1.0f` = vulnerability, `0.0f` = physical immunity). Follows `DefenseStackMode` body-part scoping; negative entries clamp to `1.0f`. |
-| **`DefenseToHitVsMaterial`** | `Dictionary<string, int>` | Optional | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
-| **`DamageReductionVsMaterial`** | `Dictionary<string, int>` | Optional | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
-| **`FlatDamageReduction`** | `int` | Optional | `0` | Unconditional flat physical damage reduction (`> 0`) or vulnerability (`< 0`) per equipped armor/shield piece. |
+| **`DefenseToHitVsTarget`** | `Dictionary<string, int>` | Empty | Evasion/deflection bonus (`> 0` = harder to hit) or penalty (`< 0` = easier to hit) against matching attacker (`DefenseToHitVsGroup` accepted as alias). |
+| **`DamageReductionVsTarget`** | `Dictionary<string, int>` | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) against matching attacker (`DamageReductionVsGroup` accepted as alias). |
+| **`DefenseToHitVsWeaponType`** | `Dictionary<string, int>` | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) resolved via 3-tier Specific -> General First-Match-Wins: (1) weapon template name or custom `DamageTags`/`Tags`, (2) `"Blunt"`/`"Crushing"`, `"Slashing"`, `"Piercing"`, `"Unarmed"`, (3) `"Ranged"`/`"Melee"` or `"Edged"` (`DefenseToHitVsDamageType` accepted as alias). |
+| **`DamageReductionVsWeaponType`** | `Dictionary<string, int>` | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) resolved via the same 3-tier Specific -> General First-Match-Wins weapon/damage-type hierarchy (`DamageReductionVsDamageType` accepted as alias). |
+| **`DamageMultiplierVsWeaponType`** | `Dictionary<string, float>` | Empty | Multiplicative physical damage scaler applied **after** flat `DamageReductionVsWeaponType` (`< 1.0f` = resistance, `> 1.0f` = vulnerability, `0.0f` = physical immunity). Follows `DefenseStackMode` body-part scoping; negative entries clamp to `1.0f`. |
+| **`DefenseToHitVsMaterial`** | `Dictionary<string, int>` | Empty | Evasion/deflection (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
+| **`DamageReductionVsMaterial`** | `Dictionary<string, int>` | Empty | Flat physical damage reduction (`> 0`) or vulnerability (`< 0`) matched against the attacker weapon's exact custom `MaterialId`, `DisplayName`, or vanilla `WeaponMaterialTypes` name (no `EquivalentTier` fallback). |
+| **`FlatDamageReduction`** | `int` | `0` | Unconditional flat physical damage reduction (`> 0`) or vulnerability (`< 0`) per equipped armor/shield piece. |
 | **`SavingThrowModifiers`** | `Dictionary<string, int>` | `null` | Adds directly to DFU's `SavingThrow` d100 probability roll (`Fire`, `Frost`, `Shock`, `Magic`, `Poison`, `Disease`, `Paralysis`; supports positive and negative values). |
 | **`ElementalDamageReduction`** | `Dictionary<string, int>` | `null` | Subtracts (`> 0`) or adds (`< 0`) **flat damage** directly on incoming elemental/magic/poison effects (`Fire`, `Frost`, `Shock`, `Magic`, `Poison`, `Disease`), independent of whether the saving throw succeeded. |
 | **`ElementalDamageMultiplier`** | `Dictionary<string, float>` | Empty | Multiplies incoming elemental/magic effect damage **after** flat `ElementalDamageReduction` (matched by `EffectKey`, `ElementType`, or `"Elemental"`/`"All"`). Under `VanillaParity`, scales proportionally by full-set armor coverage (`Cuirass 25%`, `Greaves 20%`, `Helm/Gauntlets/Boots/Pauldrons 11%`, `Shield 15%`); under `HighestOnly`, uses the single strongest deviation; under `PerPiece`, multiplies per piece. Negative entries clamp to `1.0f`. |
@@ -194,7 +195,7 @@ Target mod title: **`"CustomSkillFramework"`**
     * **Slot-Weighted Body Armor (`7` slots, total weight `15`):** Cuirass (`4`), Greaves (`3`), Helm (`2`), Pauldrons (`2` each), Gauntlets (`1`), Boots (`1`), scaled by protection tier (`Leather = 20%`, `Chain / RRI Mail / RRI Brigandine = 45%`, `Plate = 80%`) and clamped item weight ratio (`0.50x`–`1.25x`).
     * **Shields:** Scaled by shield size (`Buckler = 3%`, `Round = 6%`, `Kite = 10%`, `Tower = 15%`) and clamped weight ratio.
     * **Weapons & Inverted Staves:** `1H + free off-hand = 6%`, `Dual-wield = 8% per hand`, `2H = 16%` (scaled by clamped weight ratio), while `Staff` grants an inverted tier focus discount (`-5.0%` at `Iron` up to `-20.0%` at `Daedric`).
-    * **Optional `SpellCostPenaltyMultiplier`:** Custom materials may optionally set `SpellCostPenaltyMultiplier` (`float`, default `1.0f`; `0.0f` removes armor/weapon spell-cost penalties, `< 1.0f` reduces penalties and boosts staff focus discounts, `> 1.0f` increases anti-magic penalties).
+    * **Optional `SpellCostPenaltyMultiplier`:** Custom materials may optionally set `SpellCostPenaltyMultiplier` (`float`, default `1.0f`; `0.0f` removes armor/weapon spell-cost penalties, `< 1.0f` reduces penalties and boosts staff focus discounts, `> 1.0f` increases anti-magic penalties). See the **MightyMagick Equipment Spell-Cost Reference Tables** at the end of Section 6 below.
   * **Sliding Saving Throws (`SavingThrowOverride`):** Custom material `SavingThrowModifiers` (both resistances and vulnerabilities) are integrated additively into `MightyMagick`'s `TotalResistance` percentage while preserving Willpower differentials, `SavingThrowModule.Multiplier`, and null-caster safety, followed by CSF's `ElementalDamageReduction` and `ElementalDamageMultiplier`.
   * **Spell Absorption (`SpellAbsorb`):** Custom materials granting `SpellAbsorption` via `EquippedEffects` work natively with `MightyMagick`'s `SpellAbsorb` module. However, when `MightyMagick`'s `AbsorbSettings.CalculateWithResistances` is enabled, `MightyMagick`'s Harmony prefix evaluates native entity resistances (career tolerances, racial flags, biography modifiers, and active `ResistElement` magic effects) rather than CSF `SavingThrowModifiers` so resistances are never double-counted during saving throws.
   * **Neutralized Magic-School Placeholders:** Custom classes automatically avoid selecting the 6 vanilla magic schools (`Destruction`, `Restoration`, `Illusion`, `Alteration`, `Thaumaturgy`, `Mysticism`) as placeholder career skills, and any legacy neutralized magic-school placeholders on existing saves are automatically migrated on load while preserving all earned skill progress.
@@ -248,6 +249,7 @@ var daedrabanePayload = new Dictionary<string, object>
     { "ConditionLossMultiplierVsWeaponType", new Dictionary<string, float> { { "Blunt", 1.5f }, { "Slashing", 0.85f } } },
     { "ConditionLossMultiplierVsElement", new Dictionary<string, float> { { "Fire", 0.5f }, { "Frost", 2.0f } } },
     { "RepairCostMultiplier", 1.5f },
+    { "SpellCostPenaltyMultiplier", 0.85f },
     { "CanBeRepaired", true },
     { "UnrepairableMessage", "Only a master smith can reforge Daedrabane." },
     { "MinPlayerLevel", 8 },
@@ -360,8 +362,12 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "UpdateMaterial", new
     { "DamageModifier", 3 }
 });
 ```
-## Mighty Magik Equipment Spell Cost 
-### 1. Body Armor Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
+
+---
+
+### MightyMagick Equipment Spell-Cost Reference Tables
+
+#### 1. Body Armor Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
 * **Slot Coverage Weights (`Total = 15`):** Cuirass (`4`), Greaves (`3`), Helm (`2`), Left Pauldron (`2`), Right Pauldron (`2`), Gauntlets (`1`), Boots (`1`)
 * **Protection Tier Base:** Leather (`+20%`), Chain (`+45%`), Plate (`+80%`)
 * **Weight Ratio (`weightInKg / ItemTemplate.baseWeight`):** Verified from `ItemBuilder.cs` (`Leather = 0.50x`, `Chain = 1.00x`, `weightMultipliersByMaterial / 4f`, clamped to `[0.50, 1.25]`)
@@ -380,7 +386,7 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "UpdateMaterial", new
 
 ---
 
-### 2. Shield Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
+#### 2. Shield Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
 * **Shield Base Sizes:** Buckler (`+3%`), Round Shield (`+6%`), Kite Shield (`+10%`), Tower Shield (`+15%`)
 * **Formula:** `ShieldPenalty% = SizeBase * Clamp(WeightRatio, 0.50, 1.25) * SpellCostPenaltyMultiplier`
 
@@ -394,7 +400,7 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "UpdateMaterial", new
 
 ---
 
-### 3. Weapon Loadout Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
+#### 3. Weapon Loadout Spell-Cost Penalty Table (DFU-Verified Weights + Glass)
 * **Loadout Bases:**
   * **1H Weapon + Free Off-Hand:** `+6%` base
   * **Dual-Wielding Two 1H Weapons:** `+8%` per hand (`+16%` base combined)
@@ -412,7 +418,7 @@ ModManager.Instance.SendModMessage("CustomSkillFramework", "UpdateMaterial", new
 
 ---
 
-### 4. Staff Arcane Focus Discount Table (Inverted Tier Progression)
+#### 4. Staff Arcane Focus Discount Table (Inverted Tier Progression)
 * **Formula:** `StaffBonus% = -(5.0% + Clamp(TierIndex, 0, 9) * (15.0% / 9)) / Clamp(SpellCostPenaltyMultiplier, 0.50, 2.00)`
 * Mirrors the 2H weapon penalty range (`-5%` Iron Staff up to `-20%` Daedric Staff).
 

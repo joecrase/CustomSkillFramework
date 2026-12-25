@@ -68,16 +68,18 @@ namespace ExampleCustomMaterialMod
                 { "TooltipDescription", "Forged to pierce Daedric hides and resist hellfire." },
                 { "EquivalentTier", "Iron" }, // Baseline MinMetalToHit tier
                 { "WeaponTintColor", "#7CF28E" }, // Blade-only FPSWeapon tint (hands/hilts stay untinted)
-                { "ItemTintColor", "#7CF28E" }, // Inventory & paperdoll RGB tint
+                { "MetalTintColor", "#7CF28E" }, // Metallic inventory & paperdoll RGB tint
+                { "LeatherTintColor", "#2E8B57" }, // Optional leather/fur/strap RGB tint (supports two-tone metal + leather)
                 { "VisualArmorTypes", new List<string> { "Plate" } }, // Armor silhouette family
                 { "ArmorVariant", 2 }, // Pinned silhouette variant index (-1 = random or ArmorVariants list)
                 { "VisualMetalType", "Silver" }, // Fallback FPSWeapon metal palette if WeaponTintColor is omitted
-                { "DyeColor", "Silver" }, // Fallback palette dye if ItemTintColor is omitted
+                { "MetalDyeColor", "Silver" }, // Fallback palette dye if MetalTintColor is omitted
 
                 // Core Weapon, Armor, Repair & Loot/Shop Scaling
                 { "DamageModifier", 2 },
                 { "ToHitModifier", 15 },
                 { "ArmorRating", 14 },
+                { "ShieldArmorRating", 2 }, // Optional bonus added on top of vanilla +1..+4 shield AC
                 { "WeaponEnchantmentMultiplier", 0.75f },
                 { "ArmorEnchantmentMultiplier", 0.75f },
                 { "CanBeEnchanted", true },
@@ -85,7 +87,11 @@ namespace ExampleCustomMaterialMod
                 { "WeightMultiplier", 0.9f },
                 { "ConditionMultiplier", 1.25f },
                 { "ConditionLossMultiplier", 0.8f },
+                { "WeaponConditionLossMultiplier", 0.65f },
+                { "ConditionLossMultiplierVsWeaponType", new Dictionary<string, float> { { "Blunt", 1.5f }, { "Slashing", 0.85f } } },
+                { "ConditionLossMultiplierVsElement", new Dictionary<string, float> { { "Fire", 0.5f }, { "Frost", 2.0f } } },
                 { "RepairCostMultiplier", 1.5f },
+                { "SpellCostPenaltyMultiplier", 0.85f },
                 { "CanBeRepaired", true },
                 { "UnrepairableMessage", "Only a master smith can reforge Daedrabane." },
                 { "MinPlayerLevel", 8 },
@@ -98,9 +104,10 @@ namespace ExampleCustomMaterialMod
                 { "CanHitTiers", new List<string> { "Silver" } },
                 { "CanHitTargets", new List<string> { "Daedra", "VampireAncient" } },
                 { "DamageVsTarget", new Dictionary<string, int> { { "Daedra", 6 }, { "Animals", -2 } } },
+                { "DamageMultiplierVsTarget", new Dictionary<string, float> { { "Daedra", 1.25f }, { "Animals", 0.75f } } },
                 { "ToHitVsTarget", new Dictionary<string, int> { { "Daedra", 15 }, { "Animals", -5 } } },
 
-                // Innate Poison & On-Hit Spell Effect
+                // Innate Poison & On-Hit / Equipped Spell Effects
                 { "AllowPoison", true },
                 { "ApplyPoisonOnHit", "Serpent_Venom" },
                 { "PoisonChance", 20 },
@@ -109,17 +116,31 @@ namespace ExampleCustomMaterialMod
                 { "EffectChance", 15 },
                 { "EffectMagnitude", 5 },
                 { "EffectDuration", 1 },
+                {
+                    "OnHitEffects", new List<Dictionary<string, object>>
+                    {
+                        new Dictionary<string, object> { { "EffectKey", "Silence" }, { "Chance", 35 }, { "Magnitude", 5 }, { "Duration", 2 }, { "BypassSavingThrows", true } }
+                    }
+                },
+                {
+                    "EquippedEffects", new List<Dictionary<string, object>>
+                    {
+                        new Dictionary<string, object> { { "EffectKey", "Fortify-Strength" }, { "Magnitude", 10 }, { "StackAcrossPieces", false } }
+                    }
+                },
 
                 // Defensive, Weapon-Type, Material, Elemental & Poison Resistances
                 { "DefenseToHitVsTarget", new Dictionary<string, int> { { "Daedra", 12 }, { "Undead", -5 } } },
                 { "DamageReductionVsTarget", new Dictionary<string, int> { { "Daedra", 4 }, { "Undead", -2 } } },
                 { "DefenseToHitVsWeaponType", new Dictionary<string, int> { { "Warhammer", -10 }, { "Blunt", -4 }, { "Unarmed", 5 } } },
                 { "DamageReductionVsWeaponType", new Dictionary<string, int> { { "Warhammer", -4 }, { "Blunt", -2 }, { "Edged", 1 } } },
+                { "DamageMultiplierVsWeaponType", new Dictionary<string, float> { { "Warhammer", 1.5f }, { "Piercing", 0.8f } } },
                 { "DefenseToHitVsMaterial", new Dictionary<string, int> { { "Daedric", 8 } } },
                 { "DamageReductionVsMaterial", new Dictionary<string, int> { { "Silver", -2 } } },
                 { "FlatDamageReduction", 1 },
                 { "SavingThrowModifiers", new Dictionary<string, int> { { "Fire", 25 }, { "Frost", -15 }, { "Poison", 15 } } },
                 { "ElementalDamageReduction", new Dictionary<string, int> { { "Fire", 4 }, { "Frost", -2 } } },
+                { "ElementalDamageMultiplier", new Dictionary<string, float> { { "Fire", 0.6f }, { "Frost", 1.25f } } },
                 { "PoisonDurationMultiplier", 0.75f },
                 { "DefenseStackMode", "VanillaParity" }, // "VanillaParity", "PerPiece", or "HighestOnly"
                 { "MaxStackBonus", 50 },
@@ -127,6 +148,9 @@ namespace ExampleCustomMaterialMod
                 // Cross-Mod Tagging, Callbacks & Open Metadata
                 { "Tags", new List<string> { "Metallic", "Blessed", "AntiDaedra" } },
                 { "TargetWeaponTags", new List<string> { "Polearm", "Blade" } },
+                { "TargetArmorTags", new List<string> { "Plate", "Mail", "Shield" } },
+                { "ExcludeWeaponTags", new List<string> { "Dagger" } },
+                { "ExcludeArmorTags", new List<string> { "Buckler" } },
                 {
                     "CustomProperties", new Dictionary<string, object>
                     {
@@ -170,7 +194,7 @@ namespace ExampleCustomMaterialMod
                 { "DisplayName", "Voidglass" },
                 { "TooltipDescription", "Razor-sharp obsidian glass that ignores material resistances but cannot be repaired." },
                 { "WeaponTintColor", "#9D6BFF" },
-                { "ItemTintColor", "#9D6BFF" },
+                { "MetalTintColor", "#9D6BFF" },
                 { "DamageModifier", 4 },
                 { "ToHitModifier", 20 },
                 { "IgnoreMaterialCheck", true },
@@ -192,7 +216,7 @@ namespace ExampleCustomMaterialMod
                 { "DisplayName", "Sunbronze" },
                 { "EquivalentTier", "Iron" },
                 { "WeaponTintColor", "#D99B4E" },
-                { "ItemTintColor", "#D99B4E" },
+                { "MetalTintColor", "#D99B4E" },
                 { "VisualArmorTypes", new List<string> { "Chain", "Plate" } },
                 { "ArmorVariants", new List<int> { 0, 1 } },
                 { "DamageModifier", 0 },
@@ -200,7 +224,8 @@ namespace ExampleCustomMaterialMod
                 { "ArmorRating", 5 },
                 { "MinPlayerLevel", 1 },
                 { "DropWeight", 1.25f },
-                { "TargetWeaponTags", new List<string> { "Blade", "Polearm", "Armor" } },
+                { "TargetWeaponTags", new List<string> { "Blade", "Polearm" } },
+                { "TargetArmorTags", new List<string> { "Armor" } },
                 { "Tags", new List<string> { "Metallic", "Bronze" } }
             };
             ModManager.Instance.SendModMessage(FrameworkModTitle, "RegisterMaterial", voidglassPayload);
