@@ -279,12 +279,12 @@ Sets your guild reputation (plus minimum social faction reputations for Scholars
 ## 6. Automated Regression Testing
 
 ### `csf_run_all_tests [optionalFilter]`
-Executes the built-in automated regression test runner (`CustomSkillTestRunner`) against live framework APIs, math formulas, triggers, hidden skill unlocks, guild hooks, enchantments, custom materials, live 3D combat, magic schools, poisons/diseases, DFU reflection bindings, third-party mod compatibilities, and optional coroutine flows—cleaning up all temporary `CSF.SelfTest.*` artifacts automatically afterward.
+Executes the built-in automated regression test runner (`CustomSkillTestRunner`) sequentially across Unity frames against live framework APIs, math formulas, triggers, hidden skill unlocks, guild hooks, enchantments, custom materials, live 3D combat, magic schools, poisons/diseases, DFU reflection bindings, third-party mod compatibilities, and optional coroutine flows—cleaning up all temporary `CSF.SelfTest.*` artifacts automatically afterward.
 * **Arguments:**
-  * *(Omitted)* — Runs all **12 synchronous suites** (`1`–`9` and `11`–`13`) without opening UI windows or running multi-frame physics coroutines.
-  * `all` — Runs all **12 synchronous suites** plus **Suite 10** (UI coroutine) and **Suite 14** (live 3D physics, projectile & `EnemyAttack` coroutine).
-  * `ui` — Runs all **12 synchronous suites** plus **Suite 10** (opens, tests, and closes Character Sheet, Guild Training, Item Maker, Inventory Tooltip, Custom Class Creation, and Add Bonus Skills windows).
-  * `1`..`14` or `<keyword>` — Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`).
+  * *(Omitted)* — Runs all **14 default synchronous suites** (`1`–`9`, `11`–`13`, `15`–`16`) plus **Suite 14** (live 3D physics coroutine) without opening UI windows (excludes opt-in **Suite 17**).
+  * `all` — Runs all **14 default synchronous suites**, then chains **Suite 14** (3D physics coroutine) and **Suite 10** (UI coroutine) sequentially across frames.
+  * `ui` — Runs all **14 default synchronous suites** plus **Suite 10** (opens, tests, and closes Character Sheet, Guild Training, Item Maker, Inventory Tooltip, Custom Class Creation, and Add Bonus Skills windows).
+  * `1`..`17` or `<keyword>` — Runs a single targeted suite by number or keyword (`registry`, `advancement`, `modifiers`, `triggers`, `hidden`, `guild`, `enchant`, `reflection`, `compat`, `ui`, `material`, `combat`, `magic`, `physics`, `sva`, `pcao`, `vampire`). **Suite 17** (`vampire`) is `OptInOnly` and runs only when explicitly requested.
 * **Examples:**
   ```text
   csf_run_all_tests
@@ -292,6 +292,7 @@ Executes the built-in automated regression test runner (`CustomSkillTestRunner`)
   csf_run_all_tests ui
   csf_run_all_tests 12
   csf_run_all_tests magic
+  csf_run_all_tests 17
   ```
 
 ## 7. Custom Material Testing & Inspection

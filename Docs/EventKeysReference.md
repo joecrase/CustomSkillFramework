@@ -67,7 +67,7 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnPlayerHealed`** | Player regains health | Health healed | First Aid, Regeneration |
 | **`OnPlayerDeath`** | Player health reaches `0` | `1` | Necromancy, Resurrection |
 | **`OnEnemyKilled`** | Any player-attributed enemy dies | `1` | Slayer, Soul Harvest |
-| **`OnEnemyKilled:<Group>`** | Specific enemy group dies (`Undead`, `Daedra`, `Humanoid`, `Animals`) | `1` | Turn Undead, Demonology, Hunting |
+| **`OnEnemyKilled:<Group>`** | Specific enemy group dies (`Undead`, `Daedra`, `Humanoid`, `Animals`; supports **Daggerfall Enemy Expansion** custom monsters & classes) | `1` | Turn Undead, Demonology, Hunting |
 | **`OnEnemyKilledType:<MobileTypes>`** | Specific `MobileTypes` enum dies (e.g., `Skeleton`, `VampireAncient`, `Daedroth`, `Dragonling`) | `1` | Monster Lore, Vampire Hunter |
 | **`OnEnemyKilledId:<MobileId>`** | Specific numeric `MobileEnemy.ID` dies (e.g., `OnEnemyKilledId:15` for Skeleton) | `1` | Monster Lore, Custom Bestiary |
 | **`OnEnemyKilledName:<Name>`** | Specific localized or internal enemy name dies (e.g., `Orc Sergeant`, `Fire Atronach`) | `1` | Bounty Hunting, Boss Slayer |
