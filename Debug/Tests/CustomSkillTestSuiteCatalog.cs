@@ -134,6 +134,7 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.VerboseLogging = false;
             CustomTomeOfBattleCompat.BeginTestSuiteIsolation();
             CustomCombatEventHandlerCompat.BeginTestSuiteIsolation();
+            CustomMaterialLootHook.BeginTestSuiteIsolation();
 
             try
             {
@@ -145,10 +146,12 @@ namespace CustomSkillFramework
             }
             finally
             {
+                CustomMaterialLootHook.EndTestSuiteIsolation();
                 CustomCombatEventHandlerCompat.EndTestSuiteIsolation();
                 CustomTomeOfBattleCompat.EndTestSuiteIsolation();
                 CustomSkillFrameworkMod.VerboseLogging = prevVerbose;
             }
+
 
             return matching.Count;
         }

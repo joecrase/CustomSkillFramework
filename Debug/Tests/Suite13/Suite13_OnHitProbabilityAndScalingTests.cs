@@ -91,11 +91,11 @@ namespace CustomSkillFramework
             target.CurrentHealth = 3000;
             LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 20, durationRounds: 1);
             LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 2, secondsPerRound: 60);
-            int bundlesAfterShortExpire = effMgr.EffectBundles != null ? effMgr.EffectBundles.Length : 0;
+            int bundlesAfterShortExpire = CountActiveSpellBundles(effMgr);
 
             LiveCombatTestFixtures.CastTouchSpell(player.EntityBehaviour, targetBeh, ElementTypes.Magic, CombatDomainKeys.SPELL_EFFECT_CONTINUOUS_DAMAGE_HEALTH, 20, durationRounds: 4);
             LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: 2, secondsPerRound: 60);
-            int bundlesMidLong = effMgr.EffectBundles != null ? effMgr.EffectBundles.Length : 0;
+            int bundlesMidLong = CountActiveSpellBundles(effMgr);
             effMgr.ClearSpellBundles();
 
             bool ok = lossMag60 > lossMag10 && lossMag60 >= 30 && bundlesAfterShortExpire == 0 && bundlesMidLong == 1;
@@ -300,11 +300,11 @@ namespace CustomSkillFramework
                 zeroClampAttempts++;
                 LiveCombatAssertionHelpers.ResetCombatantForOnHit(target, effMgr, hp: 5000);
                 LiveCombatTestFixtures.ExecuteLiveSwing(player, targetBeh, fluxSword);
-                zeroClampAttached = effMgr.EffectBundles != null && effMgr.EffectBundles.Length == 1;
+                zeroClampAttached = CountActiveSpellBundles(effMgr) == 1;
             }
             int flushRoundsForZeroClamp = MightyMagickCompat.IsActive ? 2 : 1;
             LiveCombatAssertionHelpers.FlushEffectManager(effMgr, rounds: flushRoundsForZeroClamp, secondsPerRound: 15);
-            bool zeroClampExpired = effMgr.EffectBundles == null || effMgr.EffectBundles.Length == 0;
+            bool zeroClampExpired = CountActiveSpellBundles(effMgr) == 0;
 
             var sweepCtx = new ComboTargetContext { Player = player, TargetBeh = targetBeh, Target = target, EffMgr = effMgr, Weapon = fluxSword };
             var failedMag = new List<string>();
@@ -317,6 +317,21 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[13I.3-Diag] Mag/Dur pass-through failed: zeroClamp={zeroClampAttached}/{zeroClampExpired}(att={zeroClampAttempts}/6), mag={magScaledCount}/{magnitudeEffects.Length} [{string.Join(", ", failedMag)}], dur={durScaledCount}/{durationEffects.Length} [{string.Join(", ", failedDur)}]");
 
             CustomSkillTestHarness.Assert(scaleOk, $"13I.3: EffectMagnitude & EffectDuration pass-through failed (mag={magScaledCount}/{magnitudeEffects.Length} [{string.Join(", ", failedMag)}], dur={durScaledCount}/{durationEffects.Length} [{string.Join(", ", failedDur)}])", ref passed, ref total, failures);
+        }
+
+        private static int CountActiveSpellBundles(EntityEffectManager effMgr)
+        {
+            LiveEffectBundle[] bundles = effMgr?.EffectBundles;
+            if (bundles == null || bundles.Length == 0)
+                return 0;
+
+            int count = 0;
+            for (int i = 0; i < bundles.Length; i++)
+            {
+                if (bundles[i].bundleType != BundleTypes.None)
+                    count++;
+            }
+            return count;
         }
 
         private static int MeasureMagnitudeSweepCount(
@@ -364,10 +379,10 @@ namespace CustomSkillFramework
                 {
                     LiveCombatAssertionHelpers.ResetCombatantForOnHit(ctx.Target, ctx.EffMgr, hp: 5000);
                     LiveCombatTestFixtures.ExecuteLiveSwing(ctx.Player, ctx.TargetBeh, ctx.Weapon);
-                    preShortBundles = ctx.EffMgr.EffectBundles != null ? ctx.EffMgr.EffectBundles.Length : 0;
+                    preShortBundles = CountActiveSpellBundles(ctx.EffMgr);
                 }
                 LiveCombatAssertionHelpers.FlushEffectManager(ctx.EffMgr, rounds: 1, secondsPerRound: 15);
-                int afterShort = ctx.EffMgr.EffectBundles != null ? ctx.EffMgr.EffectBundles.Length : 0;
+                int afterShort = CountActiveSpellBundles(ctx.EffMgr);
 
                 fluxDef.EffectDuration = 4;
                 int preLongBundles = 0;
@@ -375,10 +390,10 @@ namespace CustomSkillFramework
                 {
                     LiveCombatAssertionHelpers.ResetCombatantForOnHit(ctx.Target, ctx.EffMgr, hp: 5000);
                     LiveCombatTestFixtures.ExecuteLiveSwing(ctx.Player, ctx.TargetBeh, ctx.Weapon);
-                    preLongBundles = ctx.EffMgr.EffectBundles != null ? ctx.EffMgr.EffectBundles.Length : 0;
+                    preLongBundles = CountActiveSpellBundles(ctx.EffMgr);
                 }
                 LiveCombatAssertionHelpers.FlushEffectManager(ctx.EffMgr, rounds: 1, secondsPerRound: 15);
-                int midLong = ctx.EffMgr.EffectBundles != null ? ctx.EffMgr.EffectBundles.Length : 0;
+                int midLong = CountActiveSpellBundles(ctx.EffMgr);
                 ctx.EffMgr.ClearSpellBundles();
 
                 if (preShortBundles == 1 && afterShort == 0 && preLongBundles == 1 && midLong == 1)

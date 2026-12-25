@@ -372,7 +372,7 @@ namespace CustomSkillFramework
                     targetEffMgr.AssignBundle(
                         new DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectBundle(fireBundleSettings, player.EntityBehaviour),
                         DaggerfallWorkshop.Game.MagicAndEffects.AssignBundleFlags.BypassSavingThrows);
-                    var fireEffect = targetEffMgr.EffectBundles[0].liveEffects[0];
+                    var fireEffect = FindLastSpellLiveEffect(targetEffMgr);
 
                     int beforeFireCond = enemyCuirass.currentCondition;
                     CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireEffect, spellTarget);
@@ -386,7 +386,7 @@ namespace CustomSkillFramework
                     targetEffMgr.AssignBundle(
                         new DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectBundle(magicBundleSettings, player.EntityBehaviour),
                         DaggerfallWorkshop.Game.MagicAndEffects.AssignBundleFlags.BypassSavingThrows);
-                    var poisonEffect = targetEffMgr.EffectBundles[0].liveEffects[0];
+                    var poisonEffect = FindLastSpellLiveEffect(targetEffMgr);
 
                     int beforePoisonCond = enemyCuirass.currentCondition;
                     CustomMaterialMagicHooks.OnSavingThrowSpellEffect(poisonEffect, spellTarget);
@@ -411,6 +411,25 @@ namespace CustomSkillFramework
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(overridePlayer: player);
                 CustomMaterialRegistry.UnregisterMaterial(matVolcanicId);
             }
+        }
+
+        private static DaggerfallWorkshop.Game.MagicAndEffects.IEntityEffect FindLastSpellLiveEffect(
+            DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager effMgr)
+        {
+            DaggerfallWorkshop.Game.MagicAndEffects.LiveEffectBundle[] bundles = effMgr?.EffectBundles;
+            if (bundles == null)
+                return null;
+
+            for (int i = bundles.Length - 1; i >= 0; i--)
+            {
+                if (bundles[i].bundleType == DaggerfallWorkshop.Game.MagicAndEffects.BundleTypes.Spell &&
+                    string.Equals(bundles[i].name, CustomSkillTestConstants.LIVE_TEST_SPELL_NAME, StringComparison.Ordinal) &&
+                    bundles[i].liveEffects != null && bundles[i].liveEffects.Count > 0)
+                {
+                    return bundles[i].liveEffects[0];
+                }
+            }
+            return null;
         }
     }
 }

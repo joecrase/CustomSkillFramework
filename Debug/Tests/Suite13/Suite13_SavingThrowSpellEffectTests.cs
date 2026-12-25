@@ -329,6 +329,7 @@ namespace CustomSkillFramework
             try
             {
                 BattleOfWillsCompat.SetSelfTestOverrides(installed: false);
+                MightyMagickCompat.SetSelfTestOverrides(installed: false);
                 target.Level = 5;
                 LiveCombatAssertionHelpers.ConfigureMagicWeaknessTarget(target, includeElements: true);
                 CustomMaterialMagicHooks.prevSavingThrowSpellEffect = (fx, tgt) => simulatedUpstreamReturn;
@@ -356,6 +357,7 @@ namespace CustomSkillFramework
             }
             finally
             {
+                MightyMagickCompat.ClearSelfTestOverrides();
                 BattleOfWillsCompat.ClearSelfTestOverrides();
                 CustomMaterialMagicHooks.prevSavingThrowSpellEffect = savedPrev;
                 targetEffMgr?.ClearSpellBundles();
@@ -383,10 +385,18 @@ namespace CustomSkillFramework
             targetEffMgr.ClearSpellBundles();
             EntityEffectBundle bundle = BuildSingleEffectBundle(casterBeh, elementType, effectKey, magnitude, durationRounds);
             targetEffMgr.AssignBundle(bundle, AssignBundleFlags.BypassSavingThrows);
-            if (targetEffMgr.EffectBundles != null && targetEffMgr.EffectBundles.Length > 0 &&
-                targetEffMgr.EffectBundles[0].liveEffects != null && targetEffMgr.EffectBundles[0].liveEffects.Count > 0)
+            LiveEffectBundle[] bundles = targetEffMgr.EffectBundles;
+            if (bundles != null)
             {
-                return targetEffMgr.EffectBundles[0].liveEffects[0];
+                for (int i = bundles.Length - 1; i >= 0; i--)
+                {
+                    if (bundles[i].bundleType == BundleTypes.Spell &&
+                        string.Equals(bundles[i].name, CustomSkillTestConstants.LIVE_TEST_SPELL_NAME, StringComparison.Ordinal) &&
+                        bundles[i].liveEffects != null && bundles[i].liveEffects.Count > 0)
+                    {
+                        return bundles[i].liveEffects[0];
+                    }
+                }
             }
 
             IEntityEffect fallbackEffect = GameManager.Instance.EntityEffectBroker.InstantiateEffect(bundle.Settings.Effects[0]);
