@@ -55,6 +55,69 @@ namespace CustomSkillFramework
         /// <param name="totalChecks">Cumulative total check count across executed suites.</param>
         /// <param name="failedSuites">Number of executed suites with at least one failed assertion or exception.</param>
         /// <returns>The count of synchronous suites executed.</returns>
+        /// <summary>
+        /// Returns all registered synchronous suites matching <paramref name="filter"/>,
+        /// respecting <see cref="NamedSuite.OptInOnly"/> exclusions on default <c>all</c>/<c>ui</c> runs.
+        /// </summary>
+        internal static List<NamedSuite> GetMatchingSyncSuites(string filter)
+        {
+            bool filterMatchesAllSync = string.IsNullOrEmpty(filter) ||
+                                        string.Equals(filter, CustomSkillTestRunner.FILTER_ALL, StringComparison.OrdinalIgnoreCase) ||
+                                        string.Equals(filter, CustomSkillTestRunner.FILTER_UI, StringComparison.OrdinalIgnoreCase);
+
+            NamedSuite[] allSuites = GetRegisteredSyncSuites();
+            var matching = new List<NamedSuite>(allSuites.Length);
+            for (int i = 0; i < allSuites.Length; i++)
+            {
+                NamedSuite s = allSuites[i];
+                bool explicitMatch = !string.IsNullOrEmpty(filter) &&
+                                     (string.Equals(filter, s.Number.ToString(), StringComparison.OrdinalIgnoreCase) ||
+                                      s.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
+                bool shouldRun = s.OptInOnly ? explicitMatch : (filterMatchesAllSync || explicitMatch);
+                if (shouldRun)
+                    matching.Add(s);
+            }
+            return matching;
+        }
+
+        /// <summary>
+        /// Executes a single synchronous <see cref="NamedSuite"/>, formats its pass/fail lines,
+        /// logs any failures, and accumulates totals.
+        /// </summary>
+        internal static string ExecuteSingleSyncSuite(
+            NamedSuite suite,
+            ref int totalPassed,
+            ref int totalChecks,
+            ref int failedSuites)
+        {
+            var sb = new StringBuilder();
+            var suiteWatch = Stopwatch.StartNew();
+            SuiteOutcome outcome = ExecuteSuiteSafely(suite);
+            suiteWatch.Stop();
+
+            totalPassed += outcome.Passed;
+            totalChecks += outcome.Total;
+
+            bool suitePassed = IsSuiteOutcomePassed(outcome);
+            if (!suitePassed)
+                failedSuites++;
+
+            string tag = suitePassed ? "[PASS]" : "[FAIL]";
+            sb.Append($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks, {suiteWatch.ElapsedMilliseconds}ms)");
+
+            if (outcome.Failures != null)
+            {
+                for (int f = 0; f < outcome.Failures.Count; f++)
+                {
+                    sb.AppendLine();
+                    sb.Append($"       -> {outcome.Failures[f]}");
+                    UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
+                }
+            }
+
+            return sb.ToString();
+        }
+
         internal static int RunFilteredSyncSuites(
             string filter,
             StringBuilder report,
@@ -65,12 +128,8 @@ namespace CustomSkillFramework
             totalPassed = 0;
             totalChecks = 0;
             failedSuites = 0;
-            int ranCount = 0;
 
-            bool filterMatchesAllSync = string.IsNullOrEmpty(filter) ||
-                                        string.Equals(filter, CustomSkillTestRunner.FILTER_ALL, StringComparison.OrdinalIgnoreCase) ||
-                                        string.Equals(filter, CustomSkillTestRunner.FILTER_UI, StringComparison.OrdinalIgnoreCase);
-
+            List<NamedSuite> matching = GetMatchingSyncSuites(filter);
             bool prevVerbose = CustomSkillFrameworkMod.VerboseLogging;
             CustomSkillFrameworkMod.VerboseLogging = false;
             CustomTomeOfBattleCompat.BeginTestSuiteIsolation();
@@ -78,41 +137,10 @@ namespace CustomSkillFramework
 
             try
             {
-                NamedSuite[] allSuites = GetRegisteredSyncSuites();
-                var suiteWatch = new Stopwatch();
-                for (int i = 0; i < allSuites.Length; i++)
+                for (int i = 0; i < matching.Count; i++)
                 {
-                    NamedSuite s = allSuites[i];
-                    bool explicitMatch = !string.IsNullOrEmpty(filter) &&
-                                         (string.Equals(filter, s.Number.ToString(), StringComparison.OrdinalIgnoreCase) ||
-                                          s.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
-                    bool shouldRun = s.OptInOnly ? explicitMatch : (filterMatchesAllSync || explicitMatch);
-
-                    if (!shouldRun)
-                        continue;
-
-                    ranCount++;
-                    suiteWatch.Restart();
-                    SuiteOutcome outcome = ExecuteSuiteSafely(s);
-                    suiteWatch.Stop();
-                    totalPassed += outcome.Passed;
-                    totalChecks += outcome.Total;
-
-                    bool suitePassed = IsSuiteOutcomePassed(outcome);
-                    if (!suitePassed)
-                        failedSuites++;
-
-                    string tag = suitePassed ? "[PASS]" : "[FAIL]";
-                    report.AppendLine($"{tag} {outcome.Name} ({outcome.Passed}/{outcome.Total} checks, {suiteWatch.ElapsedMilliseconds}ms)");
-
-                    if (outcome.Failures != null)
-                    {
-                        for (int f = 0; f < outcome.Failures.Count; f++)
-                        {
-                            report.AppendLine($"       -> {outcome.Failures[f]}");
-                            UnityEngine.Debug.LogError($"[CustomSkillFramework][TEST FAIL] {outcome.Name}: {outcome.Failures[f]}");
-                        }
-                    }
+                    string suiteLine = ExecuteSingleSyncSuite(matching[i], ref totalPassed, ref totalChecks, ref failedSuites);
+                    report.AppendLine(suiteLine);
                 }
             }
             finally
@@ -122,7 +150,7 @@ namespace CustomSkillFramework
                 CustomSkillFrameworkMod.VerboseLogging = prevVerbose;
             }
 
-            return ranCount;
+            return matching.Count;
         }
 
         /// <summary>

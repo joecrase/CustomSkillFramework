@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.Text;
 using UnityEngine;
 
 namespace CustomSkillFramework
@@ -29,17 +29,16 @@ namespace CustomSkillFramework
         private const int PHYSICS_COROUTINE_PRNG_SEED = 10014;
 
         private static CustomSkillTestRunner instance;
-        private static bool uiSuiteRunning = false;
-        private static bool combatCoroutineRunning = false;
+        private static bool runnerActive = false;
 
         /// <summary>
         /// Executes all synchronous and/or coroutine regression suites matching <paramref name="args"/>
-        /// and returns a formatted console report with per-suite pass/fail counts and failure details.
+        /// one suite at a time across Unity frames, printing live per-suite results and a final summary.
         /// </summary>
         /// <param name="args">
-        /// Optional filter argument (<c>all</c>, <c>ui</c>, suite number <c>1..16</c>, or suite keyword).
+        /// Optional filter argument (<c>all</c>, <c>ui</c>, suite number <c>1..17</c>, or suite keyword).
         /// </param>
-        /// <returns>Formatted test execution report string printed to the developer console.</returns>
+        /// <returns>Initial status banner printed to the developer console.</returns>
         public static string RunCommand(params string[] args)
         {
             string filter = (args != null && args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]))
@@ -47,6 +46,9 @@ namespace CustomSkillFramework
                 : string.Empty;
 
             CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: enter (filter='{filter}').");
+
+            if (runnerActive)
+                return "[WARN] A CustomSkillFramework test run is already in progress. Please wait for it to finish.";
 
             bool runUi = string.Equals(filter, FILTER_UI, StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(filter, FILTER_SUITE_10, StringComparison.OrdinalIgnoreCase) ||
@@ -56,113 +58,128 @@ namespace CustomSkillFramework
                                        string.Equals(filter, FILTER_ALL, StringComparison.OrdinalIgnoreCase) ||
                                        (!string.IsNullOrEmpty(filter) && FILTER_PHYSICS.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
 
-            ArmPostTestHealthMonitor($"RunCommand({filter}):SyncStart");
-
-            var report = new StringBuilder();
-            report.AppendLine("=== CustomSkillFramework Automated Regression Suite ===");
-
-            var sw = Stopwatch.StartNew();
-            int ranCount = CustomSkillTestSuiteCatalog.RunFilteredSyncSuites(filter, report, out int totalPassed, out int totalChecks, out int failedSuites);
-            sw.Stop();
-            SetHealthMonitorPhase($"RunCommand({filter}):AfterSync");
-
-            if (ranCount == 0 && !runUi && !runPhysicsCoroutine)
+            List<NamedSuite> matchingSync = CustomSkillTestSuiteCatalog.GetMatchingSyncSuites(filter);
+            if (matchingSync.Count == 0 && !runUi && !runPhysicsCoroutine)
             {
                 CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: early exit (no suite matched filter='{filter}').");
                 return $"No test suite matched filter '{filter}'. Valid filters: all, ui, 1..17, registry, advancement, modifiers, triggers, hidden, guild, enchant, reflection, compat, material, combat, magic, physics, sva, pcao, vampire.";
             }
 
-            if (ranCount > 0)
-                report.AppendLine(CustomSkillTestSuiteCatalog.FormatRunnerSummary(totalPassed, totalChecks, ranCount, failedSuites, sw.ElapsedMilliseconds));
-
-            ScheduleCoroutineSuites(report, runPhysicsCoroutine, runUi);
-
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.RunCommand: exit (ranCount={ranCount}, totalPassed={totalPassed}/{totalChecks}, failedSuites={failedSuites}, elapsedMs={sw.ElapsedMilliseconds}).");
-            return report.ToString();
-        }
-
-        private static void ScheduleCoroutineSuites(StringBuilder report, bool runPhysicsCoroutine, bool runUi)
-        {
-            if (runPhysicsCoroutine && runUi)
-            {
-                TryStartCoroutineSuite(
-                    report,
-                    SUITE_14_LABEL,
-                    "14. Live 3D Physics & 10. End-to-End UI Suites queued sequentially (results will print to console in ~3-4s).",
-                    ref combatCoroutineRunning,
-                    onDone => Suite14_LivePhysicsCoroutineTests.Run(() =>
-                    {
-                        onDone?.Invoke();
-                        var chainedReport = new StringBuilder();
-                        TryStartCoroutineSuite(
-                            chainedReport,
-                            SUITE_10_LABEL,
-                            "10. End-to-End UI Feature Suite started.",
-                            ref uiSuiteRunning,
-                            onUiDone => Suite10_EndToEndUiCoroutineTests.Run(onUiDone));
-                    }));
-            }
-            else if (runPhysicsCoroutine)
-            {
-                TryStartCoroutineSuite(
-                    report,
-                    SUITE_14_LABEL,
-                    "14. Live 3D Physics, Projectiles & EnemyAttack Coroutine started (results will print to console in ~1-2s).",
-                    ref combatCoroutineRunning,
-                    onDone => Suite14_LivePhysicsCoroutineTests.Run(onDone));
-            }
-            else if (runUi)
-            {
-                TryStartCoroutineSuite(
-                    report,
-                    SUITE_10_LABEL,
-                    "10. End-to-End UI Feature Suite started (results will print to console in ~2s).",
-                    ref uiSuiteRunning,
-                    onDone => Suite10_EndToEndUiCoroutineTests.Run(onDone));
-            }
-        }
-
-        private static void TryStartCoroutineSuite(
-            StringBuilder report,
-            string suiteLabel,
-            string startedMessage,
-            ref bool isRunningFlag,
-            Func<Action, IEnumerator> coroutineFactory)
-        {
             EnsureRunnerComponent();
             if (instance == null)
             {
-                UnityEngine.Debug.LogWarning($"[CustomSkillFramework] {suiteLabel}: Could not attach CustomSkillTestRunner host.");
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.TryStartCoroutineSuite: early exit ({suiteLabel}, host instance null).");
-                report.AppendLine($"[FAIL] {suiteLabel}: Could not attach CustomSkillTestRunner host.");
-                return;
+                UnityEngine.Debug.LogWarning("[CustomSkillFramework] Could not attach CustomSkillTestRunner host.");
+                return "[FAIL] Could not attach CustomSkillTestRunner host.";
             }
 
-            if (isRunningFlag)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillTestRunner.TryStartCoroutineSuite: early exit ({suiteLabel} already running).");
-                report.AppendLine($"[WARN] {suiteLabel} is already running.");
-                return;
-            }
+            ArmPostTestHealthMonitor($"RunCommand({filter}):Start");
+            runnerActive = true;
+            instance.StartCoroutine(RunSequentialQueueCoroutine(filter, matchingSync, runPhysicsCoroutine, runUi));
+            return $"=== CustomSkillFramework Automated Regression Suite ({(string.IsNullOrEmpty(filter) ? FILTER_ALL : filter)}) started — running sequentially ===";
+        }
 
-            isRunningFlag = true;
-            bool isUiSuite = string.Equals(suiteLabel, SUITE_10_LABEL, StringComparison.Ordinal);
-            SetHealthMonitorPhase($"Coroutine.{suiteLabel}:Start");
-            // Seed deterministic PRNG and isolate external VCEH subscribers for coroutine suites
-            UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(isUiSuite ? UI_COROUTINE_PRNG_SEED : PHYSICS_COROUTINE_PRNG_SEED);
+        private static IEnumerator RunSequentialQueueCoroutine(
+            string filter,
+            List<NamedSuite> matchingSync,
+            bool runPhysicsCoroutine,
+            bool runUi)
+        {
+            var totalWatch = Stopwatch.StartNew();
+            int totalPassed = 0;
+            int totalChecks = 0;
+            int failedSuites = 0;
+            int syncRanCount = 0;
+
+            bool prevVerbose = CustomSkillFrameworkMod.VerboseLogging;
+            CustomSkillFrameworkMod.VerboseLogging = false;
+            CustomTomeOfBattleCompat.BeginTestSuiteIsolation();
             CustomCombatEventHandlerCompat.BeginTestSuiteIsolation();
-            instance.StartCoroutine(coroutineFactory(() =>
+            CustomMaterialLootHook.BeginTestSuiteIsolation();
+
+            try
+            {
+                for (int i = 0; i < matchingSync.Count; i++)
+                {
+                    if (matchingSync[i].Number > 14)
+                        continue;
+
+                    string suiteReport = CustomSkillTestSuiteCatalog.ExecuteSingleSyncSuite(
+                        matchingSync[i], ref totalPassed, ref totalChecks, ref failedSuites);
+                    syncRanCount++;
+                    Wenzil.Console.Console.Log(suiteReport);
+                    yield return null;
+                }
+
+                if (runPhysicsCoroutine)
+                {
+                    yield return RunSingleCoroutineSuite(
+                        SUITE_14_LABEL,
+                        PHYSICS_COROUTINE_PRNG_SEED,
+                        onDone => Suite14_LivePhysicsCoroutineTests.Run(onDone));
+                    yield return null;
+                }
+
+                for (int i = 0; i < matchingSync.Count; i++)
+                {
+                    if (matchingSync[i].Number <= 14)
+                        continue;
+
+                    string suiteReport = CustomSkillTestSuiteCatalog.ExecuteSingleSyncSuite(
+                        matchingSync[i], ref totalPassed, ref totalChecks, ref failedSuites);
+                    syncRanCount++;
+                    Wenzil.Console.Console.Log(suiteReport);
+                    yield return null;
+                }
+
+                if (runUi)
+                {
+                    yield return RunSingleCoroutineSuite(
+                        SUITE_10_LABEL,
+                        UI_COROUTINE_PRNG_SEED,
+                        onDone => Suite10_EndToEndUiCoroutineTests.Run(onDone));
+                    yield return null;
+                }
+            }
+            finally
+            {
+                CustomMaterialLootHook.EndTestSuiteIsolation();
+                CustomCombatEventHandlerCompat.EndTestSuiteIsolation();
+                CustomTomeOfBattleCompat.EndTestSuiteIsolation();
+                CustomSkillFrameworkMod.VerboseLogging = prevVerbose;
+                totalWatch.Stop();
+                SetHealthMonitorPhase($"RunCommand({filter}):Complete");
+                runnerActive = false;
+
+                if (syncRanCount > 0)
+                {
+                    string summary = CustomSkillTestSuiteCatalog.FormatRunnerSummary(
+                        totalPassed, totalChecks, syncRanCount, failedSuites, totalWatch.ElapsedMilliseconds);
+                    Wenzil.Console.Console.Log(summary);
+                }
+            }
+        }
+
+        private static IEnumerator RunSingleCoroutineSuite(
+            string suiteLabel,
+            int prngSeed,
+            Func<Action, IEnumerator> coroutineFactory)
+        {
+            SetHealthMonitorPhase($"Coroutine.{suiteLabel}:Start");
+            UnityEngine.Random.State prevRng = CustomSkillTestHarness.BeginDeterministicRng(prngSeed);
+            bool finished = false;
+            try
+            {
+                yield return instance.StartCoroutine(coroutineFactory(() => finished = true));
+                while (!finished)
+                    yield return null;
+            }
+            finally
             {
                 SetHealthMonitorPhase($"Coroutine.{suiteLabel}:End");
-                CustomCombatEventHandlerCompat.EndTestSuiteIsolation();
                 CustomSkillTestHarness.RestoreRng(prevRng);
-                if (isUiSuite)
-                    uiSuiteRunning = false;
-                else
-                    combatCoroutineRunning = false;
-            }));
-            report.AppendLine($"[RUNNING] {startedMessage}");
+            }
         }
+
 
         internal static bool IsSuiteOutcomePassed(SuiteOutcome outcome)
         {
@@ -205,7 +222,7 @@ namespace CustomSkillFramework
 
         private void Update()
         {
-            PostTestHealthMonitor.Tick(uiSuiteRunning || combatCoroutineRunning);
+            PostTestHealthMonitor.Tick(runnerActive);
         }
     }
 }

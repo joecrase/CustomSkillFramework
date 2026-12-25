@@ -24,6 +24,59 @@ namespace CustomSkillFramework
 
         private static readonly HashSet<ulong> processedItemUids = new HashSet<ulong>();
         private static bool isHooked = false;
+        private static EventHandler<EnemyLootSpawnedEventArgs> stashedExternalEnemyLootHandlers;
+        private static int lootIsolationDepth = 0;
+
+        /// <summary>
+        /// Temporarily removes external <see cref="EnemyEntity.OnLootSpawned"/> subscribers (such as
+        /// <c>GuaranteedIngredientLootdrops</c> which assumes <c>EntityBehaviour != null</c>) while
+        /// keeping CSF's own <see cref="HandleEnemyLootSpawned"/> active during automated tests.
+        /// </summary>
+        internal static void BeginTestSuiteIsolation()
+        {
+            lootIsolationDepth++;
+            if (lootIsolationDepth > 1)
+                return;
+
+            System.Reflection.FieldInfo evtField = typeof(EnemyEntity).GetField(
+                nameof(EnemyEntity.OnLootSpawned),
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            if (evtField == null)
+                return;
+
+            var current = evtField.GetValue(null) as EventHandler<EnemyLootSpawnedEventArgs>;
+            if (current == null)
+                return;
+
+            stashedExternalEnemyLootHandlers = null;
+            Delegate[] invocationList = current.GetInvocationList();
+            for (int i = 0; i < invocationList.Length; i++)
+            {
+                if (invocationList[i] is EventHandler<EnemyLootSpawnedEventArgs> handler &&
+                    handler != HandleEnemyLootSpawned)
+                {
+                    EnemyEntity.OnLootSpawned -= handler;
+                    stashedExternalEnemyLootHandlers += handler;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Restores any external <see cref="EnemyEntity.OnLootSpawned"/> subscribers stashed by
+        /// <see cref="BeginTestSuiteIsolation"/>.
+        /// </summary>
+        internal static void EndTestSuiteIsolation()
+        {
+            if (lootIsolationDepth <= 0)
+                return;
+
+            lootIsolationDepth--;
+            if (lootIsolationDepth > 0 || stashedExternalEnemyLootHandlers == null)
+                return;
+
+            EnemyEntity.OnLootSpawned += stashedExternalEnemyLootHandlers;
+            stashedExternalEnemyLootHandlers = null;
+        }
 
         /// <summary>
         /// Subscribes to loot-table, enemy-spawn, and trade-window events once per session.

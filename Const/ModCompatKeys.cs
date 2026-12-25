@@ -225,6 +225,10 @@
         internal const string NB_FIELD_HITS = "Hits";
         internal const string NB_FIELD_DAMAGE_BY = "DamageBy";
 
+        // Daggerfall Enemy Expansion (DEX / DaggerfallBestiaryProject)
+        internal const string MOD_DAGGERFALL_ENEMY_EXPANSION = "Daggerfall Enemy Expansion";
+        internal const string GUID_DAGGERFALL_ENEMY_EXPANSION = "76557441-7025-402e-a145-e3e1a28a093d";
+
         // Shared Formula & Telemetry Provider Labels
         internal const string LABEL_VCEH = "VCEH";
         internal const string LABEL_SVA = "SVA";

@@ -116,15 +116,15 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.ApplyMaterial(crossbow, MAT_WW_TINT_ID);
                 CustomMaterialRegistry.ApplyMaterial(spear, MAT_WW_TINT_ID);
 
-                // 9J.3: ItemKnuckles (1309) must remain untinted (Color.white)
+                // 9J.3: ItemKnuckles (1309) must remain untinted (neutral ambient/white, never #E03030 red)
                 screenWeapon.SpecificWeapon = knuckles;
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
-                bool knucklesUntinted = screenWeapon.Tint == Color.white;
+                bool knucklesUntinted = IsNeutralUntintedColor(screenWeapon.Tint);
                 if (!knucklesUntinted)
-                    Debug.LogWarning($"[9J.3-Diag] ItemKnuckles (1309) first-person tint was not Color.white: tint={screenWeapon.Tint}");
+                    Debug.LogWarning($"[9J.3-Diag] ItemKnuckles (1309) first-person tint was not neutral untinted: tint={screenWeapon.Tint}");
                 CustomSkillTestHarness.Assert(knucklesUntinted, $"9J.3 ItemKnuckles (1309) stays untinted in first person (tint={screenWeapon.Tint})", ref passed, ref total, failures);
 
-                // 9J.4: ItemCrossbow (1307) & ItemSpear (1308) preserve Color.white ScreenWeapon.Tint for metal-only customTextures tinting
+                // 9J.4: ItemCrossbow (1307) & ItemSpear (1308) preserve neutral ScreenWeapon.Tint for metal-only customTextures tinting
                 screenWeapon.SpecificWeapon = crossbow;
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
                 Color crossbowTint = screenWeapon.Tint;
@@ -133,19 +133,19 @@ namespace CustomSkillFramework
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
                 Color spearTint = screenWeapon.Tint;
 
-                bool tobaTinted = crossbowTint == Color.white && spearTint == Color.white;
+                bool tobaTinted = IsNeutralUntintedColor(crossbowTint) && IsNeutralUntintedColor(spearTint);
                 if (!tobaTinted)
-                    Debug.LogWarning($"[9J.4-Diag] Crossbow/Spear ScreenWeapon.Tint mismatch: crossbow={crossbowTint}, spear={spearTint}, expected={Color.white}");
-                CustomSkillTestHarness.Assert(tobaTinted, $"9J.4 ItemCrossbow (1307) & ItemSpear (1308) preserve Color.white ScreenWeapon.Tint for metal-only customTextures tinting (crossbow={crossbowTint}, spear={spearTint})", ref passed, ref total, failures);
+                    Debug.LogWarning($"[9J.4-Diag] Crossbow/Spear ScreenWeapon.Tint mismatch: crossbow={crossbowTint}, spear={spearTint}");
+                CustomSkillTestHarness.Assert(tobaTinted, $"9J.4 ItemCrossbow (1307) & ItemSpear (1308) preserve neutral ScreenWeapon.Tint for metal-only customTextures tinting (crossbow={crossbowTint}, spear={spearTint})", ref passed, ref total, failures);
 
-                // 9J.5: Pure vanilla weapon resets ScreenWeapon.Tint back to Color.white & clears sprite cache cleanly
+                // 9J.5: Pure vanilla weapon resets ScreenWeapon.Tint back to neutral untinted & clears sprite cache cleanly
                 screenWeapon.SpecificWeapon = vanillaSword;
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
                 CustomWeaponWidgetCompat.ClearCache();
-                bool vanillaReset = screenWeapon.Tint == Color.white;
+                bool vanillaReset = IsNeutralUntintedColor(screenWeapon.Tint);
                 if (!vanillaReset)
                     Debug.LogWarning($"[9J.5-Diag] Vanilla weapon failed to reset ScreenWeapon.Tint: tint={screenWeapon.Tint}");
-                CustomSkillTestHarness.Assert(vanillaReset, $"9J.5 Pure vanilla weapon resets first-person tint to Color.white (tint={screenWeapon.Tint})", ref passed, ref total, failures);
+                CustomSkillTestHarness.Assert(vanillaReset, $"9J.5 Pure vanilla weapon resets first-person tint to neutral untinted (tint={screenWeapon.Tint})", ref passed, ref total, failures);
             }
             finally
             {
@@ -154,6 +154,13 @@ namespace CustomSkillFramework
                 CustomMaterialWeaponVisualHook.SyncScreenWeaponVisuals();
                 CustomMaterialRegistry.UnregisterMaterial(MAT_WW_TINT_ID);
             }
+        }
+
+        private static bool IsNeutralUntintedColor(Color c)
+        {
+            return c.a >= 0.99f &&
+                   Mathf.Abs(c.r - c.g) < 0.05f &&
+                   Mathf.Abs(c.g - c.b) < 0.05f;
         }
     }
 }

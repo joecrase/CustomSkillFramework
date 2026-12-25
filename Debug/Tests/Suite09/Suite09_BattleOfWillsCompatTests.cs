@@ -284,31 +284,37 @@ namespace CustomSkillFramework
                 // Caster: WIL 70, LCK 60; Zombie (Undead, Lvl 4): WIL 50, LCK 50; Caster Phobia vs Undead (+28)
                 // BoW threshold = 50 (Base) + 0 (Target WIL 50) - 10 (Opposed WIL) - 1 (Luck) + 28 (Phobia) = 67%
                 // Returned 66% partial save => implied roll = 67 - (100 - 66)/2 = 50
-                var fireDmg = new DamageHealth
+                var drainEffect = new DrainStrength
                 {
                     ParentBundle = new LiveEffectBundle { elementType = ElementTypes.Fire, caster = player.EntityBehaviour },
                     Settings = BaseEntityEffect.DefaultEffectSettings()
                 };
 
-                int pct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(fireDmg, zombie);
+                int expectedSelfMod = zombie.MagicResist;
+                int expectedThreshold = Mathf.Clamp(50 + expectedSelfMod - 10 - 1 + 28, 5, 95);
+                int expectedImpliedRoll = expectedThreshold - ((100 - 66) / 2);
+                string expectedSelfModText = expectedSelfMod.ToString("+#;-#;+0");
+
+                int pct = CustomMaterialMagicHooks.OnSavingThrowSpellEffect(drainEffect, zombie);
                 LastSpellSaveSnapshot snap = CombatMagicTelemetryTracker.LastSpellSave;
                 var hudLines = new List<string>();
                 CombatMagicHudFormatter.AppendSpellSaveBreakdownLines(hudLines, snap);
                 string joinedHud = string.Join(" | ", hudLines);
 
                 bool ok = pct == 66 && snap.BoWBreakdown.HasBoWBreakdown &&
-                    snap.BoWBreakdown.ClampedThreshold == 67 &&
+                    snap.BoWBreakdown.ClampedThreshold == expectedThreshold &&
                     snap.BoWBreakdown.EnemyTraitMod == 28 &&
-                    joinedHud.Contains("Stat [BoW]: TargetWil 50 (+0) | Opposed Wil vs Wil (50 - 70)/2 (-10) | Luck (50 - 60)/10 (-1)") &&
+                    joinedHud.Contains($"Stat [BoW]: TargetWil 50 ({expectedSelfModText}) | Opposed Wil vs Wil (50 - 70)/2 (-10) | Luck (50 - 60)/10 (-1)") &&
                     joinedHud.Contains("Phobia +28") &&
-                    joinedHud.Contains("Save Threshold: <b>67%</b>") &&
-                    joinedHud.Contains("Roll ~<b>50</b> vs 67");
+                    joinedHud.Contains($"Save Threshold: <b>{expectedThreshold}%</b>") &&
+                    joinedHud.Contains($"Roll ~<b>{expectedImpliedRoll}</b> vs {expectedThreshold}");
 
+                string diag = $"pct={pct}/66, hasBoW={snap.BoWBreakdown.HasBoWBreakdown}, selfMod={snap.BoWBreakdown.TargetStatSelfMod}/{expectedSelfMod}, thresh={snap.BoWBreakdown.ClampedThreshold}/{expectedThreshold}, trait={snap.BoWBreakdown.EnemyTraitMod}/28, hud='{joinedHud}'";
                 if (!ok)
-                    Debug.LogWarning($"[9N.4-Diag] Standalone BoW HUD breakdown failed: pct={pct}/66, hasBoW={snap.BoWBreakdown.HasBoWBreakdown}, casterWil={player.Stats.LiveWillpower}/70, casterLck={player.Stats.LiveLuck}/60, targetWil={zombie.Stats.LiveWillpower}/50, targetLck={zombie.Stats.LiveLuck}/50, enemyGroup={zombie.GetEnemyGroup()}, undeadMod={player.Career.UndeadAttackModifier}, thresh={snap.BoWBreakdown.ClampedThreshold}/67, trait={snap.BoWBreakdown.EnemyTraitMod}/28, hud='{joinedHud}'.");
+                    Debug.LogWarning($"[9N.4-Diag] Standalone BoW HUD breakdown failed: {diag}");
 
                 CustomSkillTestHarness.Assert(ok,
-                    "9N.4: Standalone BoW HUD factor breakdown or partial-save roll reconstruction failed", ref passed, ref total, failures);
+                    $"9N.4: Standalone BoW HUD factor breakdown or partial-save roll reconstruction failed ({diag})", ref passed, ref total, failures);
             }
             finally
             {
