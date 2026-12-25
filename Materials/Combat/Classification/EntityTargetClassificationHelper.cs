@@ -94,6 +94,12 @@ namespace CustomSkillFramework
                     CustomSkillFrameworkMod.LogTrace($"EntityTargetClassificationHelper.GetCachedLocalizedEnemyName: TextManager unavailable for mobileId={mobileId} ({ex.Message}).");
             }
 
+            if (string.IsNullOrEmpty(trimmed) &&
+                DaggerfallEnemyExpansionCompat.TryResolveDexEnemyName(mobileId, out string dexName))
+            {
+                trimmed = dexName;
+            }
+
             localizedEnemyNameCache[mobileId] = trimmed;
             return trimmed;
         }
@@ -107,6 +113,9 @@ namespace CustomSkillFramework
         {
             if (enemy.EntityType == EntityTypes.EnemyClass)
                 return DFCareer.EnemyGroups.Humanoid;
+
+            if (DaggerfallEnemyExpansionCompat.TryResolveDexEnemyGroup(enemy.MobileEnemy.ID, out DFCareer.EnemyGroups dexGroup))
+                return dexGroup;
 
             if (IsFey(enemy.CareerIndex))
                 return DFCareer.EnemyGroups.None;
@@ -164,6 +173,9 @@ namespace CustomSkillFramework
         /// <returns>The matching <see cref="MonsterGroupNames"/> constant, or <see cref="string.Empty"/> if unmapped.</returns>
         internal static string ResolveMonsterGroupName(int enemyId)
         {
+            if (DaggerfallEnemyExpansionCompat.TryResolveDexMonsterGroupName(enemyId, out string dexPacifyGroup))
+                return dexPacifyGroup;
+
             if (IsAtronach(enemyId))
                 return MonsterGroupNames.ATRONACHS;
 

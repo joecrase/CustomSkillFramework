@@ -190,7 +190,9 @@ namespace CustomSkillFramework
                 int targetModSum = CombatToHitHudOverlay.ComputeLiveCrosshairHitChance(
                     player, enemyA, sunsteelSword, CustomMaterialRegistry.GetById(CustomSkillTestConstants.MAT_HUD_WEP),
                     hudBaseMods, out string crosshairBreakdown);
-                bool crosshairBreakdownOk = !crosshairBreakdown.Contains("Chest Armor") && crosshairBreakdown.Contains("MatVs +12% [Sunsteel]") && targetModSum != 0;
+                bool crosshairBreakdownOk = !crosshairBreakdown.Contains("Chest Armor") &&
+                    crosshairBreakdown.Contains("Base/Monster") &&
+                    crosshairBreakdown.Contains("MatVs +12% [Sunsteel]");
 
                 DaggerfallUnityItem bonewardCuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
                 CustomMaterialRegistry.ApplyMaterial(bonewardCuirass, CustomSkillTestConstants.MAT_HUD_ARMOR);

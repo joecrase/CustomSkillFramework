@@ -103,7 +103,11 @@ namespace CustomSkillFramework
                 // Section 9N: SphincterVision Battle of Wills standalone & Hybrid (BoW + MightyMagick)
                 Suite09_BattleOfWillsCompatTests.Run(ref passed, ref total, failures);
 
+                // Section 9O: Daggerfall Enemy Expansion (DEX) 35 monsters & 15 custom enemy classes
+                Suite09_DaggerfallEnemyExpansionCompatTests.Run(ref passed, ref total, failures);
+
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
+
 
 
 
@@ -139,6 +143,7 @@ namespace CustomSkillFramework
             NoticeBoardsCompat.ClearSelfTestOverrides();
             MightyMagickCompat.ClearSelfTestOverrides();
             BattleOfWillsCompat.ClearSelfTestOverrides();
+            DaggerfallEnemyExpansionCompat.ClearSelfTestOverrides();
             CombatToHitHudOverlay.ResetCrosshairTargetForTest();
             CombatToHitHudOverlay.ResetLastAttackForTest();
             CombatAttributionTracker.Clear();
