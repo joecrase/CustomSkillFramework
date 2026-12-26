@@ -250,6 +250,14 @@
         internal const int CAP_TYPE_LEATHER = 0;
         internal const int CAP_TYPE_CHAIN = 1;
         internal const int CAP_TYPE_PLATE = 2;
+        internal const string CAP_SETTINGS_SECTION_COMPAT = "Compatibility";
+        internal const string CAP_SETTINGS_KEY_INJECT_VANILLA = "InjectVanillaCapVariants";
+        internal const string CAP_PROXY_ASSEMBLY_NAME = "CustomSkillFramework.CapDynamicProxy";
+        internal const string CAP_PROXY_MODULE_NAME = "CapDynamicProxy.dll";
+        internal const string CAP_PROP_INVENTORY_TEXTURE_RECORD = "InventoryTextureRecord";
+        internal const string CAP_GETTER_INVENTORY_TEXTURE_RECORD = "get_InventoryTextureRecord";
+        internal const string CAP_PROP_CURRENT_VARIANT = "CurrentVariant";
+        internal const string CAP_SETTER_CURRENT_VARIANT = "set_CurrentVariant";
 
         // Shared Formula & Telemetry Provider Labels
         internal const string LABEL_VCEH = "VCEH";

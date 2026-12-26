@@ -19,14 +19,6 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialCapVisualBridge"/>
     public static class CustomMaterialCapDynamicSubclassBridge
     {
-        private const string DYNAMIC_ASSEMBLY_NAME = "CustomSkillFramework.CapDynamicProxy";
-        private const string DYNAMIC_MODULE_NAME = "CapDynamicProxy.dll";
-        private const string PROP_INVENTORY_TEXTURE_RECORD = "InventoryTextureRecord";
-        private const string GETTER_INVENTORY_TEXTURE_RECORD = "get_InventoryTextureRecord";
-        private const string PROP_CURRENT_VARIANT = "CurrentVariant";
-        private const string SETTER_CURRENT_VARIANT = "set_CurrentVariant";
-
-
         private static readonly string[] CapItemClassNames =
         {
             "VanillaArmorReplacer.ItemCuirass",       // 1300
@@ -52,17 +44,27 @@ namespace CustomSkillFramework
         /// </summary>
         public static void EnsureInstalled()
         {
-            if (installAttempted || !CustomMaterialCapCompat.IsCapActive || DaggerfallUnity.Instance?.ItemHelper == null)
+            if (installAttempted)
                 return;
+
+            if (!CustomMaterialCapCompat.IsCapActive || DaggerfallUnity.Instance?.ItemHelper == null)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomMaterialCapDynamicSubclassBridge.EnsureInstalled: early exit (CAP inactive or ItemHelper null).");
+                return;
+            }
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CustomMaterialCapDynamicSubclassBridge.EnsureInstalled: entry.");
 
             installAttempted = true;
             ItemHelper helper = DaggerfallUnity.Instance.ItemHelper;
 
             try
             {
-                var asmName = new AssemblyName(DYNAMIC_ASSEMBLY_NAME);
+                var asmName = new AssemblyName(ModCompatKeys.CAP_PROXY_ASSEMBLY_NAME);
                 AssemblyBuilder asmBuilder = AssemblyBuilder.DefineDynamicAssembly(asmName, AssemblyBuilderAccess.Run);
-                ModuleBuilder modBuilder = asmBuilder.DefineDynamicModule(DYNAMIC_MODULE_NAME);
+                ModuleBuilder modBuilder = asmBuilder.DefineDynamicModule(ModCompatKeys.CAP_PROXY_MODULE_NAME);
 
                 FieldInfo dyeColorField = typeof(DaggerfallUnityItem).GetField(
                     "dyeColor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -74,7 +76,11 @@ namespace CustomSkillFramework
                     nameof(CustomMaterialCapCyclingFixBridge.AfterCapCurrentVariantSet), BindingFlags.Static | BindingFlags.Public);
 
                 if (dyeColorField == null || postHookMethod == null)
+                {
+                    if (CustomSkillFrameworkMod.VerboseLogging)
+                        CustomSkillFrameworkMod.LogTrace("CustomMaterialCapDynamicSubclassBridge.EnsureInstalled: early exit (missing dyeColorField or postHookMethod).");
                     return;
+                }
 
                 int registeredCount = 0;
                 for (int i = 0; i < CapItemClassNames.Length; i++)
@@ -143,14 +149,6 @@ namespace CustomSkillFramework
                 {
                     item.dyeColor = DyeColors.Chain;
                 }
-
-                if (CustomSkillFrameworkMod.VerboseLogging && rawMat >= (int)ArmorMaterialTypes.Steel)
-                {
-                    int invArch = item.InventoryTextureArchive;
-                    bool hasNewDyeKey = CustomMaterialItemTintHelper.HasSeededImageKeyForTest((int)item.dyeColor, invArch, actualRecord, true);
-                    CustomSkillFrameworkMod.LogTrace(
-                        $"CustomMaterialCapDynamicSubclassBridge.OnCapInventoryTextureRecordRead: type={item.GetType().Name}, tpl={item.TemplateIndex}, rawMat={rawMat}, msg={item.message}, activeType={activeType}, var={variant}, invArch={invArch}, actualRec={actualRecord}, hasNewKey={hasNewDyeKey}, injected={isInjected} ({vArch}:{vRec}), prevDye={previousDyeColor}, newDye={(int)item.dyeColor}.");
-                }
                 return;
             }
 
@@ -184,7 +182,7 @@ namespace CustomSkillFramework
             MethodInfo postVariantHook)
         {
             PropertyInfo baseProp = baseCapType.GetProperty(
-                PROP_INVENTORY_TEXTURE_RECORD, BindingFlags.Instance | BindingFlags.Public);
+                ModCompatKeys.CAP_PROP_INVENTORY_TEXTURE_RECORD, BindingFlags.Instance | BindingFlags.Public);
             MethodInfo baseGetter = baseProp?.GetGetMethod();
             if (baseGetter == null || !baseGetter.IsVirtual)
                 return null;
@@ -217,7 +215,7 @@ namespace CustomSkillFramework
             // OnCapInventoryTextureRecordRead(this, savedDye);
             // return record;
             MethodBuilder getMb = tb.DefineMethod(
-                GETTER_INVENTORY_TEXTURE_RECORD,
+                ModCompatKeys.CAP_GETTER_INVENTORY_TEXTURE_RECORD,
                 MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
                 typeof(int),
                 Type.EmptyTypes);
@@ -243,19 +241,19 @@ namespace CustomSkillFramework
             il.Emit(OpCodes.Ret);
 
             PropertyBuilder pb = tb.DefineProperty(
-                PROP_INVENTORY_TEXTURE_RECORD,
+                ModCompatKeys.CAP_PROP_INVENTORY_TEXTURE_RECORD,
                 PropertyAttributes.None,
                 typeof(int),
                 null);
             pb.SetGetMethod(getMb);
 
             PropertyInfo baseVarProp = baseCapType.GetProperty(
-                PROP_CURRENT_VARIANT, BindingFlags.Instance | BindingFlags.Public);
+                ModCompatKeys.CAP_PROP_CURRENT_VARIANT, BindingFlags.Instance | BindingFlags.Public);
             MethodInfo baseVarSetter = baseVarProp?.GetSetMethod();
             if (baseVarSetter != null && baseVarSetter.IsVirtual && preVariantHook != null && postVariantHook != null)
             {
                 MethodBuilder setVarMb = tb.DefineMethod(
-                    SETTER_CURRENT_VARIANT,
+                    ModCompatKeys.CAP_SETTER_CURRENT_VARIANT,
                     MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
                     typeof(void),
                     new[] { typeof(int) });
@@ -274,7 +272,7 @@ namespace CustomSkillFramework
                 varIl.Emit(OpCodes.Ret);
 
                 PropertyBuilder varPb = tb.DefineProperty(
-                    PROP_CURRENT_VARIANT,
+                    ModCompatKeys.CAP_PROP_CURRENT_VARIANT,
                     PropertyAttributes.None,
                     typeof(int),
                     null);

@@ -55,9 +55,6 @@ namespace CustomSkillFramework
     /// <seealso cref="CustomMaterialCapVisualBridge"/>
     internal static class CustomMaterialCapVanillaVariantBridge
     {
-        private const string SETTINGS_SECTION_COMPAT = "Compatibility";
-        private const string SETTINGS_KEY_INJECT_VANILLA_CAP = "InjectVanillaCapVariants";
-
         private static bool? testOverrideEnableVanillaInjection;
 
         /// <summary>
@@ -76,7 +73,7 @@ namespace CustomSkillFramework
                 {
                     var settings = selfMod.GetSettings();
                     if (settings != null)
-                        return settings.GetBool(SETTINGS_SECTION_COMPAT, SETTINGS_KEY_INJECT_VANILLA_CAP);
+                        return settings.GetBool(ModCompatKeys.CAP_SETTINGS_SECTION_COMPAT, ModCompatKeys.CAP_SETTINGS_KEY_INJECT_VANILLA);
                 }
                 return false;
             }
@@ -222,21 +219,24 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Builds a custom-tinted <see cref="ImageData"/> frame from a vanilla <c>245..252</c> sprite.
+        /// Builds a custom-tinted <see cref="ImageData"/> frame from a vanilla <c>245..252</c> sprite,
+        /// stripping <c>0x0F</c> mask pixels when <paramref name="removeMask"/> is <see langword="true"/>
+        /// (inventory grid icons) while preserving paperdoll mask cutouts when <see langword="false"/>.
         /// </summary>
         public static bool TryBuildTintedVanillaSourceImageData(
             int vanillaArchive,
             int vanillaRecord,
             Color? metalTint,
             Color? leatherTint,
-            out ImageData result)
+            out ImageData result,
+            bool removeMask = false)
         {
             result = default;
             if (!EnableVanillaVariantInjection || DaggerfallUnity.Instance?.ItemHelper == null)
                 return false;
 
             var probe = new VanillaTextureProbeItem(vanillaArchive, vanillaRecord, DyeColors.Steel);
-            ImageData vanillaImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(probe, removeMask: false);
+            ImageData vanillaImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(probe, removeMask: removeMask);
             if (vanillaImg.texture == null)
                 return false;
 

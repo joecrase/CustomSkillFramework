@@ -479,6 +479,40 @@ namespace CustomSkillFramework
                 StoreCustomImageKeys(cache, def.MaterialId, customDyeSlot, dollArchive, record, data);
         }
 
+        internal static void SeedCustomImageDataPairForItem(
+            DaggerfallUnityItem item,
+            CustomMaterialDefinition def,
+            int archive,
+            int record,
+            ImageData inventoryData,
+            ImageData paperDollData)
+        {
+            if (item == null || def == null || inventoryData.texture == null)
+                return;
+
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (helper == null || itemImagesField == null)
+                return;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return;
+
+            int customDyeSlot = ResolveSafeCustomDyeSlot(def.MaterialId, def.MaterialValue);
+            item.dyeColor = (DyeColors)customDyeSlot;
+
+            ImageData doll = paperDollData.texture != null ? paperDollData : inventoryData;
+            cache[MakeImageKey(customDyeSlot, archive, record, removeMask: true)] = inventoryData;
+            cache[MakeImageKey(customDyeSlot, archive, record, removeMask: false)] = doll;
+
+            int dollArchive = item.PlayerTextureArchive;
+            if (dollArchive != 0 && dollArchive != archive)
+            {
+                cache[MakeImageKey(customDyeSlot, dollArchive, record, removeMask: true)] = inventoryData;
+                cache[MakeImageKey(customDyeSlot, dollArchive, record, removeMask: false)] = doll;
+            }
+        }
+
         internal static void SeedExplicitDyeSlotForItem(
             DaggerfallUnityItem item,
             int dyeSlot,

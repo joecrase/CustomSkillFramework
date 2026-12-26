@@ -80,7 +80,6 @@ namespace CustomSkillFramework
         private static FieldInfo instanceField;
         private static FieldInfo textureArchiveField;
         private static FieldInfo universalArmorTypesField;
-        private static FieldInfo useCycleVariantField;
         private static FieldInfo convertToField;
         private static FieldInfo variantsLeatherField;
         private static FieldInfo variantsChainField;
@@ -533,6 +532,8 @@ namespace CustomSkillFramework
                 float tierScale = ResolveTierStatMultiplier(activeType);
                 item.weightInKg = Mathf.Max(0.01f, baseWeight * def.WeightMultiplier * tierScale);
                 CustomMaterialCapVisualBridge.ApplyCapVisuals(item, def, activeType, GetVariantFromMessage(item.message));
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomMaterialCapCompat.EnforceCapCyclingBoundaries: enforced '{def.MaterialId}' -> type={activeType}, variant={GetVariantFromMessage(item.message)}, msg={item.message}.");
             }
 
             return changed;
@@ -761,17 +762,6 @@ namespace CustomSkillFramework
 
             for (int recIdx = 0; recIdx <= 6; recIdx++)
             {
-                int maxAcrossTiers = 1;
-                for (int t = ModCompatKeys.CAP_TYPE_LEATHER; t <= ModCompatKeys.CAP_TYPE_PLATE; t++)
-                {
-                    int tierCount = Mathf.Clamp(
-                        ResolveBaseCapOnlyVariantCount(null, t, recIdx) + GetVanillaRecordsForCapSlot(recIdx, t).Length,
-                        1,
-                        MAX_CAP_VARIANT_PROBE);
-                    if (tierCount > maxAcrossTiers)
-                        maxAcrossTiers = tierCount;
-                }
-
                 for (int t = ModCompatKeys.CAP_TYPE_LEATHER; t <= ModCompatKeys.CAP_TYPE_PLATE; t++)
                 {
                     int targetCount = Mathf.Clamp(
@@ -810,7 +800,6 @@ namespace CustomSkillFramework
                     instanceField = capMainType.GetField(ModCompatKeys.CAP_FIELD_INSTANCE, flags);
                     textureArchiveField = capMainType.GetField(ModCompatKeys.CAP_FIELD_TEXTURE_ARCHIVE, flags);
                     universalArmorTypesField = capMainType.GetField(ModCompatKeys.CAP_FIELD_UNIVERSAL_ARMOR_TYPES, flags);
-                    useCycleVariantField = capMainType.GetField(ModCompatKeys.CAP_FIELD_USE_CYCLE_VARIANT, flags);
                     convertToField = capMainType.GetField(ModCompatKeys.CAP_FIELD_CONVERT_TO, flags);
                     variantsLeatherField = capMainType.GetField(ModCompatKeys.CAP_FIELD_VARIANTS_LEATHER, flags);
                     variantsChainField = capMainType.GetField(ModCompatKeys.CAP_FIELD_VARIANTS_CHAIN, flags);

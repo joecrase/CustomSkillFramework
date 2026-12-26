@@ -37,6 +37,18 @@ namespace CustomSkillFramework
     /// | 9P.5    | SVA, PCAO, MightyMagick &amp; OnArmorHitType parity on | Resolves active CAP tier (Leather/Chain/ |
     /// |         | spoofed CAP items (nativeMaterialValue 512..521)   | Plate) &amp; raw material without masking    |
     /// +---------+----------------------------------------------------+------------------------------------------+
+    /// | 9P.6    | All 12 vanilla materials x 7 CAP slots x 3 tiers   | Omits vanilla Leather on Iron+; wraps &amp;  |
+    /// |         | cycling (CustomMaterialCapCyclingFixBridge)        | preserves LeftShift+Use without gaps     |
+    /// +---------+----------------------------------------------------+------------------------------------------+
+    /// | 9P.7    | All 8 race/gender archives (112350..112357) &amp;      | Resolves ItemHelm vs body archives &amp;     |
+    /// |         | Mithril vs Iron per-material dye isolation         | keeps per-material dye slots isolated    |
+    /// +---------+----------------------------------------------------+------------------------------------------+
+    /// | 9P.8    | Custom material :vanilla tokens &amp; on-demand Plate  | Resolves injected vanilla slots &amp; seeds  |
+    /// |         | tier seeding on LeftShift+Use cycling              | customDyeSlot on demand without blanks   |
+    /// +---------+----------------------------------------------------+------------------------------------------+
+    /// | 9P.9    | Legacy DFU &amp; custom enchantments across CAP &amp;      | Preserves legacyMagic, customMagic &amp;     |
+    /// |         | injected vanilla variant cycling                   | custom/vanilla dyes across cycling       |
+    /// +---------+----------------------------------------------------+------------------------------------------+
     /// </code>
     /// </remarks>
     /// <seealso cref="CustomMaterialCapCompat"/>

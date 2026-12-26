@@ -26,12 +26,22 @@ namespace CustomSkillFramework
         public static void Initialize()
         {
             if (isInitialized)
+            {
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomMaterialCapLootSync.Initialize: early exit (already initialized).");
                 return;
+            }
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CustomMaterialCapLootSync.Initialize: entry.");
 
             CustomMaterialCapDynamicSubclassBridge.EnsureInstalled();
             PlayerActivate.OnLootSpawned += HandleContainerLootSpawned;
             EnemyDeath.OnEnemyDeath += HandleEnemyDeath;
             isInitialized = true;
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CustomMaterialCapLootSync.Initialize: exit (subscribed to container loot & enemy death).");
         }
 
         /// <summary>
@@ -69,6 +79,10 @@ namespace CustomSkillFramework
                 if (CustomMaterialItemApplier.ApplyDefinitionToItem(item, mat))
                     restored++;
             }
+
+            if (restored > 0 && CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomMaterialCapLootSync.RestoreCustomMaterialsOnCapItems: exit (restored {restored} CAP item(s)).");
+
             return restored;
         }
 

@@ -84,16 +84,35 @@ namespace CustomSkillFramework
                 {
                     int variant = allowedVariants[i];
                     int record = ResolveCapRecordForTypeAndVariant(item, tierType, variant);
-                    string memoKey = $"{def.MaterialId}:{archive}:{record}";
                     bool isVanillaInjected = CustomMaterialCapCompat.TryResolveInjectedVanillaSource(
                         item, tierType, variant, out int vanillaArch, out int vanillaRec);
 
+                    if (isVanillaInjected)
+                    {
+                        string memoKeyInv = $"{def.MaterialId}:{archive}:{record}:INV";
+                        if (!builtImageDataCache.TryGetValue(memoKeyInv, out ImageData invData) || invData.texture == null)
+                        {
+                            if (!TryBuildTintedVanillaSourceImageData(vanillaArch, vanillaRec, metalTint, leatherTint, out invData, removeMask: true))
+                                continue;
+                            builtImageDataCache[memoKeyInv] = invData;
+                        }
+
+                        string memoKeyDoll = $"{def.MaterialId}:{archive}:{record}:DOLL";
+                        if (!builtImageDataCache.TryGetValue(memoKeyDoll, out ImageData dollData) || dollData.texture == null)
+                        {
+                            if (!TryBuildTintedVanillaSourceImageData(vanillaArch, vanillaRec, metalTint, leatherTint, out dollData, removeMask: false))
+                                dollData = invData;
+                            builtImageDataCache[memoKeyDoll] = dollData;
+                        }
+
+                        CustomMaterialItemTintHelper.SeedCustomImageDataPairForItem(item, def, archive, record, invData, dollData);
+                        continue;
+                    }
+
+                    string memoKey = $"{def.MaterialId}:{archive}:{record}";
                     if (!builtImageDataCache.TryGetValue(memoKey, out ImageData builtData) || builtData.texture == null)
                     {
-                        bool built = isVanillaInjected
-                            ? TryBuildTintedVanillaSourceImageData(vanillaArch, vanillaRec, metalTint, leatherTint, out builtData)
-                            : TryBuildTintedCapImageData(archive, record, metalTint, leatherTint, out builtData);
-                        if (!built)
+                        if (!TryBuildTintedCapImageData(archive, record, metalTint, leatherTint, out builtData))
                             continue;
 
                         builtImageDataCache[memoKey] = builtData;
@@ -146,12 +165,6 @@ namespace CustomSkillFramework
 
                     int dyeKey = targetDye != DyeColors.Unchanged ? (int)targetDye : (int)DyeColors.Chain;
                     SeedVanillaMaskPairForSlot(item, dyeKey, archive, capRecord, vanillaArch, vanillaRec, targetDye);
-
-                    if (CustomSkillFrameworkMod.VerboseLogging && rawMat >= (int)ArmorMaterialTypes.Steel)
-                    {
-                        CustomSkillFrameworkMod.LogTrace(
-                            $"CustomMaterialCapVisualBridge.SyncVanillaCapItemVisuals: seeded tpl={item.TemplateIndex}, rawMat={rawMat}, tier={tierType}, var={variant}, capArch={archive}, capRec={capRecord}, src={vanillaArch}:{vanillaRec}, dyeKey={dyeKey}.");
-                    }
                 }
             }
         }
@@ -285,10 +298,11 @@ namespace CustomSkillFramework
             int vanillaRecord,
             Color? metalTint,
             Color? leatherTint,
-            out ImageData result)
+            out ImageData result,
+            bool removeMask = false)
         {
             return CustomMaterialCapVanillaVariantBridge.TryBuildTintedVanillaSourceImageData(
-                vanillaArchive, vanillaRecord, metalTint, leatherTint, out result);
+                vanillaArchive, vanillaRecord, metalTint, leatherTint, out result, removeMask);
         }
 
         private static bool TryBuildVanillaPaletteDyedImageData(
