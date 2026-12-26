@@ -119,7 +119,7 @@ namespace CustomSkillFramework
                     continue;
                 if (capTemplate != (int)armorType)
                     ItemBuilder.ApplyArmorSettings(piece, gender, race, ArmorMaterialTypes.Iron);
-                if (!CustomMaterialLootHook.ItemMatchesTargetTags(piece, mat.TargetWeaponTags))
+                if (!CustomMaterialLootHook.ItemMatchesTargetTags(piece, mat.TargetArmorTags))
                     continue;
 
 

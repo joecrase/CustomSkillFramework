@@ -35,6 +35,7 @@ namespace CustomSkillFramework
                 VerifyCustomMaterialVanillaTokensAndDyedIsolation(ref passed, ref total, failures);
                 VerifyLegacyAndCustomEnchantmentsAcrossCapVariants(ref passed, ref total, failures);
                 VerifyCapVariantWatchdogAndConsoleCommand(ref passed, ref total, failures);
+                VerifyCapArmorTagsAndUccShopPopulation(ref passed, ref total, failures);
             }
             finally
             {
@@ -406,6 +407,61 @@ new DaggerfallEnchantment { type = EnchantmentTypes.CastWhenUsed, param = 15 }
             if (!ok)
                 Debug.LogWarning($"[9P.10-Diag] CapVariantWatchdog & csf_cap_variants failures: [{string.Join(", ", issues)}]");
             CustomSkillTestHarness.Assert(ok, "9P.10: CapVariantWatchdog & csf_cap_variants per-material breakdown pass", ref passed, ref total, failures);
+        }
+
+        private static void VerifyCapArmorTagsAndUccShopPopulation(
+            ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_CAP_VANILLA_TOKENS,
+                DisplayName = "TaggedAdamant",
+                ArmorRating = 15,
+                DamageModifier = 3,
+                ToHitModifier = 30,
+                EquivalentTier = WeaponMaterialTypes.Adamantium,
+                MetalTintColor = "#B47AA8",
+                AllowShops = true,
+                DropWeight = 1.0f,
+                VisualArmorTypes = new List<string> { "Plate:CAP" },
+                TargetWeaponTags = new List<string> { "Weapon" },
+                TargetArmorTags = new List<string> { "Plate", "Mail", "Brigandine", "Shield" }
+            });
+
+            try
+            {
+                CustomMaterialCapCompat.SetTestOverrides(isCapActive: true, textureArchive: 3, universalArmorTypes: true);
+                CustomMaterialDefinition def = CustomMaterialRegistry.GetById(MAT_CAP_VANILLA_TOKENS);
+
+                // 1. Direct tag matching on CAP Cuirass (1300) across Plate vs. Leather/Chain filters
+                DaggerfallUnityItem capCuirass = Suite09_CapCompatTests.CreateMockCapItemForSubtests(ItemGroups.Armor, 1300);
+                capCuirass.nativeMaterialValue = (int)ArmorMaterialTypes.Iron;
+                if (!CustomMaterialLootHook.ItemMatchesTargetTags(capCuirass, def.TargetArmorTags))
+                    issues.Add("CapCuirassPlateFailedTargetArmorTags");
+                if (!CustomMaterialLootHook.ItemMatchesTargetTags(capCuirass, new List<string> { "Cuirass" }))
+                    issues.Add("CapCuirassFailedSlotEnumTag");
+
+                // 2. Targeted UCC shop shelf ("openshop armor TaggedAdamant") must populate body armor + shields
+                if (DaggerfallUnity.Instance?.ItemHelper != null)
+                {
+                    var targetedShelf = new ItemCollection();
+                    int added = UccShopTargetedShelfBuilder.TryPopulateTargetedMaterialShelf(
+                        targetedShelf,
+                        new[] { "armor", "TaggedAdamant" });
+                    if (added < 11)
+                        issues.Add($"UccTargetedArmorShelfMissingPieces(added={added}, expected>=11)");
+                }
+            }
+            finally
+            {
+                Cleanup();
+            }
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[9P.11-Diag] CAP TargetArmorTags & UCC shelf failures: [{string.Join(", ", issues)}]");
+            CustomSkillTestHarness.Assert(ok, "9P.11: CAP templates match TargetArmorTags (Plate/Slot) & populate UCC armor shelves", ref passed, ref total, failures);
         }
     }
 }

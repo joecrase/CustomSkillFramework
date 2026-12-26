@@ -201,8 +201,9 @@ namespace CustomSkillFramework
             else if (!isArmor && UccShopTargetedShelfBuilder.CanMaterialCraftWeapons(mat))
                 item = ItemBuilder.CreateWeapon((Weapons)templateIndex, WeaponMaterialTypes.Iron);
 
-            // Enforce TargetWeaponTags filtering (e.g., blade-only or blunt-only materials) before applying overrides.
-            if (item == null || !CustomMaterialLootHook.ItemMatchesTargetTags(item, mat.TargetWeaponTags))
+            // Enforce TargetArmorTags / TargetWeaponTags filtering before applying overrides.
+            List<string> targetTags = isArmor ? mat.TargetArmorTags : mat.TargetWeaponTags;
+            if (item == null || !CustomMaterialLootHook.ItemMatchesTargetTags(item, targetTags))
                 return null;
 
             return item;

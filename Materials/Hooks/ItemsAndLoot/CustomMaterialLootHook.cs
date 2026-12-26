@@ -387,8 +387,25 @@ namespace CustomSkillFramework
             if (item.ItemGroup == ItemGroups.Weapons && Enum.IsDefined(typeof(Weapons), item.TemplateIndex))
                 return ((Weapons)item.TemplateIndex).ToString();
 
-            if (item.ItemGroup == ItemGroups.Armor && Enum.IsDefined(typeof(Armor), item.TemplateIndex))
-                return ((Armor)item.TemplateIndex).ToString();
+            if (item.ItemGroup == ItemGroups.Armor)
+            {
+                if (Enum.IsDefined(typeof(Armor), item.TemplateIndex))
+                    return ((Armor)item.TemplateIndex).ToString();
+
+                if (CustomMaterialCapCompat.IsCapItem(item))
+                {
+                    switch (CustomMaterialCapCompat.ResolveCapBaseTextureRecord(item))
+                    {
+                        case 0: return nameof(Armor.Boots);
+                        case 1: return nameof(Armor.Cuirass);
+                        case 2: return nameof(Armor.Gauntlets);
+                        case 3: return nameof(Armor.Greaves);
+                        case 4: return nameof(Armor.Helm);
+                        case 5: return nameof(Armor.Left_Pauldron);
+                        case 6: return nameof(Armor.Right_Pauldron);
+                    }
+                }
+            }
 
             return string.Empty;
         }
@@ -410,10 +427,20 @@ namespace CustomSkillFramework
             if (item.ItemGroup == ItemGroups.Armor && string.Equals(trimmedTag, "Armor", StringComparison.OrdinalIgnoreCase))
                 return !item.IsShield;
 
-            if (item.ItemGroup == ItemGroups.Armor &&
-                item.NativeMaterialValue == (int)ArmorMaterialTypes.Leather &&
-                string.Equals(trimmedTag, "Leather", StringComparison.OrdinalIgnoreCase))
-                return true;
+            if (item.ItemGroup == ItemGroups.Armor && !item.IsShield)
+            {
+                int rawMat = CustomMaterialRriCompat.ResolveRawMaterialValue(item);
+                bool hasCapTier = CustomMaterialCapCompat.TryResolveActiveCapArmorType(item, out int capTier);
+
+                if (string.Equals(trimmedTag, "Leather", StringComparison.OrdinalIgnoreCase))
+                    return rawMat == (int)ArmorMaterialTypes.Leather || (hasCapTier && capTier == ModCompatKeys.CAP_TYPE_LEATHER);
+
+                if (string.Equals(trimmedTag, "Chain", StringComparison.OrdinalIgnoreCase))
+                    return rawMat == (int)ArmorMaterialTypes.Chain || rawMat == (int)ArmorMaterialTypes.Chain2 || (hasCapTier && capTier == ModCompatKeys.CAP_TYPE_CHAIN);
+
+                if (string.Equals(trimmedTag, "Plate", StringComparison.OrdinalIgnoreCase))
+                    return rawMat >= (int)ArmorMaterialTypes.Iron || (hasCapTier && capTier == ModCompatKeys.CAP_TYPE_PLATE);
+            }
 
             if (string.Equals(trimmedTag, "Shield", StringComparison.OrdinalIgnoreCase))
                 return item.IsShield;
