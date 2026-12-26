@@ -234,10 +234,19 @@ namespace CustomSkillFramework
                     CustomMaterialRegistry.ApplyMaterial(customBow, MAT_TOB_BOW_ID);
 
                     // 1. Live custom-material bow arrow hit via WeaponManager.WeaponDamage(..., arrowHit: true)
+                    var svaSnap = SvaLiveSettingsSnapshot.Capture();
+                    SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
                     int hpBefore = orc.CurrentHealth;
                     bool bowHit = false;
-                    for (int attempt = 0; attempt < 5 && orc.CurrentHealth >= hpBefore; attempt++)
-                        bowHit = wm.WeaponDamage(customBow, arrowHit: true, arrowSummoned: false, enemyGo.transform, enemyGo.transform.position, Vector3.forward);
+                    try
+                    {
+                        for (int attempt = 0; attempt < 5 && orc.CurrentHealth >= hpBefore; attempt++)
+                            bowHit = wm.WeaponDamage(customBow, arrowHit: true, arrowSummoned: false, enemyGo.transform, enemyGo.transform.position, Vector3.forward);
+                    }
+                    finally
+                    {
+                        svaSnap.Restore();
+                    }
                     if (!bowHit || orc.CurrentHealth >= hpBefore)
                         issues.Add($"CustomBowWeaponDamageFailed(hit={bowHit}, hpBefore={hpBefore}, hpAfter={orc.CurrentHealth})");
                     if (!CustomMaterialHitEffects.lastRolledEffectSucceeded)
@@ -370,16 +379,25 @@ namespace CustomSkillFramework
                         issues.Add($"OffHandAttackEventCountMismatch(got={GetRegisteredSkillUses(SKILL_TOB_ATTACK_ID)}, expected=1)");
 
                     // 2. Full WeaponManager.WeaponDamage(offDagger, ...) + TOB CriticalStrike tally -> ProgressionAndInventoryTicker -> OnWeaponHit
+                    var svaSnap = SvaLiveSettingsSnapshot.Capture();
+                    SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
                     int hpBefore = orc.CurrentHealth;
                     bool hit = false;
-                    for (int attempt = 0; attempt < 5 && orc.CurrentHealth >= hpBefore; attempt++)
+                    try
                     {
-                        callbackCount = 0;
-                        ProgressionAndInventoryTicker.TickFixedUpdate();
-                        hit = wm.WeaponDamage(offDagger, arrowHit: false, arrowSummoned: false, orcGo.transform, orcGo.transform.position, Vector3.forward);
-                        if (hit && orc.CurrentHealth < hpBefore)
-                            player.TallySkill(DFCareer.Skills.CriticalStrike, 1);
-                        ProgressionAndInventoryTicker.TickFixedUpdate();
+                        for (int attempt = 0; attempt < 5 && orc.CurrentHealth >= hpBefore; attempt++)
+                        {
+                            callbackCount = 0;
+                            ProgressionAndInventoryTicker.TickFixedUpdate();
+                            hit = wm.WeaponDamage(offDagger, arrowHit: false, arrowSummoned: false, orcGo.transform, orcGo.transform.position, Vector3.forward);
+                            if (hit && orc.CurrentHealth < hpBefore)
+                                player.TallySkill(DFCareer.Skills.CriticalStrike, 1);
+                            ProgressionAndInventoryTicker.TickFixedUpdate();
+                        }
+                    }
+                    finally
+                    {
+                        svaSnap.Restore();
                     }
                     CustomTomeOfBattleCompat.EvaluateOffHandAttackEdge(false);
 

@@ -160,32 +160,42 @@ namespace CustomSkillFramework
             CustomSkillTestHarness.Assert(ok, "9I.7: Multi-target Cleave applies custom damage, spell/poison & lethal kill events per target", ref passed, ref total, failures);
         }
         private static bool ExecuteCleaveStrikeOnTarget(
-        WeaponManager wm,
-        PlayerEntity player,
-        DaggerfallUnityItem weapon,
-        GameObject targetGo,
-        EnemyEntity target,
-        out bool effectSucceeded,
-        out bool poisonSucceeded)
+            WeaponManager wm,
+            PlayerEntity player,
+            DaggerfallUnityItem weapon,
+            GameObject targetGo,
+            EnemyEntity target,
+            out bool effectSucceeded,
+            out bool poisonSucceeded)
         {
+            var svaSnap = SvaLiveSettingsSnapshot.Capture();
+            SvaLiveSettingsSnapshot.Apply(SvaTestSettingsPreset.CreateAlwaysHit());
             int hpBefore = target.CurrentHealth;
             bool hit = false;
             effectSucceeded = false;
             poisonSucceeded = false;
-            for (int attempt = 0; attempt < 5 && target.CurrentHealth >= hpBefore; attempt++)
+            try
             {
-                ProgressionAndInventoryTicker.TickFixedUpdate();
-                hit = wm.WeaponDamage(weapon, arrowHit: false, arrowSummoned: false, targetGo.transform, targetGo.transform.position, Vector3.forward);
-                effectSucceeded = CustomMaterialHitEffects.lastRolledEffectSucceeded;
-                poisonSucceeded = CustomMaterialHitEffects.lastRolledPoisonSucceeded;
-                if (hit && target.CurrentHealth < hpBefore)
+                for (int attempt = 0; attempt < 5 && target.CurrentHealth >= hpBefore; attempt++)
                 {
-                    player.TallySkill(DFCareer.Skills.CriticalStrike, 1);
                     ProgressionAndInventoryTicker.TickFixedUpdate();
+                    hit = wm.WeaponDamage(weapon, arrowHit: false, arrowSummoned: false, targetGo.transform, targetGo.transform.position, Vector3.forward);
+                    effectSucceeded = CustomMaterialHitEffects.lastRolledEffectSucceeded;
+                    poisonSucceeded = CustomMaterialHitEffects.lastRolledPoisonSucceeded;
+                    if (hit && target.CurrentHealth < hpBefore)
+                    {
+                        player.TallySkill(DFCareer.Skills.CriticalStrike, 1);
+                        ProgressionAndInventoryTicker.TickFixedUpdate();
+                    }
                 }
+            }
+            finally
+            {
+                svaSnap.Restore();
             }
             return hit && target.CurrentHealth < hpBefore;
         }
+
         private static void VerifyVcehParryAndIneffectiveForwarding(ref int passed, ref int total, List<string> failures)
         {
             var issues = new List<string>();
