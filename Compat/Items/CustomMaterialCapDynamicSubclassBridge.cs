@@ -99,6 +99,7 @@ namespace CustomSkillFramework
                 }
 
                 CustomMaterialCapCompat.PrimeAllCapVariantCapacities();
+                CapVariantWatchdog.RunStartupAuditIfNeeded();
 
                 if (registeredCount > 0 && CustomSkillFrameworkMod.VerboseLogging)
                     CustomSkillFrameworkMod.LogTrace($"CustomMaterialCapDynamicSubclassBridge.EnsureInstalled: registered {registeredCount} CAP proxy item classes (1300-1306).");

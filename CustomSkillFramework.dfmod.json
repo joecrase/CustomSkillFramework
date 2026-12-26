@@ -113,6 +113,7 @@
         "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoAttackPipeline.cs",
         "Assets/Game/Mods/CustomSkillFramework/Compat/PCAO/PcaoCompatBridge.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomMaterialConsoleCommands.cs",
+        "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CapVariantWatchdog.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillLootAndBookConsoleCommands.cs",
         "Assets/Game/Mods/CustomSkillFramework/Debug/Console/CustomSkillProgressionConsoleCommands.cs",

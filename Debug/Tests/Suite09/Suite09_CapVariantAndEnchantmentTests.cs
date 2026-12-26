@@ -34,6 +34,7 @@ namespace CustomSkillFramework
                 VerifyPerMaterialDyeIsolationAndRaceArchives(ref passed, ref total, failures);
                 VerifyCustomMaterialVanillaTokensAndDyedIsolation(ref passed, ref total, failures);
                 VerifyLegacyAndCustomEnchantmentsAcrossCapVariants(ref passed, ref total, failures);
+                VerifyCapVariantWatchdogAndConsoleCommand(ref passed, ref total, failures);
             }
             finally
             {
@@ -343,6 +344,68 @@ new DaggerfallEnchantment { type = EnchantmentTypes.CastWhenUsed, param = 15 }
             if (!ok)
                 Debug.LogWarning($"[9P.9-Diag] Enchanted CAP + vanilla variant failures: [{string.Join(", ", issues)}]");
             CustomSkillTestHarness.Assert(ok, "9P.9: Legacy & custom enchantments + custom/vanilla dyes persist across CAP cycling", ref passed, ref total, failures);
+        }
+
+        private static void VerifyCapVariantWatchdogAndConsoleCommand(
+            ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+            bool prevInject = CustomMaterialCapVanillaVariantBridge.EnableVanillaVariantInjection;
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_CAP_VANILLA_TOKENS,
+                DisplayName = "WatchdogGlass",
+                ArmorRating = 14,
+                MetalTintColor = "#4CE0A8",
+                VisualArmorTypes = new List<string> { "Plate:CAP" }
+            });
+
+            try
+            {
+                // 1. Inactive CAP guard
+                CustomMaterialCapCompat.SetTestOverrides(isCapActive: false, textureArchive: 0, universalArmorTypes: false);
+                string inactiveMsg = CapVariantWatchdog.HandleConsoleCommand();
+                if (inactiveMsg.IndexOf("not active", StringComparison.OrdinalIgnoreCase) < 0)
+                    issues.Add($"InactiveCapMessageMismatch(got='{inactiveMsg}')");
+
+                // 2. Active CAP full & filtered diagnostic reports
+                CustomMaterialCapCompat.SetTestOverrides(isCapActive: true, textureArchive: 3, universalArmorTypes: true);
+                CustomMaterialCapVanillaVariantBridge.EnableVanillaVariantInjection = true;
+
+                string summaryReport = CapVariantWatchdog.HandleConsoleCommand();
+                if (summaryReport.IndexOf("1. CAP Runtime Array Counts", StringComparison.Ordinal) < 0 ||
+                    summaryReport.IndexOf("2. Per-Material Active Variant Breakdown", StringComparison.Ordinal) >= 0)
+                {
+                    issues.Add("DefaultSummaryReportShouldOnlyShowTable1");
+                }
+
+                string fullReport = CapVariantWatchdog.HandleConsoleCommand("all");
+                if (fullReport.IndexOf("1. CAP Runtime Array Counts", StringComparison.Ordinal) < 0 ||
+                    fullReport.IndexOf("2. Per-Material Active Variant Breakdown", StringComparison.Ordinal) < 0 ||
+                    fullReport.IndexOf("[Vanilla] Mithril", StringComparison.Ordinal) < 0 ||
+                    fullReport.IndexOf("[Custom]  WatchdogGlass", StringComparison.Ordinal) < 0)
+                {
+                    issues.Add("FullWatchdogReportMissingExpectedSections");
+                }
+
+                string helmReport = CapVariantWatchdog.HandleConsoleCommand("helm");
+                if (helmReport.IndexOf("Helm (1305)", StringComparison.Ordinal) < 0 ||
+                    helmReport.IndexOf("2. Per-Material Active Variant Breakdown (Helm (1305))", StringComparison.Ordinal) < 0 ||
+                    helmReport.IndexOf("Cuirass (1300)", StringComparison.Ordinal) >= 0)
+                {
+                    issues.Add("SlotFilterFailedOnHelmReport");
+                }
+            }
+            finally
+            {
+                CustomMaterialCapVanillaVariantBridge.EnableVanillaVariantInjection = prevInject;
+                Cleanup();
+            }
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[9P.10-Diag] CapVariantWatchdog & csf_cap_variants failures: [{string.Join(", ", issues)}]");
+            CustomSkillTestHarness.Assert(ok, "9P.10: CapVariantWatchdog & csf_cap_variants per-material breakdown pass", ref passed, ref total, failures);
         }
     }
 }

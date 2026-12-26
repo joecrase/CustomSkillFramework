@@ -29,7 +29,9 @@
         internal const string CSF_REMOVE_MATERIAL = "csf_remove_material";
         internal const string CSF_LIST_MATERIALS = "csf_list_materials";
         internal const string CSF_TEST_RRI_ARMOR = "csf_test_rri_armor";
+        internal const string CSF_CAP_VARIANTS = "csf_cap_variants";
         internal const string TEST_LEATHER_DYE = "csf_test_leather_dye";
+
         internal const string TEST_MAT_EFFECTS = "csf_test_mat_effects";
         internal const string CSF_COMBAT_HUD = "csf_combat_hud";
         internal const string CSF_HIT_HUD = "csf_hit_hud";

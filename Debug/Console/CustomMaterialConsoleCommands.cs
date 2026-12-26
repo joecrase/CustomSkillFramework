@@ -115,6 +115,13 @@ namespace CustomSkillFramework
                 MightyMagickDemoSpawner.SpawnWardedOrcCommand
             );
 
+            ConsoleCommandsDatabase.RegisterCommand(
+                ConsoleCommandNames.CSF_CAP_VARIANTS,
+                "Audits Configurable Armor Progression (CAP) runtime variant arrays (no args = summary table; pass slot, material, or 'all' for per-material breakdowns).",
+                "csf_cap_variants [optional: boots|cuirass|gauntlets|greaves|helm|lpauldron|rpauldron|materialName|all]",
+                CapVariantWatchdog.HandleConsoleCommand
+            );
+
         }
 
         internal static string HandleCombatHudCommand(params string[] rawArgs)

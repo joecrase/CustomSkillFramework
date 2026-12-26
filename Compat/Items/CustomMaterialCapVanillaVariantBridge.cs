@@ -68,12 +68,12 @@ namespace CustomSkillFramework
                 if (testOverrideEnableVanillaInjection.HasValue)
                     return testOverrideEnableVanillaInjection.Value;
 
-                Mod selfMod = CustomSkillFrameworkMod.ModInstance;
+                Mod selfMod = CustomSkillFrameworkMod.ModInstance ?? ModManager.Instance?.GetMod(CustomSkillFrameworkMod.ModTitle);
                 if (selfMod != null && selfMod.HasSettings)
                 {
                     var settings = selfMod.GetSettings();
                     if (settings != null)
-                        return settings.GetBool(ModCompatKeys.CAP_SETTINGS_SECTION_COMPAT, ModCompatKeys.CAP_SETTINGS_KEY_INJECT_VANILLA);
+                        return settings.GetValue<bool>(ModCompatKeys.CAP_SETTINGS_SECTION_COMPAT, ModCompatKeys.CAP_SETTINGS_KEY_INJECT_VANILLA);
                 }
                 return false;
             }
