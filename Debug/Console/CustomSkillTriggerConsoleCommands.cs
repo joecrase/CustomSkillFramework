@@ -179,10 +179,10 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Handles csf_unbind_trigger, removing a specific (skillId, eventKey) trigger binding.
-        /// 
-        /// Raw console arguments: [skillIdOrDisplayName] [eventKey].
-        /// Status message indicating whether the trigger was removed.
+        /// Handles <c>csf_unbind_trigger</c>, removing a specific <c>(skillId, eventKey)</c> trigger binding.
+        /// </summary>
+        /// <param name="rawArgs">Raw console arguments: <c>[skillIdOrDisplayName] [eventKey]</c>.</param>
+        /// <returns>Status message indicating whether the trigger was removed.</returns>
         public static string TestUnregisterTrigger(params string[] rawArgs)
         {
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
@@ -212,11 +212,11 @@ namespace CustomSkillFramework
             ? $"Unbound trigger '{eventKey}' from '{targetId}' (HasAnyPacifyTriggers={SkillEventTriggerSystem.HasAnyPacifyTriggers})."
             : $"No active trigger '{eventKey}' found for '{targetId}'.";
         }
-        /// 
-        /// Handles csf_unbind_all_triggers, removing every trigger binding associated with a custom skill.
-        /// 
-        /// Raw console arguments: [skillIdOrDisplayName...].
-        /// Status message reporting the count of removed bindings.
+        /// <summary>
+        /// Handles <c>csf_unbind_all_triggers</c>, removing every trigger binding associated with a custom skill.
+        /// </summary>
+        /// <param name="rawArgs">Raw console arguments: <c>[skillIdOrDisplayName...]</c>.</param>
+        /// <returns>Status message reporting the count of removed bindings.</returns>
         public static string TestUnregisterAllTriggers(params string[] rawArgs)
         {
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
@@ -243,11 +243,11 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"CustomSkillTriggerConsoleCommands.TestUnregisterAllTriggers: exit (skillId='{targetId}', removedCount={removedCount}).");
             return $"Unbound {removedCount} trigger(s) from '{targetId}' (HasAnyPacifyTriggers={SkillEventTriggerSystem.HasAnyPacifyTriggers}).";
         }
-        /// 
-        /// Handles csf_unlock, unlocking a hidden custom skill via .
-        /// 
-        /// Raw console arguments: [skillIdOrDisplayName...].
-        /// Status message indicating whether the skill transitioned to unlocked.
+        /// <summary>
+        /// Handles <c>csf_unlock</c>, unlocking a hidden custom skill via <see cref="ModMessageNames.UNLOCK_SKILL"/>.
+        /// </summary>
+        /// <param name="rawArgs">Raw console arguments: <c>[skillIdOrDisplayName...]</c>.</param>
+        /// <returns>Status message indicating whether the skill transitioned to unlocked.</returns>
         public static string UnlockCustomSkillCommand(params string[] rawArgs)
         {
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
@@ -276,12 +276,12 @@ namespace CustomSkillFramework
             ? $"Unlocked custom skill '{targetId}'."
             : $"Skill '{targetId}' was already unlocked or is not registered.";
         }
-        /// 
-        /// Handles csf_test_vanilla_trigger, binding a gameplay event key to a vanilla
-        ///  entry via .
-        /// 
-        /// Optional arguments: [vanillaSkill] [eventKey] [flatAmount].
-        /// Status message indicating whether the vanilla trigger was bound.
+        /// <summary>
+        /// Handles <c>csf_test_vanilla_trigger</c>, binding a gameplay event key to a vanilla
+        /// <see cref="DFCareer.Skills"/> entry via <see cref="ModMessageNames.REGISTER_VANILLA_TRIGGER"/>.
+        /// </summary>
+        /// <param name="rawArgs">Optional arguments: <c>[vanillaSkill] [eventKey] [flatAmount]</c>.</param>
+        /// <returns>Status message indicating whether the vanilla trigger was bound.</returns>
         public static string TestRegisterVanillaTrigger(params string[] rawArgs)
         {
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);
@@ -318,11 +318,11 @@ namespace CustomSkillFramework
             ? $"Bound trigger '{eventKey}' -> Vanilla '{parsedSkill}' (+{flatAmount} uses)."
             : $"Failed to bind trigger '{eventKey}' -> Vanilla '{parsedSkill}'.";
         }
-        /// 
-        /// Handles csf_unbind_vanilla_trigger, removing a specific (vanillaSkill, eventKey) trigger binding.
-        /// 
-        /// Raw console arguments: [vanillaSkill] [eventKey].
-        /// Status message indicating whether the vanilla trigger was removed.
+        /// <summary>
+        /// Handles <c>csf_unbind_vanilla_trigger</c>, removing a specific <c>(vanillaSkill, eventKey)</c> trigger binding.
+        /// </summary>
+        /// <param name="rawArgs">Raw console arguments: <c>[vanillaSkill] [eventKey]</c>.</param>
+        /// <returns>Status message indicating whether the vanilla trigger was removed.</returns>
         public static string TestUnregisterVanillaTrigger(params string[] rawArgs)
         {
             string[] args = CustomSkillConsoleCommands.NormalizeArgs(rawArgs);

@@ -181,9 +181,9 @@ namespace CustomSkillFramework
             ctx.Telemetry.CritStrikeMod = csHit;
             ctx.Telemetry.CritStrikeRolled = true;
         }
-        /// 
+        /// <summary>
         /// Accumulates player swing direction, weapon proficiency, racial modifiers, and backstab hit chance.
-        /// 
+        /// </summary>
         private static void ApplyPlayerSwingProficiencyAndBackstab(ref PcaoAttackContext ctx, bool isEnemyFacingAwayFromPlayer)
         {
             FPSWeapon screenWep = GameManager.Instance?.WeaponManager?.ScreenWeapon;

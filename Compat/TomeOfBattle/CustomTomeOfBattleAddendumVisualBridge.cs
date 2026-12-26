@@ -219,10 +219,10 @@ namespace CustomSkillFramework
                 return refDoll.offset;
             return new DFPosition(FALLBACK_PAPERDOLL_OFFSET_X, FALLBACK_PAPERDOLL_OFFSET_Y);
         }
-        /// 
-        /// Resolves the active player's race/gender paperdoll weapon archive (TEXTURE.237..244)
-        /// matching DFU's 18020 virtual paperdoll weapon archive mapping.
-        /// 
+        /// <summary>
+        /// Resolves the active player's race/gender paperdoll weapon archive (<c>TEXTURE.237..244</c>)
+        /// matching DFU's <c>18020</c> virtual paperdoll weapon archive mapping.
+        /// </summary>
         private static int ResolvePlayerPaperdollWeaponArchive()
         {
             var player = GameManager.Instance?.PlayerEntity;

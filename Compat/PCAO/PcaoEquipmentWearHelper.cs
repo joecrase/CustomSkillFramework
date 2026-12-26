@@ -85,6 +85,7 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
         /// Degrades both the attacker's weapon and the defender's struck shield/armor when armed.
         /// </summary>
         private static void ApplyArmedWeaponAndDefenderWear(
@@ -200,10 +201,10 @@ namespace CustomSkillFramework
                 return wepEq == BOW_LOW_EQ_TIER ? SHORT_BOW_WEAR_LOW : SHORT_BOW_WEAR_HIGH;
             return fallbackAmount;
         }
-        /// 
-        /// Applies armor/shield wear multipliers and CSF's 
-        /// before calling .
-        /// 
+        /// <summary>
+        /// Applies armor/shield wear multipliers and CSF's <see cref="CustomMaterialDefinition.ConditionLossMultiplier"/>
+        /// before calling <see cref="DaggerfallUnityItem.LowerCondition(int, DaggerfallEntity)"/>.
+        /// </summary>
         private static void ApplyConditionLoss(
         DaggerfallUnityItem item,
         DaggerfallEntity owner,
