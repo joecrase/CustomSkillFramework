@@ -36,6 +36,7 @@ namespace CustomSkillFramework
                 VerifyLegacyAndCustomEnchantmentsAcrossCapVariants(ref passed, ref total, failures);
                 VerifyCapVariantWatchdogAndConsoleCommand(ref passed, ref total, failures);
                 VerifyCapArmorTagsAndUccShopPopulation(ref passed, ref total, failures);
+                VerifyVanillaAndCapArmorTintColorOverrides(ref passed, ref total, failures);
             }
             finally
             {
@@ -462,6 +463,52 @@ new DaggerfallEnchantment { type = EnchantmentTypes.CastWhenUsed, param = 15 }
             if (!ok)
                 Debug.LogWarning($"[9P.11-Diag] CAP TargetArmorTags & UCC shelf failures: [{string.Join(", ", issues)}]");
             CustomSkillTestHarness.Assert(ok, "9P.11: CAP templates match TargetArmorTags (Plate/Slot) & populate UCC armor shelves", ref passed, ref total, failures);
+        }
+
+        private static void VerifyVanillaAndCapArmorTintColorOverrides(
+            ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_CAP_VANILLA_TOKENS,
+                DisplayName = "SplitTintAdamant",
+                ArmorRating = 15,
+                MetalTintColor = "#B47AA8",
+                VanillaArmorTintColor = "#E6A8DA",
+                CapArmorTintColor = "#D998CD",
+                VisualArmorTypes = new List<string> { "Plate:CAP" }
+            });
+
+            try
+            {
+                CustomMaterialDefinition def = CustomMaterialRegistry.GetById(MAT_CAP_VANILLA_TOKENS);
+                CustomMaterialItemTintHelper.ResolveEffectiveSurfaceTints(def, out Color? baseTint, out _);
+                Color? vanillaTint = CustomMaterialItemTintHelper.ResolveVanillaArmorMetalTint(def, baseTint);
+                Color? capTint = CustomMaterialItemTintHelper.ResolveCapArmorMetalTint(def, baseTint);
+
+                if (!baseTint.HasValue || !vanillaTint.HasValue || !capTint.HasValue)
+                    issues.Add("MissingResolvedTintColors");
+                else if (vanillaTint.Value == baseTint.Value || capTint.Value == baseTint.Value || vanillaTint.Value == capTint.Value)
+                    issues.Add($"DistinctTintsCollapsed(base={baseTint.Value}, vanilla={vanillaTint.Value}, cap={capTint.Value})");
+
+                // Fallback when VanillaArmorTintColor and CapArmorTintColor are omitted
+                def.VanillaArmorTintColor = string.Empty;
+                def.CapArmorTintColor = string.Empty;
+                Color? fallbackVanilla = CustomMaterialItemTintHelper.ResolveVanillaArmorMetalTint(def, baseTint);
+                Color? fallbackCap = CustomMaterialItemTintHelper.ResolveCapArmorMetalTint(def, baseTint);
+                if (fallbackVanilla != baseTint || fallbackCap != baseTint)
+                    issues.Add("EmptyOverridesDidNotFallbackToMetalTintColor");
+            }
+            finally
+            {
+                Cleanup();
+            }
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[9P.12-Diag] VanillaArmorTintColor & CapArmorTintColor failures: [{string.Join(", ", issues)}]");
+            CustomSkillTestHarness.Assert(ok, "9P.12: VanillaArmorTintColor & CapArmorTintColor overrides and fallback pass", ref passed, ref total, failures);
         }
     }
 }

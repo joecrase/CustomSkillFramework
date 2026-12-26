@@ -80,23 +80,6 @@ namespace CustomSkillFramework
             set => testOverrideEnableVanillaInjection = value;
         }
 
-        private sealed class VanillaTextureProbeItem : DaggerfallUnityItem
-        {
-            private readonly int probeArchive;
-            private readonly int probeRecord;
-
-            public VanillaTextureProbeItem(int archive, int record, DyeColors dye)
-                : base(ItemGroups.Armor, 0)
-            {
-                probeArchive = archive;
-                probeRecord = record;
-                dyeColor = dye;
-            }
-
-            public override int InventoryTextureArchive => probeArchive;
-            public override int InventoryTextureRecord => probeRecord;
-        }
-
         /// <summary>
         /// Returns the material-appropriate vanilla <c>245..252</c> records for <paramref name="item"/>:
         /// metal materials (<c>Iron..Daedric</c>, <c>rawMat &gt;= 512</c>) omit vanilla Leather silhouettes
@@ -219,9 +202,9 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Builds a custom-tinted <see cref="ImageData"/> frame from a vanilla <c>245..252</c> sprite,
-        /// stripping <c>0x0F</c> mask pixels when <paramref name="removeMask"/> is <see langword="true"/>
-        /// (inventory grid icons) while preserving paperdoll mask cutouts when <see langword="false"/>.
+        /// Builds a custom-tinted <see cref="ImageData"/> frame from a vanilla <c>245..252</c> sprite
+        /// via <see cref="CustomMaterialItemTintTextureBuilder.TryBuildTintedItemImageData"/> so injected
+        /// vanilla silhouettes inside CAP match standalone vanilla armor, weapons, and shields 1-to-1.
         /// </summary>
         public static bool TryBuildTintedVanillaSourceImageData(
             int vanillaArchive,
@@ -235,43 +218,15 @@ namespace CustomSkillFramework
             if (!EnableVanillaVariantInjection || DaggerfallUnity.Instance?.ItemHelper == null)
                 return false;
 
-            var probe = new VanillaTextureProbeItem(vanillaArchive, vanillaRecord, DyeColors.Steel);
-            ImageData vanillaImg = DaggerfallUnity.Instance.ItemHelper.GetItemImage(probe, removeMask: removeMask);
-            if (vanillaImg.texture == null)
-                return false;
-
-            Texture2D readable = CustomMaterialCapVisualBridge.BlitToReadableTexture(vanillaImg.texture);
-            if (readable == null)
-                return false;
-
-            int width = readable.width;
-            int height = readable.height;
-            Color32[] pixels = readable.GetPixels32();
-            UnityEngine.Object.Destroy(readable);
-            if (pixels == null || pixels.Length != width * height)
-                return false;
-
-            CustomMaterialCapVisualBridge.ApplyCapSurfaceTints(pixels, metalTint, leatherTint);
-
-            var outputTex = new Texture2D(width, height, TextureFormat.ARGB32, false);
-            outputTex.SetPixels32(pixels);
-            outputTex.Apply(false, false);
-            if (DaggerfallUI.Instance != null)
-                outputTex.filterMode = DaggerfallUI.Instance.GlobalFilterMode;
-
-            result = new ImageData
-            {
-                type = ImageTypes.TEXTURE,
-                filename = $"TEXTURE.{vanillaArchive}",
-                record = vanillaRecord,
-                frame = 0,
-                texture = outputTex,
-                maskTexture = vanillaImg.maskTexture,
-                width = width,
-                height = height,
-                offset = vanillaImg.offset
-            };
-            return true;
+            bool isFootwear = vanillaRecord >= 0 && vanillaRecord <= 2;
+            return CustomMaterialItemTintTextureBuilder.TryBuildTintedItemImageData(
+                vanillaArchive,
+                vanillaRecord,
+                removeMask,
+                metalTint,
+                leatherTint,
+                out result,
+                isFootwear);
         }
 
         /// <summary>

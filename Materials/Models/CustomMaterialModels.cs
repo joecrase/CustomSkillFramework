@@ -61,6 +61,12 @@ namespace CustomSkillFramework
         public string MetalTintColor = string.Empty;
 
         [DefinitionField(SaveFallback = true)]
+        public string VanillaArmorTintColor = string.Empty;
+
+        [DefinitionField(SaveFallback = true)]
+        public string CapArmorTintColor = string.Empty;
+
+        [DefinitionField(SaveFallback = true)]
         public string LeatherTintColor = string.Empty;
 
         [DefinitionField(AliasKeys = new[]

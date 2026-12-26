@@ -64,10 +64,15 @@ namespace CustomSkillFramework
             if (seededCapVisualKeys.Contains(visualKey))
                 return;
 
-            bool hasSurfaceTint = CustomMaterialItemTintHelper.ResolveEffectiveSurfaceTints(
-                def, out Color? metalTint, out Color? leatherTint);
-            if (!hasSurfaceTint)
+            CustomMaterialItemTintHelper.ResolveEffectiveSurfaceTints(
+                def, out Color? baseMetalTint, out Color? leatherTint);
+            Color? vanillaMetalTint = CustomMaterialItemTintHelper.ResolveVanillaArmorMetalTint(def, baseMetalTint);
+            Color? capMetalTint = CustomMaterialItemTintHelper.ResolveCapArmorMetalTint(def, baseMetalTint);
+            if (!vanillaMetalTint.HasValue && !capMetalTint.HasValue && !leatherTint.HasValue)
                 return;
+
+            string vanillaTintTag = vanillaMetalTint.HasValue ? ColorUtility.ToHtmlStringRGBA(vanillaMetalTint.Value) : "NONE";
+            string capTintTag = capMetalTint.HasValue ? ColorUtility.ToHtmlStringRGBA(capMetalTint.Value) : "NONE";
 
             List<int> allowedTypes = CustomMaterialCapCompat.ResolveAllowedCapArmorTypes(def);
             if (!allowedTypes.Contains(activeType))
@@ -89,18 +94,18 @@ namespace CustomSkillFramework
 
                     if (isVanillaInjected)
                     {
-                        string memoKeyInv = $"{def.MaterialId}:{archive}:{record}:INV";
+                        string memoKeyInv = $"{def.MaterialId}:{archive}:{record}:INV:{vanillaTintTag}";
                         if (!builtImageDataCache.TryGetValue(memoKeyInv, out ImageData invData) || invData.texture == null)
                         {
-                            if (!TryBuildTintedVanillaSourceImageData(vanillaArch, vanillaRec, metalTint, leatherTint, out invData, removeMask: true))
+                            if (!TryBuildTintedVanillaSourceImageData(vanillaArch, vanillaRec, vanillaMetalTint, leatherTint, out invData, removeMask: true))
                                 continue;
                             builtImageDataCache[memoKeyInv] = invData;
                         }
 
-                        string memoKeyDoll = $"{def.MaterialId}:{archive}:{record}:DOLL";
+                        string memoKeyDoll = $"{def.MaterialId}:{archive}:{record}:DOLL:{vanillaTintTag}";
                         if (!builtImageDataCache.TryGetValue(memoKeyDoll, out ImageData dollData) || dollData.texture == null)
                         {
-                            if (!TryBuildTintedVanillaSourceImageData(vanillaArch, vanillaRec, metalTint, leatherTint, out dollData, removeMask: false))
+                            if (!TryBuildTintedVanillaSourceImageData(vanillaArch, vanillaRec, vanillaMetalTint, leatherTint, out dollData, removeMask: false))
                                 dollData = invData;
                             builtImageDataCache[memoKeyDoll] = dollData;
                         }
@@ -109,10 +114,10 @@ namespace CustomSkillFramework
                         continue;
                     }
 
-                    string memoKey = $"{def.MaterialId}:{archive}:{record}";
+                    string memoKey = $"{def.MaterialId}:{archive}:{record}:{capTintTag}";
                     if (!builtImageDataCache.TryGetValue(memoKey, out ImageData builtData) || builtData.texture == null)
                     {
-                        if (!TryBuildTintedCapImageData(archive, record, metalTint, leatherTint, out builtData))
+                        if (!TryBuildTintedCapImageData(archive, record, capMetalTint, leatherTint, out builtData))
                             continue;
 
                         builtImageDataCache[memoKey] = builtData;

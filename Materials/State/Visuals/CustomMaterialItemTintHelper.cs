@@ -281,12 +281,23 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Returns <see langword="true"/> when <paramref name="def"/> configures any custom-slot
-        /// metal tint (<see cref="CustomMaterialDefinition.MetalTintColor"/>) or leather tint/dye
+        /// metal tint (<see cref="CustomMaterialDefinition.MetalTintColor"/>,
+        /// <see cref="CustomMaterialDefinition.VanillaArmorTintColor"/>, or
+        /// <see cref="CustomMaterialDefinition.CapArmorTintColor"/>) or leather tint/dye
         /// (<see cref="CustomMaterialDefinition.LeatherTintColor"/> / <see cref="CustomMaterialDefinition.LeatherDyeColor"/>).
         /// </summary>
         internal static bool HasCustomSurfaceTint(CustomMaterialDefinition def)
         {
-            return ResolveEffectiveSurfaceTints(def, out _, out _);
+            if (ResolveEffectiveSurfaceTints(def, out _, out _))
+                return true;
+
+            if (def == null)
+                return false;
+
+            return (!string.IsNullOrWhiteSpace(def.VanillaArmorTintColor) &&
+                    CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.VanillaArmorTintColor, out _)) ||
+                   (!string.IsNullOrWhiteSpace(def.CapArmorTintColor) &&
+                    CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.CapArmorTintColor, out _));
         }
 
         /// <summary>
@@ -331,6 +342,36 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
+        /// Resolves the metallic tint for vanilla <c>245..252</c> body armor sprites, preferring
+        /// <see cref="CustomMaterialDefinition.VanillaArmorTintColor"/> when configured and falling
+        /// back to <paramref name="defaultMetalTint"/> (<see cref="CustomMaterialDefinition.MetalTintColor"/>).
+        /// </summary>
+        internal static Color? ResolveVanillaArmorMetalTint(CustomMaterialDefinition def, Color? defaultMetalTint)
+        {
+            if (def != null && !string.IsNullOrWhiteSpace(def.VanillaArmorTintColor) &&
+                CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.VanillaArmorTintColor, out Color overrideTint))
+            {
+                return overrideTint;
+            }
+            return defaultMetalTint;
+        }
+
+        /// <summary>
+        /// Resolves the metallic tint for native CAP <c>112350..112357</c> armor sprites, preferring
+        /// <see cref="CustomMaterialDefinition.CapArmorTintColor"/> when configured and falling
+        /// back to <paramref name="defaultMetalTint"/> (<see cref="CustomMaterialDefinition.MetalTintColor"/>).
+        /// </summary>
+        internal static Color? ResolveCapArmorMetalTint(CustomMaterialDefinition def, Color? defaultMetalTint)
+        {
+            if (def != null && !string.IsNullOrWhiteSpace(def.CapArmorTintColor) &&
+                CustomMaterialWeaponVisualHook.TryResolveWeaponTintColor(def.CapArmorTintColor, out Color overrideTint))
+            {
+                return overrideTint;
+            }
+            return defaultMetalTint;
+        }
+
+        /// <summary>
         /// Assigns a custom dye slot and seeds tinted inventory and paperdoll <see cref="ImageData"/>
         /// entries into <see cref="ItemHelper"/> when <paramref name="def"/> configures metal and/or leather tints.
         /// </summary>
@@ -342,7 +383,11 @@ namespace CustomSkillFramework
             if (CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals(item, def))
                 return;
 
-            if (!ResolveEffectiveSurfaceTints(def, out Color? metalTint, out Color? leatherTint))
+            ResolveEffectiveSurfaceTints(def, out Color? metalTint, out Color? leatherTint);
+            if (item.ItemGroup == ItemGroups.Armor && !item.IsShield)
+                metalTint = ResolveVanillaArmorMetalTint(def, metalTint);
+
+            if (!metalTint.HasValue && !leatherTint.HasValue)
                 return;
 
             int customDyeSlot = ResolveSafeCustomDyeSlot(def.MaterialId, def.MaterialValue);
