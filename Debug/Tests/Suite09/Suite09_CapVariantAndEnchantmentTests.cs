@@ -37,6 +37,7 @@ namespace CustomSkillFramework
                 VerifyCapVariantWatchdogAndConsoleCommand(ref passed, ref total, failures);
                 VerifyCapArmorTagsAndUccShopPopulation(ref passed, ref total, failures);
                 VerifyVanillaAndCapArmorTintColorOverrides(ref passed, ref total, failures);
+                VerifyRriItemsInUccTargetedShelves(ref passed, ref total, failures);
             }
             finally
             {
@@ -509,6 +510,69 @@ new DaggerfallEnchantment { type = EnchantmentTypes.CastWhenUsed, param = 15 }
             if (!ok)
                 Debug.LogWarning($"[9P.12-Diag] VanillaArmorTintColor & CapArmorTintColor failures: [{string.Join(", ", issues)}]");
             CustomSkillTestHarness.Assert(ok, "9P.12: VanillaArmorTintColor & CapArmorTintColor overrides and fallback pass", ref passed, ref total, failures);
+        }
+
+        private static void VerifyRriItemsInUccTargetedShelves(
+            ref int passed, ref int total, List<string> failures)
+        {
+            var issues = new List<string>();
+            CustomMaterialRegistry.RegisterMaterial(new CustomMaterialDefinition
+            {
+                MaterialId = MAT_CAP_VANILLA_TOKENS,
+                DisplayName = "RriShopAdamant",
+                ArmorRating = 15,
+                DamageModifier = 3,
+                ToHitModifier = 30,
+                EquivalentTier = WeaponMaterialTypes.Adamantium,
+                MetalTintColor = "#B47AA8",
+                AllowShops = true,
+                DropWeight = 1.0f,
+                TargetWeaponTags = new List<string> { "Weapon" },
+                TargetArmorTags = new List<string> { "Plate", "Mail", "Brigandine", "Shield" }
+            });
+
+            try
+            {
+                if (DaggerfallUnity.Instance?.ItemHelper != null)
+                {
+                    var shelf = new ItemCollection();
+                    int added = UccShopTargetedShelfBuilder.TryPopulateTargetedMaterialShelf(
+                        shelf,
+                        new[] { "RriShopAdamant" });
+
+                    bool rriActive = CustomMaterialRriClassifier.IsRoleplayRealismItemsActive();
+                    if (rriActive)
+                    {
+                        bool foundRriArmor = false;
+                        bool foundRriWeapon = false;
+                        for (int i = 0; i < shelf.Count; i++)
+                        {
+                            DaggerfallUnityItem it = shelf.GetItem(i);
+                            if (it != null && it.TemplateIndex >= 515 && it.TemplateIndex <= 526)
+                                foundRriArmor = true;
+                            if (it != null && (it.TemplateIndex == 513 || it.TemplateIndex == 514))
+                                foundRriWeapon = true;
+                        }
+                        if (!foundRriArmor)
+                            issues.Add("MissingRriArmorInUccTargetedShelf");
+                        if (!foundRriWeapon)
+                            issues.Add("MissingRriWeaponsInUccTargetedShelf");
+                    }
+                    else if (added < 28)
+                    {
+                        issues.Add($"VanillaUccShelfCountTooLow(added={added})");
+                    }
+                }
+            }
+            finally
+            {
+                Cleanup();
+            }
+
+            bool ok = issues.Count == 0;
+            if (!ok)
+                Debug.LogWarning($"[9P.13-Diag] RRI items in UCC targeted shelf failures: [{string.Join(", ", issues)}]");
+            CustomSkillTestHarness.Assert(ok, "9P.13: UccShopTargetedShelfBuilder populates RRI Mail/Brigandine armor & weapons", ref passed, ref total, failures);
         }
     }
 }

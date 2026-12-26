@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using DaggerfallConnect;
 using DaggerfallWorkshop;
 using DaggerfallWorkshop.Game;
@@ -130,6 +131,8 @@ namespace CustomSkillFramework
                     added++;
                 }
             }
+
+            added += AddRriItemsForMaterial(merchantItems, ItemGroups.Armor, gender, race, mat);
             return added;
         }
 
@@ -162,6 +165,58 @@ namespace CustomSkillFramework
                 {
                     CustomMaterialLootHook.TryMarkProcessedUid(wep.UID);
                     merchantItems.AddItem(wep);
+                    added++;
+                }
+            }
+
+            added += AddRriItemsForMaterial(merchantItems, ItemGroups.Weapons, Genders.Male, Races.Breton, mat);
+            return added;
+        }
+
+        /// <summary>
+        /// Appends matching <c>RoleplayRealism-Items</c> (<c>513..526</c>) and <c>Roleplay and Realism
+        /// Items Armor Adds</c> (<c>7580..7581</c>) templates to <paramref name="merchantItems"/> when those
+        /// mods are active and <paramref name="mat"/>'s target/exclude tags permit them.
+        /// </summary>
+        private static int AddRriItemsForMaterial(
+            ItemCollection merchantItems,
+            ItemGroups targetGroup,
+            Genders gender,
+            Races race,
+            CustomMaterialDefinition mat)
+        {
+            bool rriActive = CustomMaterialRriClassifier.IsRoleplayRealismItemsActive();
+            bool rriAddonActive = CustomMaterialRriClassifier.IsRoleplayRealismItemsAddonActive();
+            if (!rriActive && !rriAddonActive)
+                return 0;
+
+            int added = 0;
+            List<string> targetTags = targetGroup == ItemGroups.Armor ? mat.TargetArmorTags : mat.TargetWeaponTags;
+            foreach (var kvp in CustomMaterialRriClassifier.RriTemplateTable)
+            {
+                RriTemplateSpec spec = kvp.Value;
+                if (spec == null || spec.ItemGroup != targetGroup)
+                    continue;
+
+                bool isAddon = spec.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_COIF ||
+                               spec.TemplateIndex == ModCompatKeys.RRI_TEMPLATE_MITTS;
+                if (isAddon ? !rriAddonActive : !rriActive)
+                    continue;
+
+                DaggerfallUnityItem item = ItemBuilder.CreateItem(targetGroup, spec.TemplateIndex);
+                if (item == null)
+                    continue;
+
+                if (targetGroup == ItemGroups.Armor)
+                    CustomMaterialRriCompat.AlignArmorGenderRaceArchive(item, gender, race);
+
+                if (!CustomMaterialLootHook.ItemMatchesTargetTags(item, targetTags))
+                    continue;
+
+                if (CustomMaterialItemApplier.ApplyDefinitionToItem(item, mat))
+                {
+                    CustomMaterialLootHook.TryMarkProcessedUid(item.UID);
+                    merchantItems.AddItem(item);
                     added++;
                 }
             }
