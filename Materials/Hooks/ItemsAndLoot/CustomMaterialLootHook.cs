@@ -396,15 +396,16 @@ namespace CustomSkillFramework
                 {
                     switch (CustomMaterialCapCompat.ResolveCapBaseTextureRecord(item))
                     {
-                        case 0: return nameof(Armor.Boots);
-                        case 1: return nameof(Armor.Cuirass);
-                        case 2: return nameof(Armor.Gauntlets);
-                        case 3: return nameof(Armor.Greaves);
-                        case 4: return nameof(Armor.Helm);
-                        case 5: return nameof(Armor.Left_Pauldron);
-                        case 6: return nameof(Armor.Right_Pauldron);
+                        case ModCompatKeys.CAP_REC_BOOTS: return nameof(Armor.Boots);
+                        case ModCompatKeys.CAP_REC_CUIRASS: return nameof(Armor.Cuirass);
+                        case ModCompatKeys.CAP_REC_GAUNTLETS: return nameof(Armor.Gauntlets);
+                        case ModCompatKeys.CAP_REC_GREAVES: return nameof(Armor.Greaves);
+                        case ModCompatKeys.CAP_REC_HELM: return nameof(Armor.Helm);
+                        case ModCompatKeys.CAP_REC_LEFT_PAULDRON: return nameof(Armor.Left_Pauldron);
+                        case ModCompatKeys.CAP_REC_RIGHT_PAULDRON: return nameof(Armor.Right_Pauldron);
                     }
                 }
+
             }
 
             return string.Empty;

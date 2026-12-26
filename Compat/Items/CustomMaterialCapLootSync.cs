@@ -67,8 +67,8 @@ namespace CustomSkillFramework
 
                 // Skip items that already carry this material's applied weight/value signature
                 float expectedWeight = Mathf.Max(0.01f, item.ItemTemplate.baseWeight * mat.WeightMultiplier);
-                float expectedChainWeight = Mathf.Max(0.01f, expectedWeight * 0.85f);
-                float expectedLeatherWeight = Mathf.Max(0.01f, expectedWeight * 0.70f);
+                float expectedChainWeight = Mathf.Max(0.01f, expectedWeight * CustomMaterialCapCompat.ResolveTierStatMultiplier(ModCompatKeys.CAP_TYPE_CHAIN));
+                float expectedLeatherWeight = Mathf.Max(0.01f, expectedWeight * CustomMaterialCapCompat.ResolveTierStatMultiplier(ModCompatKeys.CAP_TYPE_LEATHER));
                 if (Mathf.Approximately(item.weightInKg, expectedWeight) ||
                     Mathf.Approximately(item.weightInKg, expectedChainWeight) ||
                     Mathf.Approximately(item.weightInKg, expectedLeatherWeight))
@@ -97,13 +97,13 @@ namespace CustomSkillFramework
 
             switch (vanillaArmor)
             {
-                case Armor.Cuirass: return 1300;
-                case Armor.Gauntlets: return 1301;
-                case Armor.Greaves: return 1302;
-                case Armor.Left_Pauldron: return 1303;
-                case Armor.Right_Pauldron: return 1304;
-                case Armor.Helm: return 1305;
-                case Armor.Boots: return 1306;
+                case Armor.Cuirass: return ModCompatKeys.CAP_TPL_CUIRASS;
+                case Armor.Gauntlets: return ModCompatKeys.CAP_TPL_GAUNTLETS;
+                case Armor.Greaves: return ModCompatKeys.CAP_TPL_GREAVES;
+                case Armor.Left_Pauldron: return ModCompatKeys.CAP_TPL_LEFT_PAULDRON;
+                case Armor.Right_Pauldron: return ModCompatKeys.CAP_TPL_RIGHT_PAULDRON;
+                case Armor.Helm: return ModCompatKeys.CAP_TPL_HELM;
+                case Armor.Boots: return ModCompatKeys.CAP_TPL_BOOTS;
                 default: return (int)vanillaArmor;
             }
         }

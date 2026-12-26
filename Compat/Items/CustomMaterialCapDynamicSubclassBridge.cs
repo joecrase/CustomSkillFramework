@@ -30,8 +30,24 @@ namespace CustomSkillFramework
             "VanillaArmorReplacer.ItemBoots"          // 1306
         };
 
+        private struct CapItemSyncKey : IEquatable<CapItemSyncKey>
+        {
+            public readonly ulong Uid;
+            public readonly int Message;
+
+            public CapItemSyncKey(ulong uid, int message)
+            {
+                Uid = uid;
+                Message = message;
+            }
+
+            public bool Equals(CapItemSyncKey other) => Uid == other.Uid && Message == other.Message;
+            public override bool Equals(object obj) => obj is CapItemSyncKey other && Equals(other);
+            public override int GetHashCode() => unchecked((Uid.GetHashCode() * 397) ^ Message);
+        }
+
         private static bool installAttempted;
-        private static readonly HashSet<long> syncedVanillaCapItemStates = new HashSet<long>();
+        private static readonly HashSet<CapItemSyncKey> syncedVanillaCapItemStates = new HashSet<CapItemSyncKey>();
 
         internal static void ClearSyncedStateCache()
         {
@@ -125,16 +141,12 @@ namespace CustomSkillFramework
                 : null;
             if (mat == null)
             {
-                long stateKey = ((long)item.UID.GetHashCode() << 32) | (uint)item.message;
-                if (syncedVanillaCapItemStates.Add(stateKey))
+                if (syncedVanillaCapItemStates.Add(new CapItemSyncKey(item.UID, item.message)))
                     CustomMaterialCapVisualBridge.SyncVanillaCapItemVisuals(item);
 
-                int activeType = CustomMaterialCapCompat.IsUniversalArmorTypesActive && item.message >= 0
-                    ? Mathf.Clamp(CustomMaterialCapCompat.GetTypeFromMessage(item.message), ModCompatKeys.CAP_TYPE_LEATHER, ModCompatKeys.CAP_TYPE_PLATE)
-                    : (CustomMaterialCapCompat.TryResolveActiveCapArmorType(item, out int resolvedType) ? resolvedType : ModCompatKeys.CAP_TYPE_PLATE);
-
-                int variant = Mathf.Max(0, CustomMaterialCapCompat.GetVariantFromMessage(item.message));
                 int rawMat = CustomMaterialRriCompat.ResolveRawMaterialValue(item);
+                int activeType = ResolveFastCapArmorType(item, rawMat);
+                int variant = Mathf.Max(0, CustomMaterialCapMessageCodec.GetVariantFromMessage(item.message));
                 bool isInjected = CustomMaterialCapCompat.TryResolveInjectedVanillaSource(item, activeType, variant, out int vArch, out int vRec);
                 if (isInjected && DaggerfallUnity.Instance?.ItemHelper != null)
                 {
@@ -154,24 +166,40 @@ namespace CustomSkillFramework
             }
 
             int customSlot = CustomMaterialItemTintHelper.ResolveCustomDyeSlot(mat);
-            if (customSlot >= 26)
+            if (customSlot >= ModCompatKeys.CUSTOM_DYE_SLOT_MIN)
             {
                 item.dyeColor = (DyeColors)customSlot;
                 int invArch = item.InventoryTextureArchive;
                 if (invArch >= ModCompatKeys.CAP_ARCHIVE_MIN && invArch <= ModCompatKeys.CAP_ARCHIVE_MAX &&
                     !CustomMaterialItemTintHelper.HasSeededImageKeyForTest(customSlot, invArch, actualRecord, true))
                 {
-                    int activeType = CustomMaterialCapCompat.IsUniversalArmorTypesActive && item.message >= 0
-                        ? Mathf.Clamp(CustomMaterialCapCompat.GetTypeFromMessage(item.message), ModCompatKeys.CAP_TYPE_LEATHER, ModCompatKeys.CAP_TYPE_PLATE)
-                        : (CustomMaterialCapCompat.TryResolveActiveCapArmorType(item, out int resolvedType) ? resolvedType : ModCompatKeys.CAP_TYPE_PLATE);
-                    int activeVariant = Mathf.Max(0, CustomMaterialCapCompat.GetVariantFromMessage(item.message));
+                    int activeType = ResolveFastCapArmorType(item, item.nativeMaterialValue);
+                    int activeVariant = Mathf.Max(0, CustomMaterialCapMessageCodec.GetVariantFromMessage(item.message));
                     CustomMaterialCapVisualBridge.ApplyCapVisuals(item, mat, activeType, activeVariant);
                 }
             }
-            else if (previousDyeColor >= 26)
+            else if (previousDyeColor >= ModCompatKeys.CUSTOM_DYE_SLOT_MIN)
             {
                 item.dyeColor = (DyeColors)previousDyeColor;
             }
+        }
+
+        private static int ResolveFastCapArmorType(DaggerfallUnityItem item, int rawMat)
+        {
+            if (CustomMaterialCapCompat.IsUniversalArmorTypesActive && item.message >= 0)
+            {
+                return Mathf.Clamp(
+                    CustomMaterialCapMessageCodec.GetTypeFromMessage(item.message),
+                    ModCompatKeys.CAP_TYPE_LEATHER,
+                    ModCompatKeys.CAP_TYPE_PLATE);
+            }
+
+            if (rawMat == (int)ArmorMaterialTypes.Leather || item.NativeMaterialValue == (int)ArmorMaterialTypes.Leather)
+                return ModCompatKeys.CAP_TYPE_LEATHER;
+            if (rawMat == (int)ArmorMaterialTypes.Chain || rawMat == (int)ArmorMaterialTypes.Chain2 ||
+                item.NativeMaterialValue == (int)ArmorMaterialTypes.Chain || item.NativeMaterialValue == (int)ArmorMaterialTypes.Chain2)
+                return ModCompatKeys.CAP_TYPE_CHAIN;
+            return ModCompatKeys.CAP_TYPE_PLATE;
         }
 
         private static Type EmitProxySubclass(

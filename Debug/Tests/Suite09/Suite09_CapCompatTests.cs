@@ -49,6 +49,9 @@ namespace CustomSkillFramework
     /// | 9P.9    | Legacy DFU &amp; custom enchantments across CAP &amp;      | Preserves legacyMagic, customMagic &amp;     |
     /// |         | injected vanilla variant cycling                   | custom/vanilla dyes across cycling       |
     /// +---------+----------------------------------------------------+------------------------------------------+
+    /// | 9P.10–13| Watchdog console command, TargetArmorTags, split   | Audits variant pools, populates UCC      |
+    /// |         | armor tint overrides &amp; RRI targeted shelves        | shelves &amp; resolves split tint colors     |
+    /// +---------+----------------------------------------------------+------------------------------------------+
     /// </code>
     /// </remarks>
     /// <seealso cref="CustomMaterialCapCompat"/>

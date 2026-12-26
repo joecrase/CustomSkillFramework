@@ -186,46 +186,71 @@ namespace CustomSkillFramework
         }
         private static bool VerifyUccShopCompatibility(PlayerEntity player)
         {
-            CustomMaterialRegistry.UpdateMaterialFromDictionary(new Dictionary<string, object>
+            var savedMats = new List<CustomMaterialDefinition>(CustomMaterialRegistry.DefinitionsById.Values);
+            for (int i = 0; i < savedMats.Count; i++)
             {
-                { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE },
-                { MaterialDefinitionKeys.DAMAGE_MODIFIER, 2 }
-            });
+                if (savedMats[i].MaterialId != CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE)
+                    CustomMaterialRegistry.UnregisterMaterial(savedMats[i].MaterialId);
+            }
 
-            CollectExpectedShopMaterialValues(out HashSet<int> expectedShopArmor, out HashSet<int> expectedShopWep);
-
-            ArmorMaterialTypes[] vanillaArmorMats = CustomSkillTestConstants.AllVanillaArmorMaterials;
-            WeaponMaterialTypes[] vanillaWeaponMats = CustomSkillTestConstants.AllVanillaWeaponMaterials;
-            Array allArmorEnum = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Armor);
-            Array allWeaponEnum = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Weapons);
-
-            var armorCatalog = new ItemCollection();
-            for (int m = 0; m < vanillaArmorMats.Length; m++)
-                for (int a = 0; a < allArmorEnum.Length; a++)
-                    armorCatalog.AddItem(ItemBuilder.CreateArmor(player.Gender, player.Race, (Armor)allArmorEnum.GetValue(a), vanillaArmorMats[m]));
-            int armorBefore = armorCatalog.Count;
-            int armorAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(armorCatalog);
-
-            var wepCatalog = new ItemCollection();
-            int nonArrowCount = 0;
-            for (int m = 0; m < vanillaWeaponMats.Length; m++)
+            try
             {
-                for (int w = 0; w < allWeaponEnum.Length; w++)
+                CustomMaterialRegistry.UpdateMaterialFromDictionary(new Dictionary<string, object>
                 {
-                    Weapons wepSlot = (Weapons)allWeaponEnum.GetValue(w);
-                    if (wepSlot == Weapons.Arrow) continue;
-                    if (m == 0) nonArrowCount++;
-                    wepCatalog.AddItem(ItemBuilder.CreateWeapon(wepSlot, vanillaWeaponMats[m]));
+                    { MaterialDefinitionKeys.MATERIAL_ID, CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE },
+                    { MaterialDefinitionKeys.DAMAGE_MODIFIER, 2 }
+                });
+
+                CollectExpectedShopMaterialValues(out HashSet<int> expectedShopArmor, out HashSet<int> expectedShopWep);
+
+                ArmorMaterialTypes[] vanillaArmorMats = CustomSkillTestConstants.AllVanillaArmorMaterials;
+                WeaponMaterialTypes[] vanillaWeaponMats = CustomSkillTestConstants.AllVanillaWeaponMaterials;
+                Array allArmorEnum = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Armor);
+                Array allWeaponEnum = DaggerfallUnity.Instance.ItemHelper.GetEnumArray(ItemGroups.Weapons);
+
+                var armorCatalog = new ItemCollection();
+                for (int m = 0; m < vanillaArmorMats.Length; m++)
+                    for (int a = 0; a < allArmorEnum.Length; a++)
+                        armorCatalog.AddItem(ItemBuilder.CreateArmor(player.Gender, player.Race, (Armor)allArmorEnum.GetValue(a), vanillaArmorMats[m]));
+                int armorBefore = armorCatalog.Count;
+                int armorAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(armorCatalog);
+
+                var wepCatalog = new ItemCollection();
+                int nonArrowCount = 0;
+                for (int m = 0; m < vanillaWeaponMats.Length; m++)
+                {
+                    for (int w = 0; w < allWeaponEnum.Length; w++)
+                    {
+                        Weapons wepSlot = (Weapons)allWeaponEnum.GetValue(w);
+                        if (wepSlot == Weapons.Arrow) continue;
+                        if (m == 0) nonArrowCount++;
+                        wepCatalog.AddItem(ItemBuilder.CreateWeapon(wepSlot, vanillaWeaponMats[m]));
+                    }
+                }
+                int wepBefore = wepCatalog.Count;
+                int wepAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(wepCatalog);
+
+                bool rriActive = CustomMaterialRriClassifier.IsRoleplayRealismItemsActive();
+                int expectedMinArmor = allArmorEnum.Length * expectedShopArmor.Count;
+                int expectedMinWep = nonArrowCount * expectedShopWep.Count;
+                bool armorCountOk = rriActive ? armorAdded > expectedMinArmor : armorAdded == expectedMinArmor;
+                bool wepCountOk = rriActive ? wepAdded > expectedMinWep : wepAdded == expectedMinWep;
+
+                return armorCountOk &&
+                    armorCatalog.Count == armorBefore + armorAdded &&
+                    wepCountOk &&
+                    wepCatalog.Count == wepBefore + wepAdded;
+            }
+            finally
+            {
+                for (int i = 0; i < savedMats.Count; i++)
+                {
+                    if (savedMats[i].MaterialId != CustomSkillTestConstants.MAT_VISUAL_PLATE_SCALE)
+                        CustomMaterialRegistry.RegisterMaterial(savedMats[i]);
                 }
             }
-            int wepBefore = wepCatalog.Count;
-            int wepAdded = CustomMaterialUccShopCompat.PopulateUccShopShelf(wepCatalog);
-
-            return armorAdded == allArmorEnum.Length * expectedShopArmor.Count &&
-                armorCatalog.Count == armorBefore + armorAdded &&
-                wepAdded == nonArrowCount * expectedShopWep.Count &&
-                wepCatalog.Count == wepBefore + wepAdded;
         }
+
 
         private static void CollectExpectedShopMaterialValues(out HashSet<int> expectedShopArmor, out HashSet<int> expectedShopWep)
         {

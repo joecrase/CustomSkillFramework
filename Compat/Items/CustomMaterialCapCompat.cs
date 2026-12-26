@@ -73,9 +73,12 @@ namespace CustomSkillFramework
         private const float SCALE_PLATE = 1.00f;
         private const float SCALE_CHAIN = 0.85f;
         private const float SCALE_LEATHER = 0.70f;
-        private const int MAX_CAP_VARIANT_PROBE = 10;
+        private const int MAX_CAP_VARIANT_PROBE = CustomMaterialCapMessageCodec.MAX_CAP_VARIANT_PROBE;
 
         private static bool reflectionResolved;
+        private static bool capModLookupAttempted;
+        private static Mod cachedCapMod;
+        private static bool variantArraysPrimed;
         private static Type capMainType;
         private static FieldInfo instanceField;
         private static FieldInfo textureArchiveField;
@@ -91,6 +94,16 @@ namespace CustomSkillFramework
         private static int? testOverrideTextureArchive;
         private static bool? testOverrideUniversalArmorTypes;
 
+        internal static Mod GetCachedCapMod()
+        {
+            if (!capModLookupAttempted)
+            {
+                capModLookupAttempted = true;
+                cachedCapMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_CAP, ModCompatKeys.MOD_CAP);
+            }
+            return cachedCapMod;
+        }
+
         /// <summary>Gets whether <c>Configurable Armor Progression</c> is enabled and ready.</summary>
         public static bool IsCapActive
         {
@@ -99,8 +112,7 @@ namespace CustomSkillFramework
                 if (testOverrideIsCapActive.HasValue)
                     return testOverrideIsCapActive.Value;
 
-                Mod capMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_CAP, ModCompatKeys.MOD_CAP);
-                return capMod != null;
+                return GetCachedCapMod() != null;
             }
         }
 
@@ -155,12 +167,12 @@ namespace CustomSkillFramework
             if (item == null || item.ItemGroup != ItemGroups.Armor || item.IsShield)
                 return false;
 
-            string typeNs = item.GetType().Namespace;
-            if (string.Equals(typeNs, ModCompatKeys.CAP_NAMESPACE, StringComparison.Ordinal))
-                return true;
-
+            // O(1) fast-path before inspecting reflection namespace
             int tpl = item.TemplateIndex;
             if (tpl >= ModCompatKeys.CAP_TEMPLATE_MIN && tpl <= ModCompatKeys.CAP_TEMPLATE_MAX)
+                return true;
+
+            if (string.Equals(item.GetType().Namespace, ModCompatKeys.CAP_NAMESPACE, StringComparison.Ordinal))
                 return true;
 
             if (!IsCapActive || tpl <= ModCompatKeys.CAP_TEMPLATE_MAX || CustomMaterialRriCompat.IsRriItem(item))
@@ -172,81 +184,21 @@ namespace CustomSkillFramework
                    tplArch == ModCompatKeys.CAP_BUFFED_ARCHIVE ||
                    tplArch == ItemBuilder.firstFemaleArchive;
         }
-        /// <summary>
-        /// Decodes CAP's armor type digit (<c>0</c>=Leather, <c>1</c>=Chain, <c>2</c>=Plate) from <paramref name="message"/>.
-        /// </summary>
-        public static int GetTypeFromMessage(int message)
-        {
-            if (message < 10)
-                return ModCompatKeys.CAP_TYPE_LEATHER;
-            return (message / 10) % 10;
-        }
 
-        /// <summary>
-        /// Decodes CAP's variant digit (<c>0..9</c>) from <paramref name="message"/>.
-        /// </summary>
-        public static int GetVariantFromMessage(int message)
-        {
-            if (message < 0)
-                return -1;
-            return message % 10;
-        }
+        /// <summary>Decodes CAP's armor type digit (<c>0</c>=Leather, <c>1</c>=Chain, <c>2</c>=Plate) from <paramref name="message"/>.</summary>
+        public static int GetTypeFromMessage(int message) => CustomMaterialCapMessageCodec.GetTypeFromMessage(message);
 
-        /// <summary>
-        /// Encodes <paramref name="capType"/> (<c>0..2</c>) into the tens digit of <paramref name="message"/>
-        /// while preserving the ones variant digit and any higher-order custom dye metadata.
-        /// </summary>
-        public static int SetTypeToMessage(int message, int capType)
-        {
-            int safeMsg = message < 0 ? 0 : message;
-            int highPrefix = (safeMsg / 100) * 100;
-            int variant = safeMsg % 10;
-            return highPrefix + (Mathf.Clamp(capType, ModCompatKeys.CAP_TYPE_LEATHER, ModCompatKeys.CAP_TYPE_PLATE) * 10) + variant;
-        }
+        /// <summary>Decodes CAP's variant digit (<c>0..9</c>) from <paramref name="message"/>.</summary>
+        public static int GetVariantFromMessage(int message) => CustomMaterialCapMessageCodec.GetVariantFromMessage(message);
 
-        /// <summary>
-        /// Encodes <paramref name="variant"/> (<c>0..9</c>) into the ones digit of <paramref name="message"/>
-        /// while preserving the tens type digit and any higher-order custom dye metadata.
-        /// </summary>
-        public static int SetVariantToMessage(int message, int variant)
-        {
-            int safeMsg = message < 0 ? 0 : message;
-            int highPrefix = (safeMsg / 10) * 10;
-            return highPrefix + Mathf.Clamp(variant, 0, MAX_CAP_VARIANT_PROBE - 1);
-        }
+        /// <summary>Encodes <paramref name="capType"/> (<c>0..2</c>) into the tens digit of <paramref name="message"/>.</summary>
+        public static int SetTypeToMessage(int message, int capType) => CustomMaterialCapMessageCodec.SetTypeToMessage(message, capType);
 
-        /// <summary>
-        /// Maps a CAP template index (<c>1300..1306</c>) or item equip slot to CAP's texture record base (<c>0..6</c>).
-        /// </summary>
-        public static int ResolveCapBaseTextureRecord(DaggerfallUnityItem item)
-        {
-            if (item == null)
-                return 1;
+        /// <summary>Encodes <paramref name="variant"/> (<c>0..9</c>) into the ones digit of <paramref name="message"/>.</summary>
+        public static int SetVariantToMessage(int message, int variant) => CustomMaterialCapMessageCodec.SetVariantToMessage(message, variant);
 
-            switch (item.TemplateIndex)
-            {
-                case 1300: return 1; // Cuirass
-                case 1301: return 2; // Gauntlets
-                case 1302: return 3; // Greaves
-                case 1303: return 5; // Left Pauldron
-                case 1304: return 6; // Right Pauldron
-                case 1305: return 4; // Helm
-                case 1306: return 0; // Boots
-            }
-
-            EquipSlots slot = item.EquipSlot != EquipSlots.None ? item.EquipSlot : item.GetEquipSlot();
-            switch (slot)
-            {
-                case EquipSlots.Feet: return 0;
-                case EquipSlots.ChestArmor: return 1;
-                case EquipSlots.Gloves: return 2;
-                case EquipSlots.LegsArmor: return 3;
-                case EquipSlots.Head: return 4;
-                case EquipSlots.LeftArm: return 5;
-                case EquipSlots.RightArm: return 6;
-                default: return 1;
-            }
-        }
+        /// <summary>Maps a CAP template index (<c>1300..1306</c>) or item equip slot to CAP's texture record base (<c>0..6</c>).</summary>
+        public static int ResolveCapBaseTextureRecord(DaggerfallUnityItem item) => CustomMaterialCapMessageCodec.ResolveCapBaseTextureRecord(item);
 
         /// <summary>
         /// Resolves the active CAP armor type (<c>0</c>=Leather, <c>1</c>=Chain, <c>2</c>=Plate) for
@@ -296,36 +248,8 @@ namespace CustomSkillFramework
         /// permitted by <paramref name="def"/>'s <c>VisualArmorTypes</c> (or <c>ArmorRating</c> fallback).
         /// </summary>
         public static List<int> ResolveAllowedCapArmorTypes(CustomMaterialDefinition def)
-        {
-            var allowed = new List<int>(3);
-            if (def == null)
-            {
-                allowed.Add(ModCompatKeys.CAP_TYPE_PLATE);
-                return allowed;
-            }
+            => CustomMaterialCapRuleResolver.ResolveAllowedCapArmorTypes(def);
 
-            List<VisualArmorSpec> specs = VisualArmorTokenParser.ParseAll(def.VisualArmorTypes);
-            for (int i = 0; i < specs.Count; i++)
-            {
-                VisualArmorSpec spec = specs[i];
-                if (spec.Scope == VisualArmorScope.RriOnly)
-                    continue;
-
-                if (string.Equals(spec.FamilyToken, VisualArmorTokenParser.SCOPE_CAP, StringComparison.OrdinalIgnoreCase))
-                {
-                    AddUniqueCapType(allowed, MapArmorRatingToCapType(def.ArmorRating));
-                }
-                else if (TryMapTokenToCapType(spec.FamilyToken, out int parsedType))
-                {
-                    AddUniqueCapType(allowed, parsedType);
-                }
-            }
-
-            if (allowed.Count == 0)
-                allowed.Add(MapArmorRatingToCapType(def.ArmorRating));
-
-            return allowed;
-        }
         /// <summary>
         /// Discovers the total number of available variants (<c>1..10</c>) for <paramref name="item"/>
         /// and <paramref name="capType"/>, combining CAP's runtime <c>variants*</c> arrays with live
@@ -339,10 +263,13 @@ namespace CustomSkillFramework
             if (mode == 0 || mode == 1)
                 return ResolveVanillaModeVariantCount(item, capType);
 
-            int baseCapCount = ResolveBaseCapOnlyVariantCount(item, capType, recIdx);
-            int[] allVanillaRecs = GetVanillaRecordsForCapSlot(recIdx, capType);
-            int arrayCapacity = Mathf.Clamp(baseCapCount + allVanillaRecs.Length, 1, MAX_CAP_VARIANT_PROBE);
-            EnsureCapVariantArrayCapacity(capType, recIdx, arrayCapacity);
+            if (!variantArraysPrimed)
+            {
+                int baseCapCount = ResolveBaseCapOnlyVariantCount(item, capType, recIdx);
+                int[] allVanillaRecs = GetVanillaRecordsForCapSlot(recIdx, capType);
+                int arrayCapacity = Mathf.Clamp(baseCapCount + allVanillaRecs.Length, 1, MAX_CAP_VARIANT_PROBE);
+                EnsureCapVariantArrayCapacity(capType, recIdx, arrayCapacity);
+            }
 
             return ResolveItemTierVariantLimit(item, capType, recIdx);
         }
@@ -366,7 +293,7 @@ namespace CustomSkillFramework
 
             int capArrayCount = ReadCapVariantArrayCount(capType, recIdx);
             int typeOffset = capType == ModCompatKeys.CAP_TYPE_PLATE ? 200 : (capType == ModCompatKeys.CAP_TYPE_CHAIN ? 100 : 0);
-            Mod capMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_CAP, ModCompatKeys.MOD_CAP);
+            Mod capMod = GetCachedCapMod();
 
             int probedCount = 0;
             for (int v = 0; v < MAX_CAP_VARIANT_PROBE; v++)
@@ -430,29 +357,7 @@ namespace CustomSkillFramework
         /// <c>:CAP,v</c> / <c>ArmorVariants</c> / <c>ArmorVariant</c> indices when configured.
         /// </summary>
         public static List<int> ResolveAllowedCapVariants(DaggerfallUnityItem item, CustomMaterialDefinition def, int capType)
-        {
-            int maxVariants = ResolveAvailableCapVariantCount(item, capType);
-            var pinned = CollectPinnedCapVariants(item, def, capType);
-            var validPool = new List<int>(maxVariants);
-
-            if (pinned.Count > 0)
-            {
-                for (int i = 0; i < pinned.Count; i++)
-                {
-                    int v = pinned[i];
-                    if (v >= 0 && v < maxVariants && !validPool.Contains(v))
-                        validPool.Add(v);
-                }
-            }
-
-            if (validPool.Count == 0)
-            {
-                for (int v = 0; v < maxVariants; v++)
-                    validPool.Add(v);
-            }
-
-            return validPool;
-        }
+            => CustomMaterialCapRuleResolver.ResolveAllowedCapVariants(item, def, capType);
 
         /// <summary>
         /// Configures <paramref name="item"/>'s CAP <c>message</c> (<c>type * 10 + variant</c>),
@@ -496,48 +401,7 @@ namespace CustomSkillFramework
         /// click runs, snapping disallowed tiers back with a HUD warning and rescaling weight/armor.
         /// </summary>
         public static bool EnforceCapCyclingBoundaries(DaggerfallUnityItem item, CustomMaterialDefinition def)
-        {
-            if (!IsCapItem(item) || def == null)
-                return false;
-
-            List<int> allowedTypes = ResolveAllowedCapArmorTypes(def);
-            int msgType = GetTypeFromMessage(item.message);
-            bool changed = false;
-
-            if (!IsUniversalArmorTypesActive || !allowedTypes.Contains(msgType))
-            {
-                int fallbackType = allowedTypes[0];
-                if (msgType != fallbackType)
-                {
-                    item.message = SetTypeToMessage(item.message, fallbackType);
-                    changed = true;
-                    if (IsUniversalArmorTypesActive && allowedTypes.Count == 1 && DaggerfallUI.Instance != null)
-                        DaggerfallUI.AddHUDText($"{def.DisplayName} armor cannot be refitted into other armor classes.");
-                }
-            }
-
-            int activeType = GetTypeFromMessage(item.message);
-            List<int> allowedVariants = ResolveAllowedCapVariants(item, def, activeType);
-            int msgVariant = GetVariantFromMessage(item.message);
-            if (!allowedVariants.Contains(msgVariant))
-            {
-                int fallbackVariant = allowedVariants[0];
-                item.message = SetVariantToMessage(item.message, fallbackVariant);
-                changed = true;
-            }
-
-            if (changed)
-            {
-                float baseWeight = item.ItemTemplate.baseWeight > 0f ? item.ItemTemplate.baseWeight : item.weightInKg;
-                float tierScale = ResolveTierStatMultiplier(activeType);
-                item.weightInKg = Mathf.Max(0.01f, baseWeight * def.WeightMultiplier * tierScale);
-                CustomMaterialCapVisualBridge.ApplyCapVisuals(item, def, activeType, GetVariantFromMessage(item.message));
-                if (CustomSkillFrameworkMod.VerboseLogging)
-                    CustomSkillFrameworkMod.LogTrace($"CustomMaterialCapCompat.EnforceCapCyclingBoundaries: enforced '{def.MaterialId}' -> type={activeType}, variant={GetVariantFromMessage(item.message)}, msg={item.message}.");
-            }
-
-            return changed;
-        }
+            => CustomMaterialCapRuleResolver.EnforceCapCyclingBoundaries(item, def);
 
         /// <summary>
         /// Scales <paramref name="baseArmorRating"/> by CAP's active armor tier (<c>1.0x</c> Plate,
@@ -595,161 +459,19 @@ namespace CustomSkillFramework
             testOverrideUniversalArmorTypes = universalArmorTypes;
         }
 
-        private static int MapArmorRatingToCapType(int armorRating)
-        {
-            if (armorRating >= 7)
-                return ModCompatKeys.CAP_TYPE_PLATE;
-            if (armorRating >= 4)
-                return ModCompatKeys.CAP_TYPE_CHAIN;
-            return ModCompatKeys.CAP_TYPE_LEATHER;
-        }
-
-        private static bool TryMapTokenToCapType(string familyToken, out int capType)
-        {
-            capType = ModCompatKeys.CAP_TYPE_PLATE;
-            if (string.IsNullOrWhiteSpace(familyToken))
-                return false;
-
-            switch (familyToken.Trim().ToLowerInvariant())
-            {
-                case "leather":
-                case "fur":
-                case "hide":
-                    capType = ModCompatKeys.CAP_TYPE_LEATHER;
-                    return true;
-
-                case "chain":
-                case "chain2":
-                case "chainmail":
-                case "mail":
-                    capType = ModCompatKeys.CAP_TYPE_CHAIN;
-                    return true;
-
-                case "plate":
-                case "brigandine":
-                case "iron":
-                case "steel":
-                case "silver":
-                case "elven":
-                case "dwarven":
-                case "mithril":
-                case "adamantium":
-                case "ebony":
-                case "orcish":
-                case "daedric":
-                    capType = ModCompatKeys.CAP_TYPE_PLATE;
-                    return true;
-
-                default:
-                    return false;
-            }
-        }
-
-        private static void AddUniqueCapType(List<int> list, int capType)
-        {
-            if (!list.Contains(capType))
-                list.Add(capType);
-        }
-
-        private static List<int> CollectPinnedCapVariants(DaggerfallUnityItem item, CustomMaterialDefinition def, int capType)
-        {
-            var pinned = new List<int>();
-            if (def == null)
-                return pinned;
-
-            int recIdx = ResolveCapBaseTextureRecord(item);
-            int baseCapCount = ResolveBaseCapOnlyVariantCount(item, capType, recIdx);
-            int[] vanillaRecs = GetVanillaRecordsForCapSlot(recIdx, capType);
-
-            List<VisualArmorSpec> specs = VisualArmorTokenParser.ParseAll(def.VisualArmorTypes);
-            for (int i = 0; i < specs.Count; i++)
-            {
-                VisualArmorSpec spec = specs[i];
-                if (spec.Scope == VisualArmorScope.RriOnly)
-                    continue;
-
-                bool matchesTier = string.Equals(spec.FamilyToken, VisualArmorTokenParser.SCOPE_CAP, StringComparison.OrdinalIgnoreCase) ||
-                                   (TryMapTokenToCapType(spec.FamilyToken, out int t) && t == capType);
-                if (!matchesTier)
-                    continue;
-
-                // Vanilla-scoped token (e.g., "Plate:2:vanilla") translates to the injected vanilla CAP slot(s)
-                if (spec.Scope == VisualArmorScope.VanillaOnly)
-                {
-                    if (vanillaRecs.Length == 0)
-                        continue;
-
-                    if (spec.InlineVariants.Count == 0)
-                    {
-                        for (int vo = 0; vo < vanillaRecs.Length; vo++)
-                        {
-                            int slot = baseCapCount + vo;
-                            if (!pinned.Contains(slot))
-                                pinned.Add(slot);
-                        }
-                    }
-                    else
-                    {
-                        for (int v = 0; v < spec.InlineVariants.Count; v++)
-                        {
-                            int vo = MapVanillaVariantToInjectedOffset(recIdx, capType, spec.InlineVariants[v], vanillaRecs.Length);
-                            int slot = baseCapCount + vo;
-                            if (!pinned.Contains(slot))
-                                pinned.Add(slot);
-                        }
-                    }
-                    continue;
-                }
-
-                if (spec.InlineVariants.Count == 0)
-                    continue;
-
-                for (int v = 0; v < spec.InlineVariants.Count; v++)
-                {
-                    int rawVar = spec.InlineVariants[v];
-                    // Unqualified token (e.g., "Plate:2") also maps vanilla silhouette indices when beyond baseCapCount
-                    int resolvedVar = (spec.Scope == VisualArmorScope.Any && rawVar >= baseCapCount && vanillaRecs.Length > 0)
-                        ? baseCapCount + MapVanillaVariantToInjectedOffset(recIdx, capType, rawVar, vanillaRecs.Length)
-                        : rawVar;
-                    if (!pinned.Contains(resolvedVar))
-                        pinned.Add(resolvedVar);
-                }
-            }
-
-            if (pinned.Count == 0 && def.ArmorVariants != null && def.ArmorVariants.Count > 0)
-            {
-                for (int i = 0; i < def.ArmorVariants.Count; i++)
-                {
-                    if (!pinned.Contains(def.ArmorVariants[i]))
-                        pinned.Add(def.ArmorVariants[i]);
-                }
-            }
-
-            if (pinned.Count == 0 && def.ArmorVariant >= 0)
-                pinned.Add(def.ArmorVariant);
-
-            return pinned;
-        }
-
-        private static int MapVanillaVariantToInjectedOffset(int recIdx, int capType, int vanillaVariant, int injectedCount)
-        {
-            return CustomMaterialCapVanillaVariantBridge.MapVanillaVariantToInjectedOffset(
-                recIdx, capType, vanillaVariant, injectedCount);
-        }
-
         private static int ResolveVanillaModeVariantCount(DaggerfallUnityItem item, int capType)
         {
             if (item == null)
                 return 1;
 
             int tplVariants = Mathf.Max(1, item.ItemTemplate.variants);
-            if (item.TemplateIndex == 1305) // Helm: 0..5
+            if (item.TemplateIndex == ModCompatKeys.CAP_TPL_HELM)
                 return Mathf.Max(6, tplVariants);
-            if (item.TemplateIndex == 1306) // Boots: 0 Leather, 1..2 Chain/Plate
+            if (item.TemplateIndex == ModCompatKeys.CAP_TPL_BOOTS)
                 return capType == ModCompatKeys.CAP_TYPE_LEATHER ? 1 : Mathf.Max(3, tplVariants);
-            if (item.TemplateIndex == 1301) // Gauntlets: 0 Leather, 1 Chain/Plate
+            if (item.TemplateIndex == ModCompatKeys.CAP_TPL_GAUNTLETS)
                 return capType == ModCompatKeys.CAP_TYPE_LEATHER ? 1 : Mathf.Max(2, tplVariants);
-            if (item.TemplateIndex == 1302) // Greaves: 0..1 Leather, 6 Chain, 2..5 Plate
+            if (item.TemplateIndex == ModCompatKeys.CAP_TPL_GREAVES)
                 return Mathf.Max(7, tplVariants);
 
             return Mathf.Max(5, tplVariants);
@@ -760,7 +482,7 @@ namespace CustomSkillFramework
             if (!IsCapActive || !CustomMaterialCapVanillaVariantBridge.EnableVanillaVariantInjection)
                 return;
 
-            for (int recIdx = 0; recIdx <= 6; recIdx++)
+            for (int recIdx = ModCompatKeys.CAP_REC_BOOTS; recIdx <= ModCompatKeys.CAP_REC_RIGHT_PAULDRON; recIdx++)
             {
                 for (int t = ModCompatKeys.CAP_TYPE_LEATHER; t <= ModCompatKeys.CAP_TYPE_PLATE; t++)
                 {
@@ -771,6 +493,7 @@ namespace CustomSkillFramework
                     EnsureCapVariantArrayCapacity(t, recIdx, targetCount);
                 }
             }
+            variantArraysPrimed = true;
         }
 
         internal static int ReadCapVariantArrayCount(int capType, int recIdx)

@@ -106,33 +106,49 @@ namespace CustomSkillFramework
         {
             CustomSkillFrameworkMod.LogTrace("[Suite11][11L] Testing CustomMaterialLootHook AllowLoot, AllowShops, MinPlayerLevel, and TargetWeaponTags...");
             Suite11_MaterialApiTests.CleanupTestMaterials();
-            CustomMaterialLootHook.ClearProcessedCache();
-            Suite11_MaterialCatalog.RegisterLootAndShopPoolMaterials();
+            var savedExternalMats = new List<CustomMaterialDefinition>(CustomMaterialRegistry.DefinitionsById.Values);
+            for (int i = 0; i < savedExternalMats.Count; i++)
+                CustomMaterialRegistry.UnregisterMaterial(savedExternalMats[i].MaterialId);
 
-            List<CustomMaterialDefinition> lootPoolLow = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 1);
-            List<CustomMaterialDefinition> lootPoolHigh = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 5);
-            List<CustomMaterialDefinition> shopPool = CustomMaterialLootHook.GetEligibleMaterials(forShop: true, playerLevel: 10);
+            try
+            {
+                CustomMaterialLootHook.ClearProcessedCache();
+                Suite11_MaterialCatalog.RegisterLootAndShopPoolMaterials();
 
-            bool levelGateWorks = !lootPoolLow.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_LOOT_ONLY) &&
-                lootPoolHigh.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_LOOT_ONLY) &&
-                !lootPoolHigh.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_SHOP_ONLY);
-            bool shopGateWorks = shopPool.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_SHOP_ONLY) &&
-                !shopPool.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_LOOT_ONLY);
+                List<CustomMaterialDefinition> lootPoolLow = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 1);
+                List<CustomMaterialDefinition> lootPoolHigh = CustomMaterialLootHook.GetEligibleMaterials(forShop: false, playerLevel: 5);
+                List<CustomMaterialDefinition> shopPool = CustomMaterialLootHook.GetEligibleMaterials(forShop: true, playerLevel: 10);
 
-            var testLootBag = new ItemCollection();
-            DaggerfallUnityItem tagMatchSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
-            DaggerfallUnityItem tagMissAxe = ItemBuilder.CreateWeapon(Weapons.Battle_Axe, WeaponMaterialTypes.Iron);
-            testLootBag.AddItem(tagMatchSword);
-            testLootBag.AddItem(tagMissAxe);
+                bool levelGateWorks = !lootPoolLow.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_LOOT_ONLY) &&
+                    lootPoolHigh.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_LOOT_ONLY) &&
+                    !lootPoolHigh.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_SHOP_ONLY);
+                bool shopGateWorks = shopPool.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_SHOP_ONLY) &&
+                    !shopPool.Exists(m => m.MaterialId == CustomSkillTestConstants.MAT_LOOT_ONLY);
 
-            int lootConverted = CustomMaterialLootHook.ProcessItemCollection(testLootBag, forShop: false, overrideConversionChance: 1.0f, overridePlayerLevel: 5);
-            bool lootCheckOk = levelGateWorks && shopGateWorks && lootConverted == 1 &&
-                CustomMaterialRegistry.GetMaterialForItem(tagMatchSword)?.MaterialId == CustomSkillTestConstants.MAT_LOOT_ONLY &&
-                CustomMaterialRegistry.GetMaterialForItem(tagMissAxe) == null;
-            if (!lootCheckOk)
-                Debug.LogWarning($"[11L.1-Diag] Loot/Shop eligibility mismatch: levelGate={levelGateWorks}, shopGate={shopGateWorks}, converted={lootConverted}.");
-            CustomSkillTestHarness.Assert(lootCheckOk,
-                "11L.1: Loot/Shop eligibility, MinPlayerLevel, or TargetWeaponTags check failed", ref passed, ref total, failures);
+                var testLootBag = new ItemCollection();
+                DaggerfallUnityItem tagMatchSword = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
+                DaggerfallUnityItem tagMissAxe = ItemBuilder.CreateWeapon(Weapons.Battle_Axe, WeaponMaterialTypes.Iron);
+                testLootBag.AddItem(tagMatchSword);
+                testLootBag.AddItem(tagMissAxe);
+
+                int lootConverted = CustomMaterialLootHook.ProcessItemCollection(testLootBag, forShop: false, overrideConversionChance: 1.0f, overridePlayerLevel: 5);
+                string swordMatId = CustomMaterialRegistry.GetMaterialForItem(tagMatchSword)?.MaterialId ?? "null";
+                string axeMatId = CustomMaterialRegistry.GetMaterialForItem(tagMissAxe)?.MaterialId ?? "null";
+                bool lootCheckOk = levelGateWorks && shopGateWorks && lootConverted == 1 &&
+                    swordMatId == CustomSkillTestConstants.MAT_LOOT_ONLY &&
+                    axeMatId == "null";
+                if (!lootCheckOk)
+                    Debug.LogWarning($"[11L.1-Diag] Loot/Shop eligibility mismatch: levelGate={levelGateWorks}, shopGate={shopGateWorks}, converted={lootConverted}, swordMat='{swordMatId}', axeMat='{axeMatId}'.");
+                CustomSkillTestHarness.Assert(lootCheckOk,
+                    "11L.1: Loot/Shop eligibility, MinPlayerLevel, or TargetWeaponTags check failed", ref passed, ref total, failures);
+            }
+            finally
+            {
+                CustomMaterialRegistry.UnregisterMaterial(CustomSkillTestConstants.MAT_LOOT_ONLY);
+                CustomMaterialRegistry.UnregisterMaterial(CustomSkillTestConstants.MAT_SHOP_ONLY);
+                for (int i = 0; i < savedExternalMats.Count; i++)
+                    CustomMaterialRegistry.RegisterMaterial(savedExternalMats[i]);
+            }
         }
 
         private static void RunSection11NAnd11O(ref int passed, ref int total, List<string> failures)

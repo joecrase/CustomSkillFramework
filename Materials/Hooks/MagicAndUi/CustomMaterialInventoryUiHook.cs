@@ -47,7 +47,8 @@ namespace CustomSkillFramework
         private static int lastEquipTableSignature = 0;
         private static bool hasEquipTableSignature = false;
         private static DaggerfallUnityItem lastHoveredItem = null;
-        private static int lastHoveredItemSignature = 0;
+        private static ulong lastSyncedCapHoverUid = 0;
+        private static int lastSyncedCapHoverMessage = int.MinValue;
 
         /// <summary>Gets the most recently hovered item across inventory and trade grids.</summary>
         internal static DaggerfallUnityItem LastHoveredItem => lastHoveredItem;
@@ -201,13 +202,16 @@ namespace CustomSkillFramework
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player != null)
             {
-                if (lastHoveredItem != null && CustomMaterialCapCompat.IsCapItem(lastHoveredItem))
+                if (lastHoveredItem != null && CustomMaterialCapCompat.IsCapItem(lastHoveredItem) &&
+                    (lastHoveredItem.UID != lastSyncedCapHoverUid || lastHoveredItem.message != lastSyncedCapHoverMessage))
                 {
                     CustomMaterialDefinition hoveredMat = CustomMaterialRegistry.GetMaterialForItem(lastHoveredItem);
                     if (hoveredMat != null)
                     {
                         CustomMaterialCapCompat.EnforceCapCyclingBoundaries(lastHoveredItem, hoveredMat);
                         CustomMaterialCapCompat.ApplyCapItemSetup(lastHoveredItem, hoveredMat);
+                        lastSyncedCapHoverUid = lastHoveredItem.UID;
+                        lastSyncedCapHoverMessage = lastHoveredItem.message;
                         CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(player);
                         if (DaggerfallUI.UIManager?.TopWindow is DaggerfallInventoryWindow activeInv)
                             activeInv.Refresh(refreshPaperDoll: true);
@@ -231,12 +235,7 @@ namespace CustomSkillFramework
         {
             lastHoveredItem = item;
             if (item == null)
-            {
-                lastHoveredItemSignature = 0;
                 return;
-            }
-
-            lastHoveredItemSignature = item.UID.GetHashCode();
 
             if (!CustomMaterialRegistry.HasAnyMaterials)
                 return;

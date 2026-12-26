@@ -100,6 +100,10 @@ namespace CustomSkillFramework
                     DaggerfallUnityItem cleaveClaymore = ItemBuilder.CreateWeapon(Weapons.Claymore, WeaponMaterialTypes.Iron);
                     CustomMaterialRegistry.ApplyMaterial(cleaveClaymore, Suite09_TomeOfBattleTestHelpers.MAT_TOB_CLEAVE_ID);
 
+                    EnemyDeath deathComp = orc3Go.GetComponent<EnemyDeath>();
+                    if (deathComp != null)
+                        deathComp.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
+
                     bool hit1 = ExecuteCleaveStrikeOnTarget(wm, player, cleaveClaymore, orc1Go, orc1, out bool effect1, out bool poison1);
                     bool hit2 = ExecuteCleaveStrikeOnTarget(wm, player, cleaveClaymore, orc2Go, orc2, out bool effect2, out bool poison2);
                     bool hit3 = ExecuteCleaveStrikeOnTarget(wm, player, cleaveClaymore, orc3Go, orc3, out bool effect3, out bool poison3);
@@ -115,9 +119,6 @@ namespace CustomSkillFramework
                     if (Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_MAT_HIT_ID) != 3)
                         issues.Add($"CleaveMatHitCountMismatch(got={Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_MAT_HIT_ID)}, expected=3)");
 
-                    EnemyDeath deathComp = orc3Go.GetComponent<EnemyDeath>();
-                    if (deathComp != null)
-                        deathComp.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
                     if (orc3.CurrentHealth > 0)
                         orc3.DecreaseHealth(orc3.CurrentHealth + 50);
                     if (deathComp != null)
