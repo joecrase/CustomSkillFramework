@@ -241,16 +241,29 @@ namespace CustomSkillFramework
                 CustomMaterialCapDynamicSubclassBridge.OnCapInventoryTextureRecordRead(cuirass, (int)DyeColors.Chain, actualRec);
                 if ((int)cuirass.dyeColor != expectedSlot)
                     issues.Add($"CustomMaterialVanillaSlotDyeMismatch(got={(int)cuirass.dyeColor}, expected={expectedSlot})");
+
+                // Simulate LeftShift+Use switching an initially Leather-seeded custom material into Plate (type=2, var=0 -> rec 201)
+                CustomMaterialItemTintHelper.ClearCache();
+                cuirass.message = CustomMaterialCapCompat.SetTypeToMessage(0, ModCompatKeys.CAP_TYPE_PLATE);
+                cuirass.message = CustomMaterialCapCompat.SetVariantToMessage(cuirass.message, 0);
+                CustomMaterialCapDynamicSubclassBridge.OnCapInventoryTextureRecordRead(cuirass, (int)DyeColors.Chain, 201);
+                if (CustomMaterialCapCompat.IsCapActive &&
+                    !CustomMaterialItemTintHelper.HasSeededImageKeyForTest(expectedSlot, 112350, 201, true))
+                {
+                    issues.Add($"OnDemandPlateTierSeedingMissing(slot={expectedSlot}, rec=201)");
+                }
             }
             finally
             {
                 CustomMaterialCapVanillaVariantBridge.EnableVanillaVariantInjection = prevInject;
                 Cleanup();
             }
+
             bool ok = issues.Count == 0;
             if (!ok)
                 Debug.LogWarning($"[9P.8-Diag] Custom material :vanilla token & dye isolation failures: [{string.Join(", ", issues)}]");
-            CustomSkillTestHarness.Assert(ok, "9P.8: Custom material :vanilla tokens & customDyeSlot isolation pass", ref passed, ref total, failures);
+            CustomSkillTestHarness.Assert(ok, "9P.8: Custom material :vanilla tokens, on-demand Plate seeding & customDyeSlot isolation pass", ref passed, ref total, failures);
+
         }
         private static void VerifyLegacyAndCustomEnchantmentsAcrossCapVariants(
             ref int passed, ref int total, List<string> failures)

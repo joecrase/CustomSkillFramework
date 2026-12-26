@@ -500,6 +500,31 @@ namespace CustomSkillFramework
             StoreCustomImageKeys(cache, null, dyeSlot, archive, record, data);
         }
 
+        internal static void SeedExplicitDyeSlotPairForItem(
+            DaggerfallUnityItem item,
+            int dyeSlot,
+            int archive,
+            int record,
+            ImageData inventoryData,
+            ImageData paperDollData)
+        {
+            if (item == null || inventoryData.texture == null)
+                return;
+
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (helper == null || itemImagesField == null)
+                return;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return;
+
+            int keyTrue = MakeImageKey(dyeSlot, archive, record, removeMask: true);
+            int keyFalse = MakeImageKey(dyeSlot, archive, record, removeMask: false);
+            cache[keyTrue] = inventoryData;
+            cache[keyFalse] = paperDollData.texture != null ? paperDollData : inventoryData;
+        }
+
         internal static bool HasSeededImageKeyForTest(int dyeSlot, int archive, int record, bool removeMask)
         {
             ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;

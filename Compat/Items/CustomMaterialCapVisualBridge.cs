@@ -145,17 +145,7 @@ namespace CustomSkillFramework
                     }
 
                     int dyeKey = targetDye != DyeColors.Unchanged ? (int)targetDye : (int)DyeColors.Chain;
-                    string memoKey = $"VANILLA:{dyeKey}:{archive}:{capRecord}";
-                    if (!builtImageDataCache.TryGetValue(memoKey, out ImageData dyedData) || dyedData.texture == null)
-                    {
-                        if (!TryBuildVanillaPaletteDyedImageData(vanillaArch, vanillaRec, targetDye, out dyedData))
-                            continue;
-                        builtImageDataCache[memoKey] = dyedData;
-                    }
-
-                    CustomMaterialItemTintHelper.SeedExplicitDyeSlotForItem(item, dyeKey, archive, capRecord, dyedData);
-                    if (dyeKey != (int)DyeColors.Chain)
-                        CustomMaterialItemTintHelper.SeedExplicitDyeSlotForItem(item, (int)DyeColors.Chain, archive, capRecord, dyedData);
+                    SeedVanillaMaskPairForSlot(item, dyeKey, archive, capRecord, vanillaArch, vanillaRec, targetDye);
 
                     if (CustomSkillFrameworkMod.VerboseLogging && rawMat >= (int)ArmorMaterialTypes.Steel)
                     {
@@ -181,17 +171,37 @@ namespace CustomSkillFramework
             if (CustomMaterialItemTintHelper.HasSeededImageKeyForTest(dyeKey, capArchive, actualCapRecord, true))
                 return;
 
-            string memoKey = $"VANILLA:{dyeKey}:{vanillaArchive}:{vanillaRecord}:{actualCapRecord}";
-            if (!builtImageDataCache.TryGetValue(memoKey, out ImageData dyedData) || dyedData.texture == null)
+            SeedVanillaMaskPairForSlot(item, dyeKey, capArchive, actualCapRecord, vanillaArchive, vanillaRecord, targetDye);
+        }
+
+        private static void SeedVanillaMaskPairForSlot(
+            DaggerfallUnityItem item,
+            int dyeKey,
+            int capArchive,
+            int capRecord,
+            int vanillaArchive,
+            int vanillaRecord,
+            DyeColors targetDye)
+        {
+            string memoKeyInv = $"VANILLA_INV:{dyeKey}:{vanillaArchive}:{vanillaRecord}";
+            if (!builtImageDataCache.TryGetValue(memoKeyInv, out ImageData invData) || invData.texture == null)
             {
-                if (!CustomMaterialCapVanillaVariantBridge.TryBuildVanillaPaletteDyedImageData(vanillaArchive, vanillaRecord, targetDye, out dyedData))
+                if (!CustomMaterialCapVanillaVariantBridge.TryBuildVanillaPaletteDyedImageData(vanillaArchive, vanillaRecord, targetDye, out invData, removeMask: true))
                     return;
-                builtImageDataCache[memoKey] = dyedData;
+                builtImageDataCache[memoKeyInv] = invData;
             }
 
-            CustomMaterialItemTintHelper.SeedExplicitDyeSlotForItem(item, dyeKey, capArchive, actualCapRecord, dyedData);
+            string memoKeyDoll = $"VANILLA_DOLL:{dyeKey}:{vanillaArchive}:{vanillaRecord}";
+            if (!builtImageDataCache.TryGetValue(memoKeyDoll, out ImageData dollData) || dollData.texture == null)
+            {
+                if (!CustomMaterialCapVanillaVariantBridge.TryBuildVanillaPaletteDyedImageData(vanillaArchive, vanillaRecord, targetDye, out dollData, removeMask: false))
+                    dollData = invData;
+                builtImageDataCache[memoKeyDoll] = dollData;
+            }
+
+            CustomMaterialItemTintHelper.SeedExplicitDyeSlotPairForItem(item, dyeKey, capArchive, capRecord, invData, dollData);
             if (dyeKey != (int)DyeColors.Chain)
-                CustomMaterialItemTintHelper.SeedExplicitDyeSlotForItem(item, (int)DyeColors.Chain, capArchive, actualCapRecord, dyedData);
+                CustomMaterialItemTintHelper.SeedExplicitDyeSlotPairForItem(item, (int)DyeColors.Chain, capArchive, capRecord, invData, dollData);
         }
 
         /// <summary>

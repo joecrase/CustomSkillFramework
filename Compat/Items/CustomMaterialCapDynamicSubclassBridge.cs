@@ -156,9 +156,23 @@ namespace CustomSkillFramework
 
             int customSlot = CustomMaterialItemTintHelper.ResolveCustomDyeSlot(mat);
             if (customSlot >= 26)
+            {
                 item.dyeColor = (DyeColors)customSlot;
+                int invArch = item.InventoryTextureArchive;
+                if (invArch >= ModCompatKeys.CAP_ARCHIVE_MIN && invArch <= ModCompatKeys.CAP_ARCHIVE_MAX &&
+                    !CustomMaterialItemTintHelper.HasSeededImageKeyForTest(customSlot, invArch, actualRecord, true))
+                {
+                    int activeType = CustomMaterialCapCompat.IsUniversalArmorTypesActive && item.message >= 0
+                        ? Mathf.Clamp(CustomMaterialCapCompat.GetTypeFromMessage(item.message), ModCompatKeys.CAP_TYPE_LEATHER, ModCompatKeys.CAP_TYPE_PLATE)
+                        : (CustomMaterialCapCompat.TryResolveActiveCapArmorType(item, out int resolvedType) ? resolvedType : ModCompatKeys.CAP_TYPE_PLATE);
+                    int activeVariant = Mathf.Max(0, CustomMaterialCapCompat.GetVariantFromMessage(item.message));
+                    CustomMaterialCapVisualBridge.ApplyCapVisuals(item, mat, activeType, activeVariant);
+                }
+            }
             else if (previousDyeColor >= 26)
+            {
                 item.dyeColor = (DyeColors)previousDyeColor;
+            }
         }
 
         private static Type EmitProxySubclass(

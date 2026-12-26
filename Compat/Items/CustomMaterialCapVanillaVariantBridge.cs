@@ -276,14 +276,16 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Builds a DFU vanilla-palette-dyed <see cref="ImageData"/> frame for non-custom CAP items,
-        /// loading raw <see cref="DFBitmap"/> data with <c>createTexture: false</c> so
-        /// <see cref="ItemHelper.ChangeDye"/> allocates a fresh <see cref="Texture2D"/> cleanly.
+        /// stripping <c>0x0F</c> mask pixels via <see cref="ImageProcessing.ChangeMask"/> when
+        /// <paramref name="removeMask"/> is <see langword="true"/> (inventory icons) while preserving
+        /// mask cutouts for paperdoll rendering (<paramref name="removeMask"/> = <see langword="false"/>).
         /// </summary>
         public static bool TryBuildVanillaPaletteDyedImageData(
             int vanillaArchive,
             int vanillaRecord,
             DyeColors targetDye,
-            out ImageData result)
+            out ImageData result,
+            bool removeMask = false)
         {
             result = default;
             if (!EnableVanillaVariantInjection || DaggerfallUnity.Instance?.ItemHelper == null)
@@ -294,7 +296,11 @@ namespace CustomSkillFramework
             if (rawImg.type == ImageTypes.None || rawImg.dfBitmap == null)
                 return false;
 
-            ImageReader.UpdateMaskTexture(ref rawImg);
+            if (removeMask)
+                rawImg.dfBitmap = ImageProcessing.ChangeMask(rawImg.dfBitmap);
+            else
+                ImageReader.UpdateMaskTexture(ref rawImg);
+
             ImageData dyedImg = DaggerfallUnity.Instance.ItemHelper.ChangeDye(rawImg, targetDye, DyeTargets.WeaponsAndArmor);
             if (dyedImg.texture == null)
                 return false;
