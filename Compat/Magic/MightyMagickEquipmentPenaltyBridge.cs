@@ -255,6 +255,15 @@ namespace CustomSkillFramework
         }
         private static float ResolveBodyArmorSetBasePercent(DaggerfallUnityItem item, CustomMaterialDefinition mat)
         {
+            if (CustomMaterialCapCompat.TryResolveActiveCapArmorType(item, out int capType))
+            {
+                if (capType == ModCompatKeys.CAP_TYPE_LEATHER)
+                    return ARMOR_SET_BASE_LEATHER_PERCENT;
+                if (capType == ModCompatKeys.CAP_TYPE_CHAIN)
+                    return ARMOR_SET_BASE_CHAIN_PERCENT;
+                return ARMOR_SET_BASE_PLATE_PERCENT;
+            }
+
             if (CustomMaterialRriClassifier.TryGetRriTemplate(item, out RriTemplateSpec rriSpec))
             {
                 if (rriSpec.ArmorTier == RriArmorTier.Brigandine)

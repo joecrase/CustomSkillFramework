@@ -186,7 +186,18 @@ namespace CustomSkillFramework
 
             DaggerfallUnityItem item = null;
             if (isArmor && mat.ArmorRating > 0)
-                item = ItemBuilder.CreateArmor(gender, race, (Armor)templateIndex, ArmorMaterialTypes.Iron);
+            {
+                if (templateIndex >= ModCompatKeys.CAP_TEMPLATE_MIN && templateIndex <= ModCompatKeys.CAP_TEMPLATE_MAX)
+                {
+                    item = ItemBuilder.CreateItem(ItemGroups.Armor, templateIndex);
+                    if (item != null)
+                        ItemBuilder.ApplyArmorSettings(item, gender, race, ArmorMaterialTypes.Iron);
+                }
+                else
+                {
+                    item = ItemBuilder.CreateArmor(gender, race, (Armor)templateIndex, ArmorMaterialTypes.Iron);
+                }
+            }
             else if (!isArmor && UccShopTargetedShelfBuilder.CanMaterialCraftWeapons(mat))
                 item = ItemBuilder.CreateWeapon((Weapons)templateIndex, WeaponMaterialTypes.Iron);
 

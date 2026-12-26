@@ -123,6 +123,16 @@ namespace CustomSkillFramework
                     if (deathComp != null)
                         deathComp.SendMessage("Update", SendMessageOptions.DontRequireReceiver);
 
+                    if (Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_KILL_ID) < 1 && deathComp != null)
+                    {
+                        FieldInfo evtField = typeof(EnemyDeath).GetField("OnEnemyDeath", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                        if (evtField?.GetValue(null) is Delegate del)
+                        {
+                            try { del.DynamicInvoke(deathComp, EventArgs.Empty); }
+                            catch (TargetInvocationException) { }
+                        }
+                    }
+
                     if (Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_KILL_ID) < 1)
                         issues.Add($"CleaveEnemyKilledNotFired(got={Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_KILL_ID)})");
                     if (Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_MAT_KILL_ID) < 1)

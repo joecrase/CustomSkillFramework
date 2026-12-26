@@ -94,6 +94,7 @@ namespace CustomSkillFramework
             EnemyEntity.OnLootSpawned += HandleEnemyLootSpawned;
             WindowRouter.OnWindowPushed<DaggerfallTradeWindow>(HandleTradeWindowPushed);
             CustomMaterialUccShopCompat.Initialize();
+            CustomMaterialCapLootSync.Initialize();
             isHooked = true;
             CustomSkillFrameworkMod.LogTrace("CustomMaterialLootHook.Initialize: exit (LootTables + EnemyEntity + TradeWindow + UCCShopCompat hooked).");
         }
@@ -420,8 +421,11 @@ namespace CustomSkillFramework
             if (string.Equals(trimmedTag, VisualArmorTokenParser.SCOPE_RRI, StringComparison.OrdinalIgnoreCase))
                 return CustomMaterialRriCompat.IsRriItem(item);
 
+            if (string.Equals(trimmedTag, VisualArmorTokenParser.SCOPE_CAP, StringComparison.OrdinalIgnoreCase))
+                return CustomMaterialCapCompat.IsCapItem(item);
+
             if (string.Equals(trimmedTag, VisualArmorTokenParser.SCOPE_VANILLA, StringComparison.OrdinalIgnoreCase))
-                return !CustomMaterialRriCompat.IsRriItem(item);
+                return !CustomMaterialRriCompat.IsRriItem(item) && !CustomMaterialCapCompat.IsCapItem(item);
 
             if (string.Equals(trimmedTag, groupName, StringComparison.OrdinalIgnoreCase))
                 return true;
@@ -470,7 +474,16 @@ namespace CustomSkillFramework
             if (tradeWindow == null || tradeWindow.MerchantItems == null || tradeWindow.MerchantItems.Count == 0)
                 return;
 
+            CustomMaterialCapLootSync.RestoreCustomMaterialsOnCapItems(tradeWindow.MerchantItems);
             int converted = ProcessItemCollection(tradeWindow.MerchantItems, forShop: true);
+            for (int i = 0; i < tradeWindow.MerchantItems.Count; i++)
+            {
+                DaggerfallUnityItem shopItem = tradeWindow.MerchantItems.GetItem(i);
+                if (shopItem != null && CustomMaterialCapCompat.IsCapItem(shopItem) && CustomMaterialRegistry.GetMaterialForItem(shopItem) == null)
+                    CustomMaterialCapVisualBridge.SyncVanillaCapItemVisuals(shopItem);
+            }
+            if (converted > 0)
+                tradeWindow.Refresh();
             if (converted > 0)
                 CustomSkillFrameworkMod.LogTrace($"CustomMaterialLootHook: applied custom materials to {converted} merchant item(s).");
         }

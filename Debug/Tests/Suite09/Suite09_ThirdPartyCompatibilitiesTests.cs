@@ -46,6 +46,9 @@ namespace CustomSkillFramework
     /// | 9K      | Tome of Battle Addendum (TOBA) Crossbow/Spear/Cesti| Suite09_TomeOfBattleAddendumCompatTests|
     /// |         | toggles, tag classification & custom material math | .cs                                    |
     /// +---------+----------------------------------------------------+----------------------------------------+
+    /// | 9P      | Configurable Armor Progression (CAP) 1300..1306,   | Suite09_CapCompatTests.cs &            |
+    /// |         | vanilla variant injection, dye isolation & enchants| Suite09_CapVariantAndEnchantmentTests  |
+    /// +---------+----------------------------------------------------+----------------------------------------+
     /// </code>
 
     /// </remarks>
@@ -105,6 +108,9 @@ namespace CustomSkillFramework
 
                 // Section 9O: Daggerfall Enemy Expansion (DEX) 35 monsters & 15 custom enemy classes
                 Suite09_DaggerfallEnemyExpansionCompatTests.Run(ref passed, ref total, failures);
+
+                // Section 9P: Configurable Armor Progression (CAP / VanillaArmorReplacer) & community add-ons
+                Suite09_CapCompatTests.Run(ref passed, ref total, failures);
 
                 CustomSkillFrameworkMod.LogTrace($"[Suite09] Completed ({passed}/{total} checks passed).");
 

@@ -111,9 +111,17 @@ namespace CustomSkillFramework
             for (int j = 0; j < armorEnum.Length; j++)
             {
                 Armor armorType = (Armor)armorEnum.GetValue(j);
-                DaggerfallUnityItem piece = ItemBuilder.CreateArmor(gender, race, armorType, ArmorMaterialTypes.Iron);
+                int capTemplate = CustomMaterialCapLootSync.ResolveShopArmorTemplateIndex(armorType);
+                DaggerfallUnityItem piece = capTemplate != (int)armorType
+                    ? ItemBuilder.CreateItem(ItemGroups.Armor, capTemplate)
+                    : ItemBuilder.CreateArmor(gender, race, armorType, ArmorMaterialTypes.Iron);
+                if (piece == null)
+                    continue;
+                if (capTemplate != (int)armorType)
+                    ItemBuilder.ApplyArmorSettings(piece, gender, race, ArmorMaterialTypes.Iron);
                 if (!CustomMaterialLootHook.ItemMatchesTargetTags(piece, mat.TargetWeaponTags))
                     continue;
+
 
                 if (CustomMaterialItemApplier.ApplyDefinitionToItem(piece, mat))
                 {

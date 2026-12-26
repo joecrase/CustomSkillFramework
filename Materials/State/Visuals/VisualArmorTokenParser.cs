@@ -12,7 +12,8 @@ namespace CustomSkillFramework
     {
         Any = 0,
         VanillaOnly = 1,
-        RriOnly = 2
+        RriOnly = 2,
+        CapOnly = 3
     }
 
     /// <summary>
@@ -41,6 +42,7 @@ namespace CustomSkillFramework
     {
         public const string SCOPE_VANILLA = "vanilla";
         public const string SCOPE_RRI = "rri";
+        public const string SCOPE_CAP = "cap";
 
         /// <summary>
         /// Splits <paramref name="visualArmorTypes"/> on commas (outside <c>family:v1,v2</c> lists) and
@@ -99,7 +101,7 @@ namespace CustomSkillFramework
 
             VisualArmorScope scope = VisualArmorScope.Any;
             var variants = new List<int>();
-            string[] subParts = qualifier.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] subParts = qualifier.Split(new[] { ',', ':' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < subParts.Length; i++)
             {
                 string part = subParts[i].Trim();
@@ -110,6 +112,10 @@ namespace CustomSkillFramework
                 else if (string.Equals(part, SCOPE_RRI, StringComparison.OrdinalIgnoreCase))
                 {
                     scope = VisualArmorScope.RriOnly;
+                }
+                else if (string.Equals(part, SCOPE_CAP, StringComparison.OrdinalIgnoreCase))
+                {
+                    scope = VisualArmorScope.CapOnly;
                 }
                 else if (int.TryParse(part, out int parsedIdx) && parsedIdx >= 0)
                 {

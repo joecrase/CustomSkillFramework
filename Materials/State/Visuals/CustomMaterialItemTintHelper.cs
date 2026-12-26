@@ -42,6 +42,16 @@ namespace CustomSkillFramework
             new Dictionary<string, ImageData>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
+        /// Resolves the assigned custom dye slot (<c>26..31</c>) for <paramref name="def"/>.
+        /// </summary>
+        internal static int ResolveCustomDyeSlot(CustomMaterialDefinition def)
+        {
+            if (def == null)
+                return -1;
+            return ResolveSafeCustomDyeSlot(def.MaterialId, def.MaterialValue);
+        }
+
+        /// <summary>
         /// Resolves a deterministic, collision-free custom dye slot in <c>26..31</c> for <paramref name="materialId"/>.
         /// </summary>
         private static int ResolveSafeCustomDyeSlot(string materialId, int materialValue)
@@ -138,6 +148,7 @@ namespace CustomSkillFramework
             assignedDyeSlots.Clear();
             cacheKeyOwnerMaterial.Clear();
             CustomMaterialRriCompat.ClearVisualCache();
+            CustomMaterialCapVisualBridge.ClearCache();
             CustomTomeOfBattleAddendumVisualBridge.ClearCache();
             CustomWeaponWidgetCompat.ClearCache();
         }
@@ -204,6 +215,12 @@ namespace CustomSkillFramework
 
             if (CustomMaterialRriCompat.TryApplyItemVisuals(item, mat))
                 return true;
+
+            if (CustomMaterialCapCompat.IsCapItem(item))
+            {
+                CustomMaterialCapCompat.ApplyCapItemSetup(item, mat);
+                return true;
+            }
 
             if (CustomTomeOfBattleAddendumVisualBridge.TryApplyItemVisuals(item, mat))
                 return true;
@@ -460,6 +477,54 @@ namespace CustomSkillFramework
             int dollArchive = item.PlayerTextureArchive;
             if (dollArchive != 0 && dollArchive != archive)
                 StoreCustomImageKeys(cache, def.MaterialId, customDyeSlot, dollArchive, record, data);
+        }
+
+        internal static void SeedExplicitDyeSlotForItem(
+            DaggerfallUnityItem item,
+            int dyeSlot,
+            int archive,
+            int record,
+            ImageData data)
+        {
+            if (item == null || data.texture == null)
+                return;
+
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (helper == null || itemImagesField == null)
+                return;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return;
+
+            StoreCustomImageKeys(cache, null, dyeSlot, archive, record, data);
+        }
+
+        internal static bool HasSeededImageKeyForTest(int dyeSlot, int archive, int record, bool removeMask)
+        {
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (helper == null || itemImagesField == null)
+                return false;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return false;
+
+            return cache.ContainsKey(MakeImageKey(dyeSlot, archive, record, removeMask));
+        }
+
+        internal static void EvictExplicitDyeSlotForTest(int archive, int record, int dyeSlot)
+        {
+            ItemHelper helper = DaggerfallUnity.Instance?.ItemHelper;
+            if (helper == null || itemImagesField == null)
+                return;
+
+            var cache = itemImagesField.GetValue(helper) as Dictionary<int, ImageData>;
+            if (cache == null)
+                return;
+
+            cache.Remove(MakeImageKey(dyeSlot, archive, record, removeMask: true));
+            cache.Remove(MakeImageKey(dyeSlot, archive, record, removeMask: false));
         }
 
         private static void StoreCustomImageKeys(

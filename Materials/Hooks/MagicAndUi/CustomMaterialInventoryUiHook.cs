@@ -47,6 +47,7 @@ namespace CustomSkillFramework
         private static int lastEquipTableSignature = 0;
         private static bool hasEquipTableSignature = false;
         private static DaggerfallUnityItem lastHoveredItem = null;
+        private static int lastHoveredItemSignature = 0;
 
         /// <summary>Gets the most recently hovered item across inventory and trade grids.</summary>
         internal static DaggerfallUnityItem LastHoveredItem => lastHoveredItem;
@@ -105,6 +106,23 @@ namespace CustomSkillFramework
             lastEquipTableSignature = sig;
             hasEquipTableSignature = true;
 
+            if (player.ItemEquipTable?.EquipTable != null)
+            {
+                for (int i = 0; i < player.ItemEquipTable.EquipTable.Length; i++)
+                {
+                    DaggerfallUnityItem eq = player.ItemEquipTable.EquipTable[i];
+                    if (eq != null && CustomMaterialCapCompat.IsCapItem(eq))
+                    {
+                        CustomMaterialDefinition eqMat = CustomMaterialRegistry.GetMaterialForItem(eq);
+                        if (eqMat != null)
+                        {
+                            CustomMaterialCapCompat.EnforceCapCyclingBoundaries(eq, eqMat);
+                            CustomMaterialCapCompat.ApplyCapItemSetup(eq, eqMat);
+                        }
+                    }
+                }
+            }
+
             CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(player);
 
             if (DaggerfallUI.UIManager?.TopWindow is DaggerfallInventoryWindow invWin)
@@ -126,7 +144,10 @@ namespace CustomSkillFramework
                     {
                         hash = hash * HASH_PRIME + item.UID.GetHashCode();
                         hash = hash * HASH_PRIME + CustomMaterialRriCompat.ResolveRawMaterialValue(item);
+                        if (CustomMaterialCapCompat.IsCapItem(item))
+                            hash = hash * HASH_PRIME + item.message;
                     }
+
                     else
                     {
                         hash = hash * HASH_PRIME;
@@ -155,16 +176,23 @@ namespace CustomSkillFramework
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player != null)
             {
+                CustomMaterialCapLootSync.RestoreCustomMaterialsOnCapItems(player.Items);
+                CustomMaterialCapLootSync.RestoreCustomMaterialsOnCapItems(player.WagonItems);
+                if (invWin.LootTarget?.Items != null)
+                    CustomMaterialCapLootSync.RestoreCustomMaterialsOnCapItems(invWin.LootTarget.Items);
+
                 CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(player);
                 CustomMaterialItemTintHelper.SyncAllPlayerItemTints(player);
                 if (invWin.LootTarget?.Items != null)
                     CustomMaterialItemTintHelper.SyncItemCollectionTints(invWin.LootTarget.Items);
+
                 if (player.ItemEquipTable?.EquipTable != null)
                 {
                     lastEquipTableSignature = ComputeEquipTableSignature(player.ItemEquipTable.EquipTable);
                     hasEquipTableSignature = true;
                 }
                 invWin.Refresh(refreshPaperDoll: true);
+
             }
         }
 
@@ -172,7 +200,21 @@ namespace CustomSkillFramework
         {
             PlayerEntity player = GameManager.Instance?.PlayerEntity;
             if (player != null)
+            {
+                if (lastHoveredItem != null && CustomMaterialCapCompat.IsCapItem(lastHoveredItem))
+                {
+                    CustomMaterialDefinition hoveredMat = CustomMaterialRegistry.GetMaterialForItem(lastHoveredItem);
+                    if (hoveredMat != null)
+                    {
+                        CustomMaterialCapCompat.EnforceCapCyclingBoundaries(lastHoveredItem, hoveredMat);
+                        CustomMaterialCapCompat.ApplyCapItemSetup(lastHoveredItem, hoveredMat);
+                        CustomMaterialEquipmentTracker.ForceSyncEquippedMaterials(player);
+                        if (DaggerfallUI.UIManager?.TopWindow is DaggerfallInventoryWindow activeInv)
+                            activeInv.Refresh(refreshPaperDoll: true);
+                    }
+                }
                 TickEquipChangeSync(player);
+            }
 
             TickInfoPanelSync();
         }
@@ -188,7 +230,15 @@ namespace CustomSkillFramework
         private static void OnInventoryItemHover(DaggerfallUnityItem item, DaggerfallInventoryWindow.ItemHoverLocation loc)
         {
             lastHoveredItem = item;
-            if (item == null || !CustomMaterialRegistry.HasAnyMaterials)
+            if (item == null)
+            {
+                lastHoveredItemSignature = 0;
+                return;
+            }
+
+            lastHoveredItemSignature = item.UID.GetHashCode();
+
+            if (!CustomMaterialRegistry.HasAnyMaterials)
                 return;
 
             CustomMaterialDefinition mat = CustomMaterialRegistry.GetMaterialForItem(item);
@@ -356,7 +406,9 @@ namespace CustomSkillFramework
 
             if (item.ItemGroup == ItemGroups.Armor)
             {
-                int effectiveArmorAr = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
+                int effectiveArmorAr = CustomMaterialCapCompat.IsCapItem(item)
+                    ? CustomMaterialCapCompat.ResolveScaledCapArmorRating(item, mat.ArmorRating)
+                    : CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
                 if (effectiveArmorAr == 0)
                     return false;
 

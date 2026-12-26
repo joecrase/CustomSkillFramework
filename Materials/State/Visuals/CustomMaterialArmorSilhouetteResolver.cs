@@ -85,7 +85,7 @@ namespace CustomSkillFramework
             if (!VisualArmorTokenParser.TryParseSingleToken(token, out VisualArmorSpec spec))
                 return false;
 
-            if (spec.Scope == VisualArmorScope.RriOnly)
+            if (spec.Scope == VisualArmorScope.RriOnly || spec.Scope == VisualArmorScope.CapOnly)
                 return false;
 
             string normalized = spec.FamilyToken;
@@ -135,7 +135,7 @@ namespace CustomSkillFramework
             for (int i = 0; i < specs.Count; i++)
             {
                 VisualArmorSpec spec = specs[i];
-                if (spec.Scope == VisualArmorScope.RriOnly)
+                if (spec.Scope == VisualArmorScope.RriOnly || spec.Scope == VisualArmorScope.CapOnly)
                     continue;
 
                 if (TryParseKnownArmorSilhouette(spec.FamilyToken, out ArmorMaterialTypes parsed))

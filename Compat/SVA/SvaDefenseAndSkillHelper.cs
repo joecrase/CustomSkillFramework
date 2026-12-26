@@ -133,7 +133,9 @@ namespace CustomSkillFramework
             ref SvaArmorHitResult res,
             ref int rawArmorToHit)
         {
-            int effectiveAr = CustomMaterialRriArmorScaler.ResolveScaledArmorRating(armor, armorMat.ArmorRating);
+            int effectiveAr = CustomMaterialCapCompat.IsCapItem(armor)
+                ? CustomMaterialCapCompat.ResolveScaledCapArmorRating(armor, armorMat.ArmorRating)
+                : CustomMaterialRriArmorScaler.ResolveScaledArmorRating(armor, armorMat.ArmorRating);
             res.ArmorDmgMod += effectiveAr;
             res.ArmorTypeMod = ResolveCustomArmorTypeMod(armor, armorMat);
             if (isClassTarget)
@@ -269,8 +271,18 @@ namespace CustomSkillFramework
 
         private static int ResolveCustomArmorTypeMod(DaggerfallUnityItem armor, CustomMaterialDefinition mat)
         {
+            if (CustomMaterialCapCompat.TryResolveActiveCapArmorType(armor, out int capType))
+            {
+                if (capType == ModCompatKeys.CAP_TYPE_LEATHER)
+                    return SVA_ARMOR_TYPE_LEATHER;
+                if (capType == ModCompatKeys.CAP_TYPE_CHAIN)
+                    return SVA_ARMOR_TYPE_CHAIN;
+                return SVA_ARMOR_TYPE_PLATE;
+            }
+
             // R&RI 515..526 rule: metal-backed R&RI armors count as Plate (3) unless explicitly non-metal Leather/Fur
             if (CustomMaterialRriClassifier.TryGetRriTemplate(armor, out RriTemplateSpec rriSpec))
+
             {
                 if (rriSpec.ArmorTier == RriArmorTier.Mail)
                     return SVA_ARMOR_TYPE_PLATE;

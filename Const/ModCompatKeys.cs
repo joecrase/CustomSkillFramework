@@ -229,6 +229,28 @@
         internal const string MOD_DAGGERFALL_ENEMY_EXPANSION = "Daggerfall Enemy Expansion";
         internal const string GUID_DAGGERFALL_ENEMY_EXPANSION = "76557441-7025-402e-a145-e3e1a28a093d";
 
+        // Configurable Armor Progression (CAP / VanillaArmorReplacer)
+        internal const string MOD_CAP = "Configurable Armor Progression";
+        internal const string GUID_CAP = "8287c3c1-e023-4998-972d-8f186ec6a37b";
+        internal const string CAP_NAMESPACE = "VanillaArmorReplacer";
+        internal const string CAP_TYPE_MAIN = "VanillaArmorReplacer.VanillaArmorReplacer";
+        internal const string CAP_FIELD_INSTANCE = "Instance";
+        internal const string CAP_FIELD_TEXTURE_ARCHIVE = "textureArchive";
+        internal const string CAP_FIELD_UNIVERSAL_ARMOR_TYPES = "UniversalArmorTypes";
+        internal const string CAP_FIELD_USE_CYCLE_VARIANT = "useCycleVariant";
+        internal const string CAP_FIELD_CONVERT_TO = "convertTo";
+        internal const string CAP_FIELD_VARIANTS_LEATHER = "variantsLeather";
+        internal const string CAP_FIELD_VARIANTS_CHAIN = "variantsChain";
+        internal const string CAP_FIELD_VARIANTS_PLATE = "variantsPlate";
+        internal const int CAP_TEMPLATE_MIN = 1300;
+        internal const int CAP_TEMPLATE_MAX = 1306;
+        internal const int CAP_ARCHIVE_MIN = 112350;
+        internal const int CAP_ARCHIVE_MAX = 112357;
+        internal const int CAP_BUFFED_ARCHIVE = 112396;
+        internal const int CAP_TYPE_LEATHER = 0;
+        internal const int CAP_TYPE_CHAIN = 1;
+        internal const int CAP_TYPE_PLATE = 2;
+
         // Shared Formula & Telemetry Provider Labels
         internal const string LABEL_VCEH = "VCEH";
         internal const string LABEL_SVA = "SVA";

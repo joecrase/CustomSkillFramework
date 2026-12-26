@@ -54,15 +54,22 @@ namespace CustomSkillFramework
                 ? Mathf.Clamp01((float)item.currentCondition / item.maxCondition)
                 : 1.0f;
 
-            if (!isRriItem && item.ItemGroup == ItemGroups.Armor)
+            bool isCapItem = !isRriItem && CustomMaterialCapCompat.IsCapItem(item);
+            if (!isRriItem && !isCapItem && item.ItemGroup == ItemGroups.Armor)
                 CustomMaterialArmorVisualHelper.ApplyArmorVisualSilhouette(item, def);
 
             item.nativeMaterialValue = def.MaterialValue;
             ApplyItemNameAndStackKey(item, def, baseItemName);
-            ApplyItemVisualsAndTint(item, def);
+            if (isCapItem)
+                CustomMaterialCapCompat.ApplyCapItemSetup(item, def);
+            else
+                ApplyItemVisualsAndTint(item, def);
 
+            float capTierScale = (isCapItem && CustomMaterialCapCompat.TryResolveActiveCapArmorType(item, out int activeCapType))
+                ? CustomMaterialCapCompat.ResolveTierStatMultiplier(activeCapType)
+                : 1.0f;
             item.value = Mathf.Max(0, Mathf.RoundToInt(baseValue * def.ValueMultiplier));
-            item.weightInKg = Mathf.Max(MIN_ITEM_WEIGHT_KG, baseWeight * def.WeightMultiplier);
+            item.weightInKg = Mathf.Max(MIN_ITEM_WEIGHT_KG, baseWeight * def.WeightMultiplier * capTierScale);
 
             int newMaxCond = Mathf.Max(1, Mathf.RoundToInt(baseMaxCond * def.ConditionMultiplier));
             item.maxCondition = newMaxCond;

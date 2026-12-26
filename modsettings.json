@@ -67,6 +67,13 @@
                     "Description": "When both SphincterVision Battle of Wills and MightyMagick's Saving Throw Module are active, combine MightyMagick's magnitude scaling with Battle of Wills' stats, Phobia/Bonus traits, and non-magnitude saving throws.",
                     "$version": "v1",
                     "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
+                },
+                {
+                    "Value": false,
+                    "Name": "InjectVanillaCapVariants",
+                    "Description": "Appends vanilla Daggerfall armor silhouettes (245-252) as extra variant slots inside Configurable Armor Progression (CAP) and maps :vanilla tokens to them.",
+                    "$version": "v1",
+                    "$type": "DaggerfallWorkshop.Game.Utility.ModSupport.ModSettings.ToggleKey"
                 }
             ],
             "$version": "v1"

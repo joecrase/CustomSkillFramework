@@ -263,6 +263,9 @@ namespace CustomSkillFramework
             if (piece.IsShield)
                 return LABEL_SHIELD;
 
+            if (CustomMaterialCapCompat.TryResolveArmorHitTypeLabel(piece, out string capLabel))
+                return capLabel;
+
             if (CustomMaterialRriCompat.TryResolveArmorHitTypeLabel(piece, mat, out string rriLabel))
                 return rriLabel;
 

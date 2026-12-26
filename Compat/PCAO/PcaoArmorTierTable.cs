@@ -132,7 +132,8 @@ namespace CustomSkillFramework
             if (mat != null)
                 return MapEquivalentTierToHardness(mat.EquivalentTier);
 
-            int val = item.NativeMaterialValue;
+            int val = CustomMaterialRriCompat.ResolveRawMaterialValue(item);
+
             if (val >= 0 && val <= NATIVE_WEP_MATERIAL_MAX)
                 return val <= NATIVE_WEP_LOW_TIER_MAX ? MIN_HARDNESS_TIER : Mathf.Clamp(val - NATIVE_WEP_HARDNESS_OFFSET, MIN_HARDNESS_TIER, MAX_HARDNESS_TIER);
             if (val >= NATIVE_ARMOR_MATERIAL_MIN && val <= NATIVE_ARMOR_MATERIAL_MAX)
@@ -150,7 +151,7 @@ namespace CustomSkillFramework
             if (mat != null)
                 return MapEquivalentTierToHardness(mat.EquivalentTier);
 
-            switch ((ArmorMaterialTypes)armor.NativeMaterialValue)
+            switch ((ArmorMaterialTypes)CustomMaterialRriCompat.ResolveRawMaterialValue(armor))
             {
                 case ArmorMaterialTypes.Leather: return HARDNESS_TIER_1_LEATHER_OR_IRON_WEP;
                 case ArmorMaterialTypes.Chain:
@@ -199,7 +200,9 @@ namespace CustomSkillFramework
                 return Mathf.Clamp(baseTier + arBonus, MIN_PCAO_TIER, MAX_PCAO_TIER);
             }
 
-            int scaledBaseAr = CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
+            int scaledBaseAr = CustomMaterialCapCompat.IsCapItem(item)
+                ? CustomMaterialCapCompat.ResolveScaledCapArmorRating(item, mat.ArmorRating)
+                : CustomMaterialRriCompat.ResolveEffectiveArmorRating(item, mat.ArmorRating);
             int effectiveAr = item.IsArtifact ? scaledBaseAr / ARTIFACT_AR_DIVISOR : scaledBaseAr;
             return effectiveAr > 0
                 ? Mathf.Clamp(effectiveAr / ARMOR_RATING_PER_TIER, MIN_PCAO_TIER, MAX_PCAO_TIER)
