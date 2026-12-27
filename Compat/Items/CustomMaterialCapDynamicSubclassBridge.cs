@@ -52,6 +52,7 @@ namespace CustomSkillFramework
         internal static void ClearSyncedStateCache()
         {
             syncedVanillaCapItemStates.Clear();
+            CustomMaterialCapCyclingFixBridge.ClearCyclingStateCache();
         }
 
         /// <summary>
@@ -85,7 +86,7 @@ namespace CustomSkillFramework
                 FieldInfo dyeColorField = typeof(DaggerfallUnityItem).GetField(
                     "dyeColor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 MethodInfo postHookMethod = typeof(CustomMaterialCapDynamicSubclassBridge).GetMethod(
-                    nameof(OnCapInventoryTextureRecordRead), BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    nameof(ResolveAndSyncCapTextureRecord), BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 MethodInfo preVariantHook = typeof(CustomMaterialCapCyclingFixBridge).GetMethod(
                     nameof(CustomMaterialCapCyclingFixBridge.BeforeCapCurrentVariantSet), BindingFlags.Static | BindingFlags.Public);
                 MethodInfo postVariantHook = typeof(CustomMaterialCapCyclingFixBridge).GetMethod(
@@ -127,14 +128,34 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Invoked by emitted CAP proxy subclasses immediately after <c>base.InventoryTextureRecord</c>
-        /// executes, restoring <see cref="DaggerfallUnityItem.dyeColor"/> to the item's custom dye slot
-        /// (<c>26..31</c>) whenever <paramref name="item"/> carries a registered custom material.
+        /// Backward-compatible wrapper invoking <see cref="ResolveAndSyncCapTextureRecord"/>.
         /// </summary>
         public static void OnCapInventoryTextureRecordRead(DaggerfallUnityItem item, int previousDyeColor, int actualRecord)
         {
+            ResolveAndSyncCapTextureRecord(item, previousDyeColor, actualRecord);
+        }
+
+        /// <summary>
+        /// Invoked by emitted CAP proxy subclasses immediately after <c>base.InventoryTextureRecord</c> or
+        /// <c>base.PlayerTextureRecord</c> executes, resolving the true <c>10000+</c> record for multi-digit
+        /// variants (<c>variant &gt;= 10</c>) and restoring <see cref="DaggerfallUnityItem.dyeColor"/>.
+        /// </summary>
+        public static int ResolveAndSyncCapTextureRecord(DaggerfallUnityItem item, int previousDyeColor, int baseRecord)
+        {
             if (item == null)
-                return;
+                return baseRecord;
+
+            int rawMat = CustomMaterialRriCompat.ResolveRawMaterialValue(item);
+            int activeType = ResolveFastCapArmorType(item, rawMat);
+            int variant = Mathf.Max(0, CustomMaterialCapMessageCodec.GetVariantFromMessage(item.message));
+            int effectiveRecord = baseRecord;
+
+            if (CustomMaterialCapCompat.TextureArchiveMode == 3 && variant >= 10)
+            {
+                int recIdx = CustomMaterialCapMessageCodec.ResolveCapBaseTextureRecord(item);
+                int typeOffset = activeType == ModCompatKeys.CAP_TYPE_PLATE ? 200 : (activeType == ModCompatKeys.CAP_TYPE_CHAIN ? 100 : 0);
+                effectiveRecord = recIdx + typeOffset + (variant * 1000);
+            }
 
             CustomMaterialDefinition mat = CustomMaterialRegistry.HasAnyMaterials
                 ? CustomMaterialRegistry.GetMaterialForItem(item)
@@ -144,9 +165,6 @@ namespace CustomSkillFramework
                 if (syncedVanillaCapItemStates.Add(new CapItemSyncKey(item.UID, item.message)))
                     CustomMaterialCapVisualBridge.SyncVanillaCapItemVisuals(item);
 
-                int rawMat = CustomMaterialRriCompat.ResolveRawMaterialValue(item);
-                int activeType = ResolveFastCapArmorType(item, rawMat);
-                int variant = Mathf.Max(0, CustomMaterialCapMessageCodec.GetVariantFromMessage(item.message));
                 bool isInjected = CustomMaterialCapCompat.TryResolveInjectedVanillaSource(item, activeType, variant, out int vArch, out int vRec);
                 if (isInjected && DaggerfallUnity.Instance?.ItemHelper != null)
                 {
@@ -156,13 +174,13 @@ namespace CustomSkillFramework
 
                     int invArch = item.InventoryTextureArchive;
                     if (invArch >= ModCompatKeys.CAP_ARCHIVE_MIN && invArch <= ModCompatKeys.CAP_ARCHIVE_MAX)
-                        CustomMaterialCapVisualBridge.EnsureVanillaRecordSeeded(item, invArch, actualRecord, vArch, vRec, targetDye);
+                        CustomMaterialCapVisualBridge.EnsureVanillaRecordSeeded(item, invArch, effectiveRecord, vArch, vRec, targetDye);
                 }
                 else
                 {
                     item.dyeColor = DyeColors.Chain;
                 }
-                return;
+                return effectiveRecord;
             }
 
             int customSlot = CustomMaterialItemTintHelper.ResolveCustomDyeSlot(mat);
@@ -171,17 +189,17 @@ namespace CustomSkillFramework
                 item.dyeColor = (DyeColors)customSlot;
                 int invArch = item.InventoryTextureArchive;
                 if (invArch >= ModCompatKeys.CAP_ARCHIVE_MIN && invArch <= ModCompatKeys.CAP_ARCHIVE_MAX &&
-                    !CustomMaterialItemTintHelper.HasSeededImageKeyForTest(customSlot, invArch, actualRecord, true))
+                    !CustomMaterialItemTintHelper.HasSeededImageKeyForTest(customSlot, invArch, effectiveRecord, true))
                 {
-                    int activeType = ResolveFastCapArmorType(item, item.nativeMaterialValue);
-                    int activeVariant = Mathf.Max(0, CustomMaterialCapMessageCodec.GetVariantFromMessage(item.message));
-                    CustomMaterialCapVisualBridge.ApplyCapVisuals(item, mat, activeType, activeVariant);
+                    CustomMaterialCapVisualBridge.ApplyCapVisuals(item, mat, activeType, variant);
                 }
             }
             else if (previousDyeColor >= ModCompatKeys.CUSTOM_DYE_SLOT_MIN)
             {
                 item.dyeColor = (DyeColors)previousDyeColor;
             }
+
+            return effectiveRecord;
         }
 
         private static int ResolveFastCapArmorType(DaggerfallUnityItem item, int rawMat)
@@ -238,43 +256,27 @@ namespace CustomSkillFramework
             ctorIl.Emit(OpCodes.Call, baseCtor);
             ctorIl.Emit(OpCodes.Ret);
 
-            // Override InventoryTextureRecord getter:
-            // int savedDye = (int)this.dyeColor;
-            // int record = base.InventoryTextureRecord;
-            // OnCapInventoryTextureRecordRead(this, savedDye);
-            // return record;
-            MethodBuilder getMb = tb.DefineMethod(
-                ModCompatKeys.CAP_GETTER_INVENTORY_TEXTURE_RECORD,
-                MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
-                typeof(int),
-                Type.EmptyTypes);
-
-            ILGenerator il = getMb.GetILGenerator();
-            LocalBuilder savedDyeLocal = il.DeclareLocal(typeof(int));
-            LocalBuilder recordLocal = il.DeclareLocal(typeof(int));
-
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldfld, dyeColorField);
-            il.Emit(OpCodes.Stloc, savedDyeLocal);
-
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Call, baseGetter);
-            il.Emit(OpCodes.Stloc, recordLocal);
-
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldloc, savedDyeLocal);
-            il.Emit(OpCodes.Ldloc, recordLocal);
-            il.Emit(OpCodes.Call, postHookMethod);
-
-            il.Emit(OpCodes.Ldloc, recordLocal);
-            il.Emit(OpCodes.Ret);
-
-            PropertyBuilder pb = tb.DefineProperty(
+            EmitTextureRecordGetterOverride(
+                tb,
                 ModCompatKeys.CAP_PROP_INVENTORY_TEXTURE_RECORD,
-                PropertyAttributes.None,
-                typeof(int),
-                null);
-            pb.SetGetMethod(getMb);
+                ModCompatKeys.CAP_GETTER_INVENTORY_TEXTURE_RECORD,
+                baseGetter,
+                dyeColorField,
+                postHookMethod);
+
+            PropertyInfo basePlayerRecProp = baseCapType.GetProperty(
+                ModCompatKeys.CAP_PROP_PLAYER_TEXTURE_RECORD, BindingFlags.Instance | BindingFlags.Public);
+            MethodInfo basePlayerRecGetter = basePlayerRecProp?.GetGetMethod();
+            if (basePlayerRecGetter != null && basePlayerRecGetter.IsVirtual && basePlayerRecGetter != baseGetter)
+            {
+                EmitTextureRecordGetterOverride(
+                    tb,
+                    ModCompatKeys.CAP_PROP_PLAYER_TEXTURE_RECORD,
+                    ModCompatKeys.CAP_GETTER_PLAYER_TEXTURE_RECORD,
+                    basePlayerRecGetter,
+                    dyeColorField,
+                    postHookMethod);
+            }
 
             PropertyInfo baseVarProp = baseCapType.GetProperty(
                 ModCompatKeys.CAP_PROP_CURRENT_VARIANT, BindingFlags.Instance | BindingFlags.Public);
@@ -310,5 +312,42 @@ namespace CustomSkillFramework
 
             return tb.CreateType();
         }
+        private static void EmitTextureRecordGetterOverride(
+    TypeBuilder tb,
+    string propertyName,
+    string getterName,
+    MethodInfo baseGetter,
+    FieldInfo dyeColorField,
+    MethodInfo postHookMethod)
+        {
+            MethodBuilder getMb = tb.DefineMethod(
+                getterName,
+                MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
+                typeof(int),
+                Type.EmptyTypes);
+
+            ILGenerator il = getMb.GetILGenerator();
+            LocalBuilder savedDyeLocal = il.DeclareLocal(typeof(int));
+            LocalBuilder recordLocal = il.DeclareLocal(typeof(int));
+
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, dyeColorField);
+            il.Emit(OpCodes.Stloc, savedDyeLocal);
+
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Call, baseGetter);
+            il.Emit(OpCodes.Stloc, recordLocal);
+
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldloc, savedDyeLocal);
+            il.Emit(OpCodes.Ldloc, recordLocal);
+            il.Emit(OpCodes.Call, postHookMethod);
+            il.Emit(OpCodes.Ret);
+
+            PropertyBuilder pb = tb.DefineProperty(propertyName, PropertyAttributes.None, typeof(int), null);
+            pb.SetGetMethod(getMb);
+        }
+
+
     }
 }

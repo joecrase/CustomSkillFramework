@@ -25,8 +25,29 @@ namespace CustomSkillFramework
         private static readonly Dictionary<string, ImageData> builtImageDataCache =
             new Dictionary<string, ImageData>(StringComparer.OrdinalIgnoreCase);
 
+        private struct SeededCapSlotKey : IEquatable<SeededCapSlotKey>
+        {
+            public readonly int Archive;
+            public readonly int Record;
+            public readonly int DyeSlot;
+
+            public SeededCapSlotKey(int archive, int record, int dyeSlot)
+            {
+                Archive = archive;
+                Record = record;
+                DyeSlot = dyeSlot;
+            }
+
+            public bool Equals(SeededCapSlotKey other) => Archive == other.Archive && Record == other.Record && DyeSlot == other.DyeSlot;
+            public override bool Equals(object obj) => obj is SeededCapSlotKey other && Equals(other);
+            public override int GetHashCode() => unchecked((((Archive * 397) ^ Record) * 397) ^ DyeSlot);
+        }
+
         private static readonly HashSet<string> seededCapVisualKeys =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly HashSet<SeededCapSlotKey> trackedSeededSlots =
+            new HashSet<SeededCapSlotKey>();
 
         /// <summary>
         /// Applies two-tone surface tinting and CAP archive/record seeding to <paramref name="item"/>,
@@ -103,6 +124,7 @@ namespace CustomSkillFramework
                         }
 
                         CustomMaterialItemTintHelper.SeedCustomImageDataPairForItem(item, def, archive, record, invData, dollData);
+                        TrackSeededCapSlot(item, archive, record, (int)item.dyeColor);
                         continue;
                     }
 
@@ -116,6 +138,7 @@ namespace CustomSkillFramework
                     }
 
                     CustomMaterialItemTintHelper.SeedCustomImageDataForItem(item, def, archive, record, builtData);
+                    TrackSeededCapSlot(item, archive, record, (int)item.dyeColor);
                 }
             }
             seededCapVisualKeys.Add(visualKey);
@@ -210,13 +233,25 @@ namespace CustomSkillFramework
             }
 
             CustomMaterialItemTintHelper.SeedExplicitDyeSlotPairForItem(item, dyeKey, capArchive, capRecord, invData, dollData);
+            TrackSeededCapSlot(item, capArchive, capRecord, dyeKey);
             if (dyeKey != (int)DyeColors.Chain)
+            {
                 CustomMaterialItemTintHelper.SeedExplicitDyeSlotPairForItem(item, (int)DyeColors.Chain, capArchive, capRecord, invData, dollData);
+                TrackSeededCapSlot(item, capArchive, capRecord, (int)DyeColors.Chain);
+            }
+        }
+
+        private static void TrackSeededCapSlot(DaggerfallUnityItem item, int archive, int record, int dyeSlot)
+        {
+            trackedSeededSlots.Add(new SeededCapSlotKey(archive, record, dyeSlot));
+            int dollArchive = item != null ? item.PlayerTextureArchive : 0;
+            if (dollArchive != 0 && dollArchive != archive)
+                trackedSeededSlots.Add(new SeededCapSlotKey(dollArchive, record, dyeSlot));
         }
 
         /// <summary>
-        /// Destroys cached CAP readable source textures and evicts any custom <see cref="DyeColors.Chain"/>
-        /// entries seeded on CAP's built-in <c>112350..112357</c> records.
+        /// Destroys cached CAP readable source textures and evicts all tracked custom/vanilla dye entries
+        /// (including <c>10000+</c> multi-digit variant records) in <c>O(k)</c> time.
         /// </summary>
         public static void ClearCache()
         {
@@ -230,20 +265,9 @@ namespace CustomSkillFramework
             builtImageDataCache.Clear();
             CustomMaterialCapTintProcessor.ClearCache();
 
-            for (int arch = ModCompatKeys.CAP_ARCHIVE_MIN; arch <= ModCompatKeys.CAP_ARCHIVE_MAX; arch++)
-            {
-                for (int recIdx = ModCompatKeys.CAP_REC_BOOTS; recIdx <= ModCompatKeys.CAP_REC_RIGHT_PAULDRON; recIdx++)
-                {
-                    for (int typeOffset = 0; typeOffset <= 200; typeOffset += 100)
-                    {
-                        for (int variant = 0; variant < CustomMaterialCapMessageCodec.MAX_CAP_VARIANT_PROBE; variant++)
-                        {
-                            int capRecord = recIdx + typeOffset + (variant * 1000);
-                            CustomMaterialItemTintHelper.EvictExplicitDyeSlotForTest(arch, capRecord, (int)DyeColors.Chain);
-                        }
-                    }
-                }
-            }
+            foreach (SeededCapSlotKey slot in trackedSeededSlots)
+                CustomMaterialItemTintHelper.EvictExplicitDyeSlotForTest(slot.Archive, slot.Record, slot.DyeSlot);
+            trackedSeededSlots.Clear();
         }
 
 

@@ -73,7 +73,7 @@ namespace CustomSkillFramework
         private const float SCALE_PLATE = 1.00f;
         private const float SCALE_CHAIN = 0.85f;
         private const float SCALE_LEATHER = 0.70f;
-        private const int MAX_CAP_VARIANT_PROBE = CustomMaterialCapMessageCodec.MAX_CAP_VARIANT_PROBE;
+        private const int MAX_CAP_VARIANT_INDEX = CustomMaterialCapMessageCodec.MAX_CAP_VARIANT_INDEX;
 
         private static bool reflectionResolved;
         private static bool capModLookupAttempted;
@@ -251,10 +251,9 @@ namespace CustomSkillFramework
             => CustomMaterialCapRuleResolver.ResolveAllowedCapArmorTypes(def);
 
         /// <summary>
-        /// Discovers the total number of available variants (<c>1..10</c>) for <paramref name="item"/>
-        /// and <paramref name="capType"/>, combining CAP's runtime <c>variants*</c> arrays with live
-        /// <see cref="DaggerfallWorkshop.Utility.AssetInjection.TextureReplacement"/> probes so user-added
-        /// extra PNG variants are always included.
+        /// Discovers the highest exclusive variant slot ceiling (<c>maxVariant + 1</c>) for <paramref name="item"/>
+        /// and <paramref name="capType"/>, using <see cref="CustomMaterialCapVariantIndex"/> to include
+        /// sparse and <c>10+</c> native CAP variants alongside CSF-injected vanilla silhouettes.
         /// </summary>
         public static int ResolveAvailableCapVariantCount(DaggerfallUnityItem item, int capType)
         {
@@ -265,9 +264,9 @@ namespace CustomSkillFramework
 
             if (!variantArraysPrimed)
             {
-                int baseCapCount = ResolveBaseCapOnlyVariantCount(item, capType, recIdx);
+                int injectedStart = ResolveBaseCapOnlyVariantCount(item, capType, recIdx);
                 int[] allVanillaRecs = GetVanillaRecordsForCapSlot(recIdx, capType);
-                int arrayCapacity = Mathf.Clamp(baseCapCount + allVanillaRecs.Length, 1, MAX_CAP_VARIANT_PROBE);
+                int arrayCapacity = Mathf.Clamp(injectedStart + allVanillaRecs.Length, 1, MAX_CAP_VARIANT_INDEX);
                 EnsureCapVariantArrayCapacity(capType, recIdx, arrayCapacity);
             }
 
@@ -276,9 +275,9 @@ namespace CustomSkillFramework
 
         internal static int ResolveItemTierVariantLimit(DaggerfallUnityItem item, int capType, int recIdx)
         {
-            int baseCapCount = ResolveBaseCapOnlyVariantCount(item, capType, recIdx);
+            int injectedStart = ResolveBaseCapOnlyVariantCount(item, capType, recIdx);
             int[] itemVanillaRecs = CustomMaterialCapVanillaVariantBridge.GetVanillaRecordsForCapItem(item, recIdx, capType);
-            return Mathf.Clamp(baseCapCount + itemVanillaRecs.Length, 1, MAX_CAP_VARIANT_PROBE);
+            return Mathf.Clamp(injectedStart + itemVanillaRecs.Length, 1, MAX_CAP_VARIANT_INDEX);
         }
 
         internal static int ResolveBaseCapOnlyVariantCount(DaggerfallUnityItem item, int capType, int recIdx)
@@ -287,36 +286,7 @@ namespace CustomSkillFramework
                 ? CustomMaterialCapVisualBridge.ResolveEffectiveCapArchive(item)
                 : ModCompatKeys.CAP_ARCHIVE_MIN;
 
-            int cacheKey = (archive * 100) + (capType * 10) + recIdx;
-            if (baseCapVariantCountCache.TryGetValue(cacheKey, out int cachedCount))
-                return cachedCount;
-
-            int capArrayCount = ReadCapVariantArrayCount(capType, recIdx);
-            int typeOffset = capType == ModCompatKeys.CAP_TYPE_PLATE ? 200 : (capType == ModCompatKeys.CAP_TYPE_CHAIN ? 100 : 0);
-            Mod capMod = GetCachedCapMod();
-
-            int probedCount = 0;
-            for (int v = 0; v < MAX_CAP_VARIANT_PROBE; v++)
-            {
-                int rec = recIdx + typeOffset + (v * 1000);
-                string assetName = $"{archive}_{rec}-0";
-                string baseAssetName = $"{ModCompatKeys.CAP_ARCHIVE_MIN}_{rec}-0";
-                if (DaggerfallWorkshop.Utility.AssetInjection.TextureReplacement.TryImportTexture(archive, rec, 0, out _) ||
-                    (archive != ModCompatKeys.CAP_ARCHIVE_MIN &&
-                     DaggerfallWorkshop.Utility.AssetInjection.TextureReplacement.TryImportTexture(ModCompatKeys.CAP_ARCHIVE_MIN, rec, 0, out _)) ||
-                    (capMod != null && (capMod.HasAsset(assetName) || capMod.HasAsset(baseAssetName))))
-                {
-                    probedCount = v + 1;
-                }
-                else
-                {
-                    break;
-                }
-            }
-
-            int resolved = probedCount > 0 ? probedCount : (capArrayCount > 0 ? Mathf.Min(capArrayCount, 4) : 4);
-            baseCapVariantCountCache[cacheKey] = resolved;
-            return resolved;
+            return CustomMaterialCapVariantIndex.GetMaxNativeVariant(archive, capType, recIdx) + 1;
         }
 
         internal static int[] GetVanillaRecordsForCapSlot(int recIdx, int capType)
@@ -479,17 +449,18 @@ namespace CustomSkillFramework
 
         internal static void PrimeAllCapVariantCapacities()
         {
-            if (!IsCapActive || !CustomMaterialCapVanillaVariantBridge.EnableVanillaVariantInjection)
+            if (!IsCapActive)
                 return;
 
             for (int recIdx = ModCompatKeys.CAP_REC_BOOTS; recIdx <= ModCompatKeys.CAP_REC_RIGHT_PAULDRON; recIdx++)
             {
                 for (int t = ModCompatKeys.CAP_TYPE_LEATHER; t <= ModCompatKeys.CAP_TYPE_PLATE; t++)
                 {
+                    int injectedStart = ResolveBaseCapOnlyVariantCount(null, t, recIdx);
                     int targetCount = Mathf.Clamp(
-                        ResolveBaseCapOnlyVariantCount(null, t, recIdx) + GetVanillaRecordsForCapSlot(recIdx, t).Length,
+                        injectedStart + GetVanillaRecordsForCapSlot(recIdx, t).Length,
                         1,
-                        MAX_CAP_VARIANT_PROBE);
+                        MAX_CAP_VARIANT_INDEX);
                     EnsureCapVariantArrayCapacity(t, recIdx, targetCount);
                 }
             }

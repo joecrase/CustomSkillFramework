@@ -119,7 +119,7 @@ namespace CustomSkillFramework
                 }
                 else if (int.TryParse(part, out int parsedIdx) && parsedIdx >= 0)
                 {
-                    if (parsedIdx >= 10)
+                    if (parsedIdx >= 10 && scope == VisualArmorScope.Any)
                         scope = VisualArmorScope.RriOnly;
                     if (!variants.Contains(parsedIdx))
                         variants.Add(parsedIdx);

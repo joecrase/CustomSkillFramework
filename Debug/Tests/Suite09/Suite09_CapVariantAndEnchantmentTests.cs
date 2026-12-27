@@ -107,13 +107,14 @@ namespace CustomSkillFramework
                         if (chainVanilla.Length == 0 || plateVanilla.Length == 0)
                             issues.Add($"MissingChainOrPlateVanillaSlots(mat={matType}, tpl={capTemplates[t]})");
 
-                        // 3. Simulate LeftShift+Use into Plate (2) and stepping through every Plate variant without snapping back to Leather
-                        int plateLimit = CustomMaterialCapCompat.ResolveItemTierVariantLimit(item, ModCompatKeys.CAP_TYPE_PLATE, recIdx);
+                        // 3. Simulate LeftShift+Use into Plate (2) and stepping through every valid Plate variant without snapping back to Leather
+                        List<int> platePool = CustomMaterialCapVariantIndex.GetValidVariantPoolForItem(item, ModCompatKeys.CAP_TYPE_PLATE, recIdx);
                         int rawTier = matType == ArmorMaterialTypes.Leather ? ModCompatKeys.CAP_TYPE_LEATHER
                             : ((matType == ArmorMaterialTypes.Chain || matType == ArmorMaterialTypes.Chain2) ? ModCompatKeys.CAP_TYPE_CHAIN : ModCompatKeys.CAP_TYPE_PLATE);
                         int rawTierArrayCount = Mathf.Max(1, CustomMaterialCapCompat.ReadCapVariantArrayCount(rawTier, recIdx));
-                        for (int v = 0; v < plateLimit; v++)
+                        for (int pIdx = 0; pIdx < platePool.Count; pIdx++)
                         {
+                            int v = platePool[pIdx];
                             item.message = CustomMaterialCapCompat.SetTypeToMessage(0, ModCompatKeys.CAP_TYPE_PLATE);
                             item.message = CustomMaterialCapCompat.SetVariantToMessage(item.message, v);
                             CustomMaterialCapCyclingFixBridge.BeforeCapCurrentVariantSet(item, v);
@@ -130,12 +131,15 @@ namespace CustomSkillFramework
                             }
                         }
 
-                        // 4. Out-of-bounds variant wraps cleanly to 0 without leaving a blank slot
+                        // 4. Out-of-bounds variant wraps cleanly to pool[0] without leaving a blank slot (without clearing state cache first!)
+                        List<int> leatherPool = CustomMaterialCapVariantIndex.GetValidVariantPoolForItem(item, ModCompatKeys.CAP_TYPE_LEATHER, recIdx);
+                        int outOfBoundsVar = (leatherPool.Count > 0 ? leatherPool[leatherPool.Count - 1] : 9) + 5;
                         item.message = CustomMaterialCapCompat.SetTypeToMessage(0, ModCompatKeys.CAP_TYPE_LEATHER);
-                        item.message = CustomMaterialCapCompat.SetVariantToMessage(item.message, 9);
-                        CustomMaterialCapCyclingFixBridge.BeforeCapCurrentVariantSet(item, 9);
-                        if (CustomMaterialCapCompat.GetVariantFromMessage(item.message) != 0)
-                            issues.Add($"OutOfBoundsVariantDidNotWrapToZero(mat={matType}, tpl={capTemplates[t]}, msg={item.message})");
+                        item.message = CustomMaterialCapCompat.SetVariantToMessage(item.message, outOfBoundsVar);
+                        CustomMaterialCapCyclingFixBridge.BeforeCapCurrentVariantSet(item, outOfBoundsVar);
+                        int expectedWrap = leatherPool.Count > 0 ? leatherPool[0] : 0;
+                        if (CustomMaterialCapCompat.GetVariantFromMessage(item.message) != expectedWrap)
+                            issues.Add($"OutOfBoundsVariantDidNotWrapToZero(mat={matType}, tpl={capTemplates[t]}, outVar={outOfBoundsVar}, got={CustomMaterialCapCompat.GetVariantFromMessage(item.message)}, expected={expectedWrap})");
                     }
                 }
             }

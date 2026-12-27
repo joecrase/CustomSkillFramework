@@ -106,42 +106,12 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Scans <paramref name="archive"/> (<c>112350..112357</c>) for loose PNG variants placed after
-        /// a missing sequential index (e.g. <c>v=4</c> present while <c>v=3</c> is absent), which CAP's
-        /// sequential probe ignores.
+        /// Scans <paramref name="archive"/> (<c>112350..112357</c>) via <see cref="CustomMaterialCapVariantIndex"/>
+        /// for sparse variant gaps (e.g. <c>v=6</c> present while <c>v=5</c> is absent) that CSF bridges seamlessly.
         /// </summary>
         internal static List<string> DetectLooseVariantGaps(int archive)
         {
-            var warnings = new List<string>();
-            Mod capMod = ModCompatHelper.FindEnabledMod(ModCompatKeys.GUID_CAP, ModCompatKeys.MOD_CAP);
-
-            for (int recIdx = 0; recIdx <= 6; recIdx++)
-            {
-                for (int tier = ModCompatKeys.CAP_TYPE_LEATHER; tier <= ModCompatKeys.CAP_TYPE_PLATE; tier++)
-                {
-                    int typeOffset = tier == ModCompatKeys.CAP_TYPE_PLATE ? 200 : (tier == ModCompatKeys.CAP_TYPE_CHAIN ? 100 : 0);
-                    int firstMissing = -1;
-                    for (int v = 0; v < 10; v++)
-                    {
-                        int rec = recIdx + typeOffset + (v * 1000);
-                        string asset = $"{archive}_{rec}-0";
-                        bool exists = TextureReplacement.TryImportTexture(archive, rec, 0, out _) ||
-                                      (capMod != null && capMod.HasAsset(asset));
-                        if (!exists)
-                        {
-                            if (firstMissing < 0)
-                                firstMissing = v;
-                        }
-                        else if (firstMissing >= 0)
-                        {
-                            warnings.Add(
-                                $"Unreachable CAP loose texture {asset}.PNG on {SlotDisplayNames[recIdx]} ({FormatTierName(tier)}): slot v={firstMissing} is missing, so CAP stops counting at {firstMissing}.");
-                            break;
-                        }
-                    }
-                }
-            }
-            return warnings;
+            return CustomMaterialCapVariantIndex.DetectSparseVariantGaps(archive, SlotDisplayNames);
         }
 
         /// <summary>
@@ -158,7 +128,7 @@ namespace CustomSkillFramework
 
             List<string> gaps = DetectLooseVariantGaps(archive);
             for (int i = 0; i < gaps.Count; i++)
-                sb.AppendLine($"  [WARN] {gaps[i]}");
+                sb.AppendLine($"  [INFO] {gaps[i]}");
 
             sb.AppendLine();
             sb.AppendLine("1. CAP Runtime Array Counts & Slot Sources:");
@@ -221,11 +191,11 @@ namespace CustomSkillFramework
                     continue;
                 }
                 probe.nativeMaterialValue = (int)matType;
-                int limL = CustomMaterialCapCompat.ResolveItemTierVariantLimit(probe, ModCompatKeys.CAP_TYPE_LEATHER, recIdx);
-                int limC = CustomMaterialCapCompat.ResolveItemTierVariantLimit(probe, ModCompatKeys.CAP_TYPE_CHAIN, recIdx);
-                int limP = CustomMaterialCapCompat.ResolveItemTierVariantLimit(probe, ModCompatKeys.CAP_TYPE_PLATE, recIdx);
+                List<int> poolL = CustomMaterialCapVariantIndex.GetValidVariantPoolForItem(probe, ModCompatKeys.CAP_TYPE_LEATHER, recIdx);
+                List<int> poolC = CustomMaterialCapVariantIndex.GetValidVariantPoolForItem(probe, ModCompatKeys.CAP_TYPE_CHAIN, recIdx);
+                List<int> poolP = CustomMaterialCapVariantIndex.GetValidVariantPoolForItem(probe, ModCompatKeys.CAP_TYPE_PLATE, recIdx);
                 sb.AppendLine(
-                $"  - [Vanilla] {matName,-11} | Leather: 0..{limL - 1} ({limL}) | Chain: 0..{limC - 1} ({limC}) | Plate: 0..{limP - 1} ({limP})");
+                $"  - [Vanilla] {matName,-11} | Leather ({poolL.Count}): [{string.Join(",", poolL)}] | Chain ({poolC.Count}): [{string.Join(",", poolC)}] | Plate ({poolP.Count}): [{string.Join(",", poolP)}]");
             }
         }
         private static void AppendCustomMaterialsBreakdown(StringBuilder sb, int recIdx, string materialFilter)

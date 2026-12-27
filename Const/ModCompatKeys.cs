@@ -271,6 +271,8 @@
         internal const string CAP_PROXY_MODULE_NAME = "CapDynamicProxy.dll";
         internal const string CAP_PROP_INVENTORY_TEXTURE_RECORD = "InventoryTextureRecord";
         internal const string CAP_GETTER_INVENTORY_TEXTURE_RECORD = "get_InventoryTextureRecord";
+        internal const string CAP_PROP_PLAYER_TEXTURE_RECORD = "PlayerTextureRecord";
+        internal const string CAP_GETTER_PLAYER_TEXTURE_RECORD = "get_PlayerTextureRecord";
         internal const string CAP_PROP_CURRENT_VARIANT = "CurrentVariant";
         internal const string CAP_SETTER_CURRENT_VARIANT = "set_CurrentVariant";
 

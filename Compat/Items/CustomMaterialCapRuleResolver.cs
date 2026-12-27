@@ -79,31 +79,43 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Resolves the allowed variant index pool for <paramref name="item"/> and <paramref name="capType"/>,
-        /// returning all discovered variants (<c>0..maxVariants-1</c>) by default or filtering to pinned
-        /// <c>:CAP,v</c> / <c>ArmorVariants</c> / <c>ArmorVariant</c> indices when configured.
+        /// Resolves the sorted, sparse-aware allowed variant index pool for <paramref name="item"/> and
+        /// <paramref name="capType"/>, filtering <see cref="CustomMaterialCapVariantIndex.GetValidVariantPoolForItem"/>
+        /// to pinned <c>:CAP,v</c> / <c>:vanilla</c> / <c>ArmorVariants</c> / <c>ArmorVariant</c> indices when configured.
         /// </summary>
         public static List<int> ResolveAllowedCapVariants(DaggerfallUnityItem item, CustomMaterialDefinition def, int capType)
         {
-            int maxVariants = CustomMaterialCapCompat.ResolveAvailableCapVariantCount(item, capType);
+            int recIdx = CustomMaterialCapMessageCodec.ResolveCapBaseTextureRecord(item);
+            int mode = CustomMaterialCapCompat.TextureArchiveMode;
+            List<int> discoveredPool;
+            if (mode == 0 || mode == 1)
+            {
+                int maxVanilla = CustomMaterialCapCompat.ResolveAvailableCapVariantCount(item, capType);
+                discoveredPool = new List<int>(maxVanilla);
+                for (int v = 0; v < maxVanilla; v++)
+                    discoveredPool.Add(v);
+            }
+            else
+            {
+                CustomMaterialCapCompat.ResolveAvailableCapVariantCount(item, capType);
+                discoveredPool = CustomMaterialCapVariantIndex.GetValidVariantPoolForItem(item, capType, recIdx);
+            }
+
             var pinned = CollectPinnedCapVariants(item, def, capType);
-            var validPool = new List<int>(maxVariants);
+            var validPool = new List<int>(discoveredPool.Count);
 
             if (pinned.Count > 0)
             {
                 for (int i = 0; i < pinned.Count; i++)
                 {
                     int v = pinned[i];
-                    if (v >= 0 && v < maxVariants && !validPool.Contains(v))
+                    if (discoveredPool.Contains(v) && !validPool.Contains(v))
                         validPool.Add(v);
                 }
             }
 
             if (validPool.Count == 0)
-            {
-                for (int v = 0; v < maxVariants; v++)
-                    validPool.Add(v);
-            }
+                validPool.AddRange(discoveredPool);
 
             return validPool;
         }

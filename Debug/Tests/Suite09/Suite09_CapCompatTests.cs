@@ -142,7 +142,9 @@ namespace CustomSkillFramework
                 VerifyLootReplacementAndEnchantmentPreservation(ref passed, ref total, failures);
                 VerifyCrossOverhaulAndArmorEventParity(ref passed, ref total, failures);
                 Suite09_CapVariantAndEnchantmentTests.Run(ref passed, ref total, failures);
+                Suite09_CapExtendedVariantTests.Run(ref passed, ref total, failures);
             }
+
             finally
             {
                 CleanupTestState();
@@ -196,11 +198,11 @@ namespace CustomSkillFramework
                 if (CustomMaterialCapCompat.IsCapItem(vanillaShield))
                     issues.Add("ShieldMisclassifiedAsCap");
 
-                // 4. item.message round-trip encoding/decoding (preserving high-order prefix)
-                int msg = 2700;
+                // 4. item.message round-trip encoding/decoding (multi-digit variant codec: tens=type, ones+hundreds=variant)
+                int msg = 0;
                 msg = CustomMaterialCapCompat.SetTypeToMessage(msg, ModCompatKeys.CAP_TYPE_CHAIN);
                 msg = CustomMaterialCapCompat.SetVariantToMessage(msg, 6);
-                if (msg != 2716 ||
+                if (msg != 16 ||
                     CustomMaterialCapCompat.GetTypeFromMessage(msg) != ModCompatKeys.CAP_TYPE_CHAIN ||
                     CustomMaterialCapCompat.GetVariantFromMessage(msg) != 6)
                 {

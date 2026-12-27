@@ -149,6 +149,7 @@ namespace CustomSkillFramework
             cacheKeyOwnerMaterial.Clear();
             CustomMaterialRriCompat.ClearVisualCache();
             CustomMaterialCapVisualBridge.ClearCache();
+            CustomMaterialCapVariantIndex.ClearIndex();
             CustomTomeOfBattleAddendumVisualBridge.ClearCache();
             CustomWeaponWidgetCompat.ClearCache();
         }
