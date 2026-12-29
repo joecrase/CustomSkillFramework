@@ -71,9 +71,9 @@ namespace CustomSkillFramework
             WorldTime.OnDusk -= HandleDusk;
             WorldTime.OnMidday -= HandleMidday;
             WorldTime.OnMidnight -= HandleMidnight;
-            WorldTime.OnNewHour += HandleNewHour;
-            WorldTime.OnNewDay += HandleNewDay;
-            CustomSkillFrameworkMod.LogTrace("WorldAndEconomyEventHooks.RegisterAll: exit.");
+            WorldTime.OnNewHour -= HandleNewHour;
+            WorldTime.OnNewDay -= HandleNewDay;
+            CustomSkillFrameworkMod.LogTrace("WorldAndEconomyEventHooks.UnregisterAll: exit.");
         }
 
         private static void HandleNewMagicRound()
@@ -86,40 +86,40 @@ namespace CustomSkillFramework
             if (broker != null && broker.SyntheticTimeIncrease)
                 return;
 
-            SkillEventTriggerSystem.FireEvent("OnMagicRound", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MAGIC_ROUND, 1);
         }
 
 
-        private static void HandlePostFastTravel() => SkillEventTriggerSystem.FireEvent("OnFastTravel", 1);
-        private static void HandleEnterLocationRect(DFLocation location) => SkillEventTriggerSystem.FireEvent("OnEnterLocation", 1);
-        private static void HandleExitLocationRect() => SkillEventTriggerSystem.FireEvent("OnExitLocation", 1);
-        private static void HandleRegionChanged(int regionIndex) => SkillEventTriggerSystem.FireEvent("OnRegionChanged", 1);
-        private static void HandleClimateChanged(int climateIndex) => SkillEventTriggerSystem.FireEvent("OnClimateChanged", 1);
-        private static void HandleTransitionInterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent("OnEnterInterior", 1);
-        private static void HandleTransitionExterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent("OnExitInterior", 1);
-        private static void HandleTransitionDungeonInterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent("OnEnterDungeon", 1);
-        private static void HandleTransitionDungeonExterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent("OnExitDungeon", 1);
-        private static void HandleLootSpawned(object sender, TabledLootSpawnedEventArgs e) => SkillEventTriggerSystem.FireEvent("OnLootGenerated", 1);
-        private static void HandleCourtScreen() => SkillEventTriggerSystem.FireEvent("OnCourtAppeared", 1);
-        private static void HandleEndPrisonTime() => SkillEventTriggerSystem.FireEvent("OnReleasedFromPrison", 1);
-        private static void HandleActionTeleported(GameObject triggerObj, GameObject nextObj) => SkillEventTriggerSystem.FireEvent("OnActionTeleported", 1);
-        private static void HandleDawn() => SkillEventTriggerSystem.FireEvent("OnDawn", 1);
-        private static void HandleDusk() => SkillEventTriggerSystem.FireEvent("OnDusk", 1);
-        private static void HandleMidday() => SkillEventTriggerSystem.FireEvent("OnMidday", 1);
-        private static void HandleMidnight() => SkillEventTriggerSystem.FireEvent("OnMidnight", 1);
-        private static void HandleNewHour() => SkillEventTriggerSystem.FireEvent("OnNewHour", 1);
+        private static void HandlePostFastTravel() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_FAST_TRAVEL, 1);
+        private static void HandleEnterLocationRect(DFLocation location) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ENTER_LOCATION, 1);
+        private static void HandleExitLocationRect() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_EXIT_LOCATION, 1);
+        private static void HandleRegionChanged(int regionIndex) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_REGION_CHANGED, 1);
+        private static void HandleClimateChanged(int climateIndex) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_CLIMATE_CHANGED, 1);
+        private static void HandleTransitionInterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ENTER_INTERIOR, 1);
+        private static void HandleTransitionExterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_EXIT_INTERIOR, 1);
+        private static void HandleTransitionDungeonInterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ENTER_DUNGEON, 1);
+        private static void HandleTransitionDungeonExterior(PlayerEnterExit.TransitionEventArgs args) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_EXIT_DUNGEON, 1);
+        private static void HandleLootSpawned(object sender, TabledLootSpawnedEventArgs e) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LOOT_GENERATED, 1);
+        private static void HandleCourtScreen() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_COURT_APPEARED, 1);
+        private static void HandleEndPrisonTime() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_RELEASED_FROM_PRISON, 1);
+        private static void HandleActionTeleported(GameObject triggerObj, GameObject nextObj) => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ACTION_TELEPORTED, 1);
+        private static void HandleDawn() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_DAWN, 1);
+        private static void HandleDusk() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_DUSK, 1);
+        private static void HandleMidday() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MIDDAY, 1);
+        private static void HandleMidnight() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_MIDNIGHT, 1);
+        private static void HandleNewHour() => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_NEW_HOUR, 1);
 
         private static void HandleNewDay()
         {
-            SkillEventTriggerSystem.FireEvent("OnNewDay", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_NEW_DAY, 1);
 
             if (DaggerfallUnity.Instance?.WorldTime?.Now != null)
             {
                 DaggerfallDateTime.Seasons curSeason = DaggerfallUnity.Instance.WorldTime.Now.SeasonValue;
                 if (seasonInitialized && curSeason != lastSeason)
                 {
-                    SkillEventTriggerSystem.FireEvent("OnSeasonChanged", 1);
-                    SkillEventTriggerSystem.FireEvent($"OnSeason:{curSeason}", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SEASON_CHANGED, 1);
+                    SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_SEASON_PREFIX}:{curSeason}", 1);
                 }
                 lastSeason = curSeason;
                 seasonInitialized = true;
@@ -128,13 +128,13 @@ namespace CustomSkillFramework
 
         private static void HandleWeatherChanged(WeatherType weather)
         {
-            SkillEventTriggerSystem.FireEvent("OnWeatherChanged", 1);
-            SkillEventTriggerSystem.FireEvent($"OnWeather:{weather}", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_WEATHER_CHANGED, 1);
+            SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_WEATHER_PREFIX}:{weather}", 1);
         }
 
         private static void HandleBankTransaction(TransactionType type, TransactionResult result, int amount)
         {
-            SkillEventTriggerSystem.FireEvent("OnBankTransaction", 1);
+            SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_BANK_TRANSACTION, 1);
 
             if (result != TransactionResult.NONE &&
                 result != TransactionResult.TOO_HEAVY &&
@@ -148,22 +148,22 @@ namespace CustomSkillFramework
                 switch (type)
                 {
                     case TransactionType.Buy_house:
-                        SkillEventTriggerSystem.FireEvent("OnHousePurchased", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_HOUSE_PURCHASED, 1);
                         break;
                     case TransactionType.Sell_house:
-                        SkillEventTriggerSystem.FireEvent("OnHouseSold", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_HOUSE_SOLD, 1);
                         break;
                     case TransactionType.Buy_ship:
-                        SkillEventTriggerSystem.FireEvent("OnShipPurchased", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SHIP_PURCHASED, 1);
                         break;
                     case TransactionType.Sell_ship:
-                        SkillEventTriggerSystem.FireEvent("OnShipSold", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SHIP_SOLD, 1);
                         break;
                     case TransactionType.Borrowing_loan:
-                        SkillEventTriggerSystem.FireEvent("OnLoanTaken", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LOAN_TAKEN, 1);
                         break;
                     case TransactionType.Repaying_loan:
-                        SkillEventTriggerSystem.FireEvent("OnLoanRepaid", 1);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LOAN_REPAID, 1);
                         break;
                 }
             }

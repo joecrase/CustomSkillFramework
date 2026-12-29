@@ -20,21 +20,21 @@ namespace CustomSkillFramework
 
             isRegistered = true;
 
-            WindowRouter.OnWindowPushed<DaggerfallBookReaderWindow>(_ => SkillEventTriggerSystem.FireEvent("OnBookRead", 1));
-            WindowRouter.OnWindowPushed<DaggerfallTalkWindow>(_ => SkillEventTriggerSystem.FireEvent("OnNpcTalked", 1));
-            WindowRouter.OnWindowPushed<DaggerfallDaedraSummonedWindow>(_ => SkillEventTriggerSystem.FireEvent("OnDaedraSummoned", 1));
-            WindowRouter.OnWindowPushed<DaggerfallWitchesCovenPopupWindow>(_ => SkillEventTriggerSystem.FireEvent("OnWitchesCovenVisited", 1));
-            WindowRouter.OnWindowPushed<DaggerfallAutomapWindow>(_ => SkillEventTriggerSystem.FireEvent("OnAutomapOpened", 1));
-            WindowRouter.OnWindowPushed<DaggerfallExteriorAutomapWindow>(_ => SkillEventTriggerSystem.FireEvent("OnExteriorMapOpened", 1));
-            WindowRouter.OnWindowPushed<DaggerfallQuestJournalWindow>(_ => SkillEventTriggerSystem.FireEvent("OnJournalOpened", 1));
-            WindowRouter.OnWindowPushed<DaggerfallTravelMapWindow>(_ => SkillEventTriggerSystem.FireEvent("OnTravelMapOpened", 1));
-            WindowRouter.OnWindowPushed<DaggerfallSpellBookWindow>(_ => SkillEventTriggerSystem.FireEvent("OnSpellbookOpened", 1));
-            WindowRouter.OnWindowPushed<DaggerfallGuildServiceTraining>(_ => SkillEventTriggerSystem.FireEvent("OnGuildTrained", 1));
+            WindowRouter.OnWindowPushed<DaggerfallBookReaderWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_BOOK_READ, 1));
+            WindowRouter.OnWindowPushed<DaggerfallTalkWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_NPC_TALKED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallDaedraSummonedWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_DAEDRA_SUMMONED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallWitchesCovenPopupWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_WITCHES_COVEN_VISITED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallAutomapWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_AUTOMAP_OPENED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallExteriorAutomapWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_EXTERIOR_MAP_OPENED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallQuestJournalWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_JOURNAL_OPENED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallTravelMapWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_TRAVEL_MAP_OPENED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallSpellBookWindow>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SPELLBOOK_OPENED, 1));
+            WindowRouter.OnWindowPushed<DaggerfallGuildServiceTraining>(_ => SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_GUILD_TRAINED, 1));
 
             WindowRouter.OnWindowPushed<DaggerfallInventoryWindow>(invWin =>
             {
                 if (!(invWin is DaggerfallTradeWindow) && invWin.LootTarget != null)
-                    SkillEventTriggerSystem.FireEvent("OnLootOpened", 1);
+                    SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_LOOT_OPENED, 1);
             });
 
             WindowRouter.OnWindowPushed<DaggerfallTradeWindow>(tradeWin =>
@@ -63,22 +63,22 @@ namespace CustomSkillFramework
             {
                 case DaggerfallTradeWindow.WindowModes.Buy:
                     if (value == 0 && numItems > 0)
-                        SkillEventTriggerSystem.FireEvent("OnShopStolen", count);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_SHOP_STOLEN, count);
                     else if (numItems > 0)
-                        SkillEventTriggerSystem.FireEvent("OnItemBought", count);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ITEM_BOUGHT, count);
                     break;
                 case DaggerfallTradeWindow.WindowModes.Sell:
                 case DaggerfallTradeWindow.WindowModes.SellMagic:
                     if (numItems > 0)
-                        SkillEventTriggerSystem.FireEvent("OnItemSold", count);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ITEM_SOLD, count);
                     break;
                 case DaggerfallTradeWindow.WindowModes.Repair:
                     if (numItems > 0)
-                        SkillEventTriggerSystem.FireEvent("OnItemRepaired", count);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ITEM_REPAIRED, count);
                     break;
                 case DaggerfallTradeWindow.WindowModes.Identify:
                     if (numItems > 0)
-                        SkillEventTriggerSystem.FireEvent("OnItemIdentified", count);
+                        SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_ITEM_IDENTIFIED, count);
                     break;
             }
         }

@@ -10,11 +10,14 @@ namespace CustomSkillFramework
         private static readonly HashSet<string> highFrequencyQueries =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "GetLiveSkillLevel",
-                "GetSkillLevel",
-                "GetSkillTier",
-                "IsSkillUnlocked"
+                ModMessageNames.GET_LIVE_SKILL_LEVEL,
+                ModMessageNames.GET_SKILL_LEVEL,
+                ModMessageNames.GET_SKILL_TIER,
+                ModMessageNames.IS_SKILL_UNLOCKED,
+                ModMessageNames.GET_MATERIAL,
+                ModMessageNames.GET_EQUIPPED_CUSTOM_MATERIALS
             };
+
 
         private static readonly Dictionary<string, Action<object, DFModMessageCallback>> handlers =
             BuildHandlerTable();
@@ -26,8 +29,10 @@ namespace CustomSkillFramework
             TriggerApiHandlers.Register(table);
             GuildApiHandlers.Register(table);
             MagicAndItemApiHandlers.Register(table);
+            MaterialApiHandlers.Register(table);
             return table;
         }
+
 
         public static void OnModMessage(string message, object data, DFModMessageCallback callBack)
         {
@@ -37,8 +42,9 @@ namespace CustomSkillFramework
                 return;
             }
 
-            bool shouldTrace = !highFrequencyQueries.Contains(message) &&
-                               !string.Equals(message, "GetItemEnchantments", StringComparison.OrdinalIgnoreCase);
+            bool shouldTrace = CustomSkillFrameworkMod.VerboseLogging &&
+                               !highFrequencyQueries.Contains(message) &&
+                               !string.Equals(message, ModMessageNames.GET_ITEM_ENCHANTMENTS, StringComparison.OrdinalIgnoreCase);
 
             if (shouldTrace)
             {
@@ -56,7 +62,8 @@ namespace CustomSkillFramework
             else
             {
                 Debug.LogWarning($"[CustomSkillFramework] Unknown ModMessage received: '{message}'");
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillMessageHandler.OnModMessage: early exit (unknown message='{message}').");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomSkillMessageHandler.OnModMessage: early exit (unknown message='{message}').");
             }
         }
     }

@@ -1,0 +1,88 @@
+# SphincterVision Attacks! Optional Modules — Compatibility & Integration Design
+
+This document specifies how **CustomSkillFramework (CSF)** integrates with the two optional companion modules for **SphincterVision Attacks! (SVA)**:
+1. **SphincterVision Attacks! Short Bow** (`GUID: a735f9fc-54de-4a9e-83a7-605298b02b64`)
+2. **SphincterVision Improved Shields** (`GUID: 9244054d-d7d9-4ef9-a61c-ef1967231648`)
+
+---
+
+## 1. Architecture & Load Order Overview
+
+* **Detection Strategy (`ModCompatKeys` & `SvaReflectionCache`):**
+  * Detect each optional module independently by GUID and mod title via `ModCompatHelper.FindEnabledMod` so either module can be enabled alone, together, or alongside main SVA (`GUID: 98554056-1636-4f38-a5a2-82c61b66c002`).
+  * Cache detection flags on `SvaReflectionCache` (`IsShortBowModuleActive`, `IsImprovedShieldsActive`) and expose them via `SvaCompatBridge`.
+* **Load Order:**
+  1. `RoleplayRealism`
+  2. `SphincterVision Attacks!`
+  3. `SphincterVision Attacks! Short Bow` *(optional)*
+  4. `SphincterVision Improved Shields` *(optional)*
+  5. `RoleplayRealism-Items` *(optional)*
+  6. `CustomSkillFramework` *(must load after all combat/item mods so `FormulaHelper` overrides wrap cleanly)*
+
+---
+
+## 2. Module 1: SphincterVision Attacks! Short Bow
+
+### 2.1 Upstream Behavior (`ShortBowDmgMod.ShortBowDmg`)
+* **Manifest:** Title `"SphincterVision Attacks! Short Bow"`, GUID `"a735f9fc-54de-4a9e-83a7-605298b02b64"`, Version `1.1`.
+* **Overrides Registered:**
+  * `FormulaHelper.CalculateWeaponMinDamage(Weapons)`
+  * `FormulaHelper.CalculateWeaponMaxDamage(Weapons)`
+* **Damage Ranges:**
+  * **Standard Mode (`RoleplayRealismItems = false` or R&R-Items inactive):** Raises `Weapons.Short_Bow` base damage from `1–6` to **`2–14`** (`Weapons.Flail` range); all other vanilla weapon ranges remain unchanged.
+  * **R&R-Items Mode (`RoleplayRealismItems = true` and R&R-Items GUID `68589945-3fbb-4d58-81a3-3066f3f08539` active):** Applies R&R-Items' weapon min/max damage table across all 18 vanilla weapon types (e.g., `Short_Bow` `2–14`, `Longsword` `2–15`, `Claymore` `2–19`, `Dai_Katana` `1–18`, `War_Axe` `3–18`).
+
+### 2.2 CSF Integration Points
+1. **Combat Base Damage (`SvaAttackPipeline` & `MaterialWeaponCombatResolver`):**
+   * Both `SvaAttackPipeline.RollWeaponBaseDamage` and `MaterialWeaponCombatResolver` query `weapon.GetBaseDamageMin()` and `weapon.GetBaseDamageMax()`, which route directly through `FormulaHelper.CalculateWeaponMinDamage` / `CalculateWeaponMaxDamage`. No duplicate damage table is needed in CSF.
+2. **Combat HUD Roll Reconstruction (`CombatHudFormatter`):**
+   * `ReconstructWeaponBaseRoll` already bounds reconstructed rolls using `weapon.GetBaseDamageMin()` and `weapon.GetBaseDamageMax()`, so `Short_Bow` (`2–14`) displays accurately without HUD adjustments.
+3. **Test Suite Adjustments (`Suite 11` & `Suite 12`):**
+   * Any test asserting hardcoded `1..6` base damage on `Weapons.Short_Bow` must read `bow.GetBaseDamageMin()` and `bow.GetBaseDamageMax()` dynamically when `SvaCompatBridge.IsShortBowModuleActive` is `true`.
+
+---
+
+## 3. Module 2: SphincterVision Improved Shields
+
+### 3.1 Upstream Behavior (`ShieldChangeMod.ShieldChange`)
+* **Manifest:** Title `"SphincterVision Improved Shields"`, GUID `"9244054d-d7d9-4ef9-a61c-ef1967231648"`, Version `1.3`.
+* **Custom Item Subclasses (`ShieldChangeMod.Items`):**
+  * Swaps vanilla shield items (`TemplateIndex` `109` Buckler, `110` Round Shield, `111` Kite Shield, `112` Tower Shield) into custom `DaggerfallUnityItem` subclasses (`Buckler`, `RoundShield`, `KiteShield`, `TowerShield`) via `ItemData_v1` serialization on `OnNewGame`, `OnLoad`, `DaggerfallTradeWindow` open, and `DaggerfallInventoryWindow` loot open.
+  * Because `ItemData_v1` preserves `nativeMaterialValue`, `shortName`, `dyeColor`, `value`, `weightInKg`, and `currentCondition`, CSF's `CustomMaterialRegistry.GetMaterialForItem` (keyed by raw `nativeMaterialValue`) survives item replacement automatically.
+* **Material-Based Shield Armor Rating (`ShieldArmorValue`):**
+  * Maps `shield.nativeMaterialValue` to a material bonus (`256` Iron -> `-1`, `512` Steel -> `0`, `513..514` Silver/Elven -> `+1`, `515` Dwarven -> `+2`, `516` Mithril -> `+3`, `517..518` Adamantium/Ebony -> `+4`, `519` Orcish -> `+5`, `520` Daedric -> `+6`, `521` -> `+7`, default -> `-2`), adds `+3`, and clamps to `>= 1` (producing `2..9` across Iron..Daedric).
+* **Body-Part Coverage (`ShieldProtectedBodyParts`):**
+  * **Buckler (`109`):** `LeftArm`, `Hands` (2 parts)
+  * **Round Shield (`110`):** `LeftArm`, `Hands`, `Chest` (3 parts)
+  * **Kite Shield (`111`):** `LeftArm`, `Hands`, `Chest`, `Legs` (4 parts)
+  * **Tower Shield (`112`):** `Head`, `LeftArm`, `Chest`, `Hands`, `Legs` (5 parts; excludes `RightArm` and `Feet`)
+
+### 3.2 Conflict Resolution & CSF Integration Points
+1. **Custom Material `nativeMaterialValue` Fallback (`default: -2 + 3 = 1` Bug):**
+   * **Problem:** `ShieldChange.ShieldArmorValue` switches strictly on vanilla `nativeMaterialValue` (`256`, `512`–`521`). Every custom material (`nativeMaterialValue >= 10` or `>= 1000`) hits `default: num = -2; num += 3; -> 1`, giving even a Daedric-tier custom shield `1` AR (lower than Iron's `2` AR).
+   * **Solution (`CustomMaterialDefenseResolver` & `SvaDefenseAndSkillHelper`):**
+     * Add `ResolveEffectiveShieldArmorValue(DaggerfallUnityItem shield, CustomMaterialDefinition mat)`:
+     * When `SvaCompatBridge.IsImprovedShieldsActive` is `true` and `mat != null`:
+       * Map `mat.EquivalentTier` to Improved Shields' material bonus (`Iron = -1`, `Steel = 0`, `Silver/Elven = +1`, `Dwarven = +2`, `Mithril = +3`, `Adamantium/Ebony = +4`, `Orcish = +5`, `Daedric = +6`), add `3`, and clamp to `Math.Max(1, tierBonus + 3)`.
+       * Add `mat.ShieldArmorRating` (halved if `shield.IsArtifact`), matching CSF's standard `ShieldArmorRating` additive contract.
+     * When `IsImprovedShieldsActive` is `false`, retain vanilla `shield.GetShieldArmorValue() + effectiveCustomShieldBonus`.
+2. **Body-Part Coverage Parity Before/After Item Swap:**
+   * **Problem:** Shields created directly via `ItemBuilder.CreateArmor(..., Armor.Tower_Shield, ...)` in mods or tests before `ShieldChange` swaps them still carry vanilla `DaggerfallUnityItem.GetShieldProtectedBodyParts()` (7 parts on `Tower_Shield`) instead of Improved Shields' 5-part array.
+   * **Solution:** Add `ResolveEffectiveShieldBodyParts(DaggerfallUnityItem shield)` in `CustomMaterialDefenseResolver`: when `SvaCompatBridge.IsImprovedShieldsActive` is `true`, return Improved Shields' exact `TemplateIndex` (`109`–`112`) coverage array so coverage is identical whether or not the item has been swapped to `ShieldChangeMod.Items.*`.
+3. **Suite 12 (`12O.1` — `Suite12_ShieldCombatMatrixTests.cs`):**
+   * Update `12O.1` to expect Improved Shields' 5-part `Tower_Shield` coverage (excluding `RightArm` and `Feet`) and `EquivalentTier`-scaled AR (`tierBonus + 3 + ShieldArmorRating`) when `SvaCompatBridge.IsImprovedShieldsActive` is `true`, while keeping the vanilla 7-part assertions when inactive.
+
+---
+
+## 4. File-by-File Implementation Plan
+
+1. **`Compat/ModCompatKeys.cs`, `Compat/SVA/SvaReflectionCache.cs`, & `Compat/SVA/SvaCompatBridge.cs`:**
+   * Add GUID/title constants for `SphincterVision Attacks! Short Bow` and `SphincterVision Improved Shields`.
+   * Cache `IsShortBowModuleActive` and `IsImprovedShieldsActive` in `SvaReflectionCache.Refresh()` and expose them on `SvaCompatBridge`.
+2. **`Materials/Hooks/Combat/CustomMaterialDefenseResolver.cs` & `Compat/SVA/SvaDefenseAndSkillHelper.cs`:**
+   * Implement `ResolveEffectiveShieldArmorValue` and `ResolveEffectiveShieldBodyParts` and route both vanilla-combat and SVA shield evaluations through them.
+3. **`Debug/Tests/Suite12/Suite12_ShieldCombatMatrixTests.cs` & `Debug/Tests/Suite15/Suite15_SvaFeaturesAndTogglesTests.cs`:**
+   * Update `12O.1` for conditional Improved Shields body-part coverage and material-scaled AR.
+   * Add Section **`15K`** (`15K.1`–`15K.2`) to `Suite15_SvaFeaturesAndTogglesTests.cs` verifying **Short Bow (`2–14` / RRI bounds)** and **Improved Shields (`EquivalentTier` AR scaling + 5-part `Tower_Shield` coverage)** alongside custom materials.
+4. **Documentation (`Docs/Custom Material API.md`, `Docs/Automated & Player Regression Test Guide.md`, `README.md`):**
+   * Document both optional modules under SVA compatibility notes and Suite 15 test coverage.

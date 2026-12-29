@@ -19,9 +19,9 @@ namespace CustomSkillFramework
     {
         // Verified against CreateCharSummary.cs line 42 & CreateCharAddBonusSkills.cs line 34
         private static readonly FieldInfo summarySkillsRolloutField =
-            typeof(CreateCharSummary).GetField("skillsRollout", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(CreateCharSummary).GetField(DfuReflectionKeys.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo bonusSkillsRolloutField =
-            typeof(CreateCharAddBonusSkills).GetField("skillsRollout", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(CreateCharAddBonusSkills).GetField(DfuReflectionKeys.FIELD_SKILLS_ROLLOUT, BindingFlags.Instance | BindingFlags.NonPublic);
 
         // Verified against SkillsRollout.cs lines 46-52
         private static readonly FieldInfo rolloutPrimarySkillsField =
@@ -37,9 +37,6 @@ namespace CustomSkillFramework
         private static readonly FieldInfo rolloutMinorLabelsField =
             typeof(SkillsRollout).GetField("minorSkillLabels", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        private static readonly FieldInfo playerEntitySkillsField =
-            typeof(PlayerEntity).GetField("skills", BindingFlags.Instance | BindingFlags.NonPublic);
-
         private static bool isHooked = false;
 
         private static CreateCharAddBonusSkills activeBonusSkillsWindow = null;
@@ -48,10 +45,9 @@ namespace CustomSkillFramework
         private static CreateCharSummary activeSummaryWindow = null;
         private static bool summaryInjectedForCurrentDoc = false;
 
-        private static readonly Dictionary<DFCareer.Skills, short> originalPlaceholderBaseValues =
-            new Dictionary<DFCareer.Skills, short>();
-        private static int lastNeutralizedPlayerInstanceId = 0;
-
+        /// <summary>
+        /// Subscribes to character creation window transitions and <see cref="StartGameBehaviour.OnStartGame"/>.
+        /// </summary>
         public static void Initialize()
         {
             CustomSkillFrameworkMod.LogTrace($"CustomClassCreationHook.Initialize: enter (alreadyHooked={isHooked}).");
@@ -68,50 +64,65 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace("CustomClassCreationHook.Initialize: exit (initialized=true).");
         }
 
-
-        // Called every frame by CustomSkillAdvancementSystem.Update() so both CreateCharAddBonusSkills
-        // and CreateCharSummary are caught the exact frame DFU calls SetCharacterDocument(...)
+        /// <summary>
+        /// Polls active <see cref="CreateCharAddBonusSkills"/> and <see cref="CreateCharSummary"/>
+        /// windows so custom skill starting values and labels inject on the exact frame DFU populates
+        /// <see cref="SkillsRollout"/>.
+        /// </summary>
         internal static void TickSummaryScreenSync()
         {
             if (!CharacterCreationStaging.HasPendingCreationSlots)
                 return;
 
-            if (activeBonusSkillsWindow != null)
-            {
-                SkillsRollout bonusRollout = bonusSkillsRolloutField?.GetValue(activeBonusSkillsWindow) as SkillsRollout;
-                if (bonusRollout != null && HasValidRolloutSkills(bonusRollout))
-                {
-                    if (!bonusSkillsInjected)
-                    {
-                        InjectCustomSkillsIntoRollout(bonusRollout, null);
-                        bonusSkillsInjected = true;
-                    }
-                    else
-                    {
-                        CaptureFinalLevelsFromRollout(bonusRollout);
-                    }
-                }
-            }
+            SyncBonusSkillsRollout();
+            SyncSummaryWindowRollout();
+        }
 
-            if (activeSummaryWindow != null)
+        /// <summary>
+        /// Synchronizes <see cref="activeBonusSkillsWindow"/>'s <see cref="SkillsRollout"/> when valid.
+        /// </summary>
+        private static void SyncBonusSkillsRollout()
+        {
+            if (activeBonusSkillsWindow == null)
+                return;
+
+            SkillsRollout bonusRollout = bonusSkillsRolloutField?.GetValue(activeBonusSkillsWindow) as SkillsRollout;
+            if (bonusRollout == null || !HasValidRolloutSkills(bonusRollout))
+                return;
+
+            if (!bonusSkillsInjected)
             {
-                CharacterDocument doc = activeSummaryWindow.CharacterDocument;
-                if (doc != null && doc.career != null)
-                {
-                    SkillsRollout summaryRollout = summarySkillsRolloutField?.GetValue(activeSummaryWindow) as SkillsRollout;
-                    if (summaryRollout != null)
-                    {
-                        if (!summaryInjectedForCurrentDoc)
-                        {
-                            InjectCustomSkillsIntoRollout(summaryRollout, doc);
-                            summaryInjectedForCurrentDoc = true;
-                        }
-                        else
-                        {
-                            CaptureFinalLevelsFromRollout(summaryRollout);
-                        }
-                    }
-                }
+                InjectCustomSkillsIntoRollout(bonusRollout, null);
+                bonusSkillsInjected = true;
+            }
+            else
+            {
+                CaptureFinalLevelsFromRollout(bonusRollout);
+            }
+        }
+
+        /// <summary>
+        /// Synchronizes <see cref="activeSummaryWindow"/>'s <see cref="SkillsRollout"/> once its
+        /// <see cref="CharacterDocument"/> career is assigned.
+        /// </summary>
+        private static void SyncSummaryWindowRollout()
+        {
+            CharacterDocument doc = activeSummaryWindow?.CharacterDocument;
+            if (doc?.career == null)
+                return;
+
+            SkillsRollout summaryRollout = summarySkillsRolloutField?.GetValue(activeSummaryWindow) as SkillsRollout;
+            if (summaryRollout == null)
+                return;
+
+            if (!summaryInjectedForCurrentDoc)
+            {
+                InjectCustomSkillsIntoRollout(summaryRollout, doc);
+                summaryInjectedForCurrentDoc = true;
+            }
+            else
+            {
+                CaptureFinalLevelsFromRollout(summaryRollout);
             }
         }
 
@@ -129,15 +140,16 @@ namespace CustomSkillFramework
             SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum(GameManager.Instance?.PlayerEntity);
         }
 
+        /// <summary>
+        /// Tracks transitions across custom-class creation, bonus-skills, and summary windows.
+        /// </summary>
         private static void OnWindowChange(IUserInterfaceWindow topWindow)
         {
             if (topWindow == null)
                 return;
 
             if (topWindow is CreateCharCustomClass ccWin)
-            {
                 CustomCreateCharCustomClassHook.AttachToWindow(ccWin);
-            }
 
             if (topWindow is DaggerfallListPickerWindow picker &&
                 picker.PreviousWindow is CreateCharCustomClass parentCustomClass)
@@ -145,7 +157,16 @@ namespace CustomSkillFramework
                 CustomCreateCharCustomClassHook.HandleSkillPickerOpened(parentCustomClass, picker);
             }
 
-            if (topWindow is CreateCharAddBonusSkills bonusWindow)
+            UpdateBonusSkillsWindowTracking(topWindow as CreateCharAddBonusSkills);
+            UpdateSummaryWindowTracking(topWindow as CreateCharSummary);
+        }
+
+        /// <summary>
+        /// Updates <see cref="activeBonusSkillsWindow"/> tracking when entering or leaving <see cref="CreateCharAddBonusSkills"/>.
+        /// </summary>
+        private static void UpdateBonusSkillsWindowTracking(CreateCharAddBonusSkills bonusWindow)
+        {
+            if (bonusWindow != null)
             {
                 if (!ReferenceEquals(activeBonusSkillsWindow, bonusWindow))
                 {
@@ -163,8 +184,14 @@ namespace CustomSkillFramework
                 activeBonusSkillsWindow = null;
                 bonusSkillsInjected = false;
             }
+        }
 
-            if (topWindow is CreateCharSummary summaryWindow)
+        /// <summary>
+        /// Updates <see cref="activeSummaryWindow"/> tracking when entering or leaving <see cref="CreateCharSummary"/>.
+        /// </summary>
+        private static void UpdateSummaryWindowTracking(CreateCharSummary summaryWindow)
+        {
+            if (summaryWindow != null)
             {
                 if (!ReferenceEquals(activeSummaryWindow, summaryWindow))
                 {
@@ -308,146 +335,28 @@ namespace CustomSkillFramework
                     minLabels[slot - 6].Text = def.DisplayName;
             }
         }
+        /// <summary>
+        /// Finalizes custom career skills on <paramref name="targetPlayer"/> via <see cref="PlaceholderSkillNeutralizer"/>.
+        /// </summary>
         internal static void FinalizeCustomSkillsOnCreatedCharacter(PlayerEntity targetPlayer = null)
         {
-            PlayerEntity player = targetPlayer ?? GameManager.Instance?.PlayerEntity;
-            CustomSkillFrameworkMod.LogTrace($"CustomClassCreationHook.FinalizeCustomSkillsOnCreatedCharacter: enter (hasPlayer={player != null}, hasCareer={player?.Career != null}).");
-
-            if (player == null || player.Career == null)
-            {
-                CharacterCreationStaging.ApplyPendingCreationTiers();
-                CustomSkillFrameworkMod.LogTrace("CustomClassCreationHook.FinalizeCustomSkillsOnCreatedCharacter: early exit (player or career is null; applied pending tiers only).");
-                return;
-            }
-            DFCareer career = player.Career;
-            var placeholders = new List<DFCareer.Skills>();
-            for (int slot = 0; slot < 12; slot++)
-            {
-                DFCareer.Skills skill = CustomCreateCharCustomClassHook.GetCareerSlotSkill(career, slot);
-                CustomSkillDefinition def = CharacterCreationStaging.GetPendingDefinitionForPlaceholder(skill);
-                if (def != null)
-                {
-                    short finalSummaryValue = player.Skills.GetPermanentSkillValue(skill);
-                    short clampedSummary = finalSummaryValue <= 0 ? (short)1 : finalSummaryValue;
-                    CharacterCreationStaging.SetPendingCreationFinalLevel(def.SkillId, clampedSummary);
-                    placeholders.Add(skill);
-                }
-            }
-            CharacterCreationStaging.SetPlaceholderCareerSkills(placeholders);
-            CharacterCreationStaging.ApplyPendingCreationTiers();
-            NeutralizeAndRestorePlaceholderSkills(player);
-            SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum(player);
-            CustomSkillFrameworkMod.LogTrace($"CustomClassCreationHook.FinalizeCustomSkillsOnCreatedCharacter: exit (neutralizedPlaceholders={placeholders.Count}).");
+            PlaceholderSkillNeutralizer.FinalizeCustomSkillsOnCreatedCharacter(targetPlayer);
         }
 
+        /// <summary>
+        /// Repairs empty career slots and zeroes out placeholder vanilla skills via <see cref="PlaceholderSkillNeutralizer"/>.
+        /// </summary>
         public static void NeutralizeAndRestorePlaceholderSkills(PlayerEntity targetPlayer = null)
         {
-            PlayerEntity player = targetPlayer ?? GameManager.Instance?.PlayerEntity;
-            if (player == null)
-                return;
-
-            int currentPlayerId = player.GetHashCode();
-            if (lastNeutralizedPlayerInstanceId != currentPlayerId)
-            {
-                originalPlaceholderBaseValues.Clear();
-                lastNeutralizedPlayerInstanceId = currentPlayerId;
-            }
-            List<DFCareer.Skills> savedPlaceholders = CharacterCreationStaging.ExportPlaceholderCareerSkills() ?? new List<DFCareer.Skills>();
-
-            // Backfill any DFCareer.Skills.None slots from older saves with neutralized placeholder skills
-            // so external mods (like Viewable Skill Progress) never index SkillUses[-1].
-            if (player.Career != null)
-            {
-                var usedCareerSkills = new HashSet<DFCareer.Skills>();
-                for (int s = 0; s < 12; s++)
-                {
-                    DFCareer.Skills existing = CustomCreateCharCustomClassHook.GetCareerSlotSkill(player.Career, s);
-                    if (existing != DFCareer.Skills.None)
-                        usedCareerSkills.Add(existing);
-                }
-
-                int phIdx = 0;
-                int repairedSlots = 0;
-                bool placeholdersUpdated = false;
-                for (int slot = 0; slot < 12; slot++)
-                {
-                    if (CustomCreateCharCustomClassHook.GetCareerSlotSkill(player.Career, slot) != DFCareer.Skills.None)
-                        continue;
-
-                    DFCareer.Skills replacement = DFCareer.Skills.None;
-                    while (phIdx < savedPlaceholders.Count)
-                    {
-                        DFCareer.Skills candidate = savedPlaceholders[phIdx++];
-                        if (candidate != DFCareer.Skills.None && !usedCareerSkills.Contains(candidate))
-                        {
-                            replacement = candidate;
-                            break;
-                        }
-                    }
-
-                    if (replacement == DFCareer.Skills.None)
-                    {
-                        for (int v = 0; v < DaggerfallSkills.Count; v++)
-                        {
-                            DFCareer.Skills candidate = (DFCareer.Skills)v;
-                            if (!usedCareerSkills.Contains(candidate))
-                            {
-                                replacement = candidate;
-                                savedPlaceholders.Add(candidate);
-                                placeholdersUpdated = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (replacement != DFCareer.Skills.None)
-                    {
-                        CustomCreateCharCustomClassHook.SetCareerSlotSkill(player.Career, slot, replacement);
-                        usedCareerSkills.Add(replacement);
-                        repairedSlots++;
-                    }
-                }
-
-                if (placeholdersUpdated)
-                    CharacterCreationStaging.SetPlaceholderCareerSkills(savedPlaceholders);
-
-                if (repairedSlots > 0)
-                    CustomSkillFrameworkMod.LogTrace($"Backfilled {repairedSlots} DFCareer.Skills.None slot(s) with neutralized placeholder skills.");
-            }
-
-            if (savedPlaceholders.Count == 0)
-                return;
-
-            short[] skillsArray = playerEntitySkillsField?.GetValue(player) as short[];
-            int neutralizedCount = 0;
-            for (int i = 0; i < savedPlaceholders.Count; i++)
-            {
-                DFCareer.Skills skill = savedPlaceholders[i];
-                if (skill == DFCareer.Skills.None || skill == DFCareer.Skills.Count)
-                    continue;
-                if (!originalPlaceholderBaseValues.ContainsKey(skill))
-                {
-                    short currentVal = player.Skills.GetPermanentSkillValue(skill);
-                    originalPlaceholderBaseValues[skill] = currentVal > 0 ? currentVal : (short)5;
-                }
-                if (skillsArray != null && (int)skill < skillsArray.Length)
-                {
-                    skillsArray[(int)skill] = 0;
-                }
-                else
-                {
-                    player.Skills.SetPermanentSkillValue(skill, 0);
-                }
-                neutralizedCount++;
-            }
-            CustomSkillFrameworkMod.LogTrace($"CustomClassCreationHook.NeutralizeAndRestorePlaceholderSkills: exit (neutralizedCount={neutralizedCount}).");
+            PlaceholderSkillNeutralizer.NeutralizeAndRestorePlaceholderSkills(targetPlayer);
         }
 
+        /// <summary>
+        /// Returns the pre-neutralization base value for a placeholder vanilla <paramref name="skill"/>.
+        /// </summary>
         public static short GetOriginalPlaceholderBaseValue(DFCareer.Skills skill)
         {
-            if (originalPlaceholderBaseValues.TryGetValue(skill, out short val) && val > 0)
-                return val;
-            return 5;
+            return PlaceholderSkillNeutralizer.GetOriginalPlaceholderBaseValue(skill);
         }
         private static short GetStartingValueForTier(CustomSkillDefinition def, CustomSkillTier tier)
         {

@@ -18,32 +18,32 @@ namespace CustomSkillFramework
 
         public static void Register(Dictionary<string, Action<object, DFModMessageCallback>> table)
         {
-            table["EnchantItem"] = HandleEnchantItem;
-            table["GetItemEnchantments"] = HandleGetItemEnchantments;
-            table["CreateCustomSkillMagicItem"] = HandleCreateCustomSkillMagicItem;
-            table["RollCustomSkillLoot"] = HandleRollCustomSkillLoot;
-            table["RegisterSkillBook"] = HandleRegisterSkillBook;
-            table["CreateCustomSkillBook"] = HandleCreateCustomSkillBook;
+            table[ModMessageNames.ENCHANT_ITEM] = HandleEnchantItem;
+            table[ModMessageNames.GET_ITEM_ENCHANTMENTS] = HandleGetItemEnchantments;
+            table[ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM] = HandleCreateCustomSkillMagicItem;
+            table[ModMessageNames.ROLL_CUSTOM_SKILL_LOOT] = HandleRollCustomSkillLoot;
+            table[ModMessageNames.REGISTER_SKILL_BOOK] = HandleRegisterSkillBook;
+            table[ModMessageNames.CREATE_CUSTOM_SKILL_BOOK] = HandleCreateCustomSkillBook;
         }
 
         private static void HandleEnchantItem(object data, DFModMessageCallback callBack)
         {
             CustomSkillFrameworkMod.LogTrace($"MagicAndItemApiHandlers.HandleEnchantItem: enter (payloadType='{data?.GetType().Name ?? "null"}').");
             if (data is Dictionary<string, object> enchDict &&
-                enchDict.TryGetValue("Item", out object itemObj) && itemObj is DaggerfallUnityItem targetItem &&
-                enchDict.TryGetValue("SkillId", out object eSkillObj) && eSkillObj is string eSkillId &&
-                enchDict.TryGetValue("Amount", out object eAmtObj))
+                enchDict.TryGetValue(ModPayloadKeys.ITEM, out object itemObj) && itemObj is DaggerfallUnityItem targetItem &&
+                enchDict.TryGetValue(ModPayloadKeys.SKILL_ID, out object eSkillObj) && eSkillObj is string eSkillId &&
+                enchDict.TryGetValue(ModPayloadKeys.AMOUNT, out object eAmtObj))
             {
                 int amount = Convert.ToInt32(eAmtObj);
                 bool ok = CustomSkillEnchantmentRegistry.EnchantItem(targetItem, eSkillId, amount);
-                callBack?.Invoke("EnchantItem", ok);
+                callBack?.Invoke(ModMessageNames.ENCHANT_ITEM, ok);
                 CustomSkillFrameworkMod.LogTrace($"MagicAndItemApiHandlers.HandleEnchantItem: exit (item='{targetItem.LongName}', SkillId='{eSkillId}', amount={amount}, result={ok}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] EnchantItem expected Dictionary with Item (DaggerfallUnityItem), SkillId, and Amount.");
                 CustomSkillFrameworkMod.LogTrace("MagicAndItemApiHandlers.HandleEnchantItem: early exit (invalid payload).");
-                callBack?.Invoke("EnchantItem", false);
+                callBack?.Invoke(ModMessageNames.ENCHANT_ITEM, false);
             }
         }
 
@@ -68,12 +68,12 @@ namespace CustomSkillFramework
                         : entry.SkillId;
                     formatted.Add(new Dictionary<string, object>
                     {
-                        { "SkillId", entry.SkillId },
-                        { "DisplayName", dispName },
-                        { "Amount", entry.FortifyAmount }
+                        { ModPayloadKeys.SKILL_ID, entry.SkillId },
+                        { ModPayloadKeys.DISPLAY_NAME, dispName },
+                        { ModPayloadKeys.AMOUNT, entry.FortifyAmount }
                     });
                 }
-                callBack?.Invoke("GetItemEnchantments", formatted);
+                callBack?.Invoke(ModMessageNames.GET_ITEM_ENCHANTMENTS, formatted);
 
                 if (shouldTrace)
                 {
@@ -84,7 +84,7 @@ namespace CustomSkillFramework
             {
                 Debug.LogWarning("[CustomSkillFramework] GetItemEnchantments expected DaggerfallUnityItem.");
                 CustomSkillFrameworkMod.LogTrace("MagicAndItemApiHandlers.HandleGetItemEnchantments: early exit (invalid payload).");
-                callBack?.Invoke("GetItemEnchantments", null);
+                callBack?.Invoke(ModMessageNames.GET_ITEM_ENCHANTMENTS, null);
             }
         }
 
@@ -101,12 +101,12 @@ namespace CustomSkillFramework
             }
             else if (data is Dictionary<string, object> itemDict)
             {
-                targetSkill = ModPayloadMapper.GetString(itemDict, "SkillId", null);
-                amount = ModPayloadMapper.GetInt(itemDict, "Amount", CustomSkillLootHook.DefaultLootFortifyAmount);
+                targetSkill = ModPayloadMapper.GetString(itemDict, ModPayloadKeys.SKILL_ID, null);
+                amount = ModPayloadMapper.GetInt(itemDict, ModPayloadKeys.AMOUNT, CustomSkillLootHook.DefaultLootFortifyAmount);
             }
 
             DaggerfallUnityItem created = CustomSkillLootHook.CreateCustomSkillMagicItem(targetSkill, amount);
-            callBack?.Invoke("CreateCustomSkillMagicItem", created);
+            callBack?.Invoke(ModMessageNames.CREATE_CUSTOM_SKILL_MAGIC_ITEM, created);
             CustomSkillFrameworkMod.LogTrace($"MagicAndItemApiHandlers.HandleCreateCustomSkillMagicItem: exit (targetSkill='{targetSkill ?? "random"}', amount={amount}, created='{created?.LongName ?? "null"}').");
         }
 
@@ -117,25 +117,25 @@ namespace CustomSkillFramework
             if (data is ItemCollection directCollection)
             {
                 converted = CustomSkillLootHook.ProcessItemCollection(directCollection);
-                callBack?.Invoke("RollCustomSkillLoot", converted);
+                callBack?.Invoke(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, converted);
                 CustomSkillFrameworkMod.LogTrace($"MagicAndItemApiHandlers.HandleRollCustomSkillLoot: exit (converted={converted}).");
             }
             else if (data is Dictionary<string, object> lootDict &&
-                     lootDict.TryGetValue("Items", out object itemsObj) &&
+                     lootDict.TryGetValue(ModPayloadKeys.ITEMS, out object itemsObj) &&
                      itemsObj is ItemCollection dictCollection)
             {
-                float? overrideChance = lootDict.TryGetValue("ConversionChance", out object cObj)
+                float? overrideChance = lootDict.TryGetValue(ModPayloadKeys.CONVERSION_CHANCE, out object cObj)
                     ? (float?)Convert.ToSingle(cObj)
                     : null;
                 converted = CustomSkillLootHook.ProcessItemCollection(dictCollection, overrideChance);
-                callBack?.Invoke("RollCustomSkillLoot", converted);
+                callBack?.Invoke(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, converted);
                 CustomSkillFrameworkMod.LogTrace($"MagicAndItemApiHandlers.HandleRollCustomSkillLoot: exit (overrideChance={overrideChance?.ToString() ?? "default"}, converted={converted}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] RollCustomSkillLoot expected ItemCollection or Dictionary with 'Items'.");
                 CustomSkillFrameworkMod.LogTrace("MagicAndItemApiHandlers.HandleRollCustomSkillLoot: early exit (invalid payload).");
-                callBack?.Invoke("RollCustomSkillLoot", 0);
+                callBack?.Invoke(ModMessageNames.ROLL_CUSTOM_SKILL_LOOT, 0);
             }
         }
 
@@ -145,14 +145,14 @@ namespace CustomSkillFramework
             if (data is Dictionary<string, object> sbDict)
             {
                 bool ok = CustomSkillRegistry.ConfigureSkillBookFromDictionary(sbDict);
-                callBack?.Invoke("RegisterSkillBook", ok);
+                callBack?.Invoke(ModMessageNames.REGISTER_SKILL_BOOK, ok);
                 CustomSkillFrameworkMod.LogTrace($"MagicAndItemApiHandlers.HandleRegisterSkillBook: exit (result={ok}).");
             }
             else
             {
                 Debug.LogWarning("[CustomSkillFramework] RegisterSkillBook expected Dictionary<string, object>.");
                 CustomSkillFrameworkMod.LogTrace("MagicAndItemApiHandlers.HandleRegisterSkillBook: early exit (invalid payload).");
-                callBack?.Invoke("RegisterSkillBook", false);
+                callBack?.Invoke(ModMessageNames.REGISTER_SKILL_BOOK, false);
             }
         }
 
@@ -168,12 +168,12 @@ namespace CustomSkillFramework
             }
             else if (data is Dictionary<string, object> bookDict)
             {
-                targetSkill = ModPayloadMapper.GetString(bookDict, "SkillId", null);
-                isAdvanced = ModPayloadMapper.GetBool(bookDict, "IsAdvanced", false);
+                targetSkill = ModPayloadMapper.GetString(bookDict, ModPayloadKeys.SKILL_ID, null);
+                isAdvanced = ModPayloadMapper.GetBool(bookDict, ModPayloadKeys.IS_ADVANCED, false);
             }
 
             DaggerfallUnityItem book = CustomSkillBookService.CreateCustomSkillBook(targetSkill, isAdvanced);
-            callBack?.Invoke("CreateCustomSkillBook", book);
+            callBack?.Invoke(ModMessageNames.CREATE_CUSTOM_SKILL_BOOK, book);
             CustomSkillFrameworkMod.LogTrace($"MagicAndItemApiHandlers.HandleCreateCustomSkillBook: exit (targetSkill='{targetSkill ?? "random"}', isAdvanced={isAdvanced}, created='{book?.LongName ?? "null"}').");
         }
     }

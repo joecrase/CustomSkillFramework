@@ -3,25 +3,44 @@ using DaggerfallWorkshop.Game;
 using DaggerfallWorkshop.Game.Entity;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.Serialization;
-using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Base <see cref="DaggerfallUnityItem"/> implementation for custom skill training books,
+    /// storing a deterministic skill hash in <see cref="DaggerfallUnityItem.message"/> for save-game
+    /// persistence and delegating study validation/prompting to <see cref="SkillBookReaderPromptHelper"/>.
+    /// </summary>
+    /// <seealso cref="CustomBasicSkillBook"/>
+    /// <seealso cref="CustomAdvancedSkillBook"/>
+    /// <seealso cref="SkillBookReaderPromptHelper"/>
+    /// <seealso cref="CustomSkillBookService"/>
     public abstract class CustomSkillBookBase : DaggerfallUnityItem
     {
-        internal static string PendingSkillId = null;
-        private static CustomSkillBookBase activeReadingBook = null;
+        /// <summary>
+        /// Gets or sets the target custom skill ID consumed when <see cref="ItemBuilder"/>
+        /// instantiates a new custom skill book instance.
+        /// </summary>
+        internal static string PendingSkillId { get; set; } = null;
 
+        /// <summary>Gets whether this volume is an advanced treatise rather than a basic primer.</summary>
         public abstract bool IsAdvanced { get; }
 
+        /// <inheritdoc />
         public override string ItemName => ResolveDisplayTitle();
+
+        /// <inheritdoc />
         public override string LongName => ResolveDisplayTitle();
 
+        /// <summary>
+        /// Initializes a new custom skill book instance for <paramref name="templateIndex"/>,
+        /// binding it to <see cref="PendingSkillId"/> or a random book-eligible custom skill.
+        /// </summary>
+        /// <param name="templateIndex">Registered DFU custom item template index.</param>
         protected CustomSkillBookBase(int templateIndex)
             : base(ItemGroups.UselessItems2, templateIndex)
         {
-            string targetId = PendingSkillId;
-            PendingSkillId = null;
+            string targetId = ConsumePendingSkillId();
 
             if (string.IsNullOrWhiteSpace(targetId))
             {
@@ -41,6 +60,11 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Binds this book instance to <paramref name="skillId"/> by storing its deterministic hash
+        /// and resolving its localized/configured display title.
+        /// </summary>
+        /// <param name="skillId">Target custom skill identifier.</param>
         public void BindToSkill(string skillId)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.BindToSkill: enter (SkillId='{skillId ?? "null"}', IsAdvanced={IsAdvanced}).");
@@ -62,7 +86,20 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.BindToSkill: exit (SkillId='{skillId}', title='{shortName}', hash={message}).");
         }
 
+        /// <summary>
+        /// Atomically reads and clears <see cref="PendingSkillId"/> for constructor initialization.
+        /// </summary>
+        private static string ConsumePendingSkillId()
+        {
+            string pending = PendingSkillId;
+            PendingSkillId = null;
+            return pending;
+        }
 
+        /// <summary>
+        /// Resolves the live display title from the bound <see cref="CustomSkillDefinition"/>,
+        /// falling back to <see cref="DaggerfallUnityItem.shortName"/> or a generic book label.
+        /// </summary>
         private string ResolveDisplayTitle()
         {
             CustomSkillDefinition def = CustomSkillBookService.ResolveSkillFromBook(this);
@@ -75,6 +112,7 @@ namespace CustomSkillFramework
             return IsAdvanced ? "Advanced Skill Book" : "Basic Skill Book";
         }
 
+        /// <inheritdoc />
         public override bool UseItem(ItemCollection collection)
         {
             CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.UseItem: enter (book='{shortName}', IsAdvanced={IsAdvanced}).");
@@ -86,13 +124,6 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            if (GameManager.Instance.AreEnemiesNearby(resting: true))
-            {
-                CustomSkillFrameworkMod.LogTrace("CustomSkillBookBase.UseItem: early exit (enemies nearby).");
-                DaggerfallUI.MessageBox("There are enemies nearby.");
-                return false;
-            }
-
             CustomSkillDefinition def = CustomSkillBookService.ResolveSkillFromBook(this);
             if (def == null)
             {
@@ -101,43 +132,15 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            bool isMagic = def.IsMagicSkill;
-            int minIntel = isMagic
-                ? (IsAdvanced ? 70 : 50)
-                : (IsAdvanced ? 50 : 20);
-
-            if (playerEntity.Stats.LiveIntelligence < minIntel)
+            if (!SkillBookReaderPromptHelper.CanStudyBook(playerEntity, this, def))
             {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.UseItem: early exit (intelligence {playerEntity.Stats.LiveIntelligence} < minIntel {minIntel}).");
-                DaggerfallUI.MessageBox("Your intelligence is too low to learn anything from this book.");
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.UseItem: early exit (study prerequisites not met for '{def.SkillId}').");
                 return false;
             }
 
-            if (playerEntity.CurrentFatigue <= 990)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.UseItem: early exit (CurrentFatigue {playerEntity.CurrentFatigue} <= 990).");
-                DaggerfallUI.MessageBox("You do not have the stamina to study.");
-                return false;
-            }
-
-            if (isMagic && playerEntity.CurrentMagicka <= playerEntity.MaxMagicka / 4)
-            {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.UseItem: early exit (CurrentMagicka {playerEntity.CurrentMagicka} <= {playerEntity.MaxMagicka / 4}).");
-                DaggerfallUI.MessageBox("You do not have the magical energies to study.");
-                return false;
-            }
-
-            activeReadingBook = this;
             if (CustomSkillBookService.ReadingPromptEnabled)
             {
-                DaggerfallMessageBox promptBox = new DaggerfallMessageBox(DaggerfallUI.UIManager, DaggerfallUI.UIManager.TopWindow);
-                promptBox.SetText(new string[] { "Do you wish to spend an hour studying?" });
-                promptBox.OnButtonClick += SkillBookPopup_OnButtonClick;
-                promptBox.AddButton(DaggerfallMessageBox.MessageBoxButtons.Yes);
-                promptBox.AddButton(DaggerfallMessageBox.MessageBoxButtons.No, defaultButton: true);
-                promptBox.AllowCancel = true;
-                promptBox.ClickAnywhereToClose = true;
-                promptBox.Show();
+                SkillBookReaderPromptHelper.ShowReadingConfirmationPrompt(this);
                 CustomSkillFrameworkMod.LogTrace($"CustomSkillBookBase.UseItem: exit (SkillId='{def.SkillId}', readingPromptShown=true, result=true).");
             }
             else
@@ -148,35 +151,23 @@ namespace CustomSkillFramework
 
             return true;
         }
-
-
-        private static void SkillBookPopup_OnButtonClick(DaggerfallMessageBox sender, DaggerfallMessageBox.MessageBoxButtons messageBoxButton)
-        {
-            if (messageBoxButton == DaggerfallMessageBox.MessageBoxButtons.Yes)
-            {
-                if (activeReadingBook != null)
-                {
-                    CustomSkillDefinition def = CustomSkillBookService.ResolveSkillFromBook(activeReadingBook);
-                    if (def != null)
-                        CustomSkillBookService.ReadCustomSkillBook(activeReadingBook, def);
-                }
-            }
-            else
-            {
-                sender.CloseWindow();
-            }
-        }
     }
 
+    /// <summary>
+    /// Concrete basic custom skill primer item (<see cref="CustomSkillBookBase.IsAdvanced"/> = <see langword="false"/>).
+    /// </summary>
     public class CustomBasicSkillBook : CustomSkillBookBase
     {
+        /// <inheritdoc />
         public override bool IsAdvanced => false;
 
+        /// <summary>Initializes a new basic custom skill book.</summary>
         public CustomBasicSkillBook()
             : base(CustomSkillBookService.BasicCustomSkillBookTemplateIndex)
         {
         }
 
+        /// <inheritdoc />
         public override ItemData_v1 GetSaveData()
         {
             ItemData_v1 saveData = base.GetSaveData();
@@ -185,15 +176,21 @@ namespace CustomSkillFramework
         }
     }
 
+    /// <summary>
+    /// Concrete advanced custom skill treatise item (<see cref="CustomSkillBookBase.IsAdvanced"/> = <see langword="true"/>).
+    /// </summary>
     public class CustomAdvancedSkillBook : CustomSkillBookBase
     {
+        /// <inheritdoc />
         public override bool IsAdvanced => true;
 
+        /// <summary>Initializes a new advanced custom skill book.</summary>
         public CustomAdvancedSkillBook()
             : base(CustomSkillBookService.AdvancedCustomSkillBookTemplateIndex)
         {
         }
 
+        /// <inheritdoc />
         public override ItemData_v1 GetSaveData()
         {
             ItemData_v1 saveData = base.GetSaveData();

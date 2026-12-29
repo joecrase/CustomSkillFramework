@@ -8,13 +8,14 @@ namespace CustomSkillFramework
 {
     public static class CustomSkillPenwickCompat
     {
-        private const string PenwickModTitle = "The-Penwick-Papers";
+        private const string SETTINGS_SECTION_ADVANCEMENT = "Advancement";
+
         private const int DefaultSkillPerLevel = 15;
 
         private static bool detectionDone = false;
         private static bool isGoverningAttributesActive = false;
         private static int skillPerLevel = DefaultSkillPerLevel;
-        internal static bool? ForceGoverningAttributesForTest = null;
+        internal static bool? ForceGoverningAttributesForTest { get; set; }
 
         public static bool IsGoverningAttributesActive
         {
@@ -46,7 +47,7 @@ namespace CustomSkillFramework
             isGoverningAttributesActive = false;
             skillPerLevel = DefaultSkillPerLevel;
 
-            Mod penwickMod = ModCompatHelper.FindEnabledMod(null, PenwickModTitle, "Penwick");
+            Mod penwickMod = ModCompatHelper.FindEnabledMod(null, ModCompatKeys.MOD_PENWICK_PAPERS, "Penwick");
             if (penwickMod == null)
             {
                 CustomSkillFrameworkMod.LogTrace("CustomSkillPenwickCompat.DetectPenwickPapers: early exit (The Penwick Papers not enabled).");
@@ -57,10 +58,10 @@ namespace CustomSkillFramework
             {
                 if (ModCompatHelper.TryGetSettings(penwickMod, out var settings))
                 {
-                    isGoverningAttributesActive = settings.GetBool("Advancement", "GoverningAttributes");
+                    isGoverningAttributesActive = settings.GetBool(SETTINGS_SECTION_ADVANCEMENT, ModCompatKeys.PENWICK_SETTING_GOVERNING_ATTRIBUTES);
                     if (isGoverningAttributesActive)
                     {
-                        int configuredSkillPerLevel = settings.GetInt("Advancement", "SkillPerLevel");
+                        int configuredSkillPerLevel = settings.GetInt(SETTINGS_SECTION_ADVANCEMENT, ModCompatKeys.PENWICK_SETTING_SKILL_PER_LEVEL);
                         if (configuredSkillPerLevel > 0)
                             skillPerLevel = configuredSkillPerLevel;
                     }

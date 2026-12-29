@@ -12,8 +12,19 @@ using DaggerfallWorkshop.Game.UserInterfaceWindows;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Custom subclass of <see cref="DaggerfallCharacterSheetWindow"/> that hooks the four skill
+    /// tier buttons (<c>Primary</c>, <c>Major</c>, <c>Minor</c>, <c>Miscellaneous</c>), hides
+    /// neutralized vanilla placeholder skills, formats unlocked custom skills alongside vanilla
+    /// skills, and delegates to <see cref="CustomCharacterSheetVspCompat"/> when Viewable Skill Progress is active.
+    /// </summary>
+    /// <seealso cref="CustomCharacterSheetVspCompat"/>
+    /// <seealso cref="PlaceholderSkillNeutralizer"/>
     public class CustomCharacterSheetWindow : DaggerfallCharacterSheetWindow
     {
+        private static readonly FieldInfo onMouseClickField =
+            typeof(BaseScreenComponent).GetField("OnMouseClick", BindingFlags.Instance | BindingFlags.NonPublic);
+
         private static bool isHooked = false;
         private static bool isSwappingWindow = false;
         private CustomSkillTier? clickedTierOverride = null;
@@ -95,11 +106,6 @@ namespace CustomSkillFramework
 
         private void HookSkillButtonInstance(Button btn, CustomSkillTier tier)
         {
-            FieldInfo onMouseClickField = typeof(BaseScreenComponent).GetField(
-                "OnMouseClick",
-                BindingFlags.Instance | BindingFlags.NonPublic
-            );
-
             if (onMouseClickField?.GetValue(btn) is BaseScreenComponent.OnMouseClickHandler existingHandler)
             {
                 onMouseClickField.SetValue(btn, null);
@@ -118,35 +124,17 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Displays the character-sheet skill popup for <paramref name="skills"/>, merging unlocked
+        /// custom skills for the selected tier and filtering out neutralized placeholder skills.
+        /// </summary>
         protected override void ShowSkillsDialog(List<DFCareer.Skills> skills, bool twoColumn = false)
         {
             CustomSkillTier targetTier = clickedTierOverride ?? DetermineTier(skills, twoColumn);
             CustomSkillFrameworkMod.LogTrace($"CustomCharacterSheetWindow.ShowSkillsDialog: enter (targetTier={targetTier}, twoColumn={twoColumn}).");
 
-            var matchingCustomSkills = new List<(CustomSkillDefinition def, CustomSkillState state)>();
-
-            foreach (var kvp in CustomSkillRegistry.Definitions)
-            {
-                if (CustomSkillRegistry.ActiveStates.TryGetValue(kvp.Key, out CustomSkillState state) &&
-                    state.IsUnlocked &&
-                    state.Tier == targetTier)
-                {
-                    matchingCustomSkills.Add((kvp.Value, state));
-                }
-            }
-
-            var visibleVanillaSkills = new List<DFCareer.Skills>();
-            bool anyPlaceholderFiltered = false;
-            if (skills != null)
-            {
-                foreach (var s in skills)
-                {
-                    if (s == DFCareer.Skills.None || CharacterCreationStaging.IsPlaceholderSkill(s))
-                        anyPlaceholderFiltered = true;
-                    else
-                        visibleVanillaSkills.Add(s);
-                }
-            }
+            List<(CustomSkillDefinition def, CustomSkillState state)> matchingCustomSkills = CollectTierCustomSkills(targetTier);
+            List<DFCareer.Skills> visibleVanillaSkills = FilterVisibleVanillaSkills(skills, out bool anyPlaceholderFiltered);
 
             if (CustomCharacterSheetVspCompat.IsViewableSkillProgressActive)
             {
@@ -165,80 +153,12 @@ namespace CustomSkillFramework
 
             if (matchingCustomSkills.Count == 0 && !anyPlaceholderFiltered)
             {
-                CustomSkillFrameworkMod.LogTrace($"CustomCharacterSheetWindow.ShowSkillsDialog: early exit (0 custom skills and 0 placeholders filtered; calling base.ShowSkillsDialog).");
+                CustomSkillFrameworkMod.LogTrace("CustomCharacterSheetWindow.ShowSkillsDialog: early exit (0 custom skills and 0 placeholders filtered; calling base.ShowSkillsDialog).");
                 base.ShowSkillsDialog(skills, twoColumn);
                 return;
             }
 
-            bool secondColumn = false;
-            bool showHandToHandDamage = false;
-            List<TextFile.Token> tokens = new List<TextFile.Token>();
-
-            for (int i = 0; i < visibleVanillaSkills.Count; i++)
-            {
-                if (!showHandToHandDamage && (visibleVanillaSkills[i] == DFCareer.Skills.HandToHand))
-                    showHandToHandDamage = true;
-
-                if (!twoColumn)
-                {
-                    tokens.AddRange(DaggerfallUnity.Instance.TextProvider.GetSkillSummary(visibleVanillaSkills[i], 0));
-                    tokens.Add(TextFile.NewLineToken);
-                }
-                else
-                {
-                    if (!secondColumn)
-                    {
-                        tokens.AddRange(DaggerfallUnity.Instance.TextProvider.GetSkillSummary(visibleVanillaSkills[i], 0));
-                        secondColumn = true;
-                    }
-                    else
-                    {
-                        tokens.AddRange(DaggerfallUnity.Instance.TextProvider.GetSkillSummary(visibleVanillaSkills[i], 136));
-                        secondColumn = false;
-                        tokens.Add(TextFile.NewLineToken);
-                    }
-                }
-            }
-
-            for (int i = 0; i < matchingCustomSkills.Count; i++)
-            {
-                var (def, state) = matchingCustomSkills[i];
-                bool isLast = (i == matchingCustomSkills.Count - 1);
-
-                if (!twoColumn)
-                {
-                    tokens.AddRange(BuildCustomSkillTokens(def, state, 0));
-                    if (!isLast)
-                        tokens.Add(TextFile.NewLineToken);
-                }
-                else
-                {
-                    if (!secondColumn)
-                    {
-                        tokens.AddRange(BuildCustomSkillTokens(def, state, 0));
-                        secondColumn = true;
-                    }
-                    else
-                    {
-                        tokens.AddRange(BuildCustomSkillTokens(def, state, 136));
-                        secondColumn = false;
-                        if (!isLast)
-                            tokens.Add(TextFile.NewLineToken);
-                    }
-                }
-            }
-
-            if (showHandToHandDamage)
-            {
-                tokens.Add(TextFile.NewLineToken);
-                TextFile.Token hthToken = new TextFile.Token();
-                int minDamage = FormulaHelper.CalculateHandToHandMinDamage(playerEntity.Skills.GetLiveSkillValue(DFCareer.Skills.HandToHand));
-                int maxDamage = FormulaHelper.CalculateHandToHandMaxDamage(playerEntity.Skills.GetLiveSkillValue(DFCareer.Skills.HandToHand));
-                hthToken.text = string.Format(TextManager.Instance.GetLocalizedText("hthDamageFormatString"),
-                    DaggerfallUnity.Instance.TextProvider.GetSkillName(DFCareer.Skills.HandToHand), minDamage, maxDamage);
-                hthToken.formatting = TextFile.Formatting.Text;
-                tokens.Add(hthToken);
-            }
+            List<TextFile.Token> tokens = BuildSkillDialogTokens(visibleVanillaSkills, matchingCustomSkills, twoColumn);
 
             DaggerfallMessageBox messageBox = new DaggerfallMessageBox(uiManager, this);
             messageBox.SetHighlightColor(DaggerfallUI.DaggerfallUnityStatIncreasedTextColor);
@@ -248,6 +168,151 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"CustomCharacterSheetWindow.ShowSkillsDialog: exit (targetTier={targetTier}, vanillaCount={visibleVanillaSkills.Count}, customCount={matchingCustomSkills.Count}, twoColumn={twoColumn}).");
         }
 
+        /// <summary>
+        /// Collects all unlocked custom skills assigned to <paramref name="targetTier"/>.
+        /// </summary>
+        private static List<(CustomSkillDefinition def, CustomSkillState state)> CollectTierCustomSkills(CustomSkillTier targetTier)
+        {
+            var matchingCustomSkills = new List<(CustomSkillDefinition def, CustomSkillState state)>();
+            foreach (var kvp in CustomSkillRegistry.Definitions)
+            {
+                if (CustomSkillRegistry.ActiveStates.TryGetValue(kvp.Key, out CustomSkillState state) &&
+                    state.IsUnlocked &&
+                    state.Tier == targetTier)
+                {
+                    matchingCustomSkills.Add((kvp.Value, state));
+                }
+            }
+            return matchingCustomSkills;
+        }
+
+        /// <summary>
+        /// Filters <paramref name="skills"/> to visible vanilla skills, excluding <see cref="DFCareer.Skills.None"/>
+        /// and neutralized placeholder career skills.
+        /// </summary>
+        private static List<DFCareer.Skills> FilterVisibleVanillaSkills(
+            List<DFCareer.Skills> skills,
+            out bool anyPlaceholderFiltered)
+        {
+            var visibleVanillaSkills = new List<DFCareer.Skills>();
+            anyPlaceholderFiltered = false;
+            if (skills == null)
+                return visibleVanillaSkills;
+
+            for (int i = 0; i < skills.Count; i++)
+            {
+                DFCareer.Skills s = skills[i];
+                if (s == DFCareer.Skills.None || CharacterCreationStaging.IsPlaceholderSkill(s))
+                    anyPlaceholderFiltered = true;
+                else
+                    visibleVanillaSkills.Add(s);
+            }
+            return visibleVanillaSkills;
+        }
+
+        /// <summary>
+        /// Formats the combined single-column or two-column <see cref="TextFile.Token"/> list for
+        /// <paramref name="visibleVanillaSkills"/> and <paramref name="matchingCustomSkills"/>.
+        /// </summary>
+        private List<TextFile.Token> BuildSkillDialogTokens(
+            List<DFCareer.Skills> visibleVanillaSkills,
+            List<(CustomSkillDefinition def, CustomSkillState state)> matchingCustomSkills,
+            bool twoColumn)
+        {
+            bool secondColumn = false;
+            bool showHandToHandDamage = false;
+            var tokens = new List<TextFile.Token>();
+
+            for (int i = 0; i < visibleVanillaSkills.Count; i++)
+            {
+                DFCareer.Skills skill = visibleVanillaSkills[i];
+                if (skill == DFCareer.Skills.HandToHand)
+                    showHandToHandDamage = true;
+
+                int xOffset = (twoColumn && secondColumn) ? 136 : 0;
+                AppendColumnarSkillTokens(
+                    tokens,
+                    DaggerfallUnity.Instance.TextProvider.GetSkillSummary(skill, xOffset),
+                    twoColumn,
+                    appendTrailingNewline: true,
+                    ref secondColumn);
+            }
+
+            for (int i = 0; i < matchingCustomSkills.Count; i++)
+            {
+                var (def, state) = matchingCustomSkills[i];
+                bool isLast = i == matchingCustomSkills.Count - 1;
+                int xOffset = (twoColumn && secondColumn) ? 136 : 0;
+
+                AppendColumnarSkillTokens(
+                    tokens,
+                    BuildCustomSkillTokens(def, state, xOffset),
+                    twoColumn,
+                    appendTrailingNewline: !isLast,
+                    ref secondColumn);
+            }
+
+            if (showHandToHandDamage)
+                AppendHandToHandDamageToken(tokens);
+
+            return tokens;
+        }
+
+        /// <summary>
+        /// Appends a single skill entry's tokens to <paramref name="tokens"/> and advances single/two-column newline state.
+        /// </summary>
+        private static void AppendColumnarSkillTokens(
+            List<TextFile.Token> tokens,
+            IEnumerable<TextFile.Token> entryTokens,
+            bool twoColumn,
+            bool appendTrailingNewline,
+            ref bool secondColumn)
+        {
+            tokens.AddRange(entryTokens);
+
+            if (!twoColumn)
+            {
+                if (appendTrailingNewline)
+                    tokens.Add(TextFile.NewLineToken);
+                return;
+            }
+
+            if (!secondColumn)
+            {
+                secondColumn = true;
+            }
+            else
+            {
+                secondColumn = false;
+                if (appendTrailingNewline)
+                    tokens.Add(TextFile.NewLineToken);
+            }
+        }
+
+        /// <summary>
+        /// Appends DFU's Hand-to-Hand unarmed damage range line at the bottom of the skill popup.
+        /// </summary>
+        private void AppendHandToHandDamageToken(List<TextFile.Token> tokens)
+        {
+            tokens.Add(TextFile.NewLineToken);
+            int liveHth = playerEntity.Skills.GetLiveSkillValue(DFCareer.Skills.HandToHand);
+            int minDamage = FormulaHelper.CalculateHandToHandMinDamage(liveHth);
+            int maxDamage = FormulaHelper.CalculateHandToHandMaxDamage(liveHth);
+            tokens.Add(new TextFile.Token
+            {
+                text = string.Format(
+                    TextManager.Instance.GetLocalizedText("hthDamageFormatString"),
+                    DaggerfallUnity.Instance.TextProvider.GetSkillName(DFCareer.Skills.HandToHand),
+                    minDamage,
+                    maxDamage),
+                formatting = TextFile.Formatting.Text
+            });
+        }
+
+        /// <summary>
+        /// Infers which <see cref="CustomSkillTier"/> corresponds to <paramref name="skills"/> when
+        /// <see cref="ShowSkillsDialog"/> is invoked without an explicit button-click override.
+        /// </summary>
         private CustomSkillTier DetermineTier(List<DFCareer.Skills> skills, bool twoColumn)
         {
             if (twoColumn)
@@ -259,36 +324,82 @@ namespace CustomSkillFramework
                 List<DFCareer.Skills> primary = pe.GetPrimarySkills();
                 List<DFCareer.Skills> major = pe.GetMajorSkills();
                 List<DFCareer.Skills> minor = pe.GetMinorSkills();
+
                 if (ReferenceEquals(skills, primary))
                     return CustomSkillTier.Primary;
                 if (ReferenceEquals(skills, major))
                     return CustomSkillTier.Major;
                 if (ReferenceEquals(skills, minor))
                     return CustomSkillTier.Minor;
-                foreach (DFCareer.Skills s in skills)
+
+                if (TryMatchTierByContainedSkill(skills, primary, major, minor, out CustomSkillTier matchedTier))
+                    return matchedTier;
+
+                return InferEmptyPlaceholderTier(skills.Count, primary, major);
+            }
+
+            CustomSkillFrameworkMod.LogTrace("DetermineTier defaulted -> Miscellaneous.");
+            return CustomSkillTier.Miscellaneous;
+        }
+
+        /// <summary>
+        /// Matches <paramref name="skills"/> against <paramref name="primary"/>, <paramref name="major"/>,
+        /// and <paramref name="minor"/> by checking the first non-<c>None</c> skill entry.
+        /// </summary>
+        private static bool TryMatchTierByContainedSkill(
+            List<DFCareer.Skills> skills,
+            List<DFCareer.Skills> primary,
+            List<DFCareer.Skills> major,
+            List<DFCareer.Skills> minor,
+            out CustomSkillTier matchedTier)
+        {
+            for (int i = 0; i < skills.Count; i++)
+            {
+                DFCareer.Skills s = skills[i];
+                if (s == DFCareer.Skills.None)
+                    continue;
+
+                if (primary.Contains(s))
                 {
-                    if (s == DFCareer.Skills.None)
-                        continue;
-                    if (primary.Contains(s))
-                        return CustomSkillTier.Primary;
-                    if (major.Contains(s))
-                        return CustomSkillTier.Major;
-                    if (minor.Contains(s))
-                        return CustomSkillTier.Minor;
+                    matchedTier = CustomSkillTier.Primary;
+                    return true;
                 }
-                if (skills.Count == 6)
-                    return CustomSkillTier.Minor;
-                if (skills.Count == 3)
+                if (major.Contains(s))
                 {
-                    bool primaryHasVanilla = primary.Exists(s => s != DFCareer.Skills.None);
-                    bool majorHasVanilla = major.Exists(s => s != DFCareer.Skills.None);
-                    if (!primaryHasVanilla && majorHasVanilla)
-                        return CustomSkillTier.Primary;
-                    if (!majorHasVanilla && primaryHasVanilla)
-                        return CustomSkillTier.Major;
-                    return CustomSkillTier.Primary;
+                    matchedTier = CustomSkillTier.Major;
+                    return true;
+                }
+                if (minor.Contains(s))
+                {
+                    matchedTier = CustomSkillTier.Minor;
+                    return true;
                 }
             }
+
+            matchedTier = CustomSkillTier.Miscellaneous;
+            return false;
+        }
+
+        /// <summary>
+        /// Resolves the fallback tier when all skills in the queried list are <see cref="DFCareer.Skills.None"/>.
+        /// </summary>
+        private static CustomSkillTier InferEmptyPlaceholderTier(
+            int skillCount,
+            List<DFCareer.Skills> primary,
+            List<DFCareer.Skills> major)
+        {
+            if (skillCount == 6)
+                return CustomSkillTier.Minor;
+
+            if (skillCount == 3)
+            {
+                bool primaryHasVanilla = primary.Exists(s => s != DFCareer.Skills.None);
+                bool majorHasVanilla = major.Exists(s => s != DFCareer.Skills.None);
+                if (!majorHasVanilla && primaryHasVanilla)
+                    return CustomSkillTier.Major;
+                return CustomSkillTier.Primary;
+            }
+
             CustomSkillFrameworkMod.LogTrace("DetermineTier defaulted -> Miscellaneous.");
             return CustomSkillTier.Miscellaneous;
         }

@@ -10,7 +10,9 @@ namespace CustomSkillFramework
 {
     public static class CustomGuildRrCompat
     {
-        private const string RoleplayRealismModTitle = "RoleplayRealism";
+        private const string SETTINGS_SECTION_MODULES = "Modules";
+        private const string SETTINGS_KEY_TRAINING_CAP = "trainingCap";
+        private const string SETTINGS_KEY_CAP_BY_STAT = "capByStat";
 
         private static bool detectionDone = false;
         private static bool isRoleplayRealismActive = false;
@@ -38,16 +40,7 @@ namespace CustomSkillFramework
             rrTrainingCapField = null;
             rrCapByStatField = null;
 
-            Mod rrMod = null;
-            if (ModManager.Instance != null)
-            {
-                Mod exact1 = ModManager.Instance.GetMod(RoleplayRealismModTitle);
-                Mod exact2 = ModManager.Instance.GetMod("Roleplay Realism");
-                if (exact1 != null && exact1.Enabled)
-                    rrMod = exact1;
-                else if (exact2 != null && exact2.Enabled)
-                    rrMod = exact2;
-            }
+            Mod rrMod = ModCompatHelper.FindEnabledMod(null, ModCompatKeys.MOD_ROLEPLAY_REALISM, ModCompatKeys.MOD_ROLEPLAY_REALISM_ALT);
             if (rrMod == null)
             {
                 CustomSkillFrameworkMod.LogTrace("CustomGuildRrCompat.DetectRoleplayRealism: early exit (Roleplay Realism mod not enabled).");
@@ -58,30 +51,8 @@ namespace CustomSkillFramework
 
             try
             {
-                if (ModCompatHelper.TryGetSettings(rrMod, out var settings) &&
-                    ModCompatHelper.TryGetInt(settings, "Modules", "trainingCap", out int iniCap) &&
-                    iniCap > 0)
-                {
-                    ModCompatHelper.TryGetBool(settings, "Modules", "capByStat", out bool iniCapByStat);
-                    CustomSkillFrameworkMod.LogTrace($"CustomGuildRrCompat.DetectRoleplayRealism: ModSettings read (trainingCap={iniCap}, capByStat={iniCapByStat}).");
-                }
-                Type rrType = ModCompatHelper.FindLoadedType("RoleplayRealism.RoleplayRealism");
-                if (rrType != null)
-                {
-                    FieldInfo instanceField = rrType.GetField("instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                    object modObj = instanceField?.GetValue(null);
-                    if (modObj != null)
-                    {
-                        FieldInfo settingsField = rrType.GetField("settings", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                        rrSettingsInstance = settingsField?.GetValue(modObj);
-                        if (rrSettingsInstance != null)
-                        {
-                            Type settingsType = rrSettingsInstance.GetType();
-                            rrTrainingCapField = settingsType.GetField("trainingCap", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                            rrCapByStatField = settingsType.GetField("capByStat", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                        }
-                    }
-                }
+                LogRoleplayRealismIniSettings(rrMod);
+                BindRoleplayRealismSettingsReflection();
             }
             catch (Exception ex)
             {
@@ -89,6 +60,38 @@ namespace CustomSkillFramework
             }
 
             CustomSkillFrameworkMod.LogTrace($"CustomGuildRrCompat.DetectRoleplayRealism: exit (Active={isRoleplayRealismActive}, hasReflectionSettings={rrSettingsInstance != null}).");
+        }
+
+        private static void LogRoleplayRealismIniSettings(Mod rrMod)
+        {
+            if (ModCompatHelper.TryGetSettings(rrMod, out var settings) &&
+                ModCompatHelper.TryGetInt(settings, SETTINGS_SECTION_MODULES, SETTINGS_KEY_TRAINING_CAP, out int iniCap) &&
+                iniCap > 0)
+            {
+                ModCompatHelper.TryGetBool(settings, SETTINGS_SECTION_MODULES, SETTINGS_KEY_CAP_BY_STAT, out bool iniCapByStat);
+                CustomSkillFrameworkMod.LogTrace($"CustomGuildRrCompat.DetectRoleplayRealism: ModSettings read (trainingCap={iniCap}, capByStat={iniCapByStat}).");
+            }
+        }
+
+        private static void BindRoleplayRealismSettingsReflection()
+        {
+            Type rrType = ModCompatHelper.FindLoadedType("RoleplayRealism.RoleplayRealism");
+            if (rrType == null)
+                return;
+
+            FieldInfo instanceField = rrType.GetField("instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            object modObj = instanceField?.GetValue(null);
+            if (modObj == null)
+                return;
+
+            FieldInfo settingsField = rrType.GetField("settings", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            rrSettingsInstance = settingsField?.GetValue(modObj);
+            if (rrSettingsInstance == null)
+                return;
+
+            Type settingsType = rrSettingsInstance.GetType();
+            rrTrainingCapField = settingsType.GetField(SETTINGS_KEY_TRAINING_CAP, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            rrCapByStatField = settingsType.GetField(SETTINGS_KEY_CAP_BY_STAT, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         }
 
 
@@ -113,34 +116,7 @@ namespace CustomSkillFramework
                 return false;
             }
 
-            int baseCap = 50;
-            bool capByStat = false;
-
-            try
-            {
-                if (rrSettingsInstance != null)
-                {
-                    if (rrTrainingCapField != null)
-                        baseCap = Convert.ToInt32(rrTrainingCapField.GetValue(rrSettingsInstance));
-                    if (rrCapByStatField != null)
-                        capByStat = Convert.ToBoolean(rrCapByStatField.GetValue(rrSettingsInstance));
-                }
-                else
-                {
-                    Mod rrMod = ModCompatHelper.FindEnabledMod(null, RoleplayRealismModTitle, "Roleplay Realism");
-                    if (ModCompatHelper.TryGetSettings(rrMod, out var settings))
-                    {
-                        int parsedCap = settings.GetInt("Modules", "trainingCap");
-                        if (parsedCap > 0)
-                            baseCap = parsedCap;
-                        capByStat = settings.GetBool("Modules", "capByStat");
-                    }
-                }
-            }
-            catch
-            {
-            }
-
+            ReadRoleplayRealismCapSettings(out int baseCap, out bool capByStat);
             if (baseCap <= 0)
                 baseCap = 50;
 
@@ -157,6 +133,38 @@ namespace CustomSkillFramework
 
             CustomSkillFrameworkMod.LogTrace($"CustomGuildRrCompat.TryGetRoleplayRealismCap: exit (baseCap={baseCap}, capByStat={capByStat}, maxCap={maxCap}, result=true).");
             return true;
+        }
+
+        private static void ReadRoleplayRealismCapSettings(out int baseCap, out bool capByStat)
+        {
+            baseCap = 50;
+            capByStat = false;
+
+            try
+            {
+                if (rrSettingsInstance != null)
+                {
+                    if (rrTrainingCapField != null)
+                        baseCap = Convert.ToInt32(rrTrainingCapField.GetValue(rrSettingsInstance));
+                    if (rrCapByStatField != null)
+                        capByStat = Convert.ToBoolean(rrCapByStatField.GetValue(rrSettingsInstance));
+                    return;
+                }
+
+                Mod rrMod = ModCompatHelper.FindEnabledMod(null, ModCompatKeys.MOD_ROLEPLAY_REALISM, ModCompatKeys.MOD_ROLEPLAY_REALISM_ALT);
+                if (ModCompatHelper.TryGetSettings(rrMod, out var settings))
+                {
+                    int parsedCap = settings.GetInt(SETTINGS_SECTION_MODULES, SETTINGS_KEY_TRAINING_CAP);
+                    if (parsedCap > 0)
+                        baseCap = parsedCap;
+                    capByStat = settings.GetBool(SETTINGS_SECTION_MODULES, SETTINGS_KEY_CAP_BY_STAT);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Fall back to default training cap (50) if Roleplay Realism settings reflection or INI lookup fails.
+                CustomSkillFrameworkMod.LogTrace($"CustomGuildRrCompat.ReadRoleplayRealismCapSettings: fallback to default cap due to {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
     }

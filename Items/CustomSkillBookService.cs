@@ -10,16 +10,29 @@ using DaggerfallWorkshop.Utility;
 
 namespace CustomSkillFramework
 {
+    /// <summary>
+    /// Integrates custom skills with Ralzar's <c>Skill Books</c> mod by registering custom
+    /// basic and advanced book item templates, resolving book-eligible skills, spawning
+    /// skill book items, and evaluating study eligibility, vitals consumption, and tallies.
+    /// </summary>
     public static class CustomSkillBookService
     {
         public const string SkillBooksGuid = "c92d5264-c384-4fbc-886b-bbc695510eaa";
         public const int BasicCustomSkillBookTemplateIndex = 580;
         public const int AdvancedCustomSkillBookTemplateIndex = 581;
 
-        private static bool detectionDone = false;
-        private static bool isSkillBooksActive = false;
-        private static bool readingPromptEnabled = false;
+        private const string MOD_NAME_SHORT = "SkillBooks";
+        private const string SETTINGS_SECTION_GENERAL = "General";
+        private const string SETTINGS_KEY_READING_PROMPT = "ReadingPrompt";
+        private const string EVENT_ON_SKILL_BOOK_READ = "OnSkillBookRead";
 
+        private static bool detectionDone;
+        private static bool isSkillBooksActive;
+        private static bool readingPromptEnabled;
+
+        /// <summary>
+        /// Gets a value indicating whether Ralzar's <c>Skill Books</c> mod is installed and active.
+        /// </summary>
         public static bool IsSkillBooksActive
         {
             get
@@ -30,19 +43,29 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Gets a value indicating whether the <c>ReadingPrompt</c> confirmation setting is enabled in <c>Skill Books</c>.
+        /// </summary>
         public static bool ReadingPromptEnabled => readingPromptEnabled;
 
+        /// <summary>
+        /// Detects Ralzar's <c>Skill Books</c> mod, reads its <c>ReadingPrompt</c> setting,
+        /// registers the custom basic and advanced book item templates, and initializes loot injection.
+        /// </summary>
         public static void Initialize()
         {
-            CustomSkillFrameworkMod.LogTrace("CustomSkillBookService.Initialize: enter.");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace("CustomSkillBookService.Initialize: enter.");
+
             detectionDone = true;
             isSkillBooksActive = false;
             readingPromptEnabled = false;
 
-            Mod sbMod = ModCompatHelper.FindEnabledMod(SkillBooksGuid, "Skill Books", "SkillBooks");
+            Mod sbMod = ModCompatHelper.FindEnabledMod(SkillBooksGuid, ModCompatKeys.MOD_SKILL_BOOKS, MOD_NAME_SHORT);
             if (sbMod == null)
             {
-                CustomSkillFrameworkMod.LogTrace("CustomSkillBookService.Initialize: early exit (Skill Books mod not active).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomSkillBookService.Initialize: early exit (Skill Books mod not active).");
                 return;
             }
 
@@ -51,9 +74,7 @@ namespace CustomSkillFramework
             try
             {
                 if (ModCompatHelper.TryGetSettings(sbMod, out var settings))
-                {
-                    readingPromptEnabled = settings.GetValue<bool>("General", "ReadingPrompt");
-                }
+                    readingPromptEnabled = settings.GetValue<bool>(SETTINGS_SECTION_GENERAL, SETTINGS_KEY_READING_PROMPT);
             }
             catch (Exception ex)
             {
@@ -63,16 +84,18 @@ namespace CustomSkillFramework
             DaggerfallUnity.Instance.ItemHelper.RegisterCustomItem(
                 BasicCustomSkillBookTemplateIndex,
                 ItemGroups.UselessItems2,
-                typeof(CustomBasicSkillBook)
-            );
+                typeof(CustomBasicSkillBook));
             DaggerfallUnity.Instance.ItemHelper.RegisterCustomItem(
                 AdvancedCustomSkillBookTemplateIndex,
                 ItemGroups.UselessItems2,
-                typeof(CustomAdvancedSkillBook)
-            );
+                typeof(CustomAdvancedSkillBook));
 
             CustomSkillBookLootHook.Initialize();
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillBookService.Initialize: exit (active=true, ReadingPrompt={readingPromptEnabled}, Templates={BasicCustomSkillBookTemplateIndex}/{AdvancedCustomSkillBookTemplateIndex}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+            {
+                CustomSkillFrameworkMod.LogTrace(
+                    $"CustomSkillBookService.Initialize: exit (active=true, ReadingPrompt={readingPromptEnabled}, Templates={BasicCustomSkillBookTemplateIndex}/{AdvancedCustomSkillBookTemplateIndex}).");
+            }
         }
 
 
@@ -160,21 +183,50 @@ namespace CustomSkillFramework
             }
         }
 
+        /// <summary>
+        /// Processes reading a custom skill book: fires <c>OnSkillBookRead</c> events, checks tier
+        /// level requirements, advances world time and drains vitals, awards skill tallies when
+        /// eligible, degrades book condition, and displays the appropriate feedback message.
+        /// </summary>
+        /// <param name="book">The custom skill book item being read.</param>
+        /// <param name="def">The custom skill definition bound to <paramref name="book"/>.</param>
         public static void ReadCustomSkillBook(CustomSkillBookBase book, CustomSkillDefinition def)
         {
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillBookService.ReadCustomSkillBook: enter (SkillId='{def?.SkillId ?? "null"}', isAdvanced={book?.IsAdvanced ?? false}).");
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookService.ReadCustomSkillBook: enter (SkillId='{def?.SkillId ?? "null"}', isAdvanced={book?.IsAdvanced ?? false}).");
 
             PlayerEntity playerEntity = GameManager.Instance?.PlayerEntity;
             if (book == null || def == null || playerEntity == null)
             {
-                CustomSkillFrameworkMod.LogTrace("CustomSkillBookService.ReadCustomSkillBook: early exit (book, def, or playerEntity is null).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace("CustomSkillBookService.ReadCustomSkillBook: early exit (book, def, or playerEntity is null).");
                 return;
             }
 
-            SkillEventTriggerSystem.FireEvent("OnSkillBookRead", 1);
-            SkillEventTriggerSystem.FireEvent($"OnSkillBookRead:{def.SkillId}", 1);
+            SkillEventTriggerSystem.FireEvent(EVENT_ON_SKILL_BOOK_READ, 1);
+            SkillEventTriggerSystem.FireEvent($"{EVENT_ON_SKILL_BOOK_READ}:{def.SkillId}", 1);
 
             bool isAdvanced = book.IsAdvanced;
+            if (!EvaluateBookReadingEligibility(def, isAdvanced, out bool eligible, out bool tooSkilled))
+                return;
+
+            ConsumeBookReadingTimeAndVitals(playerEntity, def.IsMagicSkill);
+
+            if (eligible)
+                ApplySkillBookTally(def, isAdvanced, playerEntity);
+
+            DegradeBookConditionAndShowOutcome(book, def, playerEntity, eligible);
+
+            if (CustomSkillFrameworkMod.VerboseLogging)
+                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookService.ReadCustomSkillBook: exit (SkillId='{def.SkillId}', eligible={eligible}, tooSkilled={tooSkilled}, remainingCondition={book.currentCondition}).");
+        }
+
+        private static bool EvaluateBookReadingEligibility(
+            CustomSkillDefinition def,
+            bool isAdvanced,
+            out bool eligible,
+            out bool tooSkilled)
+        {
             int maxCap = GetSkillCapForTier(CustomSkillRegistry.GetSkillTier(def.SkillId));
             int minReq = 0;
 
@@ -185,31 +237,37 @@ namespace CustomSkillFramework
             }
 
             short liveSkill = CustomSkillModifierSystem.GetLiveSkillLevel(def.SkillId);
-            bool eligible = liveSkill <= maxCap && liveSkill >= minReq;
-            bool tooSkilled = liveSkill > maxCap;
+            eligible = liveSkill <= maxCap && liveSkill >= minReq;
+            tooSkilled = liveSkill > maxCap;
 
             if (!eligible && !tooSkilled)
             {
-                CustomSkillFrameworkMod.LogTrace($"CustomSkillBookService.ReadCustomSkillBook: early exit (liveSkill {liveSkill} < minReq {minReq}; too advanced).");
+                if (CustomSkillFrameworkMod.VerboseLogging)
+                    CustomSkillFrameworkMod.LogTrace($"CustomSkillBookService.ReadCustomSkillBook: early exit (liveSkill {liveSkill} < minReq {minReq}; too advanced).");
                 DaggerfallUI.MessageBox("This book is too advanced for you.");
-                return;
+                return false;
             }
 
+            return true;
+        }
 
+        private static void ConsumeBookReadingTimeAndVitals(PlayerEntity playerEntity, bool isMagicSkill)
+        {
             DaggerfallDateTime now = DaggerfallUnity.Instance.WorldTime.Now;
             now.RaiseTime(3600f);
 
-            if (def.IsMagicSkill)
-            {
+            if (isMagicSkill)
                 playerEntity.CurrentMagicka = Mathf.Max(0, playerEntity.CurrentMagicka - (playerEntity.MaxMagicka / 4));
-            }
+
             playerEntity.DecreaseFatigue(990);
+        }
 
-            if (eligible)
-            {
-                ApplySkillBookTally(def, isAdvanced, playerEntity);
-            }
-
+        private static void DegradeBookConditionAndShowOutcome(
+            CustomSkillBookBase book,
+            CustomSkillDefinition def,
+            PlayerEntity playerEntity,
+            bool eligible)
+        {
             book.currentCondition--;
             if (book.currentCondition <= 0)
             {
@@ -218,7 +276,7 @@ namespace CustomSkillFramework
                 else
                     playerEntity.WagonItems.RemoveItem(book);
 
-                if (def.IsMagicSkill && isAdvanced)
+                if (def.IsMagicSkill && book.IsAdvanced)
                     DaggerfallUI.MessageBox("The tablet cracks, and the magic energies within fades away.");
                 else if (def.IsMagicSkill)
                     DaggerfallUI.MessageBox("The tomes have become so worn you are no longer able to decipher them.");
@@ -226,17 +284,15 @@ namespace CustomSkillFramework
                     DaggerfallUI.MessageBox("The book is so old and worn it has become unreadable.");
 
                 DaggerfallUI.Instance?.InventoryWindow?.Refresh();
+                return;
             }
-            else if (eligible)
-            {
+
+            if (eligible)
                 DaggerfallUI.MessageBox($"You learn more about the skill {def.DisplayName}.");
-            }
             else
-            {
                 DaggerfallUI.MessageBox("You spend an hour reading, but learn nothing new.");
-            }
-            CustomSkillFrameworkMod.LogTrace($"CustomSkillBookService.ReadCustomSkillBook: exit (SkillId='{def.SkillId}', eligible={eligible}, tooSkilled={tooSkilled}, remainingCondition={book.currentCondition}).");
         }
+
 
         internal static void ApplySkillBookTally(CustomSkillDefinition def, bool isAdvanced, PlayerEntity playerEntity)
         {
