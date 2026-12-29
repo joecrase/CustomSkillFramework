@@ -126,7 +126,8 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Displays the character-sheet skill popup for <paramref name="skills"/>, merging unlocked
-        /// custom skills for the selected tier and filtering out neutralized placeholder skills.
+        /// custom skills for the selected tier, filtering out neutralized placeholder skills, and
+        /// keeping legacy-backfilled Miscellaneous skills visible in their original Miscellaneous group.
         /// </summary>
         protected override void ShowSkillsDialog(List<DFCareer.Skills> skills, bool twoColumn = false)
         {
@@ -134,7 +135,7 @@ namespace CustomSkillFramework
             CustomSkillFrameworkMod.LogTrace($"CustomCharacterSheetWindow.ShowSkillsDialog: enter (targetTier={targetTier}, twoColumn={twoColumn}).");
 
             List<(CustomSkillDefinition def, CustomSkillState state)> matchingCustomSkills = CollectTierCustomSkills(targetTier);
-            List<DFCareer.Skills> visibleVanillaSkills = FilterVisibleVanillaSkills(skills, out bool anyPlaceholderFiltered);
+            List<DFCareer.Skills> visibleVanillaSkills = FilterVisibleVanillaSkills(skills, targetTier, out bool anySkillListAdjusted);
 
             if (CustomCharacterSheetVspCompat.IsViewableSkillProgressActive)
             {
@@ -151,7 +152,7 @@ namespace CustomSkillFramework
                 return;
             }
 
-            if (matchingCustomSkills.Count == 0 && !anyPlaceholderFiltered)
+            if (matchingCustomSkills.Count == 0 && !anySkillListAdjusted)
             {
                 CustomSkillFrameworkMod.LogTrace("CustomCharacterSheetWindow.ShowSkillsDialog: early exit (0 custom skills and 0 placeholders filtered; calling base.ShowSkillsDialog).");
                 base.ShowSkillsDialog(skills, twoColumn);
@@ -187,28 +188,72 @@ namespace CustomSkillFramework
         }
 
         /// <summary>
-        /// Filters <paramref name="skills"/> to visible vanilla skills, excluding <see cref="DFCareer.Skills.None"/>
-        /// and neutralized placeholder career skills.
+        /// Filters <paramref name="skills"/> to visible vanilla skills for <paramref name="targetTier"/>,
+        /// excluding <see cref="DFCareer.Skills.None"/> and neutralized placeholder career skills,
+        /// excluding legacy-backfilled slots from Primary/Major/Minor, and restoring legacy-backfilled
+        /// Miscellaneous skills back into the Miscellaneous list in vanilla enum order.
         /// </summary>
+        /// <param name="skills">The raw DFU skill list passed to <see cref="ShowSkillsDialog"/>.</param>
+        /// <param name="targetTier">The resolved <see cref="CustomSkillTier"/> being displayed.</param>
+        /// <param name="anySkillListAdjusted">
+        /// Set to <see langword="true"/> when any placeholder or legacy-backfilled entry was filtered or restored.
+        /// </param>
+        /// <returns>The ordered list of visible vanilla skills for <paramref name="targetTier"/>.</returns>
         private static List<DFCareer.Skills> FilterVisibleVanillaSkills(
             List<DFCareer.Skills> skills,
-            out bool anyPlaceholderFiltered)
+            CustomSkillTier targetTier,
+            out bool anySkillListAdjusted)
         {
             var visibleVanillaSkills = new List<DFCareer.Skills>();
-            anyPlaceholderFiltered = false;
+            anySkillListAdjusted = false;
             if (skills == null)
                 return visibleVanillaSkills;
 
+            bool isMiscTier = targetTier == CustomSkillTier.Miscellaneous;
             for (int i = 0; i < skills.Count; i++)
             {
                 DFCareer.Skills s = skills[i];
                 if (s == DFCareer.Skills.None || CharacterCreationStaging.IsPlaceholderSkill(s))
-                    anyPlaceholderFiltered = true;
+                {
+                    anySkillListAdjusted = true;
+                }
+                else if (!isMiscTier && CharacterCreationStaging.IsLegacyBackfilledSkill(s))
+                {
+                    anySkillListAdjusted = true;
+                }
                 else
+                {
                     visibleVanillaSkills.Add(s);
+                }
             }
+
+            if (isMiscTier)
+            {
+                List<DFCareer.Skills> legacyBackfills = CharacterCreationStaging.ExportLegacyBackfilledCareerSkills();
+                if (legacyBackfills.Count > 0)
+                {
+                    bool addedAny = false;
+                    for (int i = 0; i < legacyBackfills.Count; i++)
+                    {
+                        DFCareer.Skills backfillSkill = legacyBackfills[i];
+                        if (backfillSkill != DFCareer.Skills.None && !visibleVanillaSkills.Contains(backfillSkill))
+                        {
+                            visibleVanillaSkills.Add(backfillSkill);
+                            addedAny = true;
+                        }
+                    }
+
+                    if (addedAny)
+                    {
+                        visibleVanillaSkills.Sort((a, b) => ((int)a).CompareTo((int)b));
+                        anySkillListAdjusted = true;
+                    }
+                }
+            }
+
             return visibleVanillaSkills;
         }
+
 
         /// <summary>
         /// Formats the combined single-column or two-column <see cref="TextFile.Token"/> list for

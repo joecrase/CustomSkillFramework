@@ -68,10 +68,14 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Repairs any <see cref="DFCareer.Skills.None"/> slots on <paramref name="targetPlayer"/>'s
-        /// career, migrates any legacy neutralized magic-school placeholders to non-magic skills when
-        /// <c>MightyMagick</c> spell-skill gating is active, and zeroes out tracked placeholder skills
-        /// while caching their original base values.
+        /// career (recording newly backfilled legacy slots in <see cref="CharacterCreationStaging.SetLegacyBackfilledCareerSkills"/>
+        /// so their skill values and character-sheet visibility remain completely untouched), migrates any
+        /// legacy neutralized magic-school placeholders to non-magic skills when <c>MightyMagick</c> spell-skill
+        /// gating is active, and zeroes out only true creation placeholder skills while caching their original base values.
         /// </summary>
+        /// <param name="targetPlayer">
+        /// Optional target <see cref="PlayerEntity"/>; defaults to <see cref="GameManager.PlayerEntity"/> when <see langword="null"/>.
+        /// </param>
         public static void NeutralizeAndRestorePlaceholderSkills(PlayerEntity targetPlayer = null)
         {
             PlayerEntity player = targetPlayer ?? GameManager.Instance?.PlayerEntity;
@@ -86,9 +90,10 @@ namespace CustomSkillFramework
             }
 
             List<DFCareer.Skills> savedPlaceholders = CharacterCreationStaging.ExportPlaceholderCareerSkills() ?? new List<DFCareer.Skills>();
+            List<DFCareer.Skills> legacyBackfills = CharacterCreationStaging.ExportLegacyBackfilledCareerSkills() ?? new List<DFCareer.Skills>();
             if (player.Career != null)
             {
-                BackfillEmptyCareerSlots(player.Career, savedPlaceholders);
+                BackfillEmptyCareerSlots(player, player.Career, savedPlaceholders, legacyBackfills);
                 MigrateLegacyMagicPlaceholdersIfNeeded(player, player.Career, savedPlaceholders);
             }
 
@@ -172,8 +177,19 @@ namespace CustomSkillFramework
                 CharacterCreationStaging.SetPlaceholderCareerSkills(savedPlaceholders);
         }
 
-        private static DFCareer.Skills FindUnusedNonMagicSkill(HashSet<DFCareer.Skills> usedCareerSkills)
+        /// <summary>
+        /// Finds an unused non-magic vanilla <see cref="DFCareer.Skills"/> candidate not present in
+        /// <paramref name="usedCareerSkills"/>, preferring skills with the lowest permanent value
+        /// (below 95% when available) so mastered skills are never placed into Primary slots.
+        /// </summary>
+        /// <param name="usedCareerSkills">Set of vanilla skills already occupying career slots.</param>
+        /// <param name="player">Optional <see cref="PlayerEntity"/> used to prefer lowest-value skills.</param>
+        /// <returns>The best available non-magic vanilla skill, or <see cref="DFCareer.Skills.None"/> if none exist.</returns>
+        private static DFCareer.Skills FindUnusedNonMagicSkill(HashSet<DFCareer.Skills> usedCareerSkills, PlayerEntity player = null)
         {
+            DFCareer.Skills bestCandidate = DFCareer.Skills.None;
+            short lowestSkillValue = short.MaxValue;
+
             for (int v = 0; v < DaggerfallSkills.Count; v++)
             {
                 DFCareer.Skills candidate = (DFCareer.Skills)v;
@@ -181,10 +197,22 @@ namespace CustomSkillFramework
                     continue;
                 if (MightyMagickCompat.IsMagicSchoolSkill(candidate))
                     continue;
-                if (!usedCareerSkills.Contains(candidate))
+                if (usedCareerSkills.Contains(candidate))
+                    continue;
+
+                if (player == null || player.Skills == null)
                     return candidate;
+
+                short permVal = player.Skills.GetPermanentSkillValue(candidate);
+                if (permVal < lowestSkillValue)
+                {
+                    lowestSkillValue = permVal;
+                    bestCandidate = candidate;
+                    if (permVal <= DEFAULT_PLACEHOLDER_BASE_VALUE)
+                        break;
+                }
             }
-            return DFCareer.Skills.None;
+            return bestCandidate;
         }
 
         /// <summary>
@@ -199,12 +227,21 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Backfills any <see cref="DFCareer.Skills.None"/> career slots from older saves with unused
-        /// neutralized placeholder skills so external mods never index <c>SkillUses[-1]</c>.
+        /// vanilla skills so external mods never index <c>SkillUses[-1]</c>, tracking newly borrowed
+        /// legacy slots in <paramref name="legacyBackfills"/> so their values and visibility stay intact.
         /// </summary>
-        private static void BackfillEmptyCareerSlots(DFCareer career, List<DFCareer.Skills> savedPlaceholders)
+        /// <param name="player">The active <see cref="PlayerEntity"/> being restored.</param>
+        /// <param name="career">The player's <see cref="DFCareer"/> instance.</param>
+        /// <param name="savedPlaceholders">Mutable list of true creation placeholder skills.</param>
+        /// <param name="legacyBackfills">Mutable list of active legacy Miscellaneous skills backfilled into empty slots.</param>
+        private static void BackfillEmptyCareerSlots(
+            PlayerEntity player,
+            DFCareer career,
+            List<DFCareer.Skills> savedPlaceholders,
+            List<DFCareer.Skills> legacyBackfills)
         {
             var usedCareerSkills = new HashSet<DFCareer.Skills>();
-            for (int s = 0; s < 12; s++)
+            for (int s = 0; s < CAREER_SLOT_COUNT; s++)
             {
                 DFCareer.Skills existing = CustomCreateCharCustomClassHook.GetCareerSlotSkill(career, s);
                 if (existing != DFCareer.Skills.None)
@@ -212,15 +249,17 @@ namespace CustomSkillFramework
             }
 
             int phIdx = 0;
+            int lbIdx = 0;
             int repairedSlots = 0;
-            bool placeholdersUpdated = false;
+            bool legacyBackfillsUpdated = false;
 
-            for (int slot = 0; slot < 12; slot++)
+            for (int slot = 0; slot < CAREER_SLOT_COUNT; slot++)
             {
                 if (CustomCreateCharCustomClassHook.GetCareerSlotSkill(career, slot) != DFCareer.Skills.None)
                     continue;
 
-                DFCareer.Skills replacement = PickUnusedPlaceholderSkill(savedPlaceholders, usedCareerSkills, ref phIdx, ref placeholdersUpdated);
+                DFCareer.Skills replacement = PickUnusedPlaceholderSkill(
+                    player, savedPlaceholders, legacyBackfills, usedCareerSkills, ref phIdx, ref lbIdx, ref legacyBackfillsUpdated);
                 if (replacement != DFCareer.Skills.None)
                 {
                     CustomCreateCharCustomClassHook.SetCareerSlotSkill(career, slot, replacement);
@@ -229,22 +268,34 @@ namespace CustomSkillFramework
                 }
             }
 
-            if (placeholdersUpdated)
-                CharacterCreationStaging.SetPlaceholderCareerSkills(savedPlaceholders);
+            if (legacyBackfillsUpdated)
+                CharacterCreationStaging.SetLegacyBackfilledCareerSkills(legacyBackfills);
 
             if (repairedSlots > 0)
-                CustomSkillFrameworkMod.LogTrace($"PlaceholderSkillNeutralizer.BackfillEmptyCareerSlots: backfilled {repairedSlots} DFCareer.Skills.None slot(s).");
+                CustomSkillFrameworkMod.LogTrace($"PlaceholderSkillNeutralizer.BackfillEmptyCareerSlots: backfilled {repairedSlots} DFCareer.Skills.None slot(s) (legacyBackfills={legacyBackfills.Count}).");
         }
 
         /// <summary>
-        /// Selects the next unused placeholder skill from <paramref name="savedPlaceholders"/> or allocates
-        /// an unused vanilla <see cref="DFCareer.Skills"/> entry and appends it to <paramref name="savedPlaceholders"/>.
+        /// Selects the next unused skill from <paramref name="savedPlaceholders"/> or <paramref name="legacyBackfills"/>,
+        /// or allocates an unused vanilla <see cref="DFCareer.Skills"/> entry and appends it to
+        /// <paramref name="legacyBackfills"/> so legacy save skill values are never zeroed or hidden.
         /// </summary>
+        /// <param name="player">The active <see cref="PlayerEntity"/> being restored.</param>
+        /// <param name="savedPlaceholders">List of true creation placeholder skills.</param>
+        /// <param name="legacyBackfills">Mutable list of legacy-backfilled career skills.</param>
+        /// <param name="usedCareerSkills">Set of vanilla skills already occupying career slots.</param>
+        /// <param name="phIdx">Current scan index into <paramref name="savedPlaceholders"/>.</param>
+        /// <param name="lbIdx">Current scan index into <paramref name="legacyBackfills"/>.</param>
+        /// <param name="legacyBackfillsUpdated">Set to <see langword="true"/> if a new entry was added to <paramref name="legacyBackfills"/>.</param>
+        /// <returns>A valid unused <see cref="DFCareer.Skills"/> value, or <see cref="DFCareer.Skills.None"/> if all skills are used.</returns>
         private static DFCareer.Skills PickUnusedPlaceholderSkill(
+            PlayerEntity player,
             List<DFCareer.Skills> savedPlaceholders,
+            List<DFCareer.Skills> legacyBackfills,
             HashSet<DFCareer.Skills> usedCareerSkills,
             ref int phIdx,
-            ref bool placeholdersUpdated)
+            ref int lbIdx,
+            ref bool legacyBackfillsUpdated)
         {
             while (phIdx < savedPlaceholders.Count)
             {
@@ -253,11 +304,18 @@ namespace CustomSkillFramework
                     return candidate;
             }
 
-            DFCareer.Skills nonMagicCandidate = FindUnusedNonMagicSkill(usedCareerSkills);
+            while (lbIdx < legacyBackfills.Count)
+            {
+                DFCareer.Skills candidate = legacyBackfills[lbIdx++];
+                if (candidate != DFCareer.Skills.None && !usedCareerSkills.Contains(candidate))
+                    return candidate;
+            }
+
+            DFCareer.Skills nonMagicCandidate = FindUnusedNonMagicSkill(usedCareerSkills, player);
             if (nonMagicCandidate != DFCareer.Skills.None)
             {
-                savedPlaceholders.Add(nonMagicCandidate);
-                placeholdersUpdated = true;
+                legacyBackfills.Add(nonMagicCandidate);
+                legacyBackfillsUpdated = true;
                 return nonMagicCandidate;
             }
 
@@ -266,8 +324,8 @@ namespace CustomSkillFramework
                 DFCareer.Skills candidate = (DFCareer.Skills)v;
                 if (!usedCareerSkills.Contains(candidate))
                 {
-                    savedPlaceholders.Add(candidate);
-                    placeholdersUpdated = true;
+                    legacyBackfills.Add(candidate);
+                    legacyBackfillsUpdated = true;
                     return candidate;
                 }
             }

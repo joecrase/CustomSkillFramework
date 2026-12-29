@@ -124,11 +124,16 @@ namespace CustomSkillFramework
 
         /// <summary>
         /// Compares all 35 vanilla skill use counters and permanent skill levels against cached
-        /// baselines and emits <c>OnVanillaSkill</c> / <c>OnVanillaSkillLevelUp</c> events on gains.
+        /// baselines, emits <c>OnVanillaSkill</c> / <c>OnVanillaSkillLevelUp</c> events on gains,
+        /// and re-synchronizes character level-up sums whenever a legacy-backfilled Miscellaneous
+        /// skill advances so DFU's internal career-slot sum increment never triggers a premature level-up.
         /// </summary>
+        /// <param name="player">The active <see cref="PlayerEntity"/> being polled.</param>
         private static void PollVanillaSkillChanges(PlayerEntity player)
         {
             short[] currentUses = player.SkillUses;
+            bool anyLegacyBackfillLeveledUp = false;
+
             for (int i = 0; i < VanillaSkillCount; i++)
             {
                 DFCareer.Skills skill = (DFCareer.Skills)i;
@@ -156,10 +161,21 @@ namespace CustomSkillFramework
                     short levelDelta = (short)(currentVal - previousVal);
                     SkillEventTriggerSystem.FireEvent(EventTriggerKeys.ON_VANILLA_SKILL_LEVEL_UP, levelDelta);
                     SkillEventTriggerSystem.FireEvent($"{EventTriggerKeys.ON_VANILLA_SKILL_LEVEL_UP}:{skill}", levelDelta);
+
+                    if (CharacterCreationStaging.IsLegacyBackfilledSkill(skill))
+                        anyLegacyBackfillLeveledUp = true;
                 }
                 lastKnownSkillValues[i] = currentVal;
             }
+
+            if (anyLegacyBackfillLeveledUp)
+            {
+                SkillAdvancementFormulas.SyncPlayerLevelUpSkillSum(player, isSkillAdvancement: true);
+                if (player.ReadyToLevelUp && !player.CheckForLevelUp())
+                    player.ReadyToLevelUp = false;
+            }
         }
+
 
         /// <summary>
         /// Diffs player character level, crafted spellbook count, and gold piece deltas.

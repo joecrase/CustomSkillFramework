@@ -230,6 +230,13 @@ namespace CustomSkillFramework
                    SumTopSkillValues(reusableMinorVals, 1);
         }
 
+        /// <summary>
+        /// Appends permanent skill values for all genuine vanilla career skills in <paramref name="skills"/>,
+        /// excluding both neutralized creation placeholders and legacy-backfilled Miscellaneous slots.
+        /// </summary>
+        /// <param name="player">The player entity whose permanent skill values are queried.</param>
+        /// <param name="skills">The career skill list (<c>Primary</c>, <c>Major</c>, or <c>Minor</c>).</param>
+        /// <param name="targetList">Destination list receiving qualifying permanent skill values.</param>
         private static void CollectNonPlaceholderVanillaSkills(
             PlayerEntity player,
             List<DFCareer.Skills> skills,
@@ -241,10 +248,11 @@ namespace CustomSkillFramework
             for (int i = 0; i < skills.Count; i++)
             {
                 DFCareer.Skills skill = skills[i];
-                if (!CharacterCreationStaging.IsPlaceholderSkill(skill))
+                if (!CharacterCreationStaging.IsCareerPaddingSkill(skill))
                     targetList.Add(player.Skills.GetPermanentSkillValue(skill));
             }
         }
+
 
         private static void CollectUnlockedCustomSkillTiers(
             List<short> primaryVals,

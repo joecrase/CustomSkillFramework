@@ -5,6 +5,7 @@ using DaggerfallConnect.Arena2;
 using DaggerfallWorkshop.Game.Items;
 using DaggerfallWorkshop.Game.Player;
 using DaggerfallWorkshop.Game.Serialization;
+using DaggerfallWorkshop.Game.Entity;
 
 namespace CustomSkillFramework
 {
@@ -33,6 +34,8 @@ namespace CustomSkillFramework
     /// | 1E.4    | Saving &amp; loading character creation slots  | Restores placeholder vanilla skill (Etiquette)   |
     /// | 1E.5    | Saving &amp; loading enchanted items           | Restores custom skill enchantment on test Amulet |
     /// | 1E.6    | Loading an older save with hidden skills   | Locks hidden skills and initializes event list   |
+    /// | 1E.7    | Loading pre-1.3 save with None slots &amp; 100 | Backfills None slots, preserves all 35 skills &amp;  |
+    /// |         | Medical + all 35 vanilla skills leveled    | custom tiers on character sheet &amp; level-up sum   |
     /// +---------+--------------------------------------------+--------------------------------------------------+
     /// </code>
     /// </remarks>
@@ -219,6 +222,112 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[1E.6-Diag] Legacy StartHidden migration failed: unlocked={migratedState.IsUnlocked}, init={migratedState.UnlockStateInitialized}, eventsNull={migratedState.CompletedUnlockEvents == null}");
             CustomSkillTestHarness.Assert(migrationOk,
                 "1E.6: Legacy save migration failed to initialize IsUnlocked=false and CompletedUnlockEvents for StartHidden skill", ref passed, ref total, failures);
+
+            RunLegacySaveMaxedSkillsRegressionCheck(saveInterface, ref passed, ref total, failures);
+        }
+
+        /// <summary>
+        /// Section 1E.7: Verifies that loading a pre-1.3 save whose <see cref="DFCareer"/> has
+        /// <see cref="DFCareer.Skills.None"/> slots and an empty <c>PlaceholderCareerSkills</c> list
+        /// (with <c>Medical = 100</c> and all 35 vanilla skills leveled/tallied) backfills the empty
+        /// career slots without zeroing any vanilla skill, keeps all 35 vanilla skills and custom
+        /// skills visible in their proper character-sheet tiers, and leaves level-up sums unskewed.
+        /// </summary>
+        /// <param name="saveInterface">The save data interface under test.</param>
+        /// <param name="passed">Running count of passed assertions.</param>
+        /// <param name="total">Running count of total assertions executed.</param>
+        /// <param name="failures">Mutable list collecting failure messages.</param>
+        private static void RunLegacySaveMaxedSkillsRegressionCheck(
+            CustomSkillSaveData saveInterface,
+            ref int passed,
+            ref int total,
+            List<string> failures)
+        {
+            var dummyPlayer = new DaggerfallWorkshop.Game.Entity.PlayerEntity(null)
+            {
+                Skills = new DaggerfallSkills(),
+                SkillUses = new short[DaggerfallSkills.Count]
+            };
+            var career = new DFCareer
+            {
+                PrimarySkill1 = DFCareer.Skills.LongBlade,
+                PrimarySkill2 = DFCareer.Skills.None,
+                PrimarySkill3 = DFCareer.Skills.CriticalStrike,
+                MajorSkill1 = DFCareer.Skills.Dodging,
+                MajorSkill2 = DFCareer.Skills.None,
+                MajorSkill3 = DFCareer.Skills.Running,
+                MinorSkill1 = DFCareer.Skills.Archery,
+                MinorSkill2 = DFCareer.Skills.None,
+                MinorSkill3 = DFCareer.Skills.Stealth,
+                MinorSkill4 = DFCareer.Skills.Swimming,
+                MinorSkill5 = DFCareer.Skills.Climbing,
+                MinorSkill6 = DFCareer.Skills.Mercantile
+            };
+            dummyPlayer.Career = career;
+
+            var expectedValues = new short[DaggerfallSkills.Count];
+            var expectedUses = new short[DaggerfallSkills.Count];
+            for (int v = 0; v < DaggerfallSkills.Count; v++)
+            {
+                short val = v == (int)DFCareer.Skills.Medical ? (short)100 : (short)(55 + (v % 40));
+                short uses = (short)(10 + v);
+                dummyPlayer.Skills.SetPermanentSkillValue(v, val);
+                dummyPlayer.SkillUses[v] = uses;
+                expectedValues[v] = val;
+                expectedUses[v] = uses;
+            }
+
+            // Simulate pre-1.3 save blob: custom skill in Minor, PlaceholderCareerSkills empty
+            CustomSkillRegistry.ImportActiveStates(null);
+            CharacterCreationStaging.SetPlaceholderCareerSkills(null);
+            CharacterCreationStaging.SetLegacyBackfilledCareerSkills(null);
+            PlaceholderSkillNeutralizer.NeutralizeAndRestorePlaceholderSkills(dummyPlayer);
+
+            var failedItems = new List<string>();
+            for (int slot = 0; slot < 12; slot++)
+            {
+                DFCareer.Skills slotSkill = CustomCreateCharCustomClassHook.GetCareerSlotSkill(career, slot);
+                if (slotSkill == DFCareer.Skills.None)
+                    failedItems.Add($"CareerSlot[{slot}]=None");
+            }
+
+            for (int v = 0; v < DaggerfallSkills.Count; v++)
+            {
+                DFCareer.Skills sk = (DFCareer.Skills)v;
+                short actualVal = dummyPlayer.Skills.GetPermanentSkillValue(v);
+                short actualUse = dummyPlayer.SkillUses[v];
+                if (actualVal != expectedValues[v])
+                    failedItems.Add($"{sk}:val={actualVal}/{expectedValues[v]}");
+                if (actualUse != expectedUses[v])
+                    failedItems.Add($"{sk}:uses={actualUse}/{expectedUses[v]}");
+                if (CharacterCreationStaging.IsPlaceholderSkill(sk))
+                    failedItems.Add($"{sk}:markedPlaceholder");
+            }
+
+            // Verify level-up skill sum excludes legacy-backfilled Miscellaneous slots
+            int expectedLevelUpSum =
+                expectedValues[(int)DFCareer.Skills.LongBlade] +
+                expectedValues[(int)DFCareer.Skills.CriticalStrike] +
+                expectedValues[(int)DFCareer.Skills.Dodging] +
+                expectedValues[(int)DFCareer.Skills.Running] +
+                expectedValues[(int)DFCareer.Skills.Archery];
+            int actualLevelUpSum = SkillAdvancementFormulas.ComputeCombinedLevelUpSkillSum(dummyPlayer);
+            if (actualLevelUpSum != expectedLevelUpSum)
+                failedItems.Add($"LevelUpSum={actualLevelUpSum}/{expectedLevelUpSum}");
+
+            // Verify save/load round-trip preserves LegacyBackfilledCareerSkills and all 35 skill values
+            object roundTripBlob = saveInterface.GetSaveData();
+            string json = SaveLoadManager.Serialize(typeof(CustomSkillSaveDataBlob), roundTripBlob);
+            var restoredBlob = SaveLoadManager.Deserialize(typeof(CustomSkillSaveDataBlob), json) as CustomSkillSaveDataBlob;
+            if (restoredBlob == null || restoredBlob.LegacyBackfilledCareerSkills == null || restoredBlob.LegacyBackfilledCareerSkills.Count != 3)
+                failedItems.Add($"SerializedLegacyBackfills={restoredBlob?.LegacyBackfilledCareerSkills?.Count ?? -1}/3");
+
+            if (failedItems.Count > 0)
+                Debug.LogWarning($"[1E.7-Diag] Legacy maxed-save migration failures: [{string.Join(", ", failedItems)}]");
+
+            CustomSkillTestHarness.Assert(failedItems.Count == 0,
+                $"1E.7: Legacy save with empty career slots and maxed vanilla skills altered values or pools: [{string.Join(", ", failedItems)}]",
+                ref passed, ref total, failures);
         }
     }
 }

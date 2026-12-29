@@ -30,6 +30,9 @@ namespace CustomSkillFramework
         private static readonly HashSet<DFCareer.Skills> placeholderCareerSkills =
             new HashSet<DFCareer.Skills>();
 
+        private static readonly HashSet<DFCareer.Skills> legacyBackfilledCareerSkills =
+            new HashSet<DFCareer.Skills>();
+
         /// <summary>
         /// Gets a value indicating whether at least one vanilla career slot is currently staged as a
         /// placeholder for a custom skill during character creation.
@@ -87,6 +90,74 @@ namespace CustomSkillFramework
         public static bool IsPlaceholderSkill(DFCareer.Skills skill)
         {
             return placeholderCareerSkills.Contains(skill);
+        }
+
+        /// <summary>
+        /// Replaces the tracked set of active vanilla <see cref="DFCareer.Skills"/> borrowed to
+        /// backfill <see cref="DFCareer.Skills.None"/> career slots on legacy saves so external mods
+        /// never index <c>SkillUses[-1]</c>, without zeroing or hiding those skills.
+        /// </summary>
+        /// <param name="backfilledSkills">
+        /// Collection of backfilled vanilla skills to track (entries equal to <see cref="DFCareer.Skills.None"/>
+        /// or already tracked in <see cref="placeholderCareerSkills"/> are ignored). Passing <see langword="null"/> clears the set.
+        /// </param>
+        /// <seealso cref="ExportLegacyBackfilledCareerSkills"/>
+        /// <seealso cref="IsLegacyBackfilledSkill"/>
+        public static void SetLegacyBackfilledCareerSkills(IEnumerable<DFCareer.Skills> backfilledSkills)
+        {
+            CustomSkillFrameworkMod.LogTrace($"CharacterCreationStaging.SetLegacyBackfilledCareerSkills: enter (isNull={backfilledSkills == null}).");
+            legacyBackfilledCareerSkills.Clear();
+            if (backfilledSkills == null)
+            {
+                CustomSkillFrameworkMod.LogTrace("CharacterCreationStaging.SetLegacyBackfilledCareerSkills: early exit (null backfilledSkills; cleared).");
+                return;
+            }
+
+            foreach (var skill in backfilledSkills)
+            {
+                if (skill != DFCareer.Skills.None && !placeholderCareerSkills.Contains(skill))
+                    legacyBackfilledCareerSkills.Add(skill);
+            }
+            CustomSkillFrameworkMod.LogTrace($"CharacterCreationStaging.SetLegacyBackfilledCareerSkills: exit (count={legacyBackfilledCareerSkills.Count}).");
+        }
+
+        /// <summary>
+        /// Exports a snapshot list of all currently tracked legacy-backfilled <see cref="DFCareer.Skills"/>
+        /// for save-data persistence.
+        /// </summary>
+        /// <returns>A new <see cref="List{T}"/> containing all tracked legacy-backfilled career skills.</returns>
+        /// <seealso cref="SetLegacyBackfilledCareerSkills"/>
+        public static List<DFCareer.Skills> ExportLegacyBackfilledCareerSkills()
+        {
+            return legacyBackfilledCareerSkills.ToList();
+        }
+
+        /// <summary>
+        /// Determines whether the specified vanilla <paramref name="skill"/> was backfilled into a
+        /// legacy <see cref="DFCareer.Skills.None"/> career slot while remaining an active Miscellaneous skill.
+        /// </summary>
+        /// <param name="skill">The vanilla <see cref="DFCareer.Skills"/> enum value to test.</param>
+        /// <returns>
+        /// <see langword="true"/> if <paramref name="skill"/> is a legacy-backfilled career slot; otherwise, <see langword="false"/>.
+        /// </returns>
+        /// <seealso cref="SetLegacyBackfilledCareerSkills"/>
+        public static bool IsLegacyBackfilledSkill(DFCareer.Skills skill)
+        {
+            return legacyBackfilledCareerSkills.Contains(skill);
+        }
+
+        /// <summary>
+        /// Determines whether the specified vanilla <paramref name="skill"/> is either a neutralized
+        /// creation placeholder or a legacy-backfilled career slot that should be excluded from
+        /// Primary, Major, and Minor career tier calculations.
+        /// </summary>
+        /// <param name="skill">The vanilla <see cref="DFCareer.Skills"/> enum value to test.</param>
+        /// <returns>
+        /// <see langword="true"/> if <paramref name="skill"/> occupies a non-native career slot; otherwise, <see langword="false"/>.
+        /// </returns>
+        public static bool IsCareerPaddingSkill(DFCareer.Skills skill)
+        {
+            return placeholderCareerSkills.Contains(skill) || legacyBackfilledCareerSkills.Contains(skill);
         }
 
         /// <summary>

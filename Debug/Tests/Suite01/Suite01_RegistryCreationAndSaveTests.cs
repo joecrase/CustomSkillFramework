@@ -73,6 +73,7 @@ namespace CustomSkillFramework
 
             // Capture pre-test snapshots so live save state and vanilla player skills are untouched after the suite runs
             List<DFCareer.Skills> origPlaceholders = CharacterCreationStaging.ExportPlaceholderCareerSkills();
+            List<DFCareer.Skills> origLegacyBackfills = CharacterCreationStaging.ExportLegacyBackfilledCareerSkills();
             PlayerEntity livePlayer = GameManager.Instance?.PlayerEntity;
             short[] origAllSkills = CapturePlayerPermanentSkills(livePlayer);
             var saveInterface = new CustomSkillSaveData();
@@ -96,12 +97,13 @@ namespace CustomSkillFramework
             }
             finally
             {
-                // Restore save state, vanilla skills, test item enchantments, and placeholder career skills unconditionally
+                // Restore save state, vanilla skills, test item enchantments, and placeholder/legacy career skills unconditionally
                 saveInterface.RestoreSaveData(exportedBlob);
                 RestorePlayerPermanentSkills(livePlayer, origAllSkills);
                 if (testItemUid != 0)
                     CustomSkillEnchantmentRegistry.RemoveItemEnchantments(testItemUid);
                 CharacterCreationStaging.SetPlaceholderCareerSkills(origPlaceholders);
+                CharacterCreationStaging.SetLegacyBackfilledCareerSkills(origLegacyBackfills);
                 CustomSkillTestHarness.CleanupTestArtifacts();
                 CustomSkillFrameworkMod.LogTrace($"[Suite01] Completed ({passed}/{total} checks passed).");
             }
