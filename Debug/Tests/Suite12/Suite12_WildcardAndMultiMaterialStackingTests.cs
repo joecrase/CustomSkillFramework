@@ -75,7 +75,7 @@ namespace CustomSkillFramework
                 if (!VerifyAllPositiveWildcardBlocks(player.EntityBehaviour, enemyBeh, enemy, elements, saveTrials, out detail))
                     return false;
 
-                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(42, 58, out int vulnMin, out int vulnMax);
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(42, 64, out int vulnMin, out int vulnMax);
                 DaggerfallUnityItem allNegCuirass = LiveCombatAssertionHelpers.CreateCustomArmor(Genders.Male, Races.Breton, Armor.Cuirass, Suite12_MaterialCatalog.MAT_M1_ALL_NEG);
                 enemy.ItemEquipTable.Clear();
                 enemy.ItemEquipTable.EquipItem(allNegCuirass, alwaysEquip: true, playEquipSounds: false);

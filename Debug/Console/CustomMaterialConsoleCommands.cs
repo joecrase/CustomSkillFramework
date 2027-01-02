@@ -122,6 +122,13 @@ namespace CustomSkillFramework
                 CapVariantWatchdog.HandleConsoleCommand
             );
 
+            ConsoleCommandsDatabase.RegisterCommand(
+                "csf_probe_blood",
+                "Temporary diagnostic command inspecting the nearest enemy's BloodOverlay component, MaterialPropertyBlock, and MeshRenderer state.",
+                "csf_probe_blood [fix|mat|red|unlit]",
+                ProbeNearestEnemyBloodOverlayCommand
+            );
+
         }
 
         internal static string HandleCombatHudCommand(params string[] rawArgs)
@@ -821,6 +828,226 @@ namespace CustomSkillFramework
                 }
             }
             return count;
+        }
+
+        /// <summary>
+        /// Temporary diagnostic command that reflects the nearest enemy's <c>BloodOverlay</c> component,
+        /// <see cref="MaterialPropertyBlock"/> floats, and child <see cref="MeshRenderer"/> state.
+        /// </summary>
+        private static string ProbeNearestEnemyBloodOverlayCommand(params string[] args)
+        {
+            GameObject playerObj = GameManager.Instance?.PlayerObject;
+            if (playerObj == null)
+                return "No active PlayerObject found.";
+
+            DaggerfallEnemy nearestEnemy = null;
+            float bestDistSq = float.MaxValue;
+            Vector3 playerPos = playerObj.transform.position;
+
+            DaggerfallEnemy[] enemies = UnityEngine.Object.FindObjectsOfType<DaggerfallEnemy>();
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                DaggerfallEnemy cand = enemies[i];
+                if (cand == null)
+                    continue;
+                float dSq = (cand.transform.position - playerPos).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    nearestEnemy = cand;
+                }
+            }
+
+            if (nearestEnemy == null)
+                return "No DaggerfallEnemy found in scene.";
+
+            var sb = new StringBuilder();
+            float dist = Mathf.Sqrt(bestDistSq);
+            DaggerfallEntityBehaviour beh = nearestEnemy.GetComponent<DaggerfallEntityBehaviour>();
+            EnemyEntity ent = beh?.Entity as EnemyEntity;
+            sb.AppendLine($"[BloodProbe] Enemy='{nearestEnemy.name}' dist={dist:F1}m HP={ent?.CurrentHealth ?? -1}/{ent?.MaxHealth ?? -1} HasMaterials={CustomMaterialRegistry.HasAnyMaterials}");
+
+            // Scan all MonoBehaviours by type name since Unity's string-based GetComponent skips dynamic .dfmod assemblies
+            MonoBehaviour bloodComp = null;
+            MonoBehaviour[] allBehaviours = nearestEnemy.GetComponents<MonoBehaviour>();
+            for (int b = 0; b < allBehaviours.Length; b++)
+            {
+                if (allBehaviours[b] != null && allBehaviours[b].GetType().Name == "BloodOverlay")
+                {
+                    bloodComp = allBehaviours[b];
+                    break;
+                }
+            }
+
+            if (bloodComp == null)
+            {
+                sb.AppendLine("  BloodOverlay component: NULL (attached MonoBehaviours: " +
+                    string.Join(", ", System.Array.ConvertAll(allBehaviours, x => x != null ? x.GetType().Name : "null")) + ")");
+                Debug.Log(sb.ToString());
+                return sb.ToString();
+            }
+
+            Type boType = bloodComp.GetType();
+            const System.Reflection.BindingFlags allFlags =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+
+            object ReadMember(string name)
+            {
+                var prop = boType.GetProperty(name, allFlags);
+                if (prop != null)
+                    return prop.GetValue(bloodComp, null);
+                var field = boType.GetField(name, allFlags);
+                return field?.GetValue(bloodComp);
+            }
+
+            bool compEnabled = (bloodComp as Behaviour)?.enabled ?? false;
+            object dmgVal = ReadMember("Damage");
+            object dirtVal = ReadMember("Dirt");
+            object lastDmgVal = ReadMember("lastDamage");
+            object lastDirtVal = ReadMember("lastDirt");
+            object bleedsVal = ReadMember("bleeds");
+            object anpcVal = ReadMember("Anpc");
+            sb.AppendLine($"  BloodOverlay: enabled={compEnabled}, bleeds={bleedsVal}, Anpc={anpcVal}, Damage={dmgVal} (last={lastDmgVal}), Dirt={dirtVal} (last={lastDirtVal})");
+
+            MeshRenderer targetMr = ReadMember("target") as MeshRenderer;
+            MeshRenderer overlayMr = ReadMember("overlay") as MeshRenderer;
+            MaterialPropertyBlock block = ReadMember("block") as MaterialPropertyBlock;
+
+            if (targetMr != null)
+            {
+                Material tMat = targetMr.sharedMaterial;
+                Texture tTex = tMat != null ? tMat.mainTexture : null;
+                sb.AppendLine($"  targetRenderer: name='{targetMr.name}', enabled={targetMr.enabled}, forceOff={targetMr.forceRenderingOff}, shader='{tMat?.shader?.name ?? "null"}', tex='{tTex?.name ?? "null"}' ({tTex?.width ?? 0}x{tTex?.height ?? 0})");
+            }
+            else
+            {
+                sb.AppendLine("  targetRenderer: NULL");
+            }
+
+            if (overlayMr != null)
+            {
+                Material oMat = overlayMr.sharedMaterial;
+                float matBloodOp = oMat != null && oMat.HasProperty("_BloodOpacity") ? oMat.GetFloat("_BloodOpacity") : -1f;
+                float matDirtOp = oMat != null && oMat.HasProperty("_DirtOpacity") ? oMat.GetFloat("_DirtOpacity") : -1f;
+                float matMode = oMat != null && oMat.HasProperty("_Mode") ? oMat.GetFloat("_Mode") : -1f;
+                float matDirtMode = oMat != null && oMat.HasProperty("_DirtMode") ? oMat.GetFloat("_DirtMode") : -1f;
+
+                var liveBlock = new MaterialPropertyBlock();
+                overlayMr.GetPropertyBlock(liveBlock);
+                float liveDmg = liveBlock.GetFloat("_Damage");
+                float liveDirt = liveBlock.GetFloat("_Dirt");
+                Texture liveMask = liveBlock.GetTexture("_Mask");
+                Texture liveMainTex = liveBlock.GetTexture("_MainTex");
+                Vector4 livePixels = liveBlock.GetVector("_Pixels");
+                Vector4 liveSt = liveBlock.GetVector("_MainTex_ST");
+                float liveCell = liveBlock.GetFloat("_Cell");
+                float liveRow = liveBlock.GetFloat("_Row");
+                float liveRows = liveBlock.GetFloat("_Rows");
+                float liveSign = liveBlock.GetFloat("_QuadSign");
+                float liveBob = liveBlock.GetFloat("_Bob");
+                float cachedBlockDmg = block != null ? block.GetFloat("_Damage") : -1f;
+
+                MeshFilter oMf = overlayMr.GetComponent<MeshFilter>();
+                Mesh sharedMesh = oMf?.sharedMesh;
+                int verts = sharedMesh != null ? sharedMesh.vertexCount : -1;
+                string uvSummary = "none";
+                if (sharedMesh != null && sharedMesh.uv != null && sharedMesh.uv.Length >= 4)
+                {
+                    Vector2[] u = sharedMesh.uv;
+                    uvSummary = $"({u[0].x:F3},{u[0].y:F3}) ({u[1].x:F3},{u[1].y:F3}) ({u[2].x:F3},{u[2].y:F3}) ({u[3].x:F3},{u[3].y:F3})";
+                }
+
+                int targetLayer = targetMr != null ? targetMr.gameObject.layer : -1;
+                int overlayLayer = overlayMr.gameObject.layer;
+                int camMask = GameManager.Instance?.MainCamera != null ? GameManager.Instance.MainCamera.cullingMask : -1;
+                sb.AppendLine($"  overlayRenderer: active={overlayMr.gameObject.activeInHierarchy}, enabled={overlayMr.enabled}, verts={verts}, layer={overlayLayer} (targetLayer={targetLayer}, camMask=0x{camMask:X}), shader='{oMat?.shader?.name ?? "null"}'");
+                sb.AppendLine($"  overlayTransform: localPos={overlayMr.transform.localPosition}, lossyScale={overlayMr.transform.lossyScale}, boundsCenter={overlayMr.bounds.center}, boundsSize={overlayMr.bounds.size}");
+                sb.AppendLine($"  overlayMat: _Mode={matMode}, _DirtMode={matDirtMode}, _BloodOpacity={matBloodOp:F2}, _DirtOpacity={matDirtOp:F2}");
+                sb.AppendLine($"  overlayBlock: live_Damage={liveDmg:F3} (cached={cachedBlockDmg:F3}), live_Dirt={liveDirt:F3}, _Mask='{liveMask?.name ?? "null"}', _MainTex='{liveMainTex?.name ?? "null"}'");
+                sb.AppendLine($"  overlayBlock2: _Pixels=({livePixels.x:F1},{livePixels.y:F1}), _ST=({liveSt.x:F2},{liveSt.y:F2},{liveSt.z:F2},{liveSt.w:F2}), Cell={liveCell:F0}, Row={liveRow:F0}/{liveRows:F0}, Sign={liveSign:F1}, Bob={liveBob:F4}");
+                sb.AppendLine($"  meshUVs: {uvSummary}");
+
+                string modeArg = (args != null && args.Length > 0) ? args[0]?.ToLowerInvariant() : string.Empty;
+                if (modeArg == "fix")
+                {
+                    overlayMr.enabled = false;
+                    overlayMr.SetPropertyBlock(liveBlock);
+                    overlayMr.enabled = true;
+                    sb.AppendLine("  [ACTION] Toggled overlayMr.enabled and re-applied MaterialPropertyBlock.");
+                }
+                else if (modeArg == "unlit")
+                {
+                    if (bloodComp is Behaviour bh)
+                        bh.enabled = false;
+                    if (targetMr != null)
+                        overlayMr.gameObject.layer = targetMr.gameObject.layer;
+                    Camera mainCam = GameManager.Instance?.MainCamera;
+                    if (mainCam != null)
+                    {
+                        Vector3 toCam = (mainCam.transform.position - overlayMr.transform.position).normalized;
+                        overlayMr.transform.position += toCam * 0.03f;
+                    }
+                    Shader billboardShader = Shader.Find("Daggerfall/Billboard");
+                    if (billboardShader != null)
+                    {
+                        Material redMat = new Material(billboardShader);
+                        redMat.color = Color.red;
+                        overlayMr.sharedMaterial = redMat;
+                        overlayMr.SetPropertyBlock(null);
+                        sb.AppendLine("  [ACTION] Disabled BloodOverlay, matched target layer, nudged 0.03m toward camera, and set Daggerfall/Billboard (solid red).");
+                    }
+                    else
+                    {
+                        sb.AppendLine("  [ACTION] Shader.Find('Daggerfall/Billboard') returned null.");
+                    }
+                }
+                else if (modeArg == "mat" || modeArg == "red")
+                {
+                    bool forceMaxRed = modeArg == "red";
+                    if (forceMaxRed && bloodComp is Behaviour bh)
+                        bh.enabled = false;
+
+                    Material instMat = overlayMr.material;
+                    if (liveMainTex != null) instMat.SetTexture("_MainTex", liveMainTex);
+                    instMat.SetVector("_MainTex_ST", liveSt);
+                    if (liveMask != null) instMat.SetTexture("_Mask", liveMask);
+                    instMat.SetFloat("_Damage", forceMaxRed ? 0.99f : liveDmg);
+                    instMat.SetFloat("_Dirt", forceMaxRed ? 0f : liveDirt);
+                    instMat.SetFloat("_Cell", liveCell);
+                    instMat.SetFloat("_Row", liveRow);
+                    instMat.SetFloat("_Rows", liveRows);
+                    instMat.SetFloat("_QuadSign", liveSign);
+                    instMat.SetVector("_Pixels", livePixels);
+                    instMat.SetFloat("_Bob", forceMaxRed ? 0f : liveBob);
+                    if (forceMaxRed)
+                    {
+                        instMat.SetFloat("_Mode", 0f);
+                        instMat.SetFloat("_BloodOpacity", 1f);
+                        instMat.SetFloat("_DirtOpacity", 0f);
+                    }
+                    overlayMr.SetPropertyBlock(null);
+                    sb.AppendLine(forceMaxRed
+                        ? "  [ACTION] Disabled BloodOverlay updates and forced _Damage=0.99, _Mode=0 (Tint), _BloodOpacity=1.0 on overlayMr.material."
+                        : "  [ACTION] Copied liveBlock properties onto dedicated overlayMr.material and cleared PropertyBlock.");
+                }
+            }
+            else
+            {
+                sb.AppendLine("  overlayRenderer: NULL");
+            }
+
+            // Also list all MeshRenderers under nearestEnemy to detect any duplicate/occluding quads
+            MeshRenderer[] allRenderers = nearestEnemy.GetComponentsInChildren<MeshRenderer>(true);
+            sb.AppendLine($"  Child MeshRenderers ({allRenderers.Length}):");
+            for (int r = 0; r < allRenderers.Length; r++)
+            {
+                MeshRenderer mr = allRenderers[r];
+                sb.AppendLine($"    [{r}] '{mr.name}' active={mr.gameObject.activeInHierarchy} enabled={mr.enabled} forceOff={mr.forceRenderingOff} mat='{mr.sharedMaterial?.name ?? "null"}' shader='{mr.sharedMaterial?.shader?.name ?? "null"}'");
+            }
+
+            string report = sb.ToString();
+            Debug.Log(report);
+            return report;
         }
 
         /// <summary>
