@@ -63,3 +63,14 @@ This happens because `BattleScarredGearMain.Update()` polls `EnsureFormulaHooks(
 ### Compatible Systems (No Changes Required)
 * **`ITextProvider` Chain (`BattleScarredTextProvider` + `CustomMaterialTextProviderWrapper`):** Both wrap `DaggerfallUnity.Instance.TextProvider` via composition and preserve `%bsg` info macros alongside custom material names/descriptions in any load order.
 * **Item Naming (`ApplyNameAndTint`):** BSG's `IsNameOurs` and `IsDyeOurs` guards respect existing custom material display names (`"Dreadplate Longsword 'Crypt-Breaker'"`) and will not overwrite custom materials applied afterward.
+## 6. Enemy Category Classification (`EnemyCategory` vs. CSF Target Groups)
+
+### Current Behavior
+Battle-Scarred Gear classifies enemies into 5 combat mastery categories (`Undead`, `Ghost`, `Daedra`, `Animal`, `Humanoid`) via `BattleScarredGearMain.ClassifyEnemy(...)` with three notable distinctions from vanilla `DFCareer.EnemyGroups`:
+1. **Spectral Undead Split (`Ghost` vs. `Undead`):** Enemies with `MobileAffinity.Undead` (or `DFCareer.EnemyGroups.Undead`) and `MobileBehaviour.Spectral` (Ghosts, Wraiths) are classified as `EnemyCategory.Ghost` rather than `Undead`.
+2. **Golems Grouped with Daedra:** Enemies with `MobileAffinity.Golem` (Iron, Stone, Flesh Golems) are classified as `EnemyCategory.Daedra`.
+3. **Fallback Rules:** `MobileAffinity.Water` maps to `EnemyCategory.Animal`, and `MobileBehaviour.General` defaults to `EnemyCategory.Humanoid`.
+
+### Compatibility Considerations for CSF
+* **HUD & Pipeline Attribution:** When CSF queries BSG's awakened hit/damage bonuses for the Outgoing Combat HUD and attack pipelines, CSF must check `ClassifyEnemy(target) == (EnemyCategory)provenance.masteredCategory` (rather than `DFCareer.EnemyGroups`) so Ghosts, Wraiths, and Golems match BSG's exact mastery category.
+* **Custom Enemy / Modded Mobs:** Verify how `ClassifyEnemy` behaves with third-party enemy mods (e.g., Enemy Expansion / Dynamic Enemies) where `MobileAffinity` or `EnemyGroups` may be `None` and fall back to `MobileBehaviour.General` (`Humanoid`).
