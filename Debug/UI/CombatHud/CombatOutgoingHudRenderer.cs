@@ -213,15 +213,15 @@ namespace CustomSkillFramework
             string clampNote = rawSum != snap.FinalClampedChance ? $" (Raw {rawSum}%->Clamp)" : string.Empty;
             string swingLabel = !string.IsNullOrEmpty(snap.SwingDirection) ? snap.SwingDirection : "None";
             GUILayout.Label(
-                $"Last Swing vs {snap.TargetName}: Pre-Swing {snap.PreSwingPreAcChance}% | " +
+                $"<b>Last Swing vs {snap.TargetName}:</b> Pre-Swing {snap.PreSwingPreAcChance}% | " +
                 $"{partName} Armor {snap.TargetArmorMod:+#;-#;0}%{armorSrc} | " +
                 $"Swing {swingLabel} ({snap.SwingToHitMod:+#;-#;0}%) | " +
                 $"Special {specialAccTotal:+#;-#;0}% => " +
-                $"Chance {snap.FinalClampedChance}%{clampNote} vs Rolled {snap.RolledValue}{hitResolverTag} " +
-                $"<color={outcomeColor}>[{outcomeText}]",
+                $"<b>Chance {snap.FinalClampedChance}%{clampNote} vs Rolled {snap.RolledValue}</b>{hitResolverTag} " +
+                $"<color={outcomeColor}><b>[{outcomeText}]</b></color>",
                 CreateRichStyle(HUD_LABEL_FONT_SIZE));
             string accSpecials = CombatHudFormatter.BuildAccuracySpecialEffectsText(snap);
-            GUILayout.Label($"Accuracy Special Effects: {accSpecials}", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+            GUILayout.Label($"<b>Accuracy Special Effects:</b> {accSpecials}", CreateRichStyle(HUD_LABEL_FONT_SIZE));
         }
         /// 
         /// Renders Lines 5 and 6 (reconstructed base weapon roll, STR/material/swing/proficiency/racial
@@ -233,8 +233,8 @@ namespace CustomSkillFramework
             if (!snap.IsHit || snap.DamageDealt <= 0)
             {
                 string reason = snap.IsIneffectiveMaterial ? "Ineffective material" : "No damage dealt";
-                GUILayout.Label($"Weapon & Damage ({wepLabel}): <color={COLOR_MUTED_HEX}>{reason} (0)", CreateRichStyle(HUD_LABEL_FONT_SIZE));
-                GUILayout.Label($"Damage Special Effects: <color={COLOR_MUTED_HEX}>None", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+                GUILayout.Label($"<b>Weapon & Damage ({wepLabel}):</b> <color={COLOR_MUTED_HEX}>{reason} (0)</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+                GUILayout.Label($"<b>Damage Special Effects:</b> <color={COLOR_MUTED_HEX}>None</color>", CreateRichStyle(HUD_LABEL_FONT_SIZE));
                 return;
             }
             int impliedRoll = CombatHudFormatter.ReconstructWeaponBaseRoll(snap);
@@ -243,12 +243,12 @@ namespace CustomSkillFramework
             int flatSpecialDmg = snap.TargetBonusDamageMod + snap.CustomMaterialVsDamage +
             snap.ExternalDamageDelta - snap.DefenderDamageReduction;
             GUILayout.Label(
-                $"Weapon & Damage ({wepLabel}): Roll ~{impliedRoll} | STR {snap.StrengthDamageMod:+#;-#;0} | " +
+                $"<b>Weapon & Damage ({wepLabel}):</b> Roll ~{impliedRoll} | STR {snap.StrengthDamageMod:+#;-#;0} | " +
                 $"Mat {snap.MaterialDamageMod:+#;-#;0} | Swing {dmgSwingLabel} ({snap.SwingDamageMod:+#;-#;0}) | " +
                 $"Prof/Race {snap.ProfAndRaceDamageMod:+#;-#;0} | Special {flatSpecialDmg:+#;-#;0} => " +
-                $"<color={COLOR_POSITIVE_HEX}>Total Damage: {snap.DamageDealt}",
+                $"<color={COLOR_POSITIVE_HEX}><b>Total Damage: {snap.DamageDealt}</b></color>",
                 CreateRichStyle(HUD_LABEL_FONT_SIZE));
-            GUILayout.Label($"Damage Special Effects: {dmgSpecials}", CreateRichStyle(HUD_LABEL_FONT_SIZE));
+            GUILayout.Label($"<b>Damage Special Effects:</b> {dmgSpecials}", CreateRichStyle(HUD_LABEL_FONT_SIZE));
         }
 
         /// <summary>
