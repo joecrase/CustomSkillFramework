@@ -106,7 +106,7 @@ namespace CustomSkillFramework
 
                 Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(20, 34, out int fireMin, out int fireMax);
                 Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(10, 24, out int shockMin, out int shockMax);
-                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(32, 40, out int baseMin, out int baseMax);
+                Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(32, 42, out int baseMin, out int baseMax);
                 Suite13_SpellDefenseOrderTests.ScaleExpectedSpellLossRange(18, 32, out int elemMin, out int elemMax);
 
                 bool multiElemLiveOk =

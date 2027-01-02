@@ -20,8 +20,14 @@ namespace CustomSkillFramework
     internal static class CustomMaterialEquippedEffectSync
     {
         private const string FIELD_ENTITY_BEHAVIOUR = "entityBehaviour";
-        private const string MSG_UNITY_START = "Start";
+        private const string METHOD_ENTITY_EFFECT_START = "Start";
         private const int HASH_MULTIPLIER = 397;
+
+        private static readonly System.Reflection.FieldInfo entityBehaviourField =
+            typeof(EntityEffectManager).GetField(FIELD_ENTITY_BEHAVIOUR, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        private static readonly System.Reflection.MethodInfo entityEffectStartMethod =
+            typeof(EntityEffectManager).GetMethod(METHOD_ENTITY_EFFECT_START, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
 
         private struct EquippedEffectSlotKey : IEquatable<EquippedEffectSlotKey>
         {
@@ -273,15 +279,29 @@ namespace CustomSkillFramework
             return mat != null && mat.EquippedEffects != null && mat.EquippedEffects.Count > 0;
         }
 
+        /// <summary>
+        /// Ensures <paramref name="effMgr"/> has its peered <see cref="DaggerfallEntityBehaviour"/> wired up
+        /// and invokes <see cref="EntityEffectManager"/>'s own <c>Start</c> method directly via reflection
+        /// without calling <c>GameObject.SendMessage("Start")</c>, which would broadcast <c>Start</c> to
+        /// unrelated sibling components on the enemy (such as <c>Blood N' Dirt</c>'s <c>BloodOverlay</c>).
+        /// </summary>
+        /// <param name="enemy">The target <see cref="EnemyEntity"/>.</param>
+        /// <param name="effMgr">The <see cref="EntityEffectManager"/> attached to <paramref name="enemy"/>.</param>
         private static void EnsureEnemyEffectManagerInitialized(EnemyEntity enemy, EntityEffectManager effMgr)
         {
-            if (enemy.EntityBehaviour != null)
+            if (enemy == null || effMgr == null)
+                return;
+
+            if (enemy.EntityBehaviour != null &&
+                entityBehaviourField != null &&
+                entityBehaviourField.GetValue(effMgr) == null)
             {
-                var behField = typeof(EntityEffectManager).GetField(FIELD_ENTITY_BEHAVIOUR, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                if (behField != null && behField.GetValue(effMgr) == null)
-                    behField.SetValue(effMgr, enemy.EntityBehaviour);
+                entityBehaviourField.SetValue(effMgr, enemy.EntityBehaviour);
             }
-            effMgr.SendMessage(MSG_UNITY_START, SendMessageOptions.DontRequireReceiver);
+
+            // Invoke EntityEffectManager.Start() directly rather than SendMessage("Start") so sibling
+            // MonoBehaviours on the enemy GameObject are never re-initialized.
+            entityEffectStartMethod?.Invoke(effMgr, null);
         }
 
         private static bool ApplySingleEnemyItemEffects(

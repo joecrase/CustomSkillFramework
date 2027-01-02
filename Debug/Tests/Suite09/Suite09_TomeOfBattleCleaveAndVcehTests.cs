@@ -85,7 +85,7 @@ namespace CustomSkillFramework
                 GameObject orc2Go = LiveCombatTestFixtures.SpawnEnemyClass(
                     "CSF_S09_TobCleaveOrc2", MobileTypes.Orc, 300, new Vector3(0.0f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity orc2);
                 GameObject orc3Go = LiveCombatTestFixtures.SpawnEnemyClass(
-                    "CSF_S09_TobCleaveOrc3", MobileTypes.Orc, 5, new Vector3(0.6f, 0f, 3f), out DaggerfallEntityBehaviour _, out EnemyEntity orc3);
+                    "CSF_S09_TobCleaveOrc3", MobileTypes.Orc, 5, new Vector3(0.6f, 0f, 3f), out DaggerfallEntityBehaviour orc3Beh, out EnemyEntity orc3);
 
                 try
                 {
@@ -100,9 +100,9 @@ namespace CustomSkillFramework
                     DaggerfallUnityItem cleaveClaymore = ItemBuilder.CreateWeapon(Weapons.Claymore, WeaponMaterialTypes.Iron);
                     CustomMaterialRegistry.ApplyMaterial(cleaveClaymore, Suite09_TomeOfBattleTestHelpers.MAT_TOB_CLEAVE_ID);
 
-                    EnemyDeath deathComp = orc3Go.GetComponent<EnemyDeath>();
+                    EnemyDeath deathComp = orc3Go.GetComponent<EnemyDeath>() ?? orc3Go.GetComponentInChildren<EnemyDeath>(true);
                     if (deathComp != null)
-                        deathComp.SendMessage(DfuReflectionKeys.MSG_START, SendMessageOptions.DontRequireReceiver);
+                        deathComp.enabled = true;
 
                     bool hit1 = ExecuteCleaveStrikeOnTarget(wm, player, cleaveClaymore, orc1Go, orc1, out bool effect1, out bool poison1);
                     bool hit2 = ExecuteCleaveStrikeOnTarget(wm, player, cleaveClaymore, orc2Go, orc2, out bool effect2, out bool poison2);
@@ -135,7 +135,7 @@ namespace CustomSkillFramework
                     }
 
                     if (Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_KILL_ID) < 1)
-                        issues.Add($"CleaveEnemyKilledNotFired(got={Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_KILL_ID)})");
+                        issues.Add($"CleaveEnemyKilledNotFired(got={Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_KILL_ID)}, deathNull={deathComp == null}, team={orc3.Team})");
                     if (Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_MAT_KILL_ID) < 1)
                         issues.Add($"CleaveMaterialKillNotFired(got={Suite09_TomeOfBattleTestHelpers.GetRegisteredSkillUses(Suite09_TomeOfBattleTestHelpers.SKILL_TOB_MAT_KILL_ID)})");
                 }

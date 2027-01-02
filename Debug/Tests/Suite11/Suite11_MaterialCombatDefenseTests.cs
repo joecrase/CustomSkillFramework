@@ -31,6 +31,8 @@ namespace CustomSkillFramework
     /// | 11I.1   | Equipping weapon with defensive stats      | Weapon never leaks armor rating or DR to player  |
     /// | 11J.1   | Running repeated ReverifyOverrides &amp; rolls | Completes without recursion; clears temp buffers |
     /// | 11M.1   | Equipping Dreadplate (+15 AR) on enemy     | Syncs enemy Chest AC by -75 (-15 * 5) cleanly    |
+    /// | 11M.2   | Syncing enemy with sibling MonoBehaviour   | Initializes EntityEffectManager without re-firing|
+    /// |         | (BloodOverlay / EnemyMotor Start() guard)  | Start() on sibling components on enemy GameObject|
     /// | 11Q.1   | Enemy swinging custom +6 DamageModifier wep| Connects and deals positive damage over 25 rolls |
     /// | 11U.1   | Testing Warhammer/Mace/Bow/Polearm/Unarmed | Specific weapon types override broad categories  |
     /// | 11V.1   | Granular DamageMultiplierVsWeaponType &amp; Target| Flat DR/bonus applies first, then float mult    |
@@ -277,6 +279,9 @@ namespace CustomSkillFramework
                 Debug.LogWarning($"[11M.1-Diag] Enemy armor sync failed: synced={enemySynced}, ac={enemyAcBefore}->{testEnemy.ArmorValues[(int)BodyParts.Chest]}.");
             CustomSkillTestHarness.Assert(enemySynced && testEnemy.ArmorValues[(int)BodyParts.Chest] == Mathf.Clamp(enemyAcBefore - 75, sbyte.MinValue, sbyte.MaxValue),
             "11M.1: Enemy armor sync failed", ref passed, ref total, failures);
+
+            RunEnemySiblingStartIsolationCheck(ref passed, ref total, failures);
+
             var helplessTarget = Suite11_MaterialApiTests.CreateTestMonsterEntity(MobileTypes.Rat, DFCareer.EnemyGroups.Animals, WeaponMaterialTypes.Iron);
             for (int i = 0; i < helplessTarget.ArmorValues.Length; i++) helplessTarget.ArmorValues[i] = 100;
             DaggerfallUnityItem customEnemyWep = ItemBuilder.CreateWeapon(Weapons.Longsword, WeaponMaterialTypes.Iron);
@@ -465,6 +470,84 @@ namespace CustomSkillFramework
                 CustomMaterialRegistry.UnregisterMaterial(matArmorId);
                 CustomMaterialRegistry.UnregisterMaterial(matWepId);
                 CustomMaterialRegistry.UnregisterMaterial(matNegId);
+            }
+        }
+
+        /// <summary>
+        /// 11M.2: Verifies that synchronizing custom-material armor and equipped effects on an
+        /// <see cref="EnemyEntity"/> initializes <see cref="DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager"/>
+        /// without broadcasting <c>Start()</c> to sibling <see cref="MonoBehaviour"/> components on the
+        /// enemy <see cref="GameObject"/> (such as <c>Blood N' Dirt</c>'s <c>BloodOverlay</c>).
+        /// </summary>
+        private static void RunEnemySiblingStartIsolationCheck(ref int passed, ref int total, List<string> failures)
+        {
+            var probeGo = new GameObject("CSF_Suite11_SiblingStartProbeEnemy");
+            probeGo.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                var beh = probeGo.AddComponent<DaggerfallEntityBehaviour>();
+                beh.enabled = false;
+                var effMgr = probeGo.AddComponent<DaggerfallWorkshop.Game.MagicAndEffects.EntityEffectManager>();
+                var siblingProbe = probeGo.AddComponent<EnemySiblingStartProbe>();
+
+                var enemy = new EnemyEntity(beh);
+                beh.Entity = enemy;
+                enemy.SetEnemyCareer(new MobileEnemy
+                {
+                    ID = (int)MobileTypes.SkeletalWarrior,
+                    MinMetalToHit = WeaponMaterialTypes.Iron,
+                    MinHealth = 40,
+                    MaxHealth = 40,
+                    Level = 1,
+                    LootTableKey = string.Empty
+                }, EntityTypes.EnemyMonster);
+
+                DaggerfallUnityItem cuirass = ItemBuilder.CreateArmor(Genders.Male, Races.Breton, Armor.Cuirass, ArmorMaterialTypes.Iron);
+                CustomMaterialRegistry.ApplyMaterial(cuirass, CustomSkillTestConstants.MAT_ENEMY_ARMOR);
+                enemy.ItemEquipTable.EquipItem(cuirass, alwaysEquip: true, playEquipSounds: false);
+
+                // Ensure baseline Start() count is 1 before running enemy armor/effect sync
+                if (siblingProbe.StartCallCount == 0)
+                    siblingProbe.SimulateUnityStart();
+
+                int startCallsBeforeSync = siblingProbe.StartCallCount;
+                bool synced = CustomMaterialEntityArmorSync.SyncEnemyArmorValues(enemy);
+                int startCallsAfterSync = siblingProbe.StartCallCount;
+                bool effMgrPeered = ReferenceEquals(effMgr.EntityBehaviour, beh);
+
+                bool siblingIsolatedOk = synced && effMgrPeered && startCallsBeforeSync == 1 && startCallsAfterSync == 1;
+                if (!siblingIsolatedOk)
+                {
+                    Debug.LogWarning(
+                        $"[11M.2-Diag] Sibling Start() isolation failed: synced={synced}, effMgrPeered={effMgrPeered}, " +
+                        $"siblingStartCalls={startCallsBeforeSync}->{startCallsAfterSync} (expected 1->1).");
+                }
+
+                CustomSkillTestHarness.Assert(
+                    siblingIsolatedOk,
+                    "11M.2: SyncEnemyArmorValues must not re-invoke Start() on sibling MonoBehaviours attached to enemy GameObject",
+                    ref passed,
+                    ref total,
+                    failures);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(probeGo);
+            }
+        }
+
+        private sealed class EnemySiblingStartProbe : MonoBehaviour
+        {
+            public int StartCallCount { get; private set; }
+
+            private void Start()
+            {
+                StartCallCount++;
+            }
+
+            public void SimulateUnityStart()
+            {
+                Start();
             }
         }
     }

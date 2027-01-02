@@ -66,13 +66,13 @@ namespace CustomSkillFramework
 
             try
             {
-                NoticeBoardsCompat.SetSelfTestOverrides(isActive: false, eliteAttacker: boss, eliteMultiplier: 2.5f);
+                NoticeBoardsCompat.SetSelfTestOverrides(isActive: false, eliteAttacker: boss, eliteMultiplier: 2.5f, alreadyInChain: false);
                 if (NoticeBoardsCompat.IsActive)
                     issues.Add("InactiveOverrideReturnedTrue");
                 if (NoticeBoardsCompat.IsEliteBoss(boss))
                     issues.Add("IsEliteBossTrueWhenInactive");
 
-                NoticeBoardsCompat.SetSelfTestOverrides(isActive: true, eliteAttacker: boss, eliteMultiplier: 2.5f);
+                NoticeBoardsCompat.SetSelfTestOverrides(isActive: true, eliteAttacker: boss, eliteMultiplier: 2.5f, alreadyInChain: false);
                 if (!NoticeBoardsCompat.IsActive)
                     issues.Add("ActiveOverrideReturnedFalse");
                 if (!NoticeBoardsCompat.IsEliteBoss(boss))
